@@ -17,6 +17,7 @@ import net.prismarin.core.PrismarinCorePlugin;
 import net.prismarin.core.locale.PlayerLocales;
 import net.prismarin.core.permission.CorePermissions;
 import net.prismarin.shared.config.CoreConfig;
+import net.prismarin.shared.text.Numbers;
 import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
@@ -97,14 +98,14 @@ public final class BalanceCommand extends Command {
             for (Currency entry : shown) {
                 send(sender, "economy.balance-entry",
                         Placeholder.component("currency", CurrencyNames.render(locale, entry, target)),
-                        Placeholder.unparsed("amount", String.valueOf(profile.balance(entry))));
+                        Placeholder.unparsed("amount", Numbers.format(profile.balance(entry), target)));
             }
             return;
         }
         Currency single = shown.getFirst();
         send(sender, other ? "economy.balance-other" : "economy.balance",
                 Placeholder.unparsed("player", profile.getName()),
-                Placeholder.unparsed("amount", String.valueOf(profile.balance(single))),
+                Placeholder.unparsed("amount", Numbers.format(profile.balance(single), target)),
                 Placeholder.component("currency", CurrencyNames.render(locale, single, target)));
     }
 

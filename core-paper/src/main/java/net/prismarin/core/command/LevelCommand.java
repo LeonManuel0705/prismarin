@@ -17,6 +17,7 @@ import net.prismarin.api.profile.ProfileService;
 import net.prismarin.core.PrismarinCorePlugin;
 import net.prismarin.core.locale.PlayerLocales;
 import net.prismarin.shared.config.CoreConfig;
+import net.prismarin.shared.text.Numbers;
 import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
@@ -99,10 +100,11 @@ public final class LevelCommand implements TabExecutor {
                 return;
             }
             PlayerProfile value = found.get();
+            Locale language = localeOf(sender);
             send(sender, "level.show", Placeholder.unparsed("player", value.getName()),
                     Placeholder.unparsed("level", String.valueOf(value.getLevel())),
-                    Placeholder.unparsed("xp", String.valueOf(value.getXp())),
-                    Placeholder.unparsed("max", String.valueOf(value.xpForNextLevel())));
+                    Placeholder.unparsed("xp", Numbers.format(value.getXp(), language)),
+                    Placeholder.unparsed("max", Numbers.format(value.xpForNextLevel(), language)));
         });
     }
 
@@ -124,7 +126,7 @@ public final class LevelCommand implements TabExecutor {
             send(sender, "level.changed", Placeholder.unparsed("player", profile.getName()),
                     Placeholder.unparsed("before", String.valueOf(before[0])),
                     Placeholder.unparsed("level", String.valueOf(profile.getLevel())),
-                    Placeholder.unparsed("xp", String.valueOf(profile.getXp())));
+                    Placeholder.unparsed("xp", Numbers.format(profile.getXp(), localeOf(sender))));
             Player online = Bukkit.getPlayer(target);
             if (online != null && profile.getLevel() != before[0]) {
                 Bukkit.getScheduler().runTask(plugin, () -> online.sendMessage(locale.render(
@@ -135,10 +137,13 @@ public final class LevelCommand implements TabExecutor {
         });
     }
 
-    private void send(CommandSender sender, String key, TagResolver... resolvers) {
-        Locale target = sender instanceof Player player ? PlayerLocales.of(player, profiles)
+    private Locale localeOf(CommandSender sender) {
+        return sender instanceof Player player ? PlayerLocales.of(player, profiles)
                 : Locale.forLanguageTag(config.defaultLocale());
-        Component message = locale.render(key, target, resolvers);
+    }
+
+    private void send(CommandSender sender, String key, TagResolver... resolvers) {
+        Component message = locale.render(key, localeOf(sender), resolvers);
         if (Bukkit.isPrimaryThread()) {
             sender.sendMessage(message);
         } else {

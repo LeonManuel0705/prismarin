@@ -25,6 +25,7 @@ import net.prismarin.lobby.network.LobbyTarget.ServerTarget;
 import net.prismarin.lobby.network.LobbyTarget.WorldTarget;
 import net.prismarin.lobby.network.LobbyTravel;
 import net.prismarin.lobby.util.ConfigText;
+import net.prismarin.shared.text.Numbers;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -137,10 +138,10 @@ public final class LobbySelectorMenu {
     private Component players(Locale playerLocale, int players, int max) {
         if (max > 0) {
             return locale.render("lobby.selector.players-max", playerLocale,
-                    Placeholder.unparsed("players", String.valueOf(players)),
-                    Placeholder.unparsed("max", String.valueOf(max)));
+                    Placeholder.unparsed("players", Numbers.format(players, playerLocale)),
+                    Placeholder.unparsed("max", Numbers.format(max, playerLocale)));
         }
         return locale.render("lobby.selector.players", playerLocale,
-                Placeholder.unparsed("players", String.valueOf(players)));
+                Placeholder.unparsed("players", Numbers.format(players, playerLocale)));
     }
 }

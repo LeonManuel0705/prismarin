@@ -42,6 +42,7 @@ import net.prismarin.lobby.util.Languages;
 import net.prismarin.lobby.util.XpProgressBar;
 import net.prismarin.shared.config.CoreConfig;
 import net.prismarin.shared.status.NetworkStatusService;
+import net.prismarin.shared.text.Numbers;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -259,8 +260,8 @@ public final class LobbyMenus {
         status.status(server.name()).filter(ServerStatus::online).ifPresent(entry -> lore.add(
                 locale.render("lobby.navigator.server-status", playerLocale,
                         Placeholder.component("state", GameStateNames.render(locale, entry, playerLocale)),
-                        Placeholder.unparsed("players", String.valueOf(entry.players())),
-                        Placeholder.unparsed("max", String.valueOf(entry.maxPlayers())))));
+                        Placeholder.unparsed("players", Numbers.format(entry.players(), playerLocale)),
+                        Placeholder.unparsed("max", Numbers.format(entry.maxPlayers(), playerLocale)))));
         queueLine(playerLocale, QueueTarget.server(server.name())).ifPresent(lore::add);
         lore.add(Component.empty());
         lore.add(selectorHere ? locale.render("lobby.navigator.lobby-click", playerLocale)
@@ -300,8 +301,8 @@ public final class LobbyMenus {
         group.property("description").map(text -> locale.raw(text, playerLocale).equals(text)
                 ? locale.format(text) : locale.render(text, playerLocale)).ifPresent(lore::add);
         lore.add(locale.render("lobby.navigator.group-lore", playerLocale,
-                Placeholder.unparsed("online", String.valueOf(online)),
-                Placeholder.unparsed("joinable", String.valueOf(joinable))));
+                Placeholder.unparsed("online", Numbers.format(online, playerLocale)),
+                Placeholder.unparsed("joinable", Numbers.format(joinable, playerLocale))));
         if (!lobbyGroup) {
             queueLine(playerLocale, QueueTarget.group(group.name())).ifPresent(lore::add);
         }
@@ -335,7 +336,7 @@ public final class LobbyMenus {
             return Optional.empty();
         }
         return Optional.of(locale.render("lobby.navigator.queue", playerLocale,
-                Placeholder.unparsed("waiting", String.valueOf(waiting))));
+                Placeholder.unparsed("waiting", Numbers.format(waiting, playerLocale))));
     }
 
     private boolean queueShown() {
@@ -361,8 +362,8 @@ public final class LobbyMenus {
                         Placeholder.unparsed("level", String.valueOf(profile.getLevel()))))
                 .lore(locale.render("lobby.profile.level.lore", playerLocale,
                         Placeholder.component("bar", bar),
-                        Placeholder.unparsed("xp", String.valueOf(profile.getXp())),
-                        Placeholder.unparsed("max", String.valueOf(profile.xpForNextLevel()))))
+                        Placeholder.unparsed("xp", Numbers.format(profile.getXp(), playerLocale)),
+                        Placeholder.unparsed("max", Numbers.format(profile.xpForNextLevel(), playerLocale))))
                 .build();
     }
 

@@ -8,7 +8,7 @@ Grundregeln für alles, was hier entsteht:
 - Jedes Modul ist abschaltbar, damit PRISMARIN nie mit TAB, EssentialsX und Co. kämpft.
 - Texte verstehen MiniMessage, `&`-Farbcodes und Hex (`&#RRGGBB`). Platzhalter schreiben wir als `%name%`.
 - Plattformen: Paper (mit Purpur, Pufferfish) und Velocity. Folia und BungeeCord erst, wenn jemand danach fragt.
-- Lizenz MIT.
+- Lizenz GPL 3.0, Modul `api` und Beispiel-Plugin MIT.
 
 ## Übersicht
 

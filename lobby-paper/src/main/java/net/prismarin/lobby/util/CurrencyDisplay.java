@@ -11,6 +11,7 @@ import net.prismarin.api.economy.Currency;
 import net.prismarin.api.economy.EconomyService;
 import net.prismarin.api.locale.LocaleService;
 import net.prismarin.core.command.CurrencyNames;
+import net.prismarin.shared.text.Numbers;
 
 @Singleton
 public final class CurrencyDisplay {
@@ -44,7 +45,7 @@ public final class CurrencyDisplay {
         if (locale.raw(key, target).equals(key)) {
             key = keyPrefix + ".currency" + tail;
         }
-        String value = String.valueOf(amount);
+        String value = Numbers.format(amount, target);
         return locale.render(key, target,
                 Placeholder.unparsed("amount", value),
                 Placeholder.unparsed(currency.id(), value),

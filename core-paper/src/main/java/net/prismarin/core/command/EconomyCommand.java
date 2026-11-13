@@ -18,6 +18,7 @@ import net.prismarin.core.PrismarinCorePlugin;
 import net.prismarin.core.locale.PlayerLocales;
 import net.prismarin.core.permission.CorePermissions;
 import net.prismarin.shared.config.CoreConfig;
+import net.prismarin.shared.text.Numbers;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.Command;
@@ -118,7 +119,7 @@ public final class EconomyCommand implements TabExecutor {
                     sender.sendMessage(locale.render("economy.take-insufficient", senderLocale,
                             Placeholder.unparsed("player", targetName),
                             currencyResolver(parsed.currency(), senderLocale),
-                            Placeholder.unparsed("balance", String.valueOf(result.newBalance()))));
+                            Placeholder.unparsed("balance", Numbers.format(result.newBalance(), senderLocale))));
                 } else {
                     sender.sendMessage(locale.render("general.player-not-found", senderLocale,
                             Placeholder.unparsed("player", targetName)));
@@ -127,16 +128,16 @@ public final class EconomyCommand implements TabExecutor {
             }
             sender.sendMessage(locale.render(senderKey, senderLocale,
                     Placeholder.unparsed("player", targetName),
-                    Placeholder.unparsed("amount", String.valueOf(parsed.amount())),
+                    Placeholder.unparsed("amount", Numbers.format(parsed.amount(), senderLocale)),
                     currencyResolver(parsed.currency(), senderLocale),
-                    Placeholder.unparsed("balance", String.valueOf(result.newBalance()))));
+                    Placeholder.unparsed("balance", Numbers.format(result.newBalance(), senderLocale))));
             Player target = Bukkit.getPlayer(targetId);
             if (target != null) {
                 Locale targetLocale = PlayerLocales.of(target, profiles);
                 target.sendMessage(locale.render(targetKey, targetLocale,
-                        Placeholder.unparsed("amount", String.valueOf(parsed.amount())),
+                        Placeholder.unparsed("amount", Numbers.format(parsed.amount(), targetLocale)),
                         currencyResolver(parsed.currency(), targetLocale),
-                        Placeholder.unparsed("balance", String.valueOf(result.newBalance()))));
+                        Placeholder.unparsed("balance", Numbers.format(result.newBalance(), targetLocale))));
             }
         });
     }
@@ -156,7 +157,7 @@ public final class EconomyCommand implements TabExecutor {
             }
             sender.sendMessage(locale.render("economy.set-success", senderLocale,
                     Placeholder.unparsed("player", targetName),
-                    Placeholder.unparsed("amount", String.valueOf(parsed.amount())),
+                    Placeholder.unparsed("amount", Numbers.format(parsed.amount(), senderLocale)),
                     currencyResolver(parsed.currency(), senderLocale)));
         });
     }

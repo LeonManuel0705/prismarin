@@ -1,0 +1,13 @@
+package net.prismarin.shared.text;
+
+import java.util.Locale;
+
+public final class Numbers {
+
+    private Numbers() {
+    }
+
+    public static String format(long value, Locale locale) {
+        return String.format(locale == null ? Locale.ROOT : locale, "%,d", value);
+    }
+}

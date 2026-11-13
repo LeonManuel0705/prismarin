@@ -159,4 +159,4 @@ Add `depend: [PrismarinCore]` to your `plugin.yml`. The full list of services an
 
 * Source code and issues: [github.com/LeonManuel0705/prismarin](https://github.com/LeonManuel0705/prismarin)
 * API reference: [docs/api.md](https://github.com/LeonManuel0705/prismarin/blob/main/docs/api.md)
-* License: MIT
+* License: GPL 3.0

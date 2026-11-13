@@ -1,0 +1,87 @@
+PRISMARIN
+Copyright (C) 2026 Leon Manuel Töpper
+https://github.com/LeonManuel0705/prismarin
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License, version 3, as published by the Free
+Software Foundation, together with the additional terms below.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License in the file LICENSE for
+more details.
+
+
+Additional terms under section 7 of the GNU General Public License, version 3
+
+They apply when you convey (pass on or publish) PRISMARIN, a part of it or a
+modified version. A version you only run yourself needs none of this.
+
+1. Attribution, section 7 (b). Keep these notices: the first three lines of this
+   file (name, copyright, address of the project), the copyright header of the
+   source files you use, and the author entry "Leon Manuel Töpper" in the plugin
+   files you use (plugin.yml and velocity-plugin.json). You may add your own
+   name.
+
+2. Origin, section 7 (c). Modified versions must be marked in a reasonable way
+   as different from the original version, for example by another name or a
+   suffix in the version. The origin of PRISMARIN must not be misrepresented.
+
+
+Your own plugins, additional permission under section 7
+
+The public API consists of
+- the package net.prismarin.api,
+- the packages net.prismarin.core.api, net.prismarin.core.gui and
+  net.prismarin.lobby.api,
+- the class net.prismarin.core.CoreApi,
+each with everything below it, and of the exceptions its calls can end with. All
+other classes are internal, also when CoreApi hands them out.
+
+You may link or combine PRISMARIN with plugins that use its classes only through
+the public API (calling, implementing and extending them), and convey the
+result, together or separately. Those plugins can have any license, also a
+closed or commercial one, and need not publish their source code. PRISMARIN
+itself stays under the GNU General Public License. The same is true for plugins
+that use the commands, permissions, placeholders, plugin messages or files of
+PRISMARIN, or a service it offers through another plugin such as Vault.
+
+This does not cover copying code of PRISMARIN into a plugin, except the parts
+under the MIT License. Names, signatures and constants that the compiler takes
+over from the public API do not count as copying.
+
+This permission speaks for PRISMARIN only. Other software, such as the Paper
+API, has its own license.
+
+
+Parts under the MIT License
+
+The code in the folder "api" and the example plugin in the folder
+"example-paper" are licensed under the MIT License, see the LICENSE file in each
+of these folders, in the jars META-INF/licenses/prismarin-api.txt. The
+additional terms above do not apply to these parts. The code examples in the
+documentation can be used without any conditions.
+
+
+Libraries
+
+PrismarinCore.jar and PrismarinVelocity.jar contain open source libraries under
+their own licenses. They are listed in licenses/LIBRARIES.txt, in these two jars
+under META-INF/licenses. The Gradle wrapper in this repository is under the
+Apache License 2.0.
+
+
+Minecraft material
+
+Pictures in the folder "assets" that show Minecraft, and the faces of the
+default skins Steve and Alex, contain material that belongs to Mojang. It is not
+covered by the licenses above. PRISMARIN is not an official Minecraft product
+and is not approved by or associated with Mojang or Microsoft.
+
+
+Earlier versions
+
+Everything that was public before version 1.2.0, up to and including version
+1.1.2, was published under the MIT License and stays available under it. Version
+1.2.0, the commits that lead to it and everything after it are covered by this
+notice.

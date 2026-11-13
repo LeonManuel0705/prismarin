@@ -25,10 +25,12 @@ import net.prismarin.api.social.ClanRole;
 import net.prismarin.core.cosmetics.CosmeticPlaceholders;
 import net.prismarin.core.stats.StatPlaceholder;
 import net.prismarin.core.stats.StatPlaceholders;
+import net.prismarin.shared.text.Numbers;
 
 public final class PrismarinPlaceholders {
 
     private static final String DATA_PREFIX = "data_";
+    private static final String FORMATTED_SUFFIX = "_formatted";
     private static final String RANK_PREFIX = "rank_";
     private static final String REAL_RANK_PREFIX = "realrank_";
     private static final String CLAN_DATA_PREFIX = "clan_data_";
@@ -92,6 +94,9 @@ public final class PrismarinPlaceholders {
 
     public String resolve(UUID player, String params) {
         String key = params.toLowerCase(Locale.ROOT);
+        if (key.endsWith(FORMATTED_SUFFIX) && key.length() > FORMATTED_SUFFIX.length()) {
+            return formatted(player, resolve(player, key.substring(0, key.length() - FORMATTED_SUFFIX.length())));
+        }
         return switch (key) {
             case "brand" -> prismarin.branding().name();
             case "server" -> prismarin.serverId();
@@ -242,6 +247,17 @@ public final class PrismarinPlaceholders {
 
     private Locale numberLocale(UUID player) {
         return locale(player).orElse(Locale.ROOT);
+    }
+
+    private String formatted(UUID player, String raw) {
+        if (raw == null) {
+            return null;
+        }
+        try {
+            return Numbers.format(Long.parseLong(raw), numberLocale(player));
+        } catch (NumberFormatException e) {
+            return raw;
+        }
     }
 
     private String rankPart(String part, RankDisplay rank) {

@@ -20,6 +20,7 @@ import net.prismarin.core.locale.ConfiguredText;
 import net.prismarin.core.locale.PlayerLocales;
 import net.prismarin.shared.config.CoreConfig;
 import net.prismarin.shared.cosmetics.CosmeticCategory;
+import net.prismarin.shared.text.Numbers;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -81,7 +82,7 @@ public final class CosmeticTexts {
         if (locale.raw(key, target).equals(key)) {
             key = prefix + ".currency";
         }
-        String value = String.format(target, "%,d", amount);
+        String value = Numbers.format(amount, target);
         return locale.render(key, target, Placeholder.unparsed("amount", value),
                 Placeholder.component("currency", CurrencyNames.render(locale, Currency.of(currency), target)));
     }

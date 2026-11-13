@@ -24,6 +24,7 @@ import net.prismarin.lobby.LobbyPlugin;
 import net.prismarin.lobby.util.CurrencyDisplay;
 import net.prismarin.lobby.util.XpProgressBar;
 import net.prismarin.shared.config.CoreConfig;
+import net.prismarin.shared.text.Numbers;
 import org.bukkit.entity.Player;
 
 @Singleton
@@ -92,12 +93,12 @@ public final class LobbySidebarProvider implements SidebarProvider {
                     Placeholder.unparsed("level", String.valueOf(level))));
             lines.add(locale.render("lobby.sidebar.progress", playerLocale, player.getUniqueId(),
                     Placeholder.component("bar", bar),
-                    Placeholder.unparsed("xp", String.valueOf(xp)),
-                    Placeholder.unparsed("max", String.valueOf(max))));
+                    Placeholder.unparsed("xp", Numbers.format(xp, playerLocale)),
+                    Placeholder.unparsed("max", Numbers.format(max, playerLocale))));
         }
         lines.add(Component.empty());
         lines.add(locale.render("lobby.sidebar.online", playerLocale, player.getUniqueId(),
-                Placeholder.unparsed("online", String.valueOf(vanish.visibleCount(null)))));
+                Placeholder.unparsed("online", Numbers.format(vanish.visibleCount(null), playerLocale))));
         lines.add(Component.empty());
         lines.add(locale.render("lobby.sidebar.footer", playerLocale, player.getUniqueId()));
         return lines;

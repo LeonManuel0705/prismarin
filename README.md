@@ -235,4 +235,4 @@ Version 1.1.0 is the current release. On top of 1.0 it brings clans with roles a
 
 ## License
 
-MIT
+GPL 3.0 with the additional terms in [NOTICE](NOTICE), see [LICENSE](LICENSE). The `api` module and the example plugin are MIT.

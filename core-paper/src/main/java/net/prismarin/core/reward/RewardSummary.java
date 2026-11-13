@@ -23,6 +23,7 @@ import net.prismarin.core.command.CurrencyNames;
 import net.prismarin.core.cosmetics.CosmeticReward;
 import net.prismarin.core.cosmetics.CosmeticTexts;
 import net.prismarin.shared.config.CoreConfig;
+import net.prismarin.shared.text.Numbers;
 
 @Singleton
 public final class RewardSummary {
@@ -47,13 +48,13 @@ public final class RewardSummary {
             for (Map.Entry<String, Long> entry : reward.currencies().entrySet()) {
                 Optional<Currency> currency = economy.currency(entry.getKey());
                 currency.ifPresent(found -> parts.add(locale.render("reward.currency", language,
-                        Placeholder.unparsed("amount", String.format(language, "%,d", entry.getValue())),
+                        Placeholder.unparsed("amount", Numbers.format(entry.getValue(), language)),
                         Placeholder.component("currency", CurrencyNames.render(locale, found, language)))));
             }
         }
         if (config.systemEnabled(PrismarinSystems.LEVELS) && reward.xp() > 0L) {
             parts.add(locale.render("reward.xp", language,
-                    Placeholder.unparsed("amount", String.format(language, "%,d", reward.xp()))));
+                    Placeholder.unparsed("amount", Numbers.format(reward.xp(), language))));
         }
         if (config.systemEnabled(PrismarinSystems.LEVELS) && reward.levels() > 0) {
             parts.add(locale.render(reward.levels() == 1 ? "reward.level" : "reward.levels", language,

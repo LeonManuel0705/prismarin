@@ -96,6 +96,19 @@ class PrismarinPlaceholdersTest {
     }
 
     @Test
+    void formattedVariantsGroupDigitsInThePlayersLanguage() {
+        prismarin.economy().deposit(player, Currency.COINS, 12_440L).join();
+        PrismarinPlaceholders placeholders = new PrismarinPlaceholders(prismarin);
+        assertEquals("12480", placeholders.resolve(player, "balance"));
+        assertEquals("12.480", placeholders.resolve(player, "balance_formatted"));
+        assertEquals("12.480", placeholders.resolve(player, "balance_coins_formatted"));
+        assertEquals("7", placeholders.resolve(player, "balance_tokens_formatted"));
+        assertEquals("PRISMARIN", placeholders.resolve(player, "brand_formatted"));
+        assertNull(placeholders.resolve(player, "balance_gold_formatted"));
+        assertNull(placeholders.resolve(player, "_formatted"));
+    }
+
+    @Test
     void serverAndGroupCounts() {
         PrismarinPlaceholders placeholders = new PrismarinPlaceholders(prismarin);
         assertEquals("3", placeholders.resolve(null, "server_online_bw_1"));

@@ -543,6 +543,7 @@ New on top of the existing placeholders (`%prismarin_nick%`, `%prismarin_realnam
 | `%prismarin_rank_label%`, `_prefix`, `_suffix`, `_color`, `_weight` | rank as everyone sees it, prefix and suffix with `§` codes, colour as a `§` code |
 | `%prismarin_realrank_label%`, `_prefix`, `_suffix`, `_color`, `_weight` | the real rank, only show it to the player himself |
 | `%prismarin_data_<key>%` | value of a registered attribute, empty when it has none, unknown keys stay as they are |
+| `%prismarin_<placeholder>_formatted%` | any numeric placeholder with digit grouping in the player's language, for example `%prismarin_balance_formatted%` gives `12.480` in German and `12,480` in English; text values stay as they are |
 | `%rel_prismarin_rank_label%`, `_prefix`, `_suffix`, `_color`, `_weight` | real rank for the viewer himself and staff, otherwise the disguise |
 | `%rel_prismarin_world%` | world of the target, empty when the viewer cannot see him |
 | `%rel_prismarin_visible%` | whether the viewer can see the target (vanish) |

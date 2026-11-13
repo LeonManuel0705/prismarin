@@ -39,6 +39,7 @@ import net.prismarin.core.gui.MenuService;
 import net.prismarin.core.locale.PlayerLocales;
 import net.prismarin.shared.config.CoreConfig;
 import net.prismarin.shared.status.NetworkStatusService;
+import net.prismarin.shared.text.Numbers;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -169,8 +170,8 @@ public final class NetworkMenu {
         List<Component> lore = new ArrayList<>();
         lore.add(Component.empty());
         lore.add(locale.render("network.overview.players", target,
-                Placeholder.unparsed("players", String.valueOf(players)),
-                Placeholder.unparsed("max", String.valueOf(capacity))));
+                Placeholder.unparsed("players", Numbers.format(players, target)),
+                Placeholder.unparsed("max", Numbers.format(capacity, target))));
         lore.add(locale.render("network.overview.servers", target,
                 Placeholder.unparsed("online", String.valueOf(online)),
                 Placeholder.unparsed("total", String.valueOf(total))));
@@ -208,8 +209,8 @@ public final class NetworkMenu {
                     : locale.render("network.card.online", target);
             lore.add(locale.render("network.card.state", target, Placeholder.component("state", state)));
             lore.add(locale.render("network.card.players", target,
-                    Placeholder.unparsed("players", String.valueOf(entry.players())),
-                    Placeholder.unparsed("max", String.valueOf(entry.maxPlayers())),
+                    Placeholder.unparsed("players", Numbers.format(entry.players(), target)),
+                    Placeholder.unparsed("max", Numbers.format(entry.maxPlayers(), target)),
                     Placeholder.component("bar", bar(entry.players(), entry.maxPlayers(), color))));
             lore.add(entry.latencyMillis() >= 0
                     ? locale.render("network.card.ping", target,
@@ -220,8 +221,8 @@ public final class NetworkMenu {
                         Placeholder.unparsed("tps", String.format(Locale.ROOT, "%.1f", entry.tps())),
                         Placeholder.unparsed("mspt", String.format(Locale.ROOT, "%.1f", entry.mspt()))));
                 lore.add(locale.render("network.card.memory", target,
-                        Placeholder.unparsed("used", String.valueOf(entry.usedMemoryMb())),
-                        Placeholder.unparsed("max", String.valueOf(entry.maxMemoryMb()))));
+                        Placeholder.unparsed("used", Numbers.format(entry.usedMemoryMb(), target)),
+                        Placeholder.unparsed("max", Numbers.format(entry.maxMemoryMb(), target))));
                 lore.add(locale.render("network.card.uptime", target,
                         Placeholder.unparsed("uptime", UptimeFormat.compact(entry.uptimeSeconds()))));
             } else {
