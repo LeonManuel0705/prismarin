@@ -13,6 +13,9 @@ import net.prismarin.lobby.config.LocationsFile;
 import net.prismarin.lobby.extension.LobbyExtensions;
 import net.prismarin.lobby.extension.PaperLobbyService;
 import net.prismarin.lobby.item.LobbyItems;
+import net.prismarin.lobby.jumppad.JumpPadCommand;
+import net.prismarin.lobby.jumppad.JumpPads;
+import net.prismarin.lobby.jumppad.JumpPadsFile;
 import net.prismarin.lobby.leaderboard.LeaderboardCommand;
 import net.prismarin.lobby.leaderboard.LeaderboardDisplays;
 import net.prismarin.lobby.leaderboard.LeaderboardsFile;
@@ -36,6 +39,15 @@ import net.prismarin.lobby.npc.NpcClicks;
 import net.prismarin.lobby.npc.NpcListener;
 import net.prismarin.lobby.npc.NpcSkins;
 import net.prismarin.lobby.npc.PaperLobbyNpcService;
+import net.prismarin.lobby.parkour.PaperParkour;
+import net.prismarin.lobby.parkour.ParkourCommand;
+import net.prismarin.lobby.parkour.ParkourFile;
+import net.prismarin.lobby.parkour.ParkourHolograms;
+import net.prismarin.lobby.parkour.ParkourItems;
+import net.prismarin.lobby.parkour.ParkourListener;
+import net.prismarin.lobby.parkour.ParkourRewardLedger;
+import net.prismarin.lobby.parkour.ParkourStats;
+import net.prismarin.lobby.parkour.ParkourTracker;
 import net.prismarin.lobby.player.BuildModeService;
 import net.prismarin.lobby.player.LobbyPlayerSetup;
 import net.prismarin.lobby.player.LobbyVisibility;
@@ -48,6 +60,7 @@ import net.prismarin.lobby.sidebar.LobbySidebarProvider;
 import net.prismarin.lobby.util.ConfigText;
 import net.prismarin.lobby.util.CurrencyDisplay;
 import net.prismarin.lobby.world.LobbyWorlds;
+import net.prismarin.shared.platform.CoreServices;
 import org.bukkit.World;
 
 public final class LobbyModule extends AbstractModule {
@@ -93,6 +106,14 @@ public final class LobbyModule extends AbstractModule {
         bind(PaperLobbyService.class);
         bind(LeaderboardDisplays.class);
         bind(LeaderboardCommand.class);
+        bind(ParkourItems.class);
+        bind(ParkourStats.class);
+        bind(ParkourHolograms.class);
+        bind(PaperParkour.class);
+        bind(ParkourListener.class);
+        bind(ParkourCommand.class);
+        bind(JumpPads.class);
+        bind(JumpPadCommand.class);
         bind(ProfileEntries.class);
         bind(JoinMeEntries.class);
         bind(NpcClicks.class);
@@ -121,6 +142,30 @@ public final class LobbyModule extends AbstractModule {
     @Singleton
     LeaderboardsFile leaderboardsFile() {
         return LeaderboardsFile.load(plugin.getDataFolder().toPath().resolve(LeaderboardsFile.FILE_NAME));
+    }
+
+    @Provides
+    @Singleton
+    ParkourTracker parkourTracker() {
+        return new ParkourTracker(ParkourTracker.SYSTEM_CLOCK);
+    }
+
+    @Provides
+    @Singleton
+    ParkourFile parkourFile() {
+        return ParkourFile.load(plugin.getDataFolder().toPath().resolve(ParkourFile.FILE_NAME));
+    }
+
+    @Provides
+    @Singleton
+    ParkourRewardLedger parkourRewardLedger(CoreServices services) {
+        return new ParkourRewardLedger(services.documents(), System::currentTimeMillis);
+    }
+
+    @Provides
+    @Singleton
+    JumpPadsFile jumpPadsFile() {
+        return JumpPadsFile.load(plugin.getDataFolder().toPath().resolve(JumpPadsFile.FILE_NAME));
     }
 
     private String mainWorld() {

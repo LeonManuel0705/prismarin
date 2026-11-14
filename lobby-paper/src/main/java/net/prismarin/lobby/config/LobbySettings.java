@@ -46,10 +46,13 @@ public record LobbySettings(Map<String, Boolean> features, List<String> worlds, 
     public static final String NAVIGATOR_QUEUE = "navigator-queue";
     public static final String COSMETICS = "cosmetics";
     public static final String NPCS = "npcs";
+    public static final String PARKOUR = "parkour";
+    public static final String JUMP_PADS = "jump-pads";
 
     public static final List<String> ALL = List.of(NAVIGATOR, LOBBY_SELECTOR, PROFILE_MENU, PLAYER_HIDER,
             PREMIUM_LOBBY, CUSTOM_ITEMS, DOUBLE_JUMP, PROTECTION, VOID_TELEPORT, SPAWN_ON_JOIN, LOBBY_DISTRIBUTION,
-            SIDEBAR, JOIN_TITLE, NICK_TOOL, SILENT_LOBBY, LEADERBOARDS, NAVIGATOR_QUEUE, COSMETICS, NPCS);
+            SIDEBAR, JOIN_TITLE, NICK_TOOL, SILENT_LOBBY, LEADERBOARDS, NAVIGATOR_QUEUE, COSMETICS, NPCS, PARKOUR,
+            JUMP_PADS);
 
     public static final String NAVIGATOR_ITEM = "navigator";
     public static final String LOBBY_SELECTOR_ITEM = "lobby-selector";
@@ -551,6 +554,12 @@ public record LobbySettings(Map<String, Boolean> features, List<String> worlds, 
         comments.put("features.npcs", List.of(
                 "Clickable NPCs that send players to a server group, placed with /lobbynpc, see npcs.yml.",
                 "Nothing appears until an NPC is created."));
+        comments.put("features.parkour", List.of(
+                "Parkour courses built with /parkour, see parkour.yml. Nothing runs until a course has a start and",
+                "a finish. Best times, records and rewards need the stats module of PrismarinCore."));
+        comments.put("features.jump-pads", List.of(
+                "Jump pads placed with /jumppad and plate on block combinations, see jumppads.yml. The bundled",
+                "combination ships switched off, so nothing launches until you place or enable a pad."));
         comments.put("items.silent-lobby", List.of(
                 "Toggles the silent lobby. active-material shows while it is on, permission decides who gets it."));
         comments.put("custom-items", List.of(

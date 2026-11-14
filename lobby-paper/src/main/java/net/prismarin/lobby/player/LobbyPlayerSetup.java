@@ -6,6 +6,7 @@ import net.prismarin.core.essentials.FlightGrants;
 import net.prismarin.core.vanish.VanishService;
 import net.prismarin.lobby.config.LobbySettings;
 import net.prismarin.lobby.item.LobbyItems;
+import net.prismarin.lobby.parkour.ParkourTracker;
 import org.bukkit.GameMode;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
@@ -23,12 +24,14 @@ public final class LobbyPlayerSetup {
     private final VanishService vanish;
     private final FlightGrants grants;
     private final SilentLobbyService silent;
+    private final ParkourTracker parkour;
 
     @Inject
     public LobbyPlayerSetup(LobbySettings settings, LobbyItems items, PlayerHiderService hider,
                             BuildModeService buildMode, VanishService vanish, FlightGrants grants,
-                            SilentLobbyService silent) {
+                            SilentLobbyService silent, ParkourTracker parkour) {
         this.silent = silent;
+        this.parkour = parkour;
         this.settings = settings;
         this.items = items;
         this.hider = hider;
@@ -45,6 +48,9 @@ public final class LobbyPlayerSetup {
             player.setGameMode(GameMode.ADVENTURE);
         }
         restore(player);
+        if (parkour.running(player.getUniqueId())) {
+            return;
+        }
         if (settings.enabled(LobbySettings.DOUBLE_JUMP) && flightManaged(player)) {
             player.setAllowFlight(true);
         }
@@ -79,7 +85,7 @@ public final class LobbyPlayerSetup {
     }
 
     public void refreshItems(Player player) {
-        if (!buildMode.active(player)) {
+        if (!buildMode.active(player) && !parkour.running(player.getUniqueId())) {
             items.give(player, hider.hiding(player));
         }
     }

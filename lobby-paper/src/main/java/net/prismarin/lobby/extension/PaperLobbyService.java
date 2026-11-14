@@ -1,6 +1,7 @@
 package net.prismarin.lobby.extension;
 
 import com.google.inject.Inject;
+import com.google.inject.Provider;
 import com.google.inject.Singleton;
 import java.util.List;
 import java.util.Optional;
@@ -14,6 +15,8 @@ import net.prismarin.lobby.api.LobbyMenu;
 import net.prismarin.lobby.api.LobbyMenuEntry;
 import net.prismarin.lobby.api.LobbyNpcService;
 import net.prismarin.lobby.api.LobbyService;
+import net.prismarin.lobby.api.ParkourService;
+import net.prismarin.lobby.config.LobbySettings;
 import net.prismarin.lobby.menu.LobbyMenus;
 import net.prismarin.lobby.network.LobbyArrangement;
 import net.prismarin.lobby.network.LobbyDirectory;
@@ -22,6 +25,7 @@ import net.prismarin.lobby.network.LobbyTarget.ServerTarget;
 import net.prismarin.lobby.network.LobbyTarget.WorldTarget;
 import net.prismarin.lobby.network.LobbyTravel;
 import net.prismarin.lobby.npc.PaperLobbyNpcService;
+import net.prismarin.lobby.parkour.PaperParkour;
 import net.prismarin.lobby.player.LobbyPlayerSetup;
 import net.prismarin.lobby.world.LobbyWorlds;
 import org.bukkit.Location;
@@ -39,12 +43,16 @@ public final class PaperLobbyService implements LobbyService {
     private final LobbyPlayerSetup setup;
     private final LobbyExtensions extensions;
     private final PaperLobbyNpcService npcs;
+    private final LobbySettings settings;
+    private final Provider<PaperParkour> parkour;
 
     @Inject
     public PaperLobbyService(LobbyPlugin plugin, LobbyWorlds worlds, LobbyDirectory lobbies, LobbyTravel travel,
                              LobbyMenus menus, LobbyPlayerSetup setup, LobbyExtensions extensions,
-                             PaperLobbyNpcService npcs) {
+                             PaperLobbyNpcService npcs, LobbySettings settings, Provider<PaperParkour> parkour) {
         this.plugin = plugin;
+        this.settings = settings;
+        this.parkour = parkour;
         this.worlds = worlds;
         this.lobbies = lobbies;
         this.travel = travel;
@@ -138,6 +146,11 @@ public final class PaperLobbyService implements LobbyService {
     @Override
     public Optional<LobbyNpcService> npcs() {
         return npcs.running() ? Optional.of(npcs) : Optional.empty();
+    }
+
+    @Override
+    public Optional<ParkourService> parkour() {
+        return settings.enabled(LobbySettings.PARKOUR) ? Optional.of(parkour.get()) : Optional.empty();
     }
 
     private void refreshLobbyPlayers() {

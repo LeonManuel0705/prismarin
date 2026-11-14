@@ -9,12 +9,15 @@ import net.prismarin.core.scoreboard.SidebarManager;
 import net.prismarin.lobby.api.LobbyApi;
 import net.prismarin.lobby.api.LobbyNpcService;
 import net.prismarin.lobby.api.LobbyService;
+import net.prismarin.lobby.api.ParkourService;
 import net.prismarin.lobby.command.LobbyBuildCommand;
 import net.prismarin.lobby.command.SetSpawnCommand;
 import net.prismarin.lobby.command.SetVoidCommand;
 import net.prismarin.lobby.config.LobbySettings;
 import net.prismarin.lobby.config.LocationsFile;
 import net.prismarin.lobby.extension.PaperLobbyService;
+import net.prismarin.lobby.jumppad.JumpPadCommand;
+import net.prismarin.lobby.jumppad.JumpPads;
 import net.prismarin.lobby.leaderboard.LeaderboardCommand;
 import net.prismarin.lobby.leaderboard.LeaderboardDisplays;
 import net.prismarin.lobby.listener.DoubleJumpListener;
@@ -27,6 +30,8 @@ import net.prismarin.lobby.npc.LobbyNpcCommand;
 import net.prismarin.lobby.npc.LobbyNpcs;
 import net.prismarin.lobby.npc.NpcListener;
 import net.prismarin.lobby.npc.PaperLobbyNpcService;
+import net.prismarin.lobby.parkour.PaperParkour;
+import net.prismarin.lobby.parkour.ParkourCommand;
 import net.prismarin.lobby.player.PlayerHiderService;
 import net.prismarin.lobby.player.SilentLobbyService;
 import net.prismarin.lobby.cosmetics.CosmeticEntries;
@@ -46,6 +51,8 @@ public final class LobbyPlugin extends JavaPlugin {
     private Injector injector;
     private Subscription sidebar;
     private LeaderboardDisplays leaderboards;
+    private PaperParkour parkour;
+    private JumpPads jumpPads;
     private ProfileEntries profileEntries;
     private QueueBoard queues;
     private JoinMeEntries joinMeEntries;
@@ -90,6 +97,20 @@ public final class LobbyPlugin extends JavaPlugin {
         } else {
             removeCommand("leaderboard");
         }
+        if (settings.enabled(LobbySettings.PARKOUR)) {
+            parkour = injector.getInstance(PaperParkour.class);
+            parkour.start();
+            registerCommand("parkour", injector.getInstance(ParkourCommand.class));
+        } else {
+            removeCommand("parkour");
+        }
+        if (settings.enabled(LobbySettings.JUMP_PADS)) {
+            jumpPads = injector.getInstance(JumpPads.class);
+            jumpPads.start();
+            registerCommand("jumppad", injector.getInstance(JumpPadCommand.class));
+        } else {
+            removeCommand("jumppad");
+        }
         if (settings.enabled(LobbySettings.PROFILE_MENU)) {
             profileEntries = injector.getInstance(ProfileEntries.class);
             profileEntries.register();
@@ -128,6 +149,9 @@ public final class LobbyPlugin extends JavaPlugin {
         LobbyService lobby = injector.getInstance(PaperLobbyService.class);
         LobbyApi.register(lobby);
         getServer().getServicesManager().register(LobbyService.class, lobby, this, ServicePriority.Normal);
+        if (parkour != null) {
+            getServer().getServicesManager().register(ParkourService.class, parkour, this, ServicePriority.Normal);
+        }
         getLogger().info("Lobby features " + LobbySettings.ALL.stream().filter(settings::enabled).toList()
                 + " in worlds " + worlds.names());
         LocationsFile locations = injector.getInstance(LocationsFile.class);
@@ -162,6 +186,14 @@ public final class LobbyPlugin extends JavaPlugin {
         if (npcs != null) {
             npcs.stop();
             npcs = null;
+        }
+        if (parkour != null) {
+            parkour.stop();
+            parkour = null;
+        }
+        if (jumpPads != null) {
+            jumpPads.stop();
+            jumpPads = null;
         }
         LobbyApi.unregister();
         getServer().getServicesManager().unregisterAll(this);

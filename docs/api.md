@@ -977,6 +977,52 @@ Call `arenaNpc.unsubscribe()` in `onDisable`.
 | --- | --- | --- |
 | `LobbyNpcClickEvent(player, npc, click)` | the lobby server, main thread, when a player clicks an NPC | cancellable, before the actions of the NPC run. `click()` is `RIGHT_CLICK`, `LEFT_CLICK`, `SHIFT_RIGHT_CLICK` or `SHIFT_LEFT_CLICK`, `left()` and `sneaking()` say the same. Fires at most once per player and click cooldown, also for NPCs without actions |
 
+## Lobby parkour and jump pads
+
+The parkour courses and jump pads of PrismarinLobby (see [`lobby.md`](modules/lobby.md#parkour)) have their API in `net.prismarin.lobby.api`. Add `PrismarinLobby` to `depend` or `softdepend` and get the service through the lobby:
+
+```java
+LobbyApi.service().flatMap(LobbyService::parkour).ifPresent(parkour -> {
+    parkour.courses().forEach(course -> log(course.id() + " ready " + course.ready() + ", stat "
+            + course.bestTimeKey()));
+    parkour.run(player.getUniqueId()).ifPresent(run -> log(run.course() + " " + run.checkpoint() + "/"
+            + run.checkpoints() + " after " + run.elapsedMillis() + " ms"));
+    parkour.bestTime(player.getUniqueId(), "jungle").thenAccept(best -> best.ifPresent(this::show));
+    parkour.bestTimes("jungle", StatPeriod.WEEKLY, 10).thenAccept(this::showTop);
+    parkour.record("jungle").ifPresent(record -> log(record.name() + " " + record.value()));
+});
+prismarin.events().subscribe(ParkourStartEvent.class, event -> {
+    if (arenas.inQueue(event.player())) {
+        event.setCancelled(true);
+    }
+});
+prismarin.events().subscribe(ParkourFinishEvent.class, event -> {
+    if (event.courseRecord()) {
+        event.reward(event.reward().plus(Reward.currency("gems", 5L)));
+    }
+});
+prismarin.events().subscribe(JumpPadLaunchEvent.class, event -> event.velocity(event.velocity().multiply(1.5)));
+```
+
+`LobbyService.parkour()` is empty while the lobby feature `parkour` is off; the `ParkourService` is also in the `ServicesManager`. Best times are ordinary stats, so `prismarin.stats()` reads them as well: `parkour.<course>` (milliseconds, lowest first) and `parkour.<course>.completions`.
+
+| Call | What it does |
+|:---|:---|
+| `courses()`, `course(id)` | `ParkourCourseInfo(id, name, world, checkpoints, ready, hologram, fallY, firstReward, bestReward, bestCooldown, goals, bestTimeKey, completionsKey)`; `goals` are `ParkourGoal(timeMillis, reward)`, fastest first, `reachedBy(time)` says whether a time earns one |
+| `run(player)`, `running(player)` | `ParkourRunInfo(player, course, checkpoint, checkpoints, elapsedMillis, atStart)` of the active run |
+| `cancel(player)` | ends the run of the player with the reason `PLUGIN` (main thread) |
+| `bestTime(player, course)` | `CompletableFuture<OptionalLong>` with the best time in milliseconds, empty without a finish or without `modules.stats` |
+| `bestTimes(course, period, size)` | the fastest times of a period as `LeaderboardEntry` list, names with nicks like every top list |
+| `record(course)` | the course record known on this server |
+
+| Event | Fires | Notes |
+| --- | --- | --- |
+| `ParkourStartEvent(player, course, restart)` | the lobby backend, main thread, before a run starts or starts again | cancellable; `restart()` is true for the restart item, `/parkour restart` and the start plate after a checkpoint |
+| `ParkourCheckpointEvent(player, course, checkpoint, checkpoints, elapsedMillis)` | the lobby backend, main thread | a checkpoint was reached in order |
+| `ParkourFinishEvent` | the lobby backend, main thread, after the time and the reward claims were stored and before the reward is paid | `timeMillis()`, `previousBest()`, `personalBest()`, `courseRecord()`, `firstCompletion()`, `bestRewarded()` (`rewards.best` is in the payout, its cooldown was free), `reachedGoals()` (goal times this run reached for the first time, their rewards are in the payout); `reward()` and `reward(Reward)` read and replace the whole payout. Without `modules.stats` the best time flags are false and only time goals pay |
+| `ParkourCancelEvent(player, course, reason, elapsedMillis)` | the lobby backend, main thread | `reason`: `LEFT`, `FLIGHT`, `RIPTIDE`, `EFFECT` (a blocked potion effect), `GAMEMODE`, `TELEPORT`, `WORLD`, `DEATH`, `QUIT`, `OTHER_COURSE`, `COURSE_CHANGED`, `SHUTDOWN`, `PLUGIN` |
+| `JumpPadLaunchEvent(player, pad, kind, velocity)` | the lobby backend, main thread, before the launch | cancellable; `pad()` is the id of the pad or the combination, `kind()` `PLACED` or `BLOCKS`, `velocity()` returns a copy, `velocity(Vector)` replaces the launch |
+
 ## Message bus, locale and branding
 
 ```java
@@ -1037,6 +1083,7 @@ Subscribe with `prismarin.events().subscribe(Type.class, handler)` and keep the 
 | `CosmeticPurchaseEvent`, `CosmeticEquipEvent`, `CosmeticEffectEvent` (cancellable) | `cosmetics` | the backend, main thread, before the change or the effect |
 | `CosmeticUnlockedEvent`, `CosmeticUnequippedEvent` | `cosmetics` | the backend that stored the change |
 | `LobbyNpcClickEvent` (cancellable) | `net.prismarin.lobby.api` of PrismarinLobby | the lobby server, main thread, before the actions of the clicked NPC |
+| `ParkourStartEvent` (cancellable), `ParkourCheckpointEvent`, `ParkourFinishEvent`, `ParkourCancelEvent`, `JumpPadLaunchEvent` (cancellable) | `net.prismarin.lobby.api` (PrismarinLobby) | the lobby backend, main thread, see [Lobby parkour and jump pads](#lobby-parkour-and-jump-pads) |
 
 ## The example plugin
 

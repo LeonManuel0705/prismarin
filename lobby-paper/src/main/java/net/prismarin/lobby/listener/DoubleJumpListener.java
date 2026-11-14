@@ -6,6 +6,7 @@ import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
 import net.prismarin.core.essentials.FlightGrants;
 import net.prismarin.core.vanish.VanishService;
+import net.prismarin.lobby.parkour.ParkourTracker;
 import net.prismarin.lobby.world.LobbyWorlds;
 import org.bukkit.GameMode;
 import org.bukkit.Particle;
@@ -25,12 +26,14 @@ public final class DoubleJumpListener implements Listener {
     private final LobbyWorlds worlds;
     private final VanishService vanish;
     private final FlightGrants grants;
+    private final ParkourTracker parkour;
 
     @Inject
-    public DoubleJumpListener(LobbyWorlds worlds, VanishService vanish, FlightGrants grants) {
+    public DoubleJumpListener(LobbyWorlds worlds, VanishService vanish, FlightGrants grants, ParkourTracker parkour) {
         this.worlds = worlds;
         this.vanish = vanish;
         this.grants = grants;
+        this.parkour = parkour;
     }
 
     private boolean freeFlight(Player player) {
@@ -43,7 +46,7 @@ public final class DoubleJumpListener implements Listener {
         if (player.getGameMode() == GameMode.CREATIVE || player.getGameMode() == GameMode.SPECTATOR) {
             return;
         }
-        if (!worlds.isLobbyWorld(player.getWorld()) || freeFlight(player)) {
+        if (!worlds.isLobbyWorld(player.getWorld()) || freeFlight(player) || parkour.running(player.getUniqueId())) {
             return;
         }
         event.setCancelled(true);
@@ -68,7 +71,7 @@ public final class DoubleJumpListener implements Listener {
         if (player.getGameMode() == GameMode.CREATIVE || player.getGameMode() == GameMode.SPECTATOR) {
             return;
         }
-        if (!worlds.isLobbyWorld(player.getWorld())) {
+        if (!worlds.isLobbyWorld(player.getWorld()) || parkour.running(player.getUniqueId())) {
             return;
         }
         if (standsOnBlock(player)) {

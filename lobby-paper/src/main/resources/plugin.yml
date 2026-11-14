@@ -25,6 +25,14 @@ commands:
     usage: /lobbynpc <create|remove|move|list|skin|name|reload>
     aliases: [lnpc]
     permission: prismarin.lobby.npc
+  parkour:
+    description: Leaves or restarts a parkour run and shows best times, staff build courses with it.
+    usage: /parkour <leave|checkpoint|restart|top|create|setstart|addcheckpoint|setfinish|list|info|reload>
+  jumppad:
+    description: Places, removes and lists jump pads.
+    usage: /jumppad <create|remove|list|reload>
+    aliases: [jumppads]
+    permission: prismarin.lobby.jumppad
 permissions:
   prismarin.lobby.build:
     default: op
@@ -37,6 +45,10 @@ permissions:
   prismarin.lobby.leaderboard:
     default: op
   prismarin.lobby.npc:
+    default: op
+  prismarin.lobby.parkour.admin:
+    default: op
+  prismarin.lobby.jumppad:
     default: op
   prismarin.lobby.premium:
     default: false

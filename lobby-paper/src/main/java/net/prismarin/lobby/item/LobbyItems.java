@@ -383,7 +383,7 @@ public final class LobbyItems {
         return settings.item(id).slot();
     }
 
-    private ItemStack tag(ItemStack item, String id) {
+    public ItemStack tag(ItemStack item, String id) {
         item.editMeta(meta -> meta.getPersistentDataContainer().set(key, PersistentDataType.STRING, id));
         return item;
     }

@@ -50,4 +50,6 @@ public interface LobbyService {
     default Optional<LobbyNpcService> npcs() {
         return Optional.empty();
     }
+
+    Optional<ParkourService> parkour();
 }
