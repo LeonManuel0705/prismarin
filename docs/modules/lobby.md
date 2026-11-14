@@ -242,7 +242,7 @@ Feature `leaderboards` in the lobby `config.yml`, needs `modules.stats` of Prism
 | `/leaderboard remove <id>` | removes a board | same |
 | `/leaderboard list` | every board with stat, period, size and position | same |
 
-Aliases `/leaderboards` and `/lb`. Ids match `[a-z0-9][a-z0-9-]{0,31}`. Tab completion offers the actions, the ids, the stat keys of `stats.yml`, plugin definitions, the shared catalog and the featured stats of every game, the enabled periods and sizes.
+Aliases `/leaderboards` and `/lb`. Ids match `[a-z0-9][a-z0-9-]{0,31}`. The playtime of PrismarinCore is a stat as well: `/leaderboard create most-played playtime.total weekly` shows who played most this week, `playtime.<group>` one server group (see [`core-paper.md`](core-paper.md#playtime)). Tab completion offers the actions, the ids, the stat keys of `stats.yml`, plugin definitions, the shared catalog and the featured stats of every game, the enabled periods and sizes.
 
 ### How a board is shown
 

@@ -9,6 +9,8 @@ import net.prismarin.api.mention.MentionApi;
 import net.prismarin.api.mention.MentionService;
 import net.prismarin.api.moderation.ChatFilterService;
 import net.prismarin.api.moderation.ModerationApi;
+import net.prismarin.api.playtime.PlaytimeApi;
+import net.prismarin.api.playtime.PlaytimeService;
 import net.prismarin.api.reward.DailyRewardService;
 import net.prismarin.api.reward.RewardApi;
 import net.prismarin.api.staff.StaffModeApi;
@@ -26,6 +28,7 @@ import net.prismarin.core.gui.MenuService;
 import net.prismarin.core.gui.MenuStyle;
 import net.prismarin.core.level.PaperLevels;
 import net.prismarin.core.mention.MentionPreferences;
+import net.prismarin.core.playtime.PaperPlaytime;
 import net.prismarin.core.reward.PaperDailyRewards;
 import net.prismarin.core.scoreboard.SidebarManager;
 import net.prismarin.core.staff.PaperStaffModeService;
@@ -52,6 +55,7 @@ public final class PaperApis {
     private final Provider<PaperStats> stats;
     private final Provider<PaperDailyRewards> daily;
     private final Provider<MentionPreferences> mentions;
+    private final Provider<PaperPlaytime> playtime;
 
     @Inject
     public PaperApis(PrismarinCorePlugin plugin, ModuleState modules, PaperLevels levels,
@@ -59,7 +63,8 @@ public final class PaperApis {
                      Provider<SidebarManager> sidebar, Provider<TablistManager> tablist,
                      Provider<ChatDecorations> chat, Provider<PaperChatFilter> chatFilter, MenuService menus,
                      MenuStyle menuStyle, Provider<PaperStats> stats, Provider<PaperDailyRewards> daily,
-                     Provider<MentionPreferences> mentions) {
+                     Provider<MentionPreferences> mentions,
+                     Provider<PaperPlaytime> playtime) {
         this.plugin = plugin;
         this.modules = modules;
         this.levels = levels;
@@ -74,6 +79,7 @@ public final class PaperApis {
         this.stats = stats;
         this.daily = daily;
         this.mentions = mentions;
+        this.playtime = playtime;
     }
 
     public void register() {
@@ -122,6 +128,11 @@ public final class PaperApis {
             RewardApi.registerDaily(service);
             services.register(DailyRewardService.class, service, plugin, ServicePriority.Normal);
         }
+        if (modules.enabled(CoreModules.PLAYTIME)) {
+            PlaytimeService service = playtime.get();
+            PlaytimeApi.register(service);
+            services.register(PlaytimeService.class, service, plugin, ServicePriority.Normal);
+        }
         services.register(MenuService.class, menus, plugin, ServicePriority.Normal);
         services.register(MenuStyle.class, menuStyle, plugin, ServicePriority.Normal);
     }
@@ -134,5 +145,6 @@ public final class PaperApis {
         MentionApi.unregister();
         StatsApi.unregister();
         RewardApi.registerDaily(null);
+        PlaytimeApi.unregister();
     }
 }

@@ -1,6 +1,6 @@
 # PRISMARIN API
 
-Everything PRISMARIN does for a network is reachable from other plugins through the `:api` module: players, profiles, currencies, storage, stats and leaderboards, daily rewards, votes, friends, parties, nicks, chat mentions, reports, punishments, the chat filter, alt accounts, the audit log, maintenance, staff alerts, game states, the server queue and the server directory. A game plugin or an anticheat never needs its own database, its own nick handling or its own connection to the proxy.
+Everything PRISMARIN does for a network is reachable from other plugins through the `:api` module: players, profiles, currencies, storage, stats and leaderboards, playtime, daily rewards, votes, friends, parties, nicks, chat mentions, reports, punishments, the chat filter, alt accounts, the audit log, maintenance, staff alerts, game states, the server queue and the server directory. A game plugin or an anticheat never needs its own database, its own nick handling or its own connection to the proxy.
 
 This page lists every service, how to get it on Paper and on Velocity, the events, and short examples. The example plugin in [`example-paper`](../example-paper) uses most of it in small classes. Module details live in [`docs/modules`](modules).
 
@@ -70,7 +70,7 @@ depend: [PrismarinCore]
 Prismarin prismarin = PrismarinProvider.get();
 ```
 
-The same instances are registered in the Bukkit `ServicesManager`: `Prismarin`, `PlayerService`, `FriendService`, `PartyService`, `NickService` (when the nick module is on), `DataStorage`, `AuditService`, `MaintenanceService`, `NotificationService`, `ReportService`, `PunishmentTemplates`, `AltService`, `VoteService`, `QueueService`, `ChatFilterService` (when the chat filter module is on), `MentionService` (when `modules.mentions` is on), `StatsService` (when `modules.stats` is on) and `DailyRewardService` (when `modules.daily-rewards` is on).
+The same instances are registered in the Bukkit `ServicesManager`: `Prismarin`, `PlayerService`, `FriendService`, `PartyService`, `NickService` (when the nick module is on), `DataStorage`, `AuditService`, `MaintenanceService`, `NotificationService`, `ReportService`, `PunishmentTemplates`, `AltService`, `VoteService`, `QueueService`, `ChatFilterService` (when the chat filter module is on), `MentionService` (when `modules.mentions` is on), `StatsService` (when `modules.stats` is on), `PlaytimeService` (when `modules.playtime` is on) and `DailyRewardService` (when `modules.daily-rewards` is on).
 
 ```java
 NotificationService notifications = Bukkit.getServicesManager().load(NotificationService.class);
@@ -120,6 +120,7 @@ public final class MyPlugin {
 | `nicks()` | `Optional<NickService>` | when `modules.nick` is on | empty |
 | `mentions()` | `Optional<MentionService>` | when `modules.mentions` is on | empty |
 | `stats()` | `Optional<StatsService>` | when `modules.stats` is on | empty |
+| `playtime()` | `Optional<PlaytimeService>` | when `modules.playtime` (and `modules.stats`) is on | empty |
 | `dailyRewards()` | `Optional<DailyRewardService>` | when `modules.daily-rewards` is on | empty |
 | `votes()` | `Optional<VoteService>` | forwarded to the proxy | when `modules.votes` is on |
 | `queue()` | `Optional<QueueService>` | yes, forwarded to the proxy | when `modules.queue` is on |
@@ -270,6 +271,41 @@ Mirroring: when a source has no top lists of its own, every value it returns is 
 
 **3. Read a PlaceholderAPI placeholder.** For plugins without any API, `stats.yml` maps a stat to a placeholder (`stats.bedwars.wins.placeholder: "%bedwars_stats_wins%"`), see [`core-paper.md`](modules/core-paper.md#placeholderapi-stats). Only servers where that placeholder resolves write the value.
 
+## Playtime
+
+```java
+prismarin.playtime().ifPresent(playtime -> {
+    playtime.playtime(uuid).thenAccept(time -> log(time.total() + " s in total, " + time.weekly() + " s this week, "
+            + "most played " + time.topGroups(1).keySet()));
+    playtime.session(uuid).ifPresent(session -> log(session.playedSeconds() + " s on this server"));
+    if (playtime.afk(uuid)) {
+        skipRewardFor(uuid);
+    }
+    playtime.markActive(uuid);
+});
+prismarin.events().subscribe(AfkChangedEvent.class, event -> log(event.player() + " afk " + event.afk()));
+prismarin.events().subscribe(PlaytimeMilestoneEvent.class, event -> {
+    if (event.hours() >= 100) {
+        event.reward(event.reward().plus(Reward.currency("gems", 10)));
+    }
+});
+```
+
+Playtime is stored as stats in seconds: `PlaytimeService.TOTAL` (`playtime.total`) and one key per server group, `groupKey("bedwars")` gives `playtime.bedwars`. Leaderboards, ranks and weekly or monthly values therefore come from `stats()` like for every other stat: `stats.top(PlaytimeService.TOTAL, StatPeriod.WEEKLY, 10)` is the most played list of the week.
+
+| Call | What it does |
+|:---|:---|
+| `playtime(player)` | `Playtime(player, total, weekly, monthly, groups)` of any player from the stats, in seconds; for players on this server the time not written yet is included. `groups` maps the group part of the key (`bedwars` for `playtime.bedwars`) to its seconds, most played first, `topGroups(n)` cuts it |
+| `cached(player)` | the same without I/O for players on this server, used by placeholders |
+| `rank(player)` | place of the player in the all time list of `playtime.total` |
+| `session(player)` | `PlaytimeSession(player, startedAt, playedSeconds, afkSeconds, afk, lastActivity)` while the player is on this server; a server switch starts a new session |
+| `afk(player)`, `afkAfter()`, `countsAfk()` | AFK state on this server, the AFK time of `playtime.yml` (`Duration.ZERO` when off) and whether AFK time counts |
+| `markActive(player)` | counts as activity of the player, for input the server sees no event for; ends AFK |
+| `group()`, `groupKey(group)` | group of this server and the stat key of a group (empty when the group gives no key or `per-group` is off) |
+| `milestones()`, `reachedMilestones(player)` | the `PlaytimeMilestone(hours, reward)` of `playtime.yml` and the hours a player has reached |
+
+`PlaytimeMilestoneEvent` fires on the main thread once per player and milestone, after the milestone was stored as reached and before the reward is paid. `setCancelled(true)` pays nothing and the milestone stays reached, `reward(Reward)` replaces what is paid. `AfkChangedEvent(player, afk, idleMillis)` fires on the main thread when a player becomes AFK and when he is active again; `idleMillis` is the time since his last activity. Rewards of milestones reach custom reward handlers with the source `playtime` and the hours as detail. Details: [`core-paper.md`](modules/core-paper.md#playtime).
+
 ## Daily rewards
 
 ```java
@@ -306,7 +342,7 @@ Subscription crate = RewardApi.handlers().register("crate", (context, value) ->
         crates.give(context.player(), value, context.source()));
 ```
 
-A reward in `daily-rewards.yml` or `votes.yml` with `custom: {crate: vote}` calls the handler on the main thread of the server that hands it out. `RewardContext` holds the source (`daily` or `vote`), the player, the name, the streak and the detail (day of the cycle or vote service). Unknown ids are logged and skipped.
+A reward in `daily-rewards.yml`, `playtime.yml` or `votes.yml` with `custom: {crate: vote}` calls the handler on the main thread of the server that hands it out. `RewardContext` holds the source (`daily`, `playtime` or `vote`), the player, the name, the streak and the detail (day of the cycle, hours of the milestone or vote service). Unknown ids are logged and skipped.
 
 PRISMARIN registers the type `cosmetic` itself while `modules.cosmetics` is on: `custom: {cosmetic: angel-wings}` unlocks that cosmetic for the player (source `REWARD`) and tells him, a player who owns it already reads `cosmetics.unlocked-owned`. The default `daily-rewards.yml` gives the reward only cosmetic `streak-flame` at the 30 day milestone.
 
@@ -895,6 +931,7 @@ Subscribe with `prismarin.events().subscribe(Type.class, handler)` and keep the 
 | `StaffAlertEvent` | `admin` | the proxy |
 | `StatChangedEvent`, `StatRecordEvent` | `stats` | the server that changed the stat |
 | `DailyRewardClaimedEvent`, `DailyStreakBrokenEvent` | `reward` | the backend that paid the reward |
+| `AfkChangedEvent`, `PlaytimeMilestoneEvent` (cancellable) | `playtime` | the backend the player is on, main thread |
 | `VoteReceivedEvent` | `reward` | the proxy, relayed to backends with players |
 | `VoteRewardGivenEvent` | `reward` | the backend that handed the reward out |
 | `JoinMeCreatedEvent`, `JoinMeExpiredEvent` | `joinme` | the proxy, relayed to backends with players |

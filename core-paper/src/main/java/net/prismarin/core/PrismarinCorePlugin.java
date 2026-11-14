@@ -61,6 +61,8 @@ import net.prismarin.core.nick.NickManager;
 import net.prismarin.core.nick.RealnameCommand;
 import net.prismarin.core.nick.UnnickCommand;
 import net.prismarin.core.player.PaperPlayers;
+import net.prismarin.core.playtime.PaperPlaytime;
+import net.prismarin.core.playtime.PlaytimeCommand;
 import net.prismarin.core.profile.ConnectionListener;
 import net.prismarin.core.rank.MissingLuckPermsCommand;
 import net.prismarin.core.rank.RankCommand;
@@ -113,6 +115,7 @@ public final class PrismarinCorePlugin extends JavaPlugin {
     private NickManager nickManager;
     private PaperMentions mentions;
     private PaperStats stats;
+    private PaperPlaytime playtime;
     private PaperDailyRewards dailyRewards;
     private VoteRewards voteRewards;
     private PaperJoinMe joinMe;
@@ -242,6 +245,13 @@ public final class PrismarinCorePlugin extends JavaPlugin {
         } else {
             removeCommand("stats");
         }
+        if (modules.enabled(CoreModules.PLAYTIME)) {
+            playtime = injector.getInstance(PaperPlaytime.class);
+            playtime.start();
+            registerCommand("playtime", injector.getInstance(PlaytimeCommand.class));
+        } else {
+            removeCommand("playtime");
+        }
         if (modules.enabled(CoreModules.DAILY_REWARDS)) {
             dailyRewards = injector.getInstance(PaperDailyRewards.class);
             dailyRewards.start();
@@ -318,6 +328,9 @@ public final class PrismarinCorePlugin extends JavaPlugin {
         if (cosmetics != null) {
             PlatformApi.reloads().ifPresent(reloads -> reloads.register("cosmetics", cosmetics::reload));
         }
+        if (playtime != null) {
+            PlatformApi.reloads().ifPresent(reloads -> reloads.register("playtime", playtime::reload));
+        }
         CoreConfigComments.apply(getDataFolder().toPath().resolve("config.yml"));
         getLogger().info("Enabled as '" + config.serverId() + "' with systems " + prismarin.enabledSystems().stream()
                 .sorted().toList() + " and modules " + modules.enabledModules());
@@ -387,6 +400,10 @@ public final class PrismarinCorePlugin extends JavaPlugin {
         if (dailyRewards != null) {
             dailyRewards.stop();
             dailyRewards = null;
+        }
+        if (playtime != null) {
+            playtime.stop();
+            playtime = null;
         }
         if (stats != null) {
             stats.stop();

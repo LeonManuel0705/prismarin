@@ -32,6 +32,8 @@ import net.prismarin.api.nick.NickApi;
 import net.prismarin.api.nick.NickService;
 import net.prismarin.api.player.PlayerApi;
 import net.prismarin.api.player.PlayerService;
+import net.prismarin.api.playtime.PlaytimeApi;
+import net.prismarin.api.playtime.PlaytimeService;
 import net.prismarin.api.profile.ProfileService;
 import net.prismarin.api.reward.DailyRewardService;
 import net.prismarin.api.reward.RewardApi;
@@ -147,6 +149,10 @@ public interface Prismarin {
 
     default Optional<DailyRewardService> dailyRewards() {
         return RewardApi.daily();
+    }
+
+    default Optional<PlaytimeService> playtime() {
+        return PlaytimeApi.service();
     }
 
     default Optional<VoteService> votes() {

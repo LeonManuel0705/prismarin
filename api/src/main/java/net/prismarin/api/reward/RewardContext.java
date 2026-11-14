@@ -7,6 +7,7 @@ public record RewardContext(String source, UUID player, String name, int streak,
 
     public static final String DAILY = "daily";
     public static final String VOTE = "vote";
+    public static final String PLAYTIME = "playtime";
 
     public RewardContext {
         Objects.requireNonNull(source, "source");

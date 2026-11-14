@@ -16,8 +16,10 @@ import java.util.concurrent.Executors;
 import net.prismarin.api.Prismarin;
 import net.prismarin.api.brand.Branding;
 import net.prismarin.api.economy.Currency;
+import net.prismarin.api.playtime.PlaytimeApi;
 import net.prismarin.api.server.NetworkServer;
 import net.prismarin.api.server.ServerDirectory;
+import net.prismarin.core.playtime.FakePlaytime;
 import net.prismarin.shared.economy.DisabledEconomyService;
 import net.prismarin.shared.economy.EconomyServiceImpl;
 import net.prismarin.shared.event.SimpleEventBus;
@@ -134,5 +136,22 @@ class PrismarinPlaceholdersTest {
         assertEquals("running", placeholders.resolve(null, "server_state_bw_1"));
         assertEquals("unknown", placeholders.resolve(null, "server_state_bw_2"));
         assertEquals("1", placeholders.resolve(null, "group_joinable_bedwars"));
+    }
+
+    @Test
+    void playtimeReadsInThePlayersLanguage() {
+        PlaytimeApi.register(new FakePlaytime().total(player, 4_500L).session(player, 90L, false));
+        try {
+            PrismarinPlaceholders placeholders = new PrismarinPlaceholders(prismarin);
+            assertEquals("1 Std. 15 Min.", placeholders.resolve(player, "playtime"));
+            assertEquals("4500", placeholders.resolve(player, "playtime_seconds"));
+            assertEquals("4.500", placeholders.resolve(player, "playtime_seconds_formatted"));
+            assertEquals("1 Min.", placeholders.resolve(player, "playtime_session"));
+            assertEquals("false", placeholders.resolve(player, "afk"));
+        } finally {
+            PlaytimeApi.unregister();
+        }
+        assertNull(new PrismarinPlaceholders(prismarin).resolve(player, "playtime"));
+        assertNull(new PrismarinPlaceholders(prismarin).resolve(player, "afk"));
     }
 }

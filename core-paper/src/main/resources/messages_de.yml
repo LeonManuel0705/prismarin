@@ -373,6 +373,28 @@ stats:
     line: "<gray>%stat%:</gray> <white>%value%</white>"
     empty: "<gray>Noch keine Stats, spiel zuerst eine Runde.</gray>"
     click: "<color:#22D3EE>» Klick für alle Stats</color>"
+playtime:
+  usage: "%brand_prefix%Verwendung: <color:#22D3EE>/playtime [\\<Spieler>]</color></gray>"
+  header: "%brand_prefix%Spielzeit von <white>%player%</white></gray>"
+  total: "   <dark_gray>»</dark_gray> <gray>Gesamt:</gray> <white>%time%</white>%rank%"
+  rank: " <dark_gray>#%rank%</dark_gray>"
+  weekly: "   <dark_gray>»</dark_gray> <gray>Diese Woche:</gray> <white>%time%</white>"
+  monthly: "   <dark_gray>»</dark_gray> <gray>Dieser Monat:</gray> <white>%time%</white>"
+  session: "   <dark_gray>»</dark_gray> <gray>Diese Sitzung:</gray> <white>%time%</white> <dark_gray>auf %server%</dark_gray>"
+  next: "   <dark_gray>»</dark_gray> <gray>Nächster Meilenstein:</gray> <color:#FBBF24>%hours% Std.</color> <dark_gray>(noch %time%)</dark_gray>"
+  groups: " <dark_gray>◆</dark_gray> <b>Meistgespielt</b>"
+  group: "   <dark_gray>»</dark_gray> <gray>%group%:</gray> <white>%time%</white>"
+  none: "%brand_prefix%<white>%player%</white> hat noch keine Spielzeit.</gray>"
+  failed: "%error_prefix%Die Spielzeit konnte nicht geladen werden, bitte versuche es gleich noch einmal.</gray>"
+  milestone: "%success_prefix%Meilenstein erreicht: <color:#FBBF24>%hours% Std.</color> Spielzeit.</gray>"
+  time:
+    hours: "%hours% Std. %minutes% Min."
+    minutes: "%minutes% Min."
+    seconds: "%seconds% Sek."
+  stat:
+    game: "Spielzeit"
+    total: "Spielzeit"
+    group: "%group%-Spielzeit"
 daily:
   claimed: "%success_prefix%Tagesbelohnung abgeholt. Serie: <color:#FBBF24>%streak%</color> <dark_gray>(Tag %day% von %cycle%)</dark_gray></gray>"
   already: "%brand_prefix%Die heutige Belohnung hast du schon abgeholt. Die nächste gibt es in <color:#22D3EE>%time%</color>.</gray>"

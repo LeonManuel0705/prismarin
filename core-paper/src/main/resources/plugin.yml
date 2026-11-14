@@ -160,6 +160,10 @@ commands:
     description: Claims your daily reward.
     aliases: [dailyreward]
     permission: prismarin.command.daily
+  playtime:
+    description: Shows the playtime of you or another player.
+    usage: /playtime [player]
+    permission: prismarin.command.playtime
   joinme:
     description: Invites the network to your game or lists the open JoinMes.
     usage: /joinme [preview|list|cancel]
@@ -281,6 +285,10 @@ permissions:
   prismarin.command.stats.others:
     default: true
   prismarin.command.daily:
+    default: true
+  prismarin.command.playtime:
+    default: true
+  prismarin.command.playtime.others:
     default: true
   prismarin.command.joinme:
     default: true

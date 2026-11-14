@@ -68,6 +68,19 @@ class ModuleStateTest {
     }
 
     @Test
+    void playtimeGoesOffWithTheStatsModule() {
+        ModuleState state = ModuleState.compute(config(Map.of("stats", false), Map.of(), true), name -> false);
+        ModuleState both = ModuleState.compute(config(Map.of("stats", false, "playtime", false), Map.of(), true),
+                name -> false);
+
+        assertFalse(state.enabled(CoreModules.PLAYTIME));
+        assertEquals("it needs the stats module, which is off", state.disabledReasons().get(CoreModules.PLAYTIME));
+        assertEquals("it is switched off in config.yml", both.disabledReasons().get(CoreModules.PLAYTIME));
+        assertTrue(ModuleState.compute(config(Map.of(), Map.of(), true), name -> false)
+                .enabled(CoreModules.PLAYTIME));
+    }
+
+    @Test
     void otherCosmeticPluginsTakeOverTheCosmetics() {
         ModuleState state = ModuleState.compute(config(Map.of(), Map.of(), true), Set.of("UltraCosmetics")::contains);
         ModuleState own = ModuleState.compute(config(Map.of(), Map.of(), true), name -> false);

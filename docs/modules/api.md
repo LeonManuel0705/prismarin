@@ -29,7 +29,7 @@ net.prismarin.api
 │                            enabledSystems(), systemEnabled(name)
 │                            players, friends, parties, reports, punishmentTemplates, nicks, mentions, storage,
 │                            audit, maintenance, notifications, levels, vanish, staffMode, chatFilter, alts,
-│                            stats, dailyRewards, votes, queue
+│                            stats, playtime, dailyRewards, votes, queue
 │                            (Standardmethoden über die Halter unten)
 ├── PrismarinSystems         ECONOMY, LEVELS, NETWORK_STATUS
 ├── PrismarinProvider        get(), isAvailable(); register/unregister nur durch die Core-Plugins
@@ -100,6 +100,15 @@ net.prismarin.api
 │   ├── PlayerApi            holder behind Prismarin.players()
 │   ├── ServerChangedEvent   player switched or joined a server
 │   └── LocaleChangedEvent   chosen language changed
+├── playtime
+│   ├── PlaytimeService      playtime, cached, rank, session, afk, markActive, group, groupKey, milestones,
+│   │                        reachedMilestones, afkAfter, countsAfk; GAME, TOTAL
+│   ├── Playtime             Record (player, total, weekly, monthly, groups), group(id), topGroups(n), none()
+│   ├── PlaytimeSession      Record (player, startedAt, playedSeconds, afkSeconds, afk, lastActivity)
+│   ├── PlaytimeMilestone    Record (hours, reward), seconds(), reachedBy(seconds)
+│   ├── AfkChangedEvent      player became AFK or is active again
+│   ├── PlaytimeMilestoneEvent  cancellable, before the reward is paid, reward(...) replaces it
+│   └── PlaytimeApi          holder behind Prismarin.playtime()
 ├── profile
 │   ├── PlayerProfile        uuid, name, firstJoin, lastSeen, locale, balances je Currency, level, xp, settings,
 │   │                        progress(), addXp(amount, reason), setLevel(level, reason), setProgress(...)
@@ -126,7 +135,7 @@ net.prismarin.api
 ├── reward
 │   ├── RewardApi            Halter für DailyRewardService und VoteService, handlers()
 │   ├── Reward               Record (currencies, xp, levels, commands, messages, custom), EMPTY, plus(), Fabriken
-│   ├── RewardContext        Record (source daily/vote, player, name, streak, detail)
+│   ├── RewardContext        Record (source daily/vote/playtime, player, name, streak, detail)
 │   ├── RewardHandler, RewardHandlers  eigene Belohnungen per id, global()
 │   ├── DailyRewardService   status, cached, claim, reward(streak), cycle
 │   ├── DailyStatus, DailyClaim (Result CLAIMED/ALREADY_CLAIMED)
@@ -229,7 +238,7 @@ Both are platform neutral interfaces with the Paper implementation of `Prismarin
 
 ## Tests
 
-`StatModelTest`, `StatGameTest` (fallback names, game metadata, guessed formats, lambda sources), `PlayerProfileTest`, `CurrencyTest`, `BrandingTest`, `ViewerRulesTest`, `NetworkPlayerTest`, `PlayerAttributesTest`, `PlayerProfileProgressTest` (progress listener rules), `LevelProgressTest`, `VanishApiTest` (holders, toggle defaults, event level), `StorageNamesTest`, `TypedCollectionTest`, `NoticeTextTest`, `AdminModelTest`, `QueueTargetTest` (targets, ids, results).
+`StatModelTest`, `StatGameTest` (fallback names, game metadata, guessed formats, lambda sources), `PlayerProfileTest`, `CurrencyTest`, `BrandingTest`, `ViewerRulesTest`, `NetworkPlayerTest`, `PlayerAttributesTest`, `PlayerProfileProgressTest` (progress listener rules), `LevelProgressTest`, `VanishApiTest` (holders, toggle defaults, event level), `StorageNamesTest`, `TypedCollectionTest`, `NoticeTextTest`, `AdminModelTest`, `QueueTargetTest` (targets, ids, results), `PlaytimeModelTest` (group order, milestones, events, holder).
 
 ## JoinMe and skin faces
 

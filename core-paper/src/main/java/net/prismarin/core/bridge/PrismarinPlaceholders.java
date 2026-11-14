@@ -23,6 +23,8 @@ import net.prismarin.api.social.Clan;
 import net.prismarin.api.social.ClanMember;
 import net.prismarin.api.social.ClanRole;
 import net.prismarin.core.cosmetics.CosmeticPlaceholders;
+import net.prismarin.core.playtime.PlaytimeDuration;
+import net.prismarin.core.playtime.PlaytimePlaceholders;
 import net.prismarin.core.stats.StatPlaceholder;
 import net.prismarin.core.stats.StatPlaceholders;
 import net.prismarin.shared.text.Numbers;
@@ -156,6 +158,11 @@ public final class PrismarinPlaceholders {
                     .map(service -> new StatPlaceholders(service, this::numberLocale).resolve(player, key))
                     .orElse(null);
         }
+        if (PlaytimePlaceholders.candidate(key)) {
+            return prismarin.playtime()
+                    .map(service -> new PlaytimePlaceholders(service, this::duration).resolve(player, key))
+                    .orElse(null);
+        }
         if (key.startsWith(DAILY_PREFIX)) {
             return daily(player, key.substring(DAILY_PREFIX.length()));
         }
@@ -247,6 +254,10 @@ public final class PrismarinPlaceholders {
 
     private Locale numberLocale(UUID player) {
         return locale(player).orElse(Locale.ROOT);
+    }
+
+    private String duration(UUID player, long seconds) {
+        return text.apply(PlaytimeDuration.render(prismarin.locale(), seconds, numberLocale(player)));
     }
 
     private String formatted(UUID player, String raw) {

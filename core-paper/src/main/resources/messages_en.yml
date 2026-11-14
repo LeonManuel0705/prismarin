@@ -373,6 +373,28 @@ stats:
     line: "<gray>%stat%:</gray> <white>%value%</white>"
     empty: "<gray>No stats yet, play a round first.</gray>"
     click: "<color:#22D3EE>» Click for all stats</color>"
+playtime:
+  usage: "%brand_prefix%Usage: <color:#22D3EE>/playtime [\\<player>]</color></gray>"
+  header: "%brand_prefix%Playtime of <white>%player%</white></gray>"
+  total: "   <dark_gray>»</dark_gray> <gray>All time:</gray> <white>%time%</white>%rank%"
+  rank: " <dark_gray>#%rank%</dark_gray>"
+  weekly: "   <dark_gray>»</dark_gray> <gray>This week:</gray> <white>%time%</white>"
+  monthly: "   <dark_gray>»</dark_gray> <gray>This month:</gray> <white>%time%</white>"
+  session: "   <dark_gray>»</dark_gray> <gray>This session:</gray> <white>%time%</white> <dark_gray>on %server%</dark_gray>"
+  next: "   <dark_gray>»</dark_gray> <gray>Next milestone:</gray> <color:#FBBF24>%hours%h</color> <dark_gray>(%time% to go)</dark_gray>"
+  groups: " <dark_gray>◆</dark_gray> <b>Most played</b>"
+  group: "   <dark_gray>»</dark_gray> <gray>%group%:</gray> <white>%time%</white>"
+  none: "%brand_prefix%<white>%player%</white> has no playtime yet.</gray>"
+  failed: "%error_prefix%The playtime could not be loaded, please try again.</gray>"
+  milestone: "%success_prefix%Milestone reached: <color:#FBBF24>%hours%h</color> of playtime.</gray>"
+  time:
+    hours: "%hours%h %minutes%m"
+    minutes: "%minutes%m"
+    seconds: "%seconds%s"
+  stat:
+    game: "Playtime"
+    total: "Playtime"
+    group: "%group% playtime"
 daily:
   claimed: "%success_prefix%Daily reward claimed. Streak: <color:#FBBF24>%streak%</color> <dark_gray>(day %day% of %cycle%)</dark_gray></gray>"
   already: "%brand_prefix%You already claimed today's reward. The next one is ready in <color:#22D3EE>%time%</color>.</gray>"

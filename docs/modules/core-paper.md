@@ -785,6 +785,75 @@ Values of pull sources and placeholder stats show up here too: tracked players a
 
 Classes: `stats/PaperStats`, `StatsSettings`, `StatsCommand`, `StatsArguments`, `StatsView` (grouping, featured stats, game list and pages), `StatTexts` (game name and colour, a fixed palette for games without one), `StatPlaceholder`, `StatPlaceholders`, `PlaceholderStats` (reading placeholder stats), `StatSyncSchedule`; `bridge/PlaceholderApiStatResolver` (only loaded with PlaceholderAPI); `locale/ConfiguredText` renders a text that may be a message key or MiniMessage. Tests: `StatsSettingsTest`, `StatsViewTest` (grouping, order, featured, paging, game list), `StatsArgumentsTest`, `StatPlaceholderTest`, `StatPlaceholdersTest` (also pull sources), `PlaceholderStatsTest` (parsing, missing plugins, no overwrite from servers without the plugin), `StatSyncScheduleTest`, `StatsMessagesTest`.
 
+## Playtime
+
+Module `playtime` in `config.yml`, on by default. It needs the `stats` module: with stats off it is off as well and the log says `Module playtime is off because it needs the stats module, which is off`. With the module off there is no `/playtime`, no playtime placeholder, no `playtime.yml` and `Prismarin.playtime()` is empty.
+
+`PaperPlaytime` counts the time the players on this server actually play and adds it to two stats every `interval-seconds`: `playtime.total` and, with `per-group`, `playtime.<group>` for the group of this server in `servers.yml` (`playtime.lobby`, `playtime.bedwars`; a server missing from `servers.yml` counts as `default`). Both are ordinary stats in seconds with the format `duration`, so `/stats`, the weekly and monthly totals, ranks, the `%prismarin_stat_...%` and `%prismarin_top_...%` placeholders, the lobby profile (`playtime.total` has `in-profile`) and the lobby leaderboards show playtime without any setup. The game `playtime` (icon `CLOCK`, order 5) features `playtime.total`. Names come from the language files: `playtime.stat.game` and `playtime.stat.total` as message keys, the group stats as `playtime.stat.group` with the group's `display-name` (or its id) filled in for every language; `stats.yml` can override all of them like any other stat. A group id is turned into a key part with lower case letters, digits and dashes (`Bed_Wars` becomes `playtime.bed-wars`); a group called `total` gets no stat of its own and counts into `playtime.total` only.
+
+### How the time is counted
+
+- A session starts when a player joins this server and ends when he leaves it. A server switch ends the session on the old server and starts a new one on the next.
+- Every server counts only the players on it, so nobody is counted twice. The counted time is kept in milliseconds; every `interval-seconds` the whole seconds go out as one `increment` per key on the virtual thread executor, the rest waits for the next write. A player who leaves is written at once. A write that fails is kept and written with the next interval. On shutdown every open session is written and the plugin waits up to 10 seconds for it, before the storage closes.
+- A player counts as AFK once `afk-minutes` pass without activity: walking, swimming or flying (not while riding), turning the head, chat, commands, clicks on blocks, entities, items and inventories, sneaking and changing the hotbar slot. Teleports and pressure plates do not count. The time from that moment until the next activity is AFK time and is not counted unless `count-afk: true`, the minutes before it are. `activity.*` switches single kinds off, for example `move: false` against AFK pools that push players around.
+- With `MONGO` or `MYSQL` storage every server increments the same documents, so `playtime.total` is the playtime in the whole network and `playtime.<group>` the time per group. With `LOCAL` or `SQLITE` each server has its own stats, the numbers then only cover this server.
+
+### `playtime.yml`
+
+Written with comments on the first start, missing keys are added on every start, mistakes are logged and replaced by the default. A file that cannot be read at all stays as it is and the defaults are used (`playtime.yml could not be read, using the defaults: ...` in the log). `/prismarin reload` reloads it (the part `playtime`), a changed interval restarts the timer.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `interval-seconds` | `60` | 10 to 3600, how often the counted time of the players on this server is written |
+| `afk-minutes` | `5` | 0 to 1440 minutes without activity until a player counts as AFK; `0` never marks anyone |
+| `count-afk` | `false` | `true` counts the AFK time as playtime too |
+| `per-group` | `true` | one stat per server group next to the total; `false` writes `playtime.total` only |
+| `activity.move`, `.look`, `.chat`, `.commands`, `.interact` | `true` | which kinds of activity end or prevent AFK |
+| `command.top-groups` | `3` | 0 to 20 groups under "Most played" in `/playtime`, `0` hides the list |
+| `milestones.<hours>` | `1`: 100, `10`: 500, `50`: 1500, `100`: 3000 of `economy.primary` | reward when the total playtime reaches this many whole hours; `milestones: {}` turns them off |
+
+A milestone reward is written exactly like in `daily-rewards.yml`: `currencies`, `xp`, `levels`, `commands` (run by the console, `%player%`, `%uuid%`, `%hours%` and `%source%` replaced), `message` or `messages` and `custom`. `RewardGranter` pays it, so currencies need `systems.economy` and XP and levels `systems.levels`, like the daily rewards; commands, messages and custom rewards always run. The player reads `playtime.milestone` with the reward lines of `reward.*`.
+
+### Milestones
+
+Milestones are checked after every write and once on join: every milestone the total has reached and that is not stored for the player yet is due, several crossed at once are given lowest first, and a milestone added later is given to everyone past it the next time they play. They are only handed out while the player is on a server, leaving never pays one. Each milestone is given once per player: the reached hours are stored in the document `playtime-milestones/<uuid>` (hours and when) and claimed with one atomic `DocumentStore.update`, the same locking as the daily rewards, so two servers that cross the same milestone at the same moment pay it once. With `LOCAL` or `SQLITE` every server keeps its own list. The marks are not kept in the profile settings: a profile is saved as a whole and a server switch can load it on the new server before the old one saved it, so a mark written there could get lost and the reward paid again. A stat key would show up in `/stats` and the leaderboards. `/prismarin migrate` moves the collection along.
+
+### `/playtime`
+
+| Command | Effect | Permission |
+| --- | --- | --- |
+| `/playtime` | your playtime: all time with the rank, this week, this month, this session on this server, the next milestone and the most played groups | `prismarin.command.playtime` (`true`) |
+| `/playtime <player>` | the same for another player; the session only while he is on this server and you can see him | `prismarin.command.playtime.others` (`true`, like `/stats <player>`, which shows the same numbers) |
+
+Durations read like `12 Std. 5 Min.` or `12h 5m` (`playtime.time.hours`, `.minutes`, `.seconds`, numbers grouped in the viewer's language). The weekly and monthly lines only show while the period is on in `stats.yml`. The values include the seconds of players on this server that are not written yet. The typed name resolves like every PRISMARIN command; a nicked player the viewer may not unmask shows as "has no playtime yet" under the nick, as in `/stats`. Texts under `playtime.*` (`usage`, `header`, `total`, `rank`, `weekly`, `monthly`, `session`, `next`, `groups`, `group`, `none`, `failed`, `milestone`, `time.*`, `stat.*`).
+
+### Leaderboards
+
+The playtime stats work with every leaderboard of the lobby. A floating "most played this week" board for the top 10:
+
+```
+/leaderboard create most-played playtime.total weekly 10
+```
+
+Leave out `weekly` for all time, use `monthly` for the month or `playtime.bedwars` for one group. The title is the stat name (`playtime.stat.total`, "Spielzeit" or "Playtime"), the values use the `duration` format (`152:30:12`); a custom `title` in `leaderboards.yml` replaces the title. The same lists are available as `%prismarin_top_playtime.total_weekly_1_name%` and `%prismarin_top_playtime.total_weekly_1_value%`.
+
+### PlaceholderAPI
+
+| Placeholder | Value |
+| --- | --- |
+| `%prismarin_playtime%` | total playtime in the player's language, `12 Std. 5 Min.`, including the seconds not written yet |
+| `%prismarin_playtime_seconds%` | the same total in seconds (`%prismarin_playtime_seconds_formatted%` groups the digits) |
+| `%prismarin_playtime_session%` | playtime of the current session on this server, in the player's language |
+| `%prismarin_afk%` | `true` while the player is AFK, otherwise `false` |
+
+They answer for players on this server and are unknown while the module is off. Everything else comes from the stat placeholders: `%prismarin_stat_playtime.total%` (stored value as `152:30:12`), `..._weekly`, `..._monthly`, `..._raw` (seconds), `..._rank` and `%prismarin_stat_playtime.<group>%`.
+
+### API and events
+
+`PaperPlaytime` is the `PlaytimeService` behind `Prismarin.playtime()` and in the `ServicesManager` (see [`api.md`](../api.md#playtime)). `AfkChangedEvent(player, afk, idleMillis)` fires on the main thread when a player becomes AFK and when he is active again, not when he leaves. `PlaytimeMilestoneEvent` fires on the main thread once per player and milestone, after the milestone was stored and before it is paid; cancelling it pays nothing (the milestone still counts as reached), `reward(...)` replaces the reward. Nothing visible changes for AFK players, no tab list tag and no message.
+
+Classes: `playtime/PaperPlaytime` (listener, timers, service), `PlaytimeCommand`, `PlaytimeSettings`, `ActivityTracker` (sessions, AFK and the counted time, with an injectable clock), `PlaytimeMilestones` (due and next milestone), `MilestoneLedger`, `PlaytimeKeys`, `PlaytimeDuration`, `PlaytimePlaceholders`; `CoreModule` provides `PlaytimeSettings`, `ModuleState` ties the module to `stats`. Tests: `ActivityTrackerTest` (AFK, interval accounting, quit, rejoin, failed writes, clock jumps), `PlaytimeMilestonesTest`, `MilestoneLedgerTest`, `PlaytimeSettingsTest` (defaults, own values, mistakes, a broken file), `PlaytimeKeysTest`, `PlaytimeDurationTest`, `PlaytimePlaceholdersTest`, `PlaytimeMessagesTest`, `ModuleStateTest`, `PrismarinPlaceholdersTest`.
+
 ## Daily rewards
 
 Module `daily-rewards` in `config.yml`; it steps aside when DailyRewards or DailyRewardsPlus is installed (`compatibility.auto-detect`). `PaperDailyRewards` is the `DailyRewardService` behind `Prismarin.dailyRewards()`.

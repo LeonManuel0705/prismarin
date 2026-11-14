@@ -29,11 +29,12 @@ public final class CoreModules {
     public static final String QUEUE = "queue";
     public static final String JOINME = "joinme";
     public static final String COSMETICS = "cosmetics";
+    public static final String PLAYTIME = "playtime";
 
     public static final List<String> ALL = List.of(CHAT, MENTIONS, TABLIST, SIDEBAR, JOIN_MESSAGES, ECONOMY_COMMANDS,
             NETWORK_MENU, PLAY_COMMAND, VANISH, MUTE_ENFORCEMENT, NETEXEC, VAULT, PLACEHOLDER_API, LEVEL_COMMANDS,
             RANK_COMMANDS, NICK, ESSENTIALS, CHAT_FILTER, STATS, DAILY_REWARDS, VOTE_REWARDS, QUEUE, JOINME,
-            COSMETICS);
+            COSMETICS, PLAYTIME);
 
     private CoreModules() {
         throw new AssertionError();

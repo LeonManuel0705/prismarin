@@ -27,6 +27,9 @@ public final class ModuleState {
             CoreModules.NETWORK_MENU, PrismarinSystems.NETWORK_STATUS,
             CoreModules.PLAY_COMMAND, PrismarinSystems.NETWORK_STATUS);
 
+    private static final Map<String, String> REQUIRED_MODULES = Map.of(
+            CoreModules.PLAYTIME, CoreModules.STATS);
+
     private final Map<String, String> disabled;
 
     private ModuleState(Map<String, String> disabled) {
@@ -51,6 +54,12 @@ public final class ModuleState {
                         .findFirst()
                         .ifPresent(plugin -> disabled.put(module, plugin + " is installed"
                                 + " (set compatibility.auto-detect to false to keep it)"));
+            }
+        }
+        for (String module : CoreModules.ALL) {
+            String required = REQUIRED_MODULES.get(module);
+            if (required != null && !disabled.containsKey(module) && disabled.containsKey(required)) {
+                disabled.put(module, "it needs the " + required + " module, which is off");
             }
         }
         return new ModuleState(disabled);

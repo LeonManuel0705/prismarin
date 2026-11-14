@@ -37,6 +37,7 @@ import net.prismarin.core.nick.NickSettings;
 import net.prismarin.core.nick.NickStore;
 import net.prismarin.core.permission.PermissionSnapshots;
 import net.prismarin.core.player.PaperPlayerService;
+import net.prismarin.core.playtime.PlaytimeSettings;
 import net.prismarin.core.rank.DefaultRankFormatProvider;
 import net.prismarin.core.rank.ExternalRankFormatProvider;
 import net.prismarin.core.rank.LuckPermsRankFormatProvider;
@@ -181,6 +182,13 @@ public final class CoreModule extends AbstractModule {
     @Singleton
     DailyRewardSettings dailyRewardSettings() {
         return DailyRewardSettings.load(dataDirectory().resolve(DailyRewardSettings.FILE_NAME));
+    }
+
+    @Provides
+    @Singleton
+    PlaytimeSettings playtimeSettings(CoreConfig config) {
+        return PlaytimeSettings.load(dataDirectory().resolve(PlaytimeSettings.FILE_NAME),
+                config.primaryCurrency().id());
     }
 
     @Provides
