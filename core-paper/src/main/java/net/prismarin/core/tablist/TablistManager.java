@@ -135,13 +135,11 @@ public final class TablistManager implements TablistService {
             if (team == null) {
                 team = board.registerNewTeam(key);
             }
-            List<Component> prefixes = new ArrayList<>(contributors.collect(
-                    contributor -> contributor.prefix(viewer, target)));
-            prefixes.add(ranks.prefix(target));
             List<Component> suffixes = new ArrayList<>();
             suffixes.add(ranks.suffix(target));
             suffixes.addAll(contributors.collect(contributor -> contributor.suffix(viewer, target)));
-            team.prefix(DisplayParts.prefix(prefixes));
+            team.prefix(DisplayParts.prefix(contributors.collect(contributor -> contributor.prefix(viewer, target)),
+                    ranks.prefix(target), contributors.collect(contributor -> contributor.afterRank(viewer, target))));
             team.suffix(DisplayParts.suffix(suffixes));
             team.color(ranks.nameColor(target));
             if (!team.hasEntry(target.getName())) {

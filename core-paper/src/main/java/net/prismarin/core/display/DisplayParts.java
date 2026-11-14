@@ -1,5 +1,6 @@
 package net.prismarin.core.display;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -26,6 +27,14 @@ public final class DisplayParts {
             return Component.empty();
         }
         return joined(visible).append(Component.space());
+    }
+
+    public static Component prefix(List<Component> before, Component rank, List<Component> afterRank) {
+        List<Component> parts = new ArrayList<>(before.size() + afterRank.size() + 1);
+        parts.addAll(before);
+        parts.add(rank);
+        parts.addAll(afterRank);
+        return prefix(parts);
     }
 
     public static Component suffix(List<Component> parts) {

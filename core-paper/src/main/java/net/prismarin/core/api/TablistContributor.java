@@ -18,6 +18,10 @@ public interface TablistContributor {
         return Component.empty();
     }
 
+    default Component afterRank(Player viewer, Player target) {
+        return Component.empty();
+    }
+
     default Component suffix(Player viewer, Player target) {
         return Component.empty();
     }

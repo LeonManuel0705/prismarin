@@ -44,6 +44,18 @@ class DisplayPartsTest {
     }
 
     @Test
+    void partsAfterTheRankSitBetweenRankAndName() {
+        Component rank = Component.text("Admin");
+
+        assertEquals("[Clan] Admin [Pro] ", plain(DisplayParts.prefix(List.of(Component.text("[Clan]")), rank,
+                List.of(Component.text("[Pro]")))));
+        assertEquals("Admin ", plain(DisplayParts.prefix(List.of(), rank, List.of(Component.empty()))));
+        assertEquals(rank.append(Component.space()), DisplayParts.prefix(List.of(), rank, List.of()));
+        assertEquals("[Pro] ", plain(DisplayParts.prefix(List.of(), Component.empty(),
+                List.of(Component.text("[Pro]")))));
+    }
+
+    @Test
     void linesAppendBelowTheBase() {
         Component base = Component.text("Header");
 

@@ -28,9 +28,8 @@ public final class ChatDecorations implements ChatService {
     }
 
     public Component prefix(Player source, Audience viewer, Component rankPrefix) {
-        List<Component> parts = new ArrayList<>(decorators.collect(decorator -> decorator.prefix(source, viewer)));
-        parts.add(rankPrefix);
-        return DisplayParts.prefix(parts);
+        return DisplayParts.prefix(decorators.collect(decorator -> decorator.prefix(source, viewer)), rankPrefix,
+                decorators.collect(decorator -> decorator.afterRank(source, viewer)));
     }
 
     public Component suffix(Player source, Audience viewer, Component rankSuffix) {

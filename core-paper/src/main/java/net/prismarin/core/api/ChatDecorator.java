@@ -11,6 +11,10 @@ public interface ChatDecorator {
         return Component.empty();
     }
 
+    default Component afterRank(Player source, Audience viewer) {
+        return Component.empty();
+    }
+
     default Component suffix(Player source, Audience viewer) {
         return Component.empty();
     }
