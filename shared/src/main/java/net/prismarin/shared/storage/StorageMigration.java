@@ -1,16 +1,11 @@
 package net.prismarin.shared.storage;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import net.prismarin.api.economy.Currency;
 import net.prismarin.api.profile.PlayerProfile;
 
 public final class StorageMigration {
-
-    public static final List<String> COLLECTIONS = List.of("names", "punishments", "reports", "audit", "maintenance",
-            "player-stats", "stat-catalog", "daily-rewards", "vote-players", "vote-queue");
 
     public record Result(int profiles, int balances, int documents) {
     }
@@ -35,9 +30,7 @@ public final class StorageMigration {
             profiles++;
         }
         int documents = 0;
-        List<String> collections = new ArrayList<>(COLLECTIONS);
-        collections.addAll(PluginCollections.in(source.documents()));
-        for (String collection : collections) {
+        for (String collection : source.documents().collections()) {
             for (Map.Entry<String, String> entry : source.documents().entries(collection).entrySet()) {
                 target.documents().save(collection, entry.getKey(), entry.getValue());
                 documents++;

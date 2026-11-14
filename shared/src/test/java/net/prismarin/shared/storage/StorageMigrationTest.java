@@ -48,4 +48,26 @@ class StorageMigrationTest {
             assertEquals(Optional.of("{\"id\":\"abc\"}"), sqlite.documents().find("punishments", "abc"));
         }
     }
+
+    @Test
+    void movesEveryCollectionOfTheSourceIncludingOnesAddedLater() {
+        try (ProfileStorage json = ProfileStorage.create(config(CoreConfig.StorageMode.LOCAL), directory);
+             ProfileStorage sqlite = ProfileStorage.create(config(CoreConfig.StorageMode.SQLITE), directory)) {
+            json.documents().save("clans", "c1", "{\"name\":\"Hero\"}");
+            json.documents().save("cosmetics", "p1", "{\"owned\":[\"halo\"]}");
+            json.documents().save("friends", "p1", "{\"friends\":[]}");
+            json.documents().save("nick-claims", "n1", "{\"owner\":\"p1\"}");
+            json.documents().save("alt-accounts", "a1", "{\"accounts\":[]}");
+            json.documents().save("presence", "p1", "{\"online\":false}");
+            json.documents().save(PluginCollections.physical("bedwars", "maps"), "m1", "{\"name\":\"Castle\"}");
+
+            StorageMigration.Result result = StorageMigration.run(json, sqlite);
+
+            assertEquals(7, result.documents());
+            assertEquals(json.documents().collections(), sqlite.documents().collections());
+            assertEquals(Optional.of("{\"owned\":[\"halo\"]}"), sqlite.documents().find("cosmetics", "p1"));
+            assertEquals(Optional.of("{\"name\":\"Castle\"}"),
+                    sqlite.documents().find(PluginCollections.physical("bedwars", "maps"), "m1"));
+        }
+    }
 }

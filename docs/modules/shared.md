@@ -240,7 +240,7 @@ Tests: `StatUpdatesTest` (also mirroring), `TopListTest`, `StatPeriodsTest`, `Do
 - `reward/DailySchedule`: cycle, days, default and milestones.
 - `reward/VoteLedger`: `vote-players/<uuid>` and `vote-queue/<id>`, counting, queueing, claiming by uuid and name with expiry, limit and size budget, pruning (`VoteLedgerTest`).
 - `reward/VoteRules`: site rewards and milestones; `RewardConfig` reads and writes rewards from YAML; `RewardPlaceholders` fills `%name%` in commands and texts.
-- `StorageMigration` moves `player-stats`, `daily-rewards`, `vote-players` and `vote-queue` along with the other core collections.
+- `StorageMigration` copies profiles, balances and every document collection the source store has (`DocumentStore#collections()`), so friends, clans, cosmetics, nicks, alt tracking, stats, rewards, votes and plugin `ext_` collections all move along, including collections added in later versions.
 - `network/RemoteVotes`: the backend's `VoteService`, claims in batches of `RemoteDispatcher.CLAIM_BATCH` (`RemoteVotesTest`); `NetworkEvents` relays `VoteReceivedEvent` as `vote-received`.
 
 ## JoinMe and skin faces
