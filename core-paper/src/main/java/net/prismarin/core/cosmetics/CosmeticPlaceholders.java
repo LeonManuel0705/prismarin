@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BiFunction;
+import java.util.function.Function;
+import net.kyori.adventure.text.Component;
 import net.prismarin.api.admin.NoticeText;
 import net.prismarin.api.cosmetics.Cosmetic;
 import net.prismarin.api.cosmetics.CosmeticService;
@@ -14,22 +16,37 @@ public final class CosmeticPlaceholders {
 
     public static final String COUNT_PREFIX = "cosmetics_";
     public static final String SLOT_PREFIX = "cosmetic_";
+    public static final String TAG = "tag";
     private static final String ID_SUFFIX = "_id";
     private static final String RARITY_SUFFIX = "_rarity";
 
     private final CosmeticService service;
     private final BiFunction<UUID, NoticeText, String> text;
+    private final Function<Component, String> component;
 
-    public CosmeticPlaceholders(CosmeticService service, BiFunction<UUID, NoticeText, String> text) {
+    public CosmeticPlaceholders(CosmeticService service, BiFunction<UUID, NoticeText, String> text,
+                                Function<Component, String> component) {
         this.service = service;
         this.text = text;
+        this.component = component;
     }
 
     public static boolean candidate(String key) {
-        return key.startsWith(COUNT_PREFIX) || key.startsWith(SLOT_PREFIX);
+        return TAG.equals(key) || key.startsWith(COUNT_PREFIX) || key.startsWith(SLOT_PREFIX);
+    }
+
+    public static boolean relational(String key) {
+        return TAG.equals(key);
+    }
+
+    public static String unavailable(String key) {
+        return TAG.equals(key) ? "" : null;
     }
 
     public String resolve(UUID player, String key) {
+        if (TAG.equals(key)) {
+            return tag(player, null);
+        }
         if (key.startsWith(COUNT_PREFIX)) {
             return count(player, key.substring(COUNT_PREFIX.length()));
         }
@@ -49,7 +66,8 @@ public final class CosmeticPlaceholders {
         if (slot.isEmpty()) {
             return null;
         }
-        Optional<Cosmetic> worn = player == null ? Optional.empty() : service.equipped(player, slot.get());
+        Optional<Cosmetic> worn = player == null ? Optional.empty() : service.equipped(player, slot.get())
+                .filter(cosmetic -> !slot.get().tag() || service.tag(player).isPresent());
         if (worn.isEmpty()) {
             return "";
         }
@@ -60,6 +78,14 @@ public final class CosmeticPlaceholders {
                     .map(rarity -> text.apply(player, rarity.name())).orElse(cosmetic.rarity());
             default -> text.apply(player, cosmetic.name());
         };
+    }
+
+    public String resolveRelational(UUID viewer, UUID target, String key) {
+        return relational(key) ? tag(target, viewer) : null;
+    }
+
+    private String tag(UUID player, UUID viewer) {
+        return player == null ? "" : service.tag(player, viewer).map(component).orElse("");
     }
 
     private String count(UUID player, String part) {

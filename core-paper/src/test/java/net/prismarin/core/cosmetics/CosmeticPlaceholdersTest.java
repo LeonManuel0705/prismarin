@@ -7,6 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Map;
 import java.util.UUID;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.prismarin.api.admin.NoticeText;
 import net.prismarin.api.cosmetics.Cosmetic;
 import net.prismarin.api.cosmetics.CosmeticHat;
@@ -14,6 +17,7 @@ import net.prismarin.api.cosmetics.CosmeticParticles;
 import net.prismarin.api.cosmetics.CosmeticRarity;
 import net.prismarin.api.cosmetics.CosmeticSlot;
 import net.prismarin.api.cosmetics.CosmeticSource;
+import net.prismarin.api.cosmetics.CosmeticTag;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -34,7 +38,8 @@ class CosmeticPlaceholdersTest {
                 .add(Cosmetic.hat("secret", "Secret", CosmeticHat.item("tnt")).withHidden(true));
         cosmetics.rarities.add(new CosmeticRarity("rare", NoticeText.of(Map.of("en", "Rare", "de", "Selten")),
                 0x38BDF8, 1));
-        placeholders = new CosmeticPlaceholders(cosmetics, (viewer, text) -> text.template(null));
+        placeholders = new CosmeticPlaceholders(cosmetics, (viewer, text) -> text.template(null),
+                component -> "<" + PlainTextComponentSerializer.plainText().serialize(component) + ">");
     }
 
     @Test
@@ -66,6 +71,42 @@ class CosmeticPlaceholdersTest {
         assertEquals("false", placeholders.resolve(player, "cosmetics_hidden"));
         cosmetics.hideOthers(player, true);
         assertEquals("true", placeholders.resolve(player, "cosmetics_hidden"));
+    }
+
+    @Test
+    void theTagIsItsTextAndStaysHiddenWhileNicked() {
+        UUID viewer = UUID.randomUUID();
+        cosmetics.add(Cosmetic.tag("pro-tag", "Pro", CosmeticTag.of("[Pro]")));
+        cosmetics.unlock(player, "pro-tag", CosmeticSource.PURCHASE);
+        cosmetics.equip(player, "pro-tag");
+        cosmetics.tags.put(player, Component.text("[Pro]", NamedTextColor.AQUA));
+
+        assertEquals("<[Pro]>", placeholders.resolve(player, "tag"));
+        assertEquals("<[Pro]>", placeholders.resolveRelational(viewer, player, "tag"));
+        assertEquals("Pro", placeholders.resolve(player, "cosmetic_tag"));
+        assertEquals("pro-tag", placeholders.resolve(player, "cosmetic_tag_id"));
+
+        cosmetics.nicked.add(player);
+
+        assertEquals("", placeholders.resolve(player, "tag"));
+        assertEquals("", placeholders.resolveRelational(viewer, player, "tag"));
+        assertEquals("<[Pro]>", placeholders.resolveRelational(player, player, "tag"));
+        assertEquals("", placeholders.resolve(player, "cosmetic_tag"));
+        assertEquals("", placeholders.resolve(player, "cosmetic_tag_id"));
+        assertEquals("", placeholders.resolve(player, "cosmetic_tag_rarity"));
+    }
+
+    @Test
+    void withoutATagThePlaceholderIsEmpty() {
+        assertEquals("", placeholders.resolve(player, "tag"));
+        assertEquals("", placeholders.resolve(null, "tag"));
+        assertEquals("", placeholders.resolveRelational(UUID.randomUUID(), player, "tag"));
+        assertNull(placeholders.resolveRelational(player, player, "cosmetic_trail"));
+        assertTrue(CosmeticPlaceholders.candidate("tag"));
+        assertTrue(CosmeticPlaceholders.relational("tag"));
+        assertFalse(CosmeticPlaceholders.relational("cosmetic_tag"));
+        assertEquals("", CosmeticPlaceholders.unavailable("tag"));
+        assertNull(CosmeticPlaceholders.unavailable("cosmetics_owned"));
     }
 
     @Test

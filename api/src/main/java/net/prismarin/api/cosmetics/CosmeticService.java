@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import net.kyori.adventure.text.Component;
 import net.prismarin.api.event.Subscription;
 
 public interface CosmeticService {
@@ -31,6 +32,12 @@ public interface CosmeticService {
     boolean owns(UUID player, String id);
 
     Optional<Cosmetic> equipped(UUID player, CosmeticSlot slot);
+
+    Optional<Component> tag(UUID player, UUID viewer);
+
+    default Optional<Component> tag(UUID player) {
+        return tag(player, null);
+    }
 
     CompletableFuture<CosmeticResult> purchase(UUID player, String id);
 

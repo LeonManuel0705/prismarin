@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -115,6 +116,49 @@ class CosmeticModelTest {
         assertEquals(CosmeticHat.PLAYER_HEAD, new CosmeticHat("", "abc").material());
         assertTrue(CosmeticHat.head("abc").head());
         assertEquals("glass", CosmeticHat.item("minecraft:GLASS").material());
+    }
+
+    @Test
+    void tagsAreTextsInTheirOwnSlot() {
+        Cosmetic explorer = Cosmetic.tag("explorer-tag", "Explorer",
+                CosmeticTag.of(Map.of("en", "[Explorer]", "de", "[Entdecker]"))).withPrice("coins", 600);
+
+        assertTrue(CosmeticSlot.TAG.builtIn());
+        assertTrue(CosmeticSlot.TAG.tag());
+        assertFalse(CosmeticSlot.TAG.effect());
+        assertFalse(CosmeticSlot.TAG.continuous());
+        assertFalse(CosmeticSlot.TAG.hat());
+        assertFalse(CosmeticSlot.HAT.tag());
+        assertEquals(CosmeticSlot.TAG, explorer.slot());
+        assertEquals("[Entdecker]", explorer.tag().orElseThrow().text().template(Locale.GERMAN));
+        assertEquals("[Explorer]", explorer.tag().orElseThrow().text().template(Locale.FRENCH));
+        assertTrue(explorer.particles().isEmpty());
+        assertTrue(explorer.hat().isEmpty());
+        assertTrue(explorer.purchasable());
+        assertTrue(Cosmetic.hat("crown", null, CosmeticHat.item("golden_helmet")).tag().isEmpty());
+        assertEquals("[GG]", CosmeticTag.of("[GG]").text().template(null));
+    }
+
+    @Test
+    void aTagNeedsOneLineOfTextAndTheTagSlot() {
+        assertThrows(IllegalArgumentException.class, () -> CosmeticTag.of(" "));
+        assertThrows(IllegalArgumentException.class, () -> CosmeticTag.of("[One]\n[Two]"));
+        assertThrows(IllegalArgumentException.class, () -> CosmeticTag.of("[One]<BR>[Two]"));
+        assertThrows(IllegalArgumentException.class, () -> CosmeticTag.of(Map.of("de", "[Eins]<newline>")));
+        assertThrows(IllegalArgumentException.class, () -> CosmeticTag.of("[One]<br/>[Two]"));
+        assertEquals("<b><brand_primary>[Pro]</b>",
+                CosmeticTag.of("<b><brand_primary>[Pro]</b>").text().template(null));
+        assertThrows(NullPointerException.class, () -> new CosmeticTag(null));
+        IllegalArgumentException particles = assertThrows(IllegalArgumentException.class, () -> new Cosmetic("pro",
+                CosmeticSlot.TRAIL, null, null, null, null, null, null, false, 0, CosmeticTag.of("[Pro]")));
+        IllegalArgumentException text = assertThrows(IllegalArgumentException.class, () -> Cosmetic.particles("pro",
+                CosmeticSlot.TAG, null, CosmeticParticles.of("point", "flame")));
+        IllegalArgumentException item = assertThrows(IllegalArgumentException.class, () -> new Cosmetic("pro",
+                CosmeticSlot.HAT, null, null, null, null, null, null, false, 0, CosmeticTag.of("[Pro]")));
+
+        assertTrue(particles.getMessage().contains("the slot trail needs particles"), particles.getMessage());
+        assertTrue(text.getMessage().contains("a tag needs a text"), text.getMessage());
+        assertTrue(item.getMessage().contains("a hat needs an item"), item.getMessage());
     }
 
     @Test

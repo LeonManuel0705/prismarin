@@ -127,7 +127,7 @@ public final class MyPlugin {
 | `announcements()` | `Optional<AnnouncementService>` | empty | when `modules.announcements` is on: the timed announcements and the choice of every player |
 | `joinMe()` | `Optional<JoinMeService>` | when `modules.joinme` is on: the command side, handlers, calls to the proxy | when `modules.joinme` is on: the JoinMes, cooldowns and broadcast |
 | `skinFaces()` | `Optional<SkinFaces>` | when `modules.joinme` is on | when `modules.joinme` is on |
-| `cosmetics()` | `Optional<CosmeticService>` | when `modules.cosmetics` is on: catalogue, ownership, menus, particles, hats, effects | empty |
+| `cosmetics()` | `Optional<CosmeticService>` | when `modules.cosmetics` is on: catalogue, ownership, menus, particles, hats, effects, tags | empty |
 | `storage()` | `DataStorage` | yes | yes |
 | `audit()` | `AuditService` | yes | yes |
 | `maintenance()` | `Optional<MaintenanceService>` | forwarded to the proxy | when `maintenance` or `server-maintenance` is on |
@@ -356,6 +356,7 @@ prismarin.cosmetics().ifPresent(cosmetics -> {
     cosmetics.equip(uuid, "angel-wings");
     cosmetics.unequip(uuid, CosmeticSlot.HAT);
     cosmetics.equipped(uuid, CosmeticSlot.AURA).ifPresent(aura -> log(aura.id()));
+    cosmetics.tag(target, viewer).ifPresent(tag -> hologram.line(viewer, tag));
 
     cosmetics.enable(CosmeticSlot.TRAIL);
     cosmetics.setAutomatic(CosmeticSlot.KILL_EFFECT, false);
@@ -379,6 +380,7 @@ prismarin.events().subscribe(CosmeticEffectEvent.class, event -> event.setCancel
 | `slots()`, `rarities()`, `rarity(id)` | categories that are switched on and have cosmetics, in menu order; rarities with colour and order |
 | `load(player)`, `cached(player)` | `PlayerCosmetics(player, owned, equipped, hidesOthers)` from the storage, the cache holds players on this server |
 | `owns(player, id)`, `equipped(player, slot)` | owned in the storage or through a permission (`permission` of the cosmetic or `prismarin.cosmetics.all`), the worn cosmetic of a slot |
+| `tag(player, viewer)`, `tag(player)` | the tag a player on this server shows to that viewer, rendered in the viewer's language: empty without tag, where the category is not active, and while the player is nicked unless the viewer is the player himself or holds `prismarin.nick.realname`. Without a viewer (`null` or `tag(player)`) it is the tag as everyone sees it, in the player's own language. Any thread, answered from memory |
 | `purchase(player, id)` | checks ownership, fires `CosmeticPurchaseEvent`, withdraws the price, stores the cosmetic and pays back when storing fails or another server was faster |
 | `unlock(player, id[, source])`, `revoke(player, id)` | give or take away without money; revoking takes it off too |
 | `equip(player, id)`, `unequip(player, slot)` | one cosmetic per slot, the old one comes off; fires `CosmeticEquipEvent` before and `CosmeticUnequippedEvent` after |
@@ -393,7 +395,7 @@ prismarin.events().subscribe(CosmeticEffectEvent.class, event -> event.setCancel
 | `effectEntity(uuid)`, `CosmeticApi.effectEntity(uuid)` | `true` for squids, sheep, items, fireworks, displays and lightning of cosmetic effects; game plugins that count mobs or entities skip them |
 | `registerEffectKind(kind, effect)` | an effect kind of your own, see below |
 
-Every call that changes something returns `CosmeticResult(status, cosmetic, missing)` with `DONE`, `UNKNOWN`, `CATEGORY_OFF`, `NOT_OWNED`, `ALREADY_OWNED`, `ALREADY_EQUIPPED`, `NOT_EQUIPPED`, `NOT_FOR_SALE` (no price, unknown currency or economy off), `NOT_ENOUGH_MONEY` (`missing` is the difference in the cosmetic's currency), `CANCELLED` or `FAILED`. Ownership, the worn cosmetics and the viewer setting are one document `cosmetics/<uuid>` that every change updates atomically, so with `MONGO`, `MYSQL` or `MARIADB` they count on every server. Built in slots (`CosmeticSlot`): `TRAIL` (particles while walking), `AURA` (particles while standing, while walking too when no trail is worn), `HAT` (head slot), and the effect slots `PROJECTILE_TRAIL` (follows the projectiles a player shoots or throws, by itself), `KILL_EFFECT` (plays where his victim fell, by itself) and `WIN_EFFECT` (through `playEffect` or `/cosmetics play`, because Bukkit has no win event). A game that wants to decide itself, for example only final kills, switches the automatic trigger off with `setAutomatic(slot, false)` or `triggers.<slot>.auto: false` and plays the effect through the API; a game without code adds `cosmetics play {player} win-effect` to the commands it runs for winners (see [`core-paper.md`](modules/core-paper.md#win-effects-without-code)).
+Every call that changes something returns `CosmeticResult(status, cosmetic, missing)` with `DONE`, `UNKNOWN`, `CATEGORY_OFF`, `NOT_OWNED`, `ALREADY_OWNED`, `ALREADY_EQUIPPED`, `NOT_EQUIPPED`, `NOT_FOR_SALE` (no price, unknown currency or economy off), `NOT_ENOUGH_MONEY` (`missing` is the difference in the cosmetic's currency), `CANCELLED` or `FAILED`. Ownership, the worn cosmetics and the viewer setting are one document `cosmetics/<uuid>` that every change updates atomically, so with `MONGO`, `MYSQL` or `MARIADB` they count on every server. Built in slots (`CosmeticSlot`): `TRAIL` (particles while walking), `AURA` (particles while standing, while walking too when no trail is worn), `HAT` (head slot), `TAG` (a title next to the name in chat, the tab list and the name tag), and the effect slots `PROJECTILE_TRAIL` (follows the projectiles a player shoots or throws, by itself), `KILL_EFFECT` (plays where his victim fell, by itself) and `WIN_EFFECT` (through `playEffect` or `/cosmetics play`, because Bukkit has no win event). A game that wants to decide itself, for example only final kills, switches the automatic trigger off with `setAutomatic(slot, false)` or `triggers.<slot>.auto: false` and plays the effect through the API; a game without code adds `cosmetics play {player} win-effect` to the commands it runs for winners (see [`core-paper.md`](modules/core-paper.md#win-effects-without-code)).
 
 ### Own cosmetics, shapes and filters
 
@@ -408,7 +410,7 @@ Subscription teams = cosmetics.addViewFilter((viewer, wearer, slot) -> !slot.equ
         || sameTeam(viewer, wearer));
 ```
 
-- A `Cosmetic` has an id (`[a-z0-9][a-z0-9-]{0,47}`), a slot, a name and a description (`NoticeText`), a rarity, an icon, a `CosmeticPrice(currency, amount)` or none, a permission, `hidden` and `order`, and its look: `CosmeticParticles` for every slot but the hat, `CosmeticHat(material, texture)` for hats. `cosmetics.yml` wins: an id it already has is refused. A slot of your own (`CosmeticSlot.of("pet")`) gets its own menu category and shows through `playEffect`.
+- A `Cosmetic` has an id (`[a-z0-9][a-z0-9-]{0,47}`), a slot, a name and a description (`NoticeText`), a rarity, an icon, a `CosmeticPrice(currency, amount)` or none, a permission, `hidden` and `order`, and its look: `CosmeticParticles` for every slot but hats and tags, `CosmeticHat(material, texture)` for hats, `CosmeticTag(text)` for tags (`text` is a `NoticeText` on one line, one text or one per language, for example `Cosmetic.tag("example-tag", "Example", CosmeticTag.of("&8[&#22D3EEExample&8]"))`). `cosmetics.yml` wins: an id it already has is refused. A slot of your own (`CosmeticSlot.of("pet")`) gets its own menu category and shows through `playEffect`.
 - `CosmeticParticles(shape, particle, colors, size, count, spread, speed, radius, height, points, spin, sound, kind, duration, variant)` (the constructor without the last three still works): built in shapes are `point`, `ring`, `halo`, `spiral`, `orbit`, `wings`, `burst`, `heart`, `pillar`, `wave`, `rings`, `meteor`, `rain`, `swirl`, `ghost`, `crown`, `gyro`, `rain-cloud` and `none`; `radius`, `points` and `spin` 0 use the shape's own value, `height` lifts it. `kind` (default `particles`) picks the effect kind, `duration` (0 to 200 ticks) lets an effect run, `variant` is the block or item of block and item particles, fountains and tombstones or the firework type. `withKind`, `withDuration`, `withVariant` and `runs()` help.
 - A `CosmeticRenderer` gets a `CosmeticFrame(player, tick, yaw, moving, look)` and returns `CosmeticPoint(x, y, z, color)` offsets from the feet of the wearer or from the spot of an effect, in world axes. `forwardX/Z` and `rightX/Z` turn the frame's yaw into directions. A colour of `-1` takes the look's palette by index. At most 200 points per frame, a failing renderer is logged once and draws nothing. Shapes `cosmetics.yml` names but nobody registered draw a point and are logged once.
 - A `CosmeticViewFilter` can only hide more: it runs after vanish, the lobby player hider, the silent lobby and the viewer's own setting, never for the wearer himself.
@@ -445,6 +447,8 @@ Subscription bubbles = cosmetics.registerEffectKind("example-bubbles", new Cosme
 | `CosmeticUnlockedEvent(player, cosmetic, source)` | after it is stored, for purchases, rewards, `/cosmetics give` and `unlock` | the storage thread |
 | `CosmeticUnequippedEvent(player, cosmetic, slot, reason)` | `UNEQUIPPED`, `REPLACED` by another one, `REVOKED` | the storage thread |
 | `CosmeticEffectEvent(player, cosmetic, spot, trigger)` (cancellable) | before an effect plays or a projectile trail starts; `trigger()` is `KILL`, `PROJECTILE`, `COMMAND` or `API`, not fired for previews | main thread |
+
+Tags fire the same events with `slot()` `CosmeticSlot.TAG`: cancel `CosmeticEquipEvent` to keep a tag off (for example during a ranked round), `CosmeticUnequippedEvent` tells that one came off or was replaced, `NickChangedEvent` that a tag was hidden or shown again by a nick. Plugins that draw tags themselves read `tag(player, viewer)` whenever they draw, so they always show the current one.
 
 Details of the module, the menu and `cosmetics.yml`: [`core-paper.md`](modules/core-paper.md#cosmetics).
 
@@ -1005,7 +1009,7 @@ Subscribe with `prismarin.events().subscribe(Type.class, handler)` and keep the 
 | `RoundState` | setting the game state |
 | `Queueing` | joining a group queue with `/example queue <group>`, closing this server for the queue with `/example lock on`, `QueueSentEvent` and `QueueLeftEvent` |
 | `ArenaJoinMe` | a JoinMe handler for arena worlds (placeholders `map` and `mode`, placing players next to the creator, refusing full arenas), `/example joinme` creating a JoinMe through the API, `JoinMeArrivedEvent` |
-| `Cosmetics` | a plugin shape (`example-star`) and a cosmetic that uses it, no purchases while a round runs, trails and effects switched on for a round (`/example state running`), `/example cosmetic` playing the win effect, `CosmeticUnlockedEvent` |
+| `Cosmetics` | a plugin shape (`example-star`) and a cosmetic that uses it, a plugin tag (`example-tag`), no purchases while a round runs, trails and effects switched on for a round (`/example state running`), `/example cosmetic` playing the win effect, `CosmeticUnlockedEvent` |
 | `ExampleCommand`, `Texts` | `/example ...` with texts in the player's language |
 
 ## Module documentation

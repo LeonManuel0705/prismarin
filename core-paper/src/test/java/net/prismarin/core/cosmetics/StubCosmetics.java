@@ -2,6 +2,7 @@ package net.prismarin.core.cosmetics;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -10,6 +11,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import net.kyori.adventure.text.Component;
 import net.prismarin.api.cosmetics.Cosmetic;
 import net.prismarin.api.cosmetics.CosmeticEffectKind;
 import net.prismarin.api.cosmetics.CosmeticRarity;
@@ -32,6 +34,8 @@ final class StubCosmetics implements CosmeticService {
     final Map<UUID, PlayerCosmetics> states = new HashMap<>();
     final Set<String> permitted = ConcurrentHashMap.newKeySet();
     final List<String> unlocks = new ArrayList<>();
+    final Map<UUID, Component> tags = new HashMap<>();
+    final Set<UUID> nicked = new HashSet<>();
 
     StubCosmetics add(Cosmetic cosmetic) {
         cosmetics.put(cosmetic.id(), cosmetic);
@@ -84,6 +88,14 @@ final class StubCosmetics implements CosmeticService {
     @Override
     public Optional<Cosmetic> equipped(UUID player, CosmeticSlot slot) {
         return state(player).equipped(slot).flatMap(this::cosmetic);
+    }
+
+    @Override
+    public Optional<Component> tag(UUID player, UUID viewer) {
+        if (nicked.contains(player) && !player.equals(viewer)) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(tags.get(player));
     }
 
     @Override

@@ -48,7 +48,8 @@ class CosmeticMessagesTest {
             "cosmetics.menu.hide-name-off", "cosmetics.menu.hide-lore-on", "cosmetics.menu.hide-lore-off",
             "cosmetics.menu.hide-click", "cosmetics.menu.confirm-name", "cosmetics.menu.confirm-lore",
             "cosmetics.menu.confirm-balance", "cosmetics.menu.cancel-name", "cosmetics.menu.profile-name",
-            "cosmetics.menu.profile-lore", "cosmetics.menu.profile-click", "cosmetics.price.currency",
+            "cosmetics.menu.profile-lore", "cosmetics.menu.profile-click", "cosmetics.menu.tag-preview",
+            "cosmetics.menu.tag-message", "cosmetics.menu.tag-nicked", "cosmetics.price.currency",
             "cosmetics.wallet.currency");
 
     @Test
@@ -103,6 +104,21 @@ class CosmeticMessagesTest {
             assertTrue(lobby.get("lobby.item.cosmetics.name").contains("›"), file);
             assertTrue(lobby.containsKey("lobby.item.cosmetics.lore"), file);
             assertTrue(reward.get("reward.cosmetic").contains("%cosmetic%"), file);
+        }
+    }
+
+    @Test
+    void theTagTextsShowTheCategoryAndThePreview() throws IOException {
+        Map<String, String> english = texts("messages_en.yml");
+        Map<String, String> german = texts("messages_de.yml");
+
+        assertEquals("<color:#2DD4BF>Tags</color>", english.get("cosmetics.category.tag"));
+        assertEquals("<color:#2DD4BF>Titel</color>", german.get("cosmetics.category.tag"));
+        for (Map<String, String> language : List.of(english, german)) {
+            assertTrue(language.get("cosmetics.menu.tag-preview").endsWith(":</gray>"));
+            assertFalse(language.get("cosmetics.menu.tag-message").isBlank());
+            assertFalse(language.get("cosmetics.menu.tag-message").contains("%"));
+            assertTrue(language.get("cosmetics.menu.tag-nicked").contains("●"));
         }
     }
 

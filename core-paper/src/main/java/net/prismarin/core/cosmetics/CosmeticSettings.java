@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
+import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.prismarin.api.admin.NoticeText;
 import net.prismarin.api.cosmetics.Cosmetic;
 import net.prismarin.api.cosmetics.CosmeticHat;
@@ -23,12 +24,14 @@ import net.prismarin.api.cosmetics.CosmeticParticles;
 import net.prismarin.api.cosmetics.CosmeticPrice;
 import net.prismarin.api.cosmetics.CosmeticRarity;
 import net.prismarin.api.cosmetics.CosmeticSlot;
+import net.prismarin.api.cosmetics.CosmeticTag;
 import net.prismarin.shared.config.YamlComments;
 import net.prismarin.shared.cosmetics.CosmeticCategory;
 import net.prismarin.shared.cosmetics.CosmeticShapes;
 import net.prismarin.shared.cosmetics.HatSafety;
 import net.prismarin.shared.cosmetics.HatTextures;
 import net.prismarin.shared.reward.RewardConfig;
+import net.prismarin.shared.text.LegacyColors;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurateException;
 import org.spongepowered.configurate.ConfigurationNode;
@@ -38,12 +41,12 @@ import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
 
 public record CosmeticSettings(List<String> activeGroups, boolean equipAfterPurchase, int previewSeconds,
                                boolean hideCommand, boolean profileEntry, Performance performance,
-                               Triggers triggers, List<CosmeticRarity> rarities, List<CosmeticCategory> categories,
-                               List<Cosmetic> cosmetics, List<String> problems) {
+                               Triggers triggers, Tags tags, List<CosmeticRarity> rarities,
+                               List<CosmeticCategory> categories, List<Cosmetic> cosmetics, List<String> problems) {
 
     public static final String FILE_NAME = "cosmetics.yml";
     public static final String DEFAULT_CURRENCY = "coins";
-    public static final int CATALOGUE_VERSION = 2;
+    public static final int CATALOGUE_VERSION = 3;
 
     static final int DEFAULT_PREVIEW_SECONDS = 5;
     static final int DEFAULT_INTERVAL = 3;
@@ -89,6 +92,15 @@ public record CosmeticSettings(List<String> activeGroups, boolean equipAfterPurc
         }
     }
 
+    public record Tags(TagPosition position, boolean chat, boolean tablist) {
+
+        public static final Tags DEFAULT = new Tags(TagPosition.DEFAULT, true, true);
+
+        public Tags {
+            position = position == null ? TagPosition.DEFAULT : position;
+        }
+    }
+
     private record RaritySeed(String id, String color) {
     }
 
@@ -111,6 +123,8 @@ public record CosmeticSettings(List<String> activeGroups, boolean equipAfterPurc
             new CategorySeed(CosmeticSlot.KILL_EFFECT, "iron_sword", "red_stained_glass_pane", 5,
                     List.of(CosmeticCategory.EVERYWHERE)),
             new CategorySeed(CosmeticSlot.WIN_EFFECT, "totem_of_undying", "lime_stained_glass_pane", 6,
+                    List.of(CosmeticCategory.EVERYWHERE)),
+            new CategorySeed(CosmeticSlot.TAG, "name_tag", "cyan_stained_glass_pane", 7,
                     List.of(CosmeticCategory.EVERYWHERE)));
 
     static final String GERMANY_TEXTURE = "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0"
@@ -119,6 +133,11 @@ public record CosmeticSettings(List<String> activeGroups, boolean equipAfterPurc
 
     private static final List<String> RAINBOW = List.of("#F87171", "#FB923C", "#FACC15", "#4ADE80", "#22D3EE",
             "#A78BFA");
+
+    private static final String TAG_CYAN = "#22D3EE";
+    private static final String TAG_TEAL = "#2DD4BF";
+    private static final String TAG_LIGHT = "#A5F3FC";
+    private static final String TAG_GOLD = "#FBBF24";
 
     private static final List<String> HEADER = Stream.concat(Stream.of(
             "Cosmetics: particle trails and auras, hats, arrow trails, kill effects and win effects.",
@@ -169,6 +188,19 @@ public record CosmeticSettings(List<String> activeGroups, boolean equipAfterPurc
             Map.entry("triggers.projectile-trail.max-tracked", List.of("Projectiles with a trail at once.")),
             Map.entry("triggers.kill-effect.mob-kills", List.of(
                     "true also plays kill effects when a player kills a mob.")),
+            Map.entry("tags", List.of(
+                    "Tags are titles next to the name in chat, the tab list and the name tag above the head",
+                    "(category tag). While a player is nicked only he and staff with prismarin.nick.realname",
+                    "see his tag, a rare tag would give the nick away.")),
+            Map.entry("tags.position", List.of(
+                    "before-rank, after-rank (between the rank and the name) or after-name.",
+                    "after-name keeps rank and name together at the start of every line.")),
+            Map.entry("tags.chat", List.of(
+                    "Shows the tag in the chat line. To place it yourself, write %tag% into chat.line of the",
+                    "message files and set this to false.")),
+            Map.entry("tags.tablist", List.of(
+                    "Shows the tag in the tab list and the name tag. Minecraft uses one team for both.",
+                    "Other chat or tab plugins show it with %prismarin_tag% from PlaceholderAPI.")),
             Map.entry("catalogue-version", List.of(
                     "Newer PRISMARIN versions add their new default cosmetics once and raise this number.",
                     "Cosmetics you changed or removed are never touched or brought back.")),
@@ -179,7 +211,8 @@ public record CosmeticSettings(List<String> activeGroups, boolean equipAfterPurc
                     "One category per slot, a player wears one cosmetic per slot. enabled: false hides the",
                     "category and everything in it. groups empty uses active-groups.",
                     "projectile-trail and kill-effect play by themselves (see triggers), win-effect through",
-                    "/cosmetics play or the API, because there is no common win event.")),
+                    "/cosmetics play or the API, because there is no common win event. tag shows a title next to",
+                    "the name, on every server by default.")),
             Map.entry("cosmetics", List.of(
                     "category: trail, aura, hat, projectile-trail, kill-effect, win-effect or a slot of a plugin.",
                     "name and description: a text, a message key or one text per language.",
@@ -196,10 +229,13 @@ public record CosmeticSettings(List<String> activeGroups, boolean equipAfterPurc
                     "Kill and win effects also take kind (particles, lightning, lightning-storm, squid,",
                     "fountain, tombstone, firework, fireworks, totem, sheep or one of a plugin) and duration",
                     "in ticks (20 are one second). variant is the item of a fountain, the block of a tombstone",
-                    "and the firework type (ball, ball_large, star, burst, creeper).")));
+                    "and the firework type (ball, ball_large, star, burst, creeper).",
+                    "Tags (category tag): text is the title next to the name, a text or one text per language,",
+                    "on one line, for example \"&8[&#2DD4BFPro&8]\" or the same in MiniMessage.")));
 
     public CosmeticSettings {
         activeGroups = List.copyOf(activeGroups);
+        tags = tags == null ? Tags.DEFAULT : tags;
         rarities = List.copyOf(rarities);
         categories = List.copyOf(categories);
         cosmetics = List.copyOf(cosmetics);
@@ -253,6 +289,7 @@ public record CosmeticSettings(List<String> activeGroups, boolean equipAfterPurc
                 Math.clamp(trails.node("max-ticks").getInt(DEFAULT_TRAIL_TICKS), 20, 1200),
                 Math.clamp(trails.node("max-tracked").getInt(DEFAULT_TRAIL_TRACKED), 1, 2000),
                 kills.node("auto").getBoolean(true), kills.node("mob-kills").getBoolean(false));
+        Tags tags = tags(root.node("tags"), problems);
         List<CosmeticRarity> rarities = rarities(root.node("rarities"), problems);
         List<CosmeticCategory> categories = categories(root.node("categories"), problems);
         Set<String> rarityIds = new LinkedHashSet<>();
@@ -265,8 +302,18 @@ public record CosmeticSettings(List<String> activeGroups, boolean equipAfterPurc
         return new CosmeticSettings(groups, root.node("equip-after-purchase").getBoolean(true),
                 Math.clamp(root.node("preview-seconds").getInt(DEFAULT_PREVIEW_SECONDS), 0, 30),
                 root.node("sub-commands", "hide").getBoolean(true),
-                root.node("lobby", "profile-entry").getBoolean(false), limits, triggers, rarities, categories,
-                cosmetics, problems);
+                root.node("lobby", "profile-entry").getBoolean(false), limits, triggers, tags, rarities,
+                categories, cosmetics, problems);
+    }
+
+    private static Tags tags(ConfigurationNode node, List<String> problems) {
+        String text = node.node("position").getString(TagPosition.DEFAULT.id());
+        TagPosition position = TagPosition.byId(text).orElseGet(() -> {
+            problems.add("tags.position '" + text + "' is no position, use " + TagPosition.ids() + ", using "
+                    + TagPosition.DEFAULT.id());
+            return TagPosition.DEFAULT;
+        });
+        return new Tags(position, node.node("chat").getBoolean(true), node.node("tablist").getBoolean(true));
     }
 
     private static List<CosmeticRarity> rarities(ConfigurationNode node, List<String> problems) {
@@ -343,6 +390,7 @@ public record CosmeticSettings(List<String> activeGroups, boolean equipAfterPurc
         }
         CosmeticPrice price = price(node, path, currencies, economy, problems);
         Optional<CosmeticLook> look = slot.get().hat() ? hat(node, path, problems)
+                : slot.get().tag() ? tag(node.node("text"), path + ".text", problems)
                 : particles(node.node("effect"), path + ".effect", slot.get(), problems);
         if (look.isEmpty()) {
             return Optional.empty();
@@ -406,6 +454,31 @@ public record CosmeticSettings(List<String> activeGroups, boolean equipAfterPurc
         }
         return Optional.of(CosmeticHat.item(verdict.treatment() == HatSafety.Treatment.REPLACE ? verdict.material()
                 : item));
+    }
+
+    private static Optional<CosmeticLook> tag(ConfigurationNode node, String path, List<String> problems) {
+        int reported = problems.size();
+        Optional<NoticeText> text = RewardConfig.text(node, path, problems);
+        if (text.isEmpty()) {
+            if (problems.size() == reported) {
+                problems.add(path + " is missing, a tag needs the text shown next to the name");
+            }
+            return Optional.empty();
+        }
+        for (Map.Entry<String, String> entry : text.get().templates().entrySet()) {
+            String shown = MiniMessage.miniMessage().stripTags(LegacyColors.toMiniMessage(entry.getValue()));
+            if (shown.isBlank()) {
+                problems.add(path + (NoticeText.ANY_LANGUAGE.equals(entry.getKey()) ? "" : "." + entry.getKey())
+                        + " has colours but no visible text");
+                return Optional.empty();
+            }
+        }
+        try {
+            return Optional.of(new CosmeticTag(text.get()));
+        } catch (IllegalArgumentException e) {
+            problems.add(path + ": " + e.getMessage());
+            return Optional.empty();
+        }
     }
 
     private static Optional<CosmeticLook> particles(ConfigurationNode node, String path, CosmeticSlot slot,
@@ -487,6 +560,9 @@ public record CosmeticSettings(List<String> activeGroups, boolean equipAfterPurc
         changed |= setIfAbsent(trails.node("max-tracked"), DEFAULT_TRAIL_TRACKED);
         changed |= setIfAbsent(root.node("triggers", "kill-effect", "auto"), true);
         changed |= setIfAbsent(root.node("triggers", "kill-effect", "mob-kills"), false);
+        changed |= setIfAbsent(root.node("tags", "position"), TagPosition.DEFAULT.id());
+        changed |= setIfAbsent(root.node("tags", "chat"), true);
+        changed |= setIfAbsent(root.node("tags", "tablist"), true);
         if (root.node("rarities").virtual()) {
             int order = 0;
             for (RaritySeed seed : RARITIES) {
@@ -925,6 +1001,112 @@ public record CosmeticSettings(List<String> activeGroups, boolean equipAfterPurc
                 .about("Bolts strike all around you, only for show.", "Rund um dich schlagen Blitze ein, nur zur Show.")
                 .price(80, "gems").effect("none", "electric_spark").set("kind", "lightning-storm")
                 .set("radius", 5.0).set("points", 6).set("count", 2).set("spread", 0.1).set("duration", 70);
+        seeds.since(3);
+        seeds.add("gg-tag", "tag", "common", "paper")
+                .name("GG", "GG")
+                .about("Two letters after every round, win or lose.",
+                        "Zwei Buchstaben nach jeder Runde, egal wie sie ausging.")
+                .price(500, "coins").tag("GG", "GG");
+        seeds.add("explorer-tag", "tag", "common", "compass")
+                .name("Explorer", "Entdecker")
+                .about("Finds every hidden corner of a map.", "Findet jede versteckte Ecke einer Map.")
+                .price(600, "coins").tag("Explorer", "Entdecker");
+        seeds.add("night-owl-tag", "tag", "common", "clock")
+                .name("Night owl", "Nachteule")
+                .about("Still online when everyone else is asleep.", "Noch online, wenn alle anderen schlafen.")
+                .price(600, "coins").tag("Night owl", "Nachteule");
+        seeds.add("miner-tag", "tag", "common", "iron_pickaxe")
+                .name("Miner", "Bergmann")
+                .about("At home deep down where the diamonds are.", "Zu Hause tief unten, wo die Diamanten liegen.")
+                .price(700, "coins").tag("Miner", "Bergmann");
+        seeds.add("crafter-tag", "tag", "common", "crafting_table")
+                .name("Crafter", "Handwerker")
+                .about("Turns a pile of blocks into anything.", "Macht aus einem Haufen Blöcke einfach alles.")
+                .price(800, "coins").tag("Crafter", "Handwerker");
+        seeds.add("strategist-tag", "tag", "uncommon", "map")
+                .name("Strategist", "Stratege")
+                .about("Has a plan for every round.", "Hat für jede Runde einen Plan.")
+                .price(1200, "coins").tag("Strategist", "Stratege");
+        seeds.add("archer-tag", "tag", "uncommon", "bow")
+                .name("Archer", "Bogenschütze")
+                .about("Hits from any distance.", "Trifft aus jeder Entfernung.")
+                .price(1200, "coins").tag("Archer", "Bogenschütze");
+        seeds.add("speedrunner-tag", "tag", "uncommon", "sugar")
+                .name("Speedrunner", "Speedrunner")
+                .about("Always first at the finish.", "Immer zuerst im Ziel.")
+                .price(1500, "coins").tag("Speedrunner", "Speedrunner");
+        seeds.add("collector-tag", "tag", "uncommon", "bundle")
+                .name("Collector", "Sammler")
+                .about("Wants every cosmetic in this menu.", "Will jedes Cosmetic aus diesem Menü.")
+                .price(1500, "coins").tag("Collector", "Sammler");
+        seeds.add("tinkerer-tag", "tag", "rare", "redstone")
+                .name("Tinkerer", "Tüftler")
+                .about("Builds redstone machines nobody else understands.",
+                        "Baut Redstone-Maschinen, die sonst keiner versteht.")
+                .price(2000, "coins").tag("Tinkerer", "Tüftler");
+        seeds.add("lucky-tag", "tag", "rare", "rabbit_foot")
+                .name("Lucky", "Glückspilz")
+                .about("Wins the fights nobody thought could be won.",
+                        "Gewinnt die Kämpfe, die keiner für möglich hielt.")
+                .price(2500, "coins").tag("Lucky", "Glückspilz");
+        seeds.add("pro-tag", "tag", "rare", "diamond_sword")
+                .name("Pro", "Profi")
+                .about("Knows every map, every trick and every shortcut.",
+                        "Kennt jede Map, jeden Trick und jede Abkürzung.")
+                .price(3000, "coins").tag("Pro", "Profi");
+        seeds.add("champion-tag", "tag", "epic", "netherite_sword")
+                .name("Champion", "Champion")
+                .about("Wins round after round.", "Gewinnt Runde um Runde.")
+                .price(4500, "coins").tag("Champion", "Champion");
+        seeds.add("dragon-slayer-tag", "tag", "epic", "dragon_egg")
+                .name("Dragon slayer", "Drachentöter")
+                .about("Has beaten the Ender Dragon more than once.",
+                        "Hat den Enderdrachen schon mehr als einmal besiegt.")
+                .price(5000, "coins").tag("Dragon slayer", "Drachentöter");
+        seeds.add("veteran-tag", "tag", "epic", "shield")
+                .name("Veteran", "Veteran")
+                .about("Only as a reward for players who have been here a long time.",
+                        "Nur als Belohnung für alle, die schon lange dabei sind.")
+                .tag("Veteran", "Veteran");
+        seeds.add("legend-tag", "tag", "legendary", "nether_star")
+                .name("Legend", "Legende")
+                .about("A name the whole network knows.", "Ein Name, den das ganze Netzwerk kennt.")
+                .price(10000, "coins").tag("Legend", "Legende");
+        seeds.add("vip-tag", "tag", "epic", "gold_ingot")
+                .name("VIP", "VIP")
+                .about("For everyone who supports the network.", "Für alle, die das Netzwerk unterstützen.")
+                .permission("prismarin.cosmetics.vip").text(bracket(colored(TAG_GOLD, "VIP")));
+        seeds.add("creator-tag", "tag", "epic", "writable_book")
+                .name("Creator", "Creator")
+                .about("For players who make videos and streams about the network.",
+                        "Für alle, die Videos und Streams über das Netzwerk machen.")
+                .permission("prismarin.cosmetics.creator")
+                .text(bracket(colored(TAG_TEAL, "●") + " <white>Creator</white>"));
+        seeds.add("team-tag", "tag", "legendary", "prismarine_crystals")
+                .name("Team", "Team")
+                .about("Only for the team, so everyone knows who to ask.",
+                        "Nur fürs Team, damit alle wissen, wen sie fragen können.")
+                .permission("prismarin.cosmetics.team")
+                .text(bracket(colored(TAG_CYAN, "◆") + " " + colored(TAG_TEAL, "Team")));
+    }
+
+    private static String tagLook(String rarity, String word) {
+        return bracket(switch (rarity) {
+            case "uncommon" -> colored(TAG_TEAL, word);
+            case "rare" -> colored(TAG_CYAN, word);
+            case "epic" -> colored(TAG_CYAN, "●") + " " + colored(TAG_LIGHT, word);
+            case "legendary" -> colored(TAG_CYAN, "◆") + " " + colored(TAG_LIGHT, word) + " "
+                    + colored(TAG_CYAN, "◆");
+            default -> "<gray>" + word + "</gray>";
+        });
+    }
+
+    private static String bracket(String inner) {
+        return "<dark_gray>[</dark_gray>" + inner + "<dark_gray>]</dark_gray>";
+    }
+
+    private static String colored(String color, String text) {
+        return "<color:" + color + ">" + text + "</color>";
     }
 
     private static final class Seeds {
@@ -954,12 +1136,14 @@ public record CosmeticSettings(List<String> activeGroups, boolean equipAfterPurc
 
         private final ConfigurationNode node;
         private ConfigurationNode effect;
+        private String rarity = CosmeticRarity.COMMON;
 
         private Seed(ConfigurationNode node) {
             this.node = node;
         }
 
         private Seed rarity(String rarity, String icon) throws SerializationException {
+            this.rarity = rarity;
             node.node("rarity").set(rarity);
             if (!icon.isEmpty()) {
                 node.node("icon").set(icon);
@@ -987,6 +1171,20 @@ public record CosmeticSettings(List<String> activeGroups, boolean equipAfterPurc
 
         private Seed permission(String permission) throws SerializationException {
             node.node("permission").set(permission);
+            return this;
+        }
+
+        private Seed tag(String english, String german) throws SerializationException {
+            if (english.equals(german)) {
+                return text(tagLook(rarity, english));
+            }
+            node.node("text", "en").set(tagLook(rarity, english));
+            node.node("text", "de").set(tagLook(rarity, german));
+            return this;
+        }
+
+        private Seed text(String text) throws SerializationException {
+            node.node("text").set(text);
             return this;
         }
 

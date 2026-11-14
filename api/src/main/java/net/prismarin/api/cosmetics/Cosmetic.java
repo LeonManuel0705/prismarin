@@ -17,9 +17,8 @@ public record Cosmetic(String id, CosmeticSlot slot, NoticeText name, NoticeText
         id = key(id);
         Objects.requireNonNull(slot, "slot");
         Objects.requireNonNull(look, "look");
-        if (slot.hat() != (look instanceof CosmeticHat)) {
-            throw new IllegalArgumentException("cosmetic " + id + ": " + (slot.hat()
-                    ? "a hat needs an item or a head texture" : "the slot " + slot.id() + " needs particles"));
+        if (slot.hat() != (look instanceof CosmeticHat) || slot.tag() != (look instanceof CosmeticTag)) {
+            throw new IllegalArgumentException("cosmetic " + id + ": " + lookFor(slot));
         }
         name = name == null ? NoticeText.of(humanize(id)) : name;
         rarity = rarity == null || rarity.isBlank() ? CosmeticRarity.COMMON : rarity.strip().toLowerCase(Locale.ROOT);
@@ -37,6 +36,11 @@ public record Cosmetic(String id, CosmeticSlot slot, NoticeText name, NoticeText
 
     public static Cosmetic hat(String id, String name, CosmeticHat look) {
         return new Cosmetic(id, CosmeticSlot.HAT, name == null ? null : NoticeText.of(name), null, null, null, null,
+                null, false, 0, look);
+    }
+
+    public static Cosmetic tag(String id, String name, CosmeticTag look) {
+        return new Cosmetic(id, CosmeticSlot.TAG, name == null ? null : NoticeText.of(name), null, null, null, null,
                 null, false, 0, look);
     }
 
@@ -71,6 +75,10 @@ public record Cosmetic(String id, CosmeticSlot slot, NoticeText name, NoticeText
 
     public Optional<CosmeticHat> hat() {
         return look instanceof CosmeticHat hat ? Optional.of(hat) : Optional.empty();
+    }
+
+    public Optional<CosmeticTag> tag() {
+        return look instanceof CosmeticTag tag ? Optional.of(tag) : Optional.empty();
     }
 
     public Cosmetic withName(NoticeText value) {
@@ -111,6 +119,13 @@ public record Cosmetic(String id, CosmeticSlot slot, NoticeText name, NoticeText
 
     public Cosmetic withOrder(int value) {
         return new Cosmetic(id, slot, name, description, rarity, icon, price, permission, hidden, value, look);
+    }
+
+    private static String lookFor(CosmeticSlot slot) {
+        if (slot.hat()) {
+            return "a hat needs an item or a head texture";
+        }
+        return slot.tag() ? "a tag needs a text" : "the slot " + slot.id() + " needs particles";
     }
 
     private static String key(String id) {

@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import net.prismarin.api.player.PlayerService;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
@@ -14,7 +15,8 @@ public final class PermissionSnapshots {
 
     private static final List<String> TRACKED = List.of(
             CorePermissions.CHAT_FORMAT,
-            CorePermissions.RANK_ADMIN
+            CorePermissions.RANK_ADMIN,
+            PlayerService.REAL_NAME_PERMISSION
     );
 
     private final Map<UUID, Set<String>> granted = new ConcurrentHashMap<>();

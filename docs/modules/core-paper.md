@@ -249,12 +249,12 @@ Subscription tab = CoreApi.get().tablist().map(tablist -> tablist.register(new T
 ```
 
 - Header lines follow `tablist.header`, footer lines follow `tablist.footer`, in priority order.
-- Prefixes go before the rank prefix, suffixes after the rank suffix, each separated by a space; empty components are skipped.
+- `prefix` goes before the rank prefix, `afterRank` between the rank prefix and the name, `suffix` after the rank suffix, each separated by a space; empty components are skipped.
 - Refreshed every 100 ticks and when a player joins; `refresh()` renders at once (main thread).
 
 ### Chat line
 
-A `ChatDecorator` adds badges before the rank, text after the name, rewrites the message per viewer or fills extra placeholders that operators can put into `chat.line` of the language files.
+A `ChatDecorator` adds badges before the rank (`prefix`), between the rank and the name (`afterRank`), text after the name (`suffix`), rewrites the message per viewer or fills extra placeholders that operators can put into `chat.line` of the language files.
 
 ```java
 Subscription chatHook = CoreApi.get().chat().map(chat -> chat.register(new ChatDecorator() {
@@ -961,11 +961,11 @@ Under `joinme.*` in the PrismarinCore message files: `created`, `cooldown` (`%ti
 
 Module `cosmetics` in `config.yml` (on by default); it steps aside when UltraCosmetics, ProCosmetics, GadgetsMenu or HMCCosmetics is installed (`compatibility.auto-detect`). `PaperCosmetics` is the `CosmeticService` behind `Prismarin.cosmetics()` and in the `ServicesManager` (API in [`docs/api.md`](../api.md#cosmetics)). With the module off there is no `/cosmetics`, no placeholder, no lobby item, no `cosmetic` reward type, no listener and no task.
 
-Categories are slots, a player wears one cosmetic per slot: `trail` (particles that follow while walking), `aura` (particles around a standing player, also while walking when no trail is worn), `hat` (any item or block or a player head by texture on the head slot), `projectile-trail` (follows the arrows, tridents, snowballs and other projectiles the player shoots), `kill-effect` (plays where the victim fell) and `win-effect` (plays through `/cosmetics play` or the API). Projectile trails and kill effects play by themselves, no game plugin needed (see [Automatic triggers](#automatic-triggers)). Plugins can add slots of their own.
+Categories are slots, a player wears one cosmetic per slot: `trail` (particles that follow while walking), `aura` (particles around a standing player, also while walking when no trail is worn), `hat` (any item or block or a player head by texture on the head slot), `projectile-trail` (follows the arrows, tridents, snowballs and other projectiles the player shoots), `kill-effect` (plays where the victim fell), `win-effect` (plays through `/cosmetics play` or the API) and `tag` (a title next to the name in chat, the tab list and the name tag, see [Tags](#tags)). Projectile trails and kill effects play by themselves, no game plugin needed (see [Automatic triggers](#automatic-triggers)). Plugins can add slots of their own.
 
 ### Where they show
 
-A category is active on a server when it is `enabled` and the server's group in `servers.yml` (or its `server-id`) is in the category's `groups`, or in `active-groups` when the category lists none. `"*"` means every server. The defaults: `active-groups: [lobby]`, the three effect categories `["*"]`, because they only play in the moments that call for them. A server that is missing from `servers.yml` but runs PrismarinLobby counts as `lobby`. Game plugins switch a category for this server with `enable(slot)`, `disable(slot)` and `reset(slot)` (`ActiveSlots`, tested in `ActiveSlotsTest`); a category that is off in `cosmetics.yml` stays off. Ownership is network wide, so a hat bought in the lobby is also worn on a game server as soon as the game switches hats on, and a kill effect bought in the lobby plays on every game server.
+A category is active on a server when it is `enabled` and the server's group in `servers.yml` (or its `server-id`) is in the category's `groups`, or in `active-groups` when the category lists none. `"*"` means every server. The defaults: `active-groups: [lobby]`, the three effect categories `["*"]`, because they only play in the moments that call for them, and `tag` `["*"]`, because a title belongs to the name on every server. A server that is missing from `servers.yml` but runs PrismarinLobby counts as `lobby`. Game plugins switch a category for this server with `enable(slot)`, `disable(slot)` and `reset(slot)` (`ActiveSlots`, tested in `ActiveSlotsTest`); a category that is off in `cosmetics.yml` stays off. Ownership is network wide, so a hat bought in the lobby is also worn on a game server as soon as the game switches hats on, and a kill effect bought in the lobby plays on every game server.
 
 ### Automatic triggers
 
@@ -1010,7 +1010,7 @@ Use the form the plugin expects (with or without `/`, with a `console:` prefix a
 
 ### The menu
 
-`CosmeticMenus`, built on `MenuService` and `MenuStyle`. The main menu shows the collection (owned of all, a progress bar), one button per category with stained glass in the category's `pane` colour above and below it (six categories leave the middle column free), the balance of every currency the catalogue uses, "take everything off", close, back (when opened from the lobby profile) and the viewer setting. A category opens paged, 28 cosmetics per page with as many pages as needed and previous and next arrows, with the category colour on the top and bottom row. Each item shows its name in the rarity colour, the rarity, the description, the state (worn, owned, unlocked with the rank, price in the currency's colour and what is missing, only with a rank, only as a reward) and what a click does. Worn cosmetics glow. Left click puts on, takes off or opens the purchase confirmation (lime buy panes, red cancel panes, the balance); with `equip-after-purchase` a bought cosmetic is put on right away. Right click on a particle cosmetic shows a preview for `preview-seconds` in front of the player, only to him: trails and auras draw where he looks, projectile trails fly along an arc, kill and win effects play in full with their entities (only he sees them) and again after a short pause. Cosmetics with `hidden: true` show up only once owned.
+`CosmeticMenus`, built on `MenuService` and `MenuStyle`. The main menu shows the collection (owned of all, a progress bar), one button per category with stained glass in the category's `pane` colour above and below it (the seven built in categories fill one row), the balance of every currency the catalogue uses, "take everything off", close, back (when opened from the lobby profile) and the viewer setting. A category opens paged, 28 cosmetics per page with as many pages as needed and previous and next arrows, with the category colour on the top and bottom row. Each item shows its name in the rarity colour, the rarity, the description, for tags a preview of the viewer's own chat line with the tag, the state (worn, owned, unlocked with the rank, price in the currency's colour and what is missing, only with a rank, only as a reward) and what a click does. Worn cosmetics glow. Left click puts on, takes off or opens the purchase confirmation (lime buy panes, red cancel panes, the balance); with `equip-after-purchase` a bought cosmetic is put on right away. Right click on a particle cosmetic shows a preview for `preview-seconds` in front of the player, only to him: trails and auras draw where he looks, projectile trails fly along an arc, kill and win effects play in full with their entities (only he sees them) and again after a short pause. Cosmetics with `hidden: true` show up only once owned.
 
 ### Particles, visibility and performance
 
@@ -1053,6 +1053,49 @@ Effects never change the game:
 
 Hats never change the game (`HatSafety`, tested in `HatSafetyTest`): every hat item gets a single zero armor modifier, which replaces all default attribute modifiers of the item (armor, toughness, knockback resistance), the attribute lines are hidden and enchantments removed. `turtle_helmet` is refused because it gives water breathing; `carved_pumpkin` is worn as `jack_o_lantern` because it blurs the screen and calms endermen; golden armor is worn as a neutral item with the golden helmet's model and equipment look, so piglins do not turn friendly. `zombie_head`, `skeleton_skull`, `creeper_head` and `piglin_head` are reported at start, they make those mobs notice the wearer later; the default catalogue uses none of them. The dragon head's jaw moves while the wearer walks, it plays no sound when worn.
 
+### Tags
+
+A tag is a short title next to the name, for example `[Pro]`, in chat, in the tab list and in the name tag above the head. Tags are the category `tag`, so buying with the network's currencies, unlocking by permission, rewards, `/cosmetics give` or the API, rarities, the menu, network wide ownership and the events are the same as for every other cosmetic. A player wears one tag at a time.
+
+```yaml
+tags:
+  position: after-name
+  chat: true
+  tablist: true
+categories:
+  tag:
+    enabled: true
+    groups: ["*"]
+cosmetics:
+  pro-tag:
+    category: tag
+    rarity: rare
+    icon: diamond_sword
+    name:
+      en: Pro
+      de: Profi
+    price: 3000
+    currency: coins
+    text:
+      en: "<dark_gray>[</dark_gray><color:#22D3EE>Pro</color><dark_gray>]</dark_gray>"
+      de: "<dark_gray>[</dark_gray><color:#22D3EE>Profi</color><dark_gray>]</dark_gray>"
+  builder-tag:
+    category: tag
+    permission: network.builder
+    text: "&8[&#2DD4BFBuilder&8]"
+```
+
+- `text` is the tag itself: MiniMessage, `&` codes and hex like every text, one text or one text per language (every viewer reads it in his own language), on one line. A tag without text, with colours but no visible text or with a line break is reported and skipped.
+- `tags.position` is `before-rank` (`[Pro] Admin Leon`), `after-rank` (`Admin [Pro] Leon`, behind the rank and its separator) or `after-name` (`Admin Leon [Pro]`). `after-name` is the default: rank and name stay together at the start of every line, so staff are recognised at a glance, a tag is never mistaken for a rank, names in the tab list stay aligned under their rank, and clan tags sit there by default too. An unknown value is reported and the default is used.
+- `tags.chat` puts the tag into PRISMARIN's chat line through a `ChatDecorator` (`prefix`, `afterRank` or `suffix`). The decorator also fills `%tag%`, so `chat.line` of the message files can place the tag itself; set `tags.chat: false` then. `tags.tablist` puts it into the tab list through a `TablistContributor`; Minecraft uses one scoreboard team for the tab list and the name tag, so the tag shows above the head as well. Neither touches the rank system, and the tab list follows a tag change within half a second instead of the next full refresh.
+- With the chat or the tab list module off, or with another chat or tab plugin (TAB, a chat formatter), put `%prismarin_tag%` into its format: the tag as everyone sees it, empty without tag (see the placeholders below). `%rel_prismarin_tag%` is the same per viewer.
+- Tags show on every server by default (`categories.tag.groups: ["*"]`), `categories.tag.enabled: false` switches them off on the whole network, and a game plugin hides them for a round with `disable(CosmeticSlot.TAG)`. The viewer setting "hide others" and view filters are about particles and leave tags alone.
+- **Nicks.** While a player is nicked his tag is hidden from everyone who must not see through the nick, because a rare tag would give him away. Only he and players with `prismarin.nick.realname` still see it, the same rule as for the real name; the console, `%prismarin_tag%` and `%prismarin_cosmetic_tag%` show none. The menu tells a nicked player that his tag is hidden. After unnicking it shows again.
+- The menu has no right click preview for tags; instead every tag item shows the viewer's own chat line (`chat.line` with his rank, name and the sample message `cosmetics.menu.tag-message`) with the tag at the configured position.
+- `TagDisplay` keeps the shown tag of every player on this server, updated on the main thread whenever his cosmetics, the catalogue or the category change, and renders each tag once per language. The async chat thread, the tab list and PlaceholderAPI only read this memory; whether a viewer may see through a nick comes from the permission snapshot. Tested in `TagDisplayTest`, `TagPositionTest` and `CosmeticSettingsTest`.
+
+The default tags share one look: dark gray brackets, gray text for common, teal (`#2DD4BF`) for uncommon, cyan (`#22D3EE`) for rare, a cyan `●` with light cyan text for epic, a cyan `◆` on both sides for legendary and gold (`#FBBF24`) for VIP. They are listed in the default catalogue below; `veteran-tag` is a reward (`custom: {cosmetic: veteran-tag}`), `vip-tag`, `creator-tag` and `team-tag` come with `prismarin.cosmetics.vip`, `prismarin.cosmetics.creator` and `prismarin.cosmetics.team`.
+
 ### `cosmetics.yml`
 
 Written with comments on the first start, missing keys are added on every start, mistakes are logged and the cosmetic is skipped or the default is used. Keep it the same on every server. `/prismarin reload` reloads it (the part `cosmetics`) and refreshes every player.
@@ -1076,14 +1119,17 @@ Written with comments on the first start, missing keys are added on every start,
 | `triggers.projectile-trail.max-tracked` | `200` | 1 to 2000 projectiles at once |
 | `triggers.kill-effect.auto` | `true` | kill effects play by themselves on player kills |
 | `triggers.kill-effect.mob-kills` | `false` | also on mob kills |
+| `tags.position` | `after-name` | `before-rank`, `after-rank` or `after-name`, see [Tags](#tags) |
+| `tags.chat` | `true` | the tag in PRISMARIN's chat line; `%tag%` in `chat.line` works either way |
+| `tags.tablist` | `true` | the tag in the tab list and the name tag |
 | `rarities.<id>` | `common`, `uncommon`, `rare`, `epic`, `legendary` | `name` (text, message key or per language), `color` (`#RRGGBB`), `order` |
-| `categories.<slot>` | the six built in slots | `enabled`, `name`, `icon`, `pane` (glass colour in the menu), `order`, `groups` |
-| `catalogue-version` | `2` | how far the default catalogue was added to this file, see below |
-| `cosmetics.<id>` | 81 cosmetics, see below | `category`, `name`, `description`, `rarity`, `icon`, `price`, `currency` (default `coins`), `permission`, `hidden`, `order`, for hats `item` or `texture` (texture value, URL or hash), for particles `effect.particle`, `shape`, `colors`, `size`, `count`, `spread`, `speed`, `radius`, `height`, `points`, `spin`, `sound`, `kind`, `duration` (0 to 200 ticks), `variant` |
+| `categories.<slot>` | the seven built in slots | `enabled`, `name`, `icon`, `pane` (glass colour in the menu), `order`, `groups` |
+| `catalogue-version` | `3` | how far the default catalogue was added to this file, see below |
+| `cosmetics.<id>` | 100 cosmetics, see below | `category`, `name`, `description`, `rarity`, `icon`, `price`, `currency` (default `coins`), `permission`, `hidden`, `order`, for hats `item` or `texture` (texture value, URL or hash), for tags `text` (one text or one per language), for particles `effect.particle`, `shape`, `colors`, `size`, `count`, `spread`, `speed`, `radius`, `height`, `points`, `spin`, `sound`, `kind`, `duration` (0 to 200 ticks), `variant` |
 
 A price in a currency that is not in `economy.currencies` is reported and the cosmetic is not for sale. Without a price a cosmetic comes from its permission, rewards (`custom: {cosmetic: <id>}` in `daily-rewards.yml` or the proxy's `votes.yml`), `/cosmetics give` or plugins.
 
-**New default cosmetics in existing files.** The default catalogue is versioned. A file without `cosmetics` gets the whole catalogue and `catalogue-version: 2`. A file that has `cosmetics` but no `catalogue-version` was written by PRISMARIN 1.0 and counts as version 1: on the first start of this version every cosmetic of version 2 whose id is not in the file yet is added (ids the operator already uses for something else are left as they are), then `catalogue-version` becomes 2. Cosmetics of version 1 that an operator removed are not brought back, cosmetics he changed are not touched, and a cosmetic of version 2 he removes after that stays removed, because each version is only added once. A higher `catalogue-version` than this build knows is left alone. Tested in `CosmeticSettingsTest`.
+**New default cosmetics in existing files.** The default catalogue is versioned: version 2 brought the second set of auras, hats, arrow trails, kill and win effects, version 3 the 19 tags. A file without `cosmetics` gets the whole catalogue and `catalogue-version: 3`. A file that has `cosmetics` but no `catalogue-version` was written by PRISMARIN 1.0 and counts as version 1. On start every cosmetic of a newer version whose id is not in the file yet is added (ids the operator already uses for something else are left as they are), then `catalogue-version` is raised to 3. Cosmetics an operator removed are not brought back, cosmetics he changed are not touched, and a cosmetic he removes after an upgrade stays removed, because each version is only added once. A higher `catalogue-version` than this build knows is left alone. `categories.tag` and the `tags` section are added like every other missing key, a `categories.tag` the operator already has (for example `enabled: false`) stays as it is. Tested in `CosmeticSettingsTest`.
 
 Default catalogue:
 
@@ -1095,6 +1141,7 @@ Default catalogue:
 | projectile-trail | `smoke-arrows` (common, 500 coins), `drip-arrows` (common, 500 coins), `flame-arrows` (common, 600 coins), `snow-arrows` (common, 600 coins), `crit-arrows` (uncommon, 900 coins), `heart-arrows` (uncommon, 1000 coins), `note-arrows` (uncommon, 1000 coins), `spark-arrows` (uncommon, 1200 coins), `ender-arrows` (uncommon, 1200 coins), `glyph-arrows` (rare, 2000 coins), `rainbow-arrows` (rare, 2500 coins), `soul-arrows` (rare, 20 gems), `cherry-arrows` (epic, 3500 coins), `totem-arrows` (epic, 30 gems), `comet-arrows` (legendary, 60 gems, a spinning ring) |
 | kill-effect | `rainbow-ring` (common, 800 coins, `wave`), `explosion-kill` (uncommon, 1000 coins, particles and sound only), `blood-burst` (uncommon, 1200 coins, redstone block particles), `soul-rise` (uncommon, 1500 coins), `heart-burst` (uncommon, 1500 coins), `ice-shatter` (rare, 2200 coins, packed ice particles), `flame-pillar` (rare, 2500 coins), `ghost-rise` (rare, 2800 coins, `ghost`), `cookie-fountain` (rare, 3000 coins, `fountain`), `firework-kill` (rare, 20 gems), `lightning-kill` (rare, 25 gems, `lightning`), `tombstone` (epic, 4000 coins, `tombstone`), `firework-star` (epic, 30 gems, `firework` star), `squid-launch` (epic, 35 gems, `squid`), `gold-fountain` (legendary, 60 gems, `fountain` of gold ingots), `firework-creeper` (legendary, 50 gems, `firework` creeper) |
 | win-effect | `winner-halo` (uncommon, 2500 coins, follows the winner), `confetti-rain` (rare, 4500 coins, `rain`), `totem-pop` (rare, 30 gems, `totem`), `rainbow-rings` (epic, 6000 coins, `rings`), `golden-pillar` (epic, 50 gems), `dragon-breath` (epic, 50 gems, `swirl`), `sheep-disco` (epic, 60 gems, `sheep`), `fireworks-show` (legendary, 100 gems, `fireworks`, ten rockets), `meteor-shower` (legendary, 90 gems, `meteor`), `lightning-storm` (legendary, 80 gems, `lightning-storm`) |
+| tag | `gg-tag` (common, 500 coins), `explorer-tag` (common, 600 coins), `night-owl-tag` (common, 600 coins), `miner-tag` (common, 700 coins), `crafter-tag` (common, 800 coins), `strategist-tag` (uncommon, 1200 coins), `archer-tag` (uncommon, 1200 coins), `speedrunner-tag` (uncommon, 1500 coins), `collector-tag` (uncommon, 1500 coins), `tinkerer-tag` (rare, 2000 coins), `lucky-tag` (rare, 2500 coins), `pro-tag` (rare, 3000 coins), `champion-tag` (epic, 4500 coins), `dragon-slayer-tag` (epic, 5000 coins), `veteran-tag` (epic, reward only), `vip-tag` (epic, `prismarin.cosmetics.vip`), `creator-tag` (epic, `prismarin.cosmetics.creator`), `legend-tag` (legendary, 10000 coins), `team-tag` (legendary, `prismarin.cosmetics.team`) |
 
 ### Purchases
 
@@ -1107,12 +1154,14 @@ Default catalogue:
 | `%prismarin_cosmetics_owned%`, `_total`, `_percent` | owned cosmetics of active categories (with permission ones), all that are not hidden, the share |
 | `%prismarin_cosmetics_hidden%` | `true` when the player hides the particles of others |
 | `%prismarin_cosmetic_<slot>%` | name of the worn cosmetic of that slot, for example `%prismarin_cosmetic_aura%` or `%prismarin_cosmetic_kill-effect%`; empty when none |
-| `%prismarin_cosmetic_<slot>_id%`, `_rarity` | its id and its rarity name |
+| `%prismarin_cosmetic_<slot>_id%`, `_rarity` | its id and its rarity name; for `tag` all three stay empty while the player is nicked |
+| `%prismarin_tag%` | the tag the player wears, with `§` colours, as everyone sees it: empty without tag, while he is nicked, where the category is not active and with the cosmetics module off |
+| `%rel_prismarin_tag%` | the same for one viewer: a nicked player's tag only for himself and holders of `prismarin.nick.realname` |
 
 Resolved by `CosmeticPlaceholders` from the cache (tested in `CosmeticPlaceholdersTest`).
 
 ### Texts
 
-Under `cosmetics.*` in the PrismarinCore message files: `category.<slot>`, `rarity.<id>`, `price.<currency>` and `wallet.<currency>` (with `.currency` as fallback, so a new currency still shows), `hat-lore`, the results `purchased`, `already-owned`, `not-enough-money` (`%missing%`), `not-for-sale`, `locked-rank`, `locked-reward`, `equipped`, `equipped-elsewhere`, `already-equipped`, `unequipped`, `unequipped-all`, `nothing-equipped`, `nothing-equipped-all`, `not-owned`, `category-off`, `cancelled`, `failed`, `unknown`, `preview`, `hide-on`, `hide-off`, `unlocked`, `unlocked-owned`, `given`, `given-already`, `taken`, `taken-none`, `usage-give`, `usage-take`, `usage-play`, `played` (`%cosmetic%`, `%player%`), `play-none` (`%player%`, `%category%`), `play-offline`, `play-slot` (`%category%`, `%categories%`), `help-*` and `menu.*`. `%cosmetic%` is the name in the rarity colour, `%price%` the price in the currency's colour. The names and descriptions of the default cosmetics stand in `cosmetics.yml`, in English and German. `reward.cosmetic` names a cosmetic in reward summaries, `lobby.item.cosmetics.*` is the lobby hotbar item. `CosmeticMessages` maps every result to its text (tested with every status in `CosmeticMessagesTest`).
+Under `cosmetics.*` in the PrismarinCore message files: `category.<slot>` (`category.tag` is "Titel" and "Tags"), `rarity.<id>`, `price.<currency>` and `wallet.<currency>` (with `.currency` as fallback, so a new currency still shows), `hat-lore`, the results `purchased`, `already-owned`, `not-enough-money` (`%missing%`), `not-for-sale`, `locked-rank`, `locked-reward`, `equipped`, `equipped-elsewhere`, `already-equipped`, `unequipped`, `unequipped-all`, `nothing-equipped`, `nothing-equipped-all`, `not-owned`, `category-off`, `cancelled`, `failed`, `unknown`, `preview`, `hide-on`, `hide-off`, `unlocked`, `unlocked-owned`, `given`, `given-already`, `taken`, `taken-none`, `usage-give`, `usage-take`, `usage-play`, `played` (`%cosmetic%`, `%player%`), `play-none` (`%player%`, `%category%`), `play-offline`, `play-slot` (`%category%`, `%categories%`), `help-*` and `menu.*` (for tags `menu.tag-preview` above the preview line, `menu.tag-message` the sample message in it, `menu.tag-nicked` for nicked players). `%cosmetic%` is the name in the rarity colour, `%price%` the price in the currency's colour. The names and descriptions of the default cosmetics stand in `cosmetics.yml`, in English and German. `reward.cosmetic` names a cosmetic in reward summaries, `lobby.item.cosmetics.*` is the lobby hotbar item. `CosmeticMessages` maps every result to its text (tested with every status in `CosmeticMessagesTest`).
 
-Classes: `cosmetics/PaperCosmetics`, `CosmeticSettings`, `CosmeticMenus`, `CosmeticsCommand`, `CosmeticSubCommands`, `PlayArguments`, `CosmeticMessages`, `CosmeticTexts`, `CosmeticLayout`, `CosmeticPlaceholders`, `CosmeticReward`, `ParticleTicker`, `ParticleSpawner`, `HatService`, `AutoTriggers`, `PaperEffects`, `EffectRun`, `BuiltInEffects`, `EffectEntities`; in `:shared` `CosmeticCatalog`, `CosmeticCategory`, `CosmeticLedger`, `CosmeticActions`, `CosmeticShapes`, `ActiveSlots`, `ViewRules`, `HatTextures`, `HatSafety`, `EffectScheduler`, `ProjectileTrails`, `ParticleBudget`, `TickClock`, `KillTrigger`, `EffectEntityRegistry`. Tests: `CosmeticSettingsTest`, `CosmeticSubCommandsTest`, `PlayArgumentsTest`, `CosmeticPlaceholdersTest`, `CosmeticRewardTest`, `CosmeticMessagesTest`, `CosmeticLayoutTest` and the shared tests (`EffectSchedulerTest`, `ProjectileTrailsTest`, `KillTriggerTest`, `EffectEntityRegistryTest`, `HatSafetyTest`, `EffectShapesTest` among them).
+Classes: `cosmetics/PaperCosmetics`, `CosmeticSettings`, `CosmeticMenus`, `CosmeticsCommand`, `CosmeticSubCommands`, `PlayArguments`, `CosmeticMessages`, `CosmeticTexts`, `CosmeticLayout`, `CosmeticPlaceholders`, `CosmeticReward`, `CosmeticTags`, `TagDisplay`, `TagPosition`, `ParticleTicker`, `ParticleSpawner`, `HatService`, `AutoTriggers`, `PaperEffects`, `EffectRun`, `BuiltInEffects`, `EffectEntities`; in `:shared` `CosmeticCatalog`, `CosmeticCategory`, `CosmeticLedger`, `CosmeticActions`, `CosmeticShapes`, `ActiveSlots`, `ViewRules`, `HatTextures`, `HatSafety`, `EffectScheduler`, `ProjectileTrails`, `ParticleBudget`, `TickClock`, `KillTrigger`, `EffectEntityRegistry`. Tests: `CosmeticSettingsTest`, `CosmeticSubCommandsTest`, `PlayArgumentsTest`, `CosmeticPlaceholdersTest`, `CosmeticRewardTest`, `CosmeticMessagesTest`, `CosmeticLayoutTest`, `TagDisplayTest`, `TagPositionTest` and the shared tests (`EffectSchedulerTest`, `ProjectileTrailsTest`, `KillTriggerTest`, `EffectEntityRegistryTest`, `HatSafetyTest`, `EffectShapesTest` among them).

@@ -8,6 +8,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.prismarin.api.Prismarin;
 import net.prismarin.api.admin.NoticeText;
+import net.prismarin.api.cosmetics.CosmeticService;
 import net.prismarin.api.economy.Currency;
 import net.prismarin.api.economy.EconomyService;
 import net.prismarin.api.locale.LocaleService;
@@ -64,6 +65,10 @@ public final class PrismarinPlaceholders {
             return null;
         }
         String key = params.toLowerCase(Locale.ROOT);
+        if (CosmeticPlaceholders.relational(key)) {
+            return prismarin.cosmetics().map(service -> cosmetics(service).resolveRelational(viewer, target, key))
+                    .orElseGet(() -> CosmeticPlaceholders.unavailable(key));
+        }
         switch (key) {
             case "nick" -> {
                 return nickName(target);
@@ -149,9 +154,8 @@ public final class PrismarinPlaceholders {
             return clan(player).flatMap(clan -> clan.data(dataKey)).orElse("");
         }
         if (CosmeticPlaceholders.candidate(key)) {
-            return prismarin.cosmetics()
-                    .map(service -> new CosmeticPlaceholders(service, this::notice).resolve(player, key))
-                    .orElse(null);
+            return prismarin.cosmetics().map(service -> cosmetics(service).resolve(player, key))
+                    .orElseGet(() -> CosmeticPlaceholders.unavailable(key));
         }
         if (StatPlaceholder.candidate(key)) {
             return prismarin.stats()
@@ -241,6 +245,10 @@ public final class PrismarinPlaceholders {
             case "available" -> String.valueOf(status.map(DailyStatus::claimable).orElse(false));
             default -> null;
         };
+    }
+
+    private CosmeticPlaceholders cosmetics(CosmeticService service) {
+        return new CosmeticPlaceholders(service, this::notice, text);
     }
 
     private String notice(UUID player, NoticeText notice) {

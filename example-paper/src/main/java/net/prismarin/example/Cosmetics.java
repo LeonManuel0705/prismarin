@@ -13,6 +13,7 @@ import net.prismarin.api.cosmetics.CosmeticPurchaseEvent;
 import net.prismarin.api.cosmetics.CosmeticService;
 import net.prismarin.api.cosmetics.CosmeticSlot;
 import net.prismarin.api.cosmetics.CosmeticSpot;
+import net.prismarin.api.cosmetics.CosmeticTag;
 import net.prismarin.api.cosmetics.CosmeticUnlockedEvent;
 import net.prismarin.api.event.Subscription;
 import org.bukkit.Location;
@@ -21,6 +22,7 @@ import org.bukkit.entity.Player;
 final class Cosmetics {
 
     static final String STAR = "example-star";
+    static final String TAG = "example-tag";
     private static final int TIPS = 5;
     private static final int PER_EDGE = 4;
 
@@ -43,6 +45,12 @@ final class Cosmetics {
                     .withRarity("epic")
                     .withIcon("nether_star")
                     .withPrice("coins", 1500)));
+            subscriptions.add(cosmetics.register(Cosmetic.tag(TAG, "Example", CosmeticTag.of(
+                            "<dark_gray>[</dark_gray><color:#22D3EE>Example</color><dark_gray>]</dark_gray>"))
+                    .withDescription("A tag registered by the example plugin.")
+                    .withRarity("rare")
+                    .withIcon("name_tag")
+                    .withPrice("coins", 800)));
         });
         subscriptions.add(prismarin.events().subscribe(CosmeticPurchaseEvent.class, event -> {
             if (round) {

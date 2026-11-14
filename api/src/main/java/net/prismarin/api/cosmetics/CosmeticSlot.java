@@ -15,9 +15,10 @@ public record CosmeticSlot(String id) {
     public static final CosmeticSlot PROJECTILE_TRAIL = new CosmeticSlot("projectile-trail");
     public static final CosmeticSlot KILL_EFFECT = new CosmeticSlot("kill-effect");
     public static final CosmeticSlot WIN_EFFECT = new CosmeticSlot("win-effect");
+    public static final CosmeticSlot TAG = new CosmeticSlot("tag");
 
     public static final List<CosmeticSlot> BUILT_IN = List.of(TRAIL, AURA, HAT, PROJECTILE_TRAIL, KILL_EFFECT,
-            WIN_EFFECT);
+            WIN_EFFECT, TAG);
 
     public CosmeticSlot {
         id = id == null ? "" : id.strip().toLowerCase(Locale.ROOT);
@@ -50,7 +51,11 @@ public record CosmeticSlot(String id) {
         return equals(HAT);
     }
 
+    public boolean tag() {
+        return equals(TAG);
+    }
+
     public boolean effect() {
-        return !continuous() && !hat();
+        return !continuous() && !hat() && !tag();
     }
 }

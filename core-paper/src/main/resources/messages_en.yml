@@ -906,6 +906,7 @@ cosmetics:
     projectile-trail: "<color:#FACC15>Arrow trails</color>"
     kill-effect: "<color:#F87171>Kill effects</color>"
     win-effect: "<color:#4ADE80>Win effects</color>"
+    tag: "<color:#2DD4BF>Tags</color>"
   rarity:
     common: "Common"
     uncommon: "Uncommon"
@@ -1005,3 +1006,6 @@ cosmetics:
     profile-name: "<gradient:#F472B6:#22D3EE><b>Cosmetics</b></gradient>"
     profile-lore: "<white>%owned%</white><gray>/</gray><white>%total%</white> <gray>collected</gray>"
     profile-click: "<color:#22D3EE>» Click to open</color>"
+    tag-preview: "<gray>How it looks in chat:</gray>"
+    tag-message: "Who wants to play?"
+    tag-nicked: "<color:#FDE68A>● Hidden while you are nicked</color>"

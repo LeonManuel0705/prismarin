@@ -103,6 +103,7 @@ public final class PaperCosmetics implements CosmeticService, Listener {
     private final ServerDirectory directory;
     private final CoreConfig config;
     private final CosmeticTexts texts;
+    private final CosmeticTags tags;
     private final CosmeticCatalog catalog = new CosmeticCatalog();
     private final CosmeticShapes shapes = new CosmeticShapes();
     private final ParticleSpawner spawner = new ParticleSpawner();
@@ -123,7 +124,7 @@ public final class PaperCosmetics implements CosmeticService, Listener {
     @Inject
     public PaperCosmetics(PrismarinCorePlugin plugin, CoreServices services, ExecutorService executor,
                           EconomyService economy, ProfileService profiles, ServerDirectory directory,
-                          CoreConfig config, CosmeticTexts texts) {
+                          CoreConfig config, CosmeticTexts texts, CosmeticTags tags) {
         this.plugin = plugin;
         this.services = services;
         this.executor = executor;
@@ -132,6 +133,7 @@ public final class PaperCosmetics implements CosmeticService, Listener {
         this.directory = directory;
         this.config = config;
         this.texts = texts;
+        this.tags = tags;
     }
 
     public synchronized void start() {
@@ -180,6 +182,7 @@ public final class PaperCosmetics implements CosmeticService, Listener {
         plugin.getServer().getPluginManager().registerEvents(effects.entities(), plugin);
         plugin.getServer().getPluginManager().registerEvents(triggers, plugin);
         reward = new CosmeticReward(() -> this, this::tellUnlocked).register(RewardHandlers.global());
+        tags.start(loaded.tags());
         validate();
         for (Player player : plugin.getServer().getOnlinePlayers()) {
             hats.cleanUp(player);
@@ -204,6 +207,7 @@ public final class PaperCosmetics implements CosmeticService, Listener {
             reward.unsubscribe();
             reward = null;
         }
+        tags.stop();
         cache.clear();
         actions = null;
     }
@@ -215,6 +219,7 @@ public final class PaperCosmetics implements CosmeticService, Listener {
         if (active != null) {
             active.defaults(fresh.activeGroups());
         }
+        tags.configure(fresh.tags());
         warned.clear();
         onMain(() -> {
             if (ticker != null) {
@@ -368,6 +373,11 @@ public final class PaperCosmetics implements CosmeticService, Listener {
             return Optional.empty();
         }
         return state.equipped(slot).flatMap(catalog::find).filter(cosmetic -> owns(player, cosmetic.id()));
+    }
+
+    @Override
+    public Optional<Component> tag(UUID player, UUID viewer) {
+        return tags.shown(player, viewer);
     }
 
     @Override
@@ -664,6 +674,7 @@ public final class PaperCosmetics implements CosmeticService, Listener {
         trails.forgetOwner(id);
         effects.stop(id);
         effects.stopPreviews(id);
+        tags.forget(id);
         cache.remove(id);
     }
 
@@ -676,6 +687,7 @@ public final class PaperCosmetics implements CosmeticService, Listener {
         Cosmetic aura = shown(player, CosmeticSlot.AURA).filter(found -> found.particles().isPresent()).orElse(null);
         ticker.wear(player.getUniqueId(), trail, aura);
         hats.wear(player, shown(player, CosmeticSlot.HAT).filter(found -> found.hat().isPresent()).orElse(null));
+        tags.wear(player, shown(player, CosmeticSlot.TAG).filter(found -> found.tag().isPresent()).orElse(null));
     }
 
     void tellUnlocked(UUID uuid, CosmeticResult result) {

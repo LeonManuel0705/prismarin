@@ -8,11 +8,14 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import net.kyori.adventure.text.minimessage.MiniMessage;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.prismarin.api.cosmetics.Cosmetic;
 import net.prismarin.api.cosmetics.CosmeticHat;
 import net.prismarin.api.cosmetics.CosmeticParticles;
@@ -23,6 +26,7 @@ import net.prismarin.shared.cosmetics.CosmeticCategory;
 import net.prismarin.shared.cosmetics.CosmeticShapes;
 import net.prismarin.shared.cosmetics.HatSafety;
 import net.prismarin.shared.cosmetics.HatTextures;
+import net.prismarin.shared.text.LegacyColors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.spongepowered.configurate.ConfigurationNode;
@@ -32,6 +36,9 @@ import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
 class CosmeticSettingsTest {
 
     private static final List<String> CURRENCIES = List.of("coins", "gems");
+    private static final int FIRST_CATALOGUE = 25;
+    private static final int SECOND_CATALOGUE = 56;
+    private static final int TAGS = 19;
 
     @TempDir
     Path directory;
@@ -53,8 +60,9 @@ class CosmeticSettingsTest {
         CosmeticSettings settings = CosmeticSettings.load(file, CURRENCIES, true);
 
         assertTrue(settings.problems().isEmpty(), settings.problems().toString());
-        assertEquals(81, settings.cosmetics().size());
+        assertEquals(FIRST_CATALOGUE + SECOND_CATALOGUE + TAGS, settings.cosmetics().size());
         assertEquals(CosmeticSettings.Triggers.DEFAULT, settings.triggers());
+        assertEquals(CosmeticSettings.Tags.DEFAULT, settings.tags());
         assertEquals(List.of("lobby"), settings.activeGroups());
         assertFalse(settings.profileEntry());
         assertTrue(settings.equipAfterPurchase());
@@ -69,6 +77,8 @@ class CosmeticSettingsTest {
         String written = Files.readString(file, StandardCharsets.UTF_8);
         assertTrue(written.contains("# Cosmetics: particle trails and auras"));
         assertTrue(written.contains("# One category per slot"));
+        assertTrue(written.contains("# Tags are titles next to the name"));
+        assertTrue(written.contains("catalogue-version: " + CosmeticSettings.CATALOGUE_VERSION));
         assertEquals(settings, CosmeticSettings.load(file, CURRENCIES, true));
         assertEquals(written, Files.readString(file, StandardCharsets.UTF_8));
     }
@@ -78,7 +88,7 @@ class CosmeticSettingsTest {
         CosmeticSettings settings = CosmeticSettings.defaults();
 
         List<Cosmetic> permissionOnly = settings.cosmetics().stream().filter(Cosmetic::permissionOnly).toList();
-        assertEquals(4, permissionOnly.size());
+        assertEquals(7, permissionOnly.size());
         assertTrue(permissionOnly.stream()
                 .allMatch(cosmetic -> cosmetic.permission().startsWith("prismarin.cosmetics.")));
         Set<String> currencies = settings.cosmetics().stream().flatMap(cosmetic -> cosmetic.priceTag().stream())
@@ -106,7 +116,7 @@ class CosmeticSettingsTest {
     @Test
     void ownCosmeticsAndCategoriesAreRead() throws IOException {
         CosmeticSettings settings = load("""
-                catalogue-version: 2
+                catalogue-version: 3
                 active-groups: [lobby, hub-2]
                 preview-seconds: 99
                 sub-commands:
@@ -186,7 +196,7 @@ class CosmeticSettingsTest {
     @Test
     void mistakesAreReportedAndTheRestStillLoads() throws IOException {
         CosmeticSettings settings = load("""
-                catalogue-version: 2
+                catalogue-version: 3
                 rarities:
                   common:
                     color: purple
@@ -251,7 +261,7 @@ class CosmeticSettingsTest {
     void withoutEconomyPricesAreKeptButNotChecked() throws IOException {
         Path file = directory.resolve(CosmeticSettings.FILE_NAME);
         Files.writeString(file, """
-                catalogue-version: 2
+                catalogue-version: 3
                 cosmetics:
                   tokens:
                     category: trail
@@ -302,10 +312,10 @@ class CosmeticSettingsTest {
         assertTrue(first.problems().isEmpty(), first.problems().toString());
         Set<String> ids = first.cosmetics().stream().map(Cosmetic::id).collect(Collectors.toSet());
         assertTrue(ids.containsAll(Set.of("squid-launch", "fireworks-show", "dragon-head", "rain-cloud",
-                "comet-arrows", "own-hat", "heart-burst")));
+                "comet-arrows", "own-hat", "heart-burst", "gg-tag", "legend-tag")));
         assertFalse(ids.contains("flame-trail"));
         assertFalse(ids.contains("golden-pillar"));
-        assertEquals(3 + 56 - 1, first.cosmetics().size());
+        assertEquals(3 + SECOND_CATALOGUE - 1 + TAGS, first.cosmetics().size());
         assertEquals(CosmeticPrice.of("gems", 9), find(first, "heart-burst").price());
         assertEquals("legendary", find(first, "heart-burst").rarity());
         assertEquals("end_rod", find(first, "flame-arrows").particles().orElseThrow().particle());
@@ -347,7 +357,7 @@ class CosmeticSettingsTest {
     @Test
     void triggersAndEffectFieldsAreRead() throws IOException {
         CosmeticSettings settings = load("""
-                catalogue-version: 2
+                catalogue-version: 3
                 performance:
                   max-effects: 0
                   max-effect-entities: 50
@@ -399,7 +409,7 @@ class CosmeticSettingsTest {
     @Test
     void hatsThatWouldChangeTheGameAreRefusedOrReplaced() throws IOException {
         CosmeticSettings settings = load("""
-                catalogue-version: 2
+                catalogue-version: 3
                 cosmetics:
                   turtle:
                     category: hat
@@ -456,6 +466,205 @@ class CosmeticSettingsTest {
         assertTrue(bySlot.get(CosmeticSlot.HAT).stream().anyMatch(Cosmetic::permissionOnly));
         assertTrue(bySlot.get(CosmeticSlot.HAT).stream().filter(cosmetic -> !cosmetic.purchasable()
                 && !cosmetic.permissionOnly()).count() >= 2);
+    }
+
+    @Test
+    void tagsAreReadWithTheirTextsLanguagesAndPosition() throws IOException {
+        CosmeticSettings settings = load("""
+                catalogue-version: 3
+                tags:
+                  position: Before_Rank
+                  chat: false
+                cosmetics:
+                  pro:
+                    category: tag
+                    price: 900
+                    text: "&8[&#2DD4BFPro&8]"
+                  explorer:
+                    category: TAG
+                    rarity: rare
+                    name:
+                      en: Explorer
+                      de: Entdecker
+                    text:
+                      en: "<dark_gray>[</dark_gray><color:#22D3EE>Explorer</color><dark_gray>]</dark_gray>"
+                      de: "<dark_gray>[</dark_gray><color:#22D3EE>Entdecker</color><dark_gray>]</dark_gray>"
+                    effect:
+                      particle: flame
+                  staff:
+                    category: tag
+                    permission: shop.staff
+                    text: "◆ Staff"
+                """);
+
+        assertTrue(settings.problems().isEmpty(), settings.problems().toString());
+        assertEquals(new CosmeticSettings.Tags(TagPosition.BEFORE_RANK, false, true), settings.tags());
+        Cosmetic pro = find(settings, "pro");
+        assertEquals(CosmeticSlot.TAG, pro.slot());
+        assertEquals("&8[&#2DD4BFPro&8]", pro.tag().orElseThrow().text().template(Locale.GERMAN));
+        assertEquals(CosmeticPrice.of("coins", 900), pro.price());
+        Cosmetic explorer = find(settings, "explorer");
+        assertEquals(CosmeticSlot.TAG, explorer.slot());
+        assertTrue(explorer.particles().isEmpty());
+        assertEquals("[Entdecker]", plain(explorer.tag().orElseThrow().text().template(Locale.GERMAN)));
+        assertEquals("[Explorer]", plain(explorer.tag().orElseThrow().text().template(Locale.ENGLISH)));
+        assertEquals("[Explorer]", plain(explorer.tag().orElseThrow().text().template(Locale.ITALIAN)));
+        assertTrue(find(settings, "staff").permissionOnly());
+        assertTrue(settings.categories().stream().anyMatch(category -> category.slot().equals(CosmeticSlot.TAG)
+                && category.enabled() && category.groups().equals(List.of(CosmeticCategory.EVERYWHERE))));
+    }
+
+    @Test
+    void brokenTagsAreReportedAndSkipped() throws IOException {
+        CosmeticSettings settings = load("""
+                catalogue-version: 3
+                tags:
+                  position: behind
+                cosmetics:
+                  no-text:
+                    category: tag
+                    item: name_tag
+                  blank:
+                    category: tag
+                    text: "   "
+                  only-colours:
+                    category: tag
+                    text: "&8&l<red></red>"
+                  bad-language:
+                    category: tag
+                    text:
+                      Deutsch: "[Profi]"
+                  empty-german:
+                    category: tag
+                    text:
+                      en: "[Pro]"
+                      de: "<gold></gold>"
+                  two-lines:
+                    category: tag
+                    text: "[One]<newline>[Two]"
+                  good:
+                    category: tag
+                    text: "[Good]"
+                """);
+
+        List<String> problems = settings.problems();
+        assertEquals(List.of("good"), settings.cosmetics().stream().map(Cosmetic::id).toList());
+        assertEquals(TagPosition.AFTER_NAME, settings.tags().position());
+        assertTrue(contains(problems, "tags.position 'behind' is no position"), problems.toString());
+        assertTrue(contains(problems, "cosmetics.no-text.text is missing"), problems.toString());
+        assertTrue(contains(problems, "cosmetics.blank.text is missing"), problems.toString());
+        assertTrue(contains(problems, "cosmetics.only-colours.text has colours but no visible text"),
+                problems.toString());
+        assertTrue(contains(problems, "cosmetics.bad-language.text: 'Deutsch' is no language tag"),
+                problems.toString());
+        assertTrue(contains(problems, "cosmetics.empty-german.text.de has colours but no visible text"),
+                problems.toString());
+        assertTrue(contains(problems, "cosmetics.two-lines.text: a tag stays on one line"), problems.toString());
+        assertEquals(7, problems.size(), problems.toString());
+    }
+
+    @Test
+    void aVersionTwoFileGetsTheTagsOnceAndNeverTwice() throws IOException {
+        Path file = directory.resolve(CosmeticSettings.FILE_NAME);
+        Files.writeString(file, """
+                catalogue-version: 2
+                categories:
+                  tag:
+                    enabled: false
+                cosmetics:
+                  gg-tag:
+                    category: trail
+                    effect:
+                      particle: heart
+                  flame-trail:
+                    category: trail
+                    price: 1
+                    effect:
+                      particle: flame
+                """, StandardCharsets.UTF_8);
+
+        CosmeticSettings first = CosmeticSettings.load(file, CURRENCIES, true);
+
+        assertTrue(first.problems().isEmpty(), first.problems().toString());
+        Set<String> tags = first.cosmetics().stream().filter(cosmetic -> cosmetic.slot().equals(CosmeticSlot.TAG))
+                .map(Cosmetic::id).collect(Collectors.toSet());
+        assertEquals(TAGS - 1, tags.size());
+        assertFalse(tags.contains("gg-tag"));
+        assertTrue(tags.containsAll(Set.of("explorer-tag", "legend-tag", "vip-tag", "team-tag")));
+        assertEquals(2 + TAGS - 1, first.cosmetics().size());
+        assertEquals(CosmeticSlot.TRAIL, find(first, "gg-tag").slot());
+        assertEquals(CosmeticPrice.of("coins", 1), find(first, "flame-trail").price());
+        assertFalse(first.categories().stream().filter(category -> category.slot().equals(CosmeticSlot.TAG))
+                .findFirst().orElseThrow().enabled());
+        assertEquals(CosmeticSettings.Tags.DEFAULT, first.tags());
+        String written = Files.readString(file, StandardCharsets.UTF_8);
+        assertTrue(written.contains("catalogue-version: 3"));
+        assertTrue(written.contains("position: after-name"));
+
+        ConfigurationNode root = YamlConfigurationLoader.builder().path(file).build().load();
+        root.node("cosmetics").removeChild("legend-tag");
+        root.node("cosmetics").removeChild("vip-tag");
+        YamlConfigurationLoader.builder().path(file).nodeStyle(NodeStyle.BLOCK).indent(2).build().save(root);
+
+        CosmeticSettings second = CosmeticSettings.load(file, CURRENCIES, true);
+
+        Set<String> again = second.cosmetics().stream().map(Cosmetic::id).collect(Collectors.toSet());
+        assertFalse(again.contains("legend-tag"));
+        assertFalse(again.contains("vip-tag"));
+        assertEquals(first.cosmetics().size() - 2, second.cosmetics().size());
+        String settled = Files.readString(file, StandardCharsets.UTF_8);
+        CosmeticSettings.load(file, CURRENCIES, true);
+        assertEquals(settled, Files.readString(file, StandardCharsets.UTF_8));
+        assertEquals(1, settled.split("# Tags are titles next to the name", -1).length - 1);
+        assertEquals(1, settled.split("catalogue-version:", -1).length - 1);
+    }
+
+    @Test
+    void theDefaultTagsAreShortVariedAndInTheBrandColours() {
+        CosmeticSettings settings = CosmeticSettings.defaults();
+        List<Cosmetic> tags = settings.cosmetics().stream()
+                .filter(cosmetic -> cosmetic.slot().equals(CosmeticSlot.TAG)).toList();
+
+        assertEquals(TAGS, tags.size());
+        assertEquals(Set.of("common", "uncommon", "rare", "epic", "legendary"),
+                tags.stream().map(Cosmetic::rarity).collect(Collectors.toSet()));
+        assertEquals(Set.of("prismarin.cosmetics.vip", "prismarin.cosmetics.team", "prismarin.cosmetics.creator"),
+                tags.stream().filter(Cosmetic::permissionOnly).map(Cosmetic::permission)
+                        .collect(Collectors.toSet()));
+        assertEquals(15, tags.stream().filter(Cosmetic::purchasable).count());
+        assertTrue(tags.stream().filter(Cosmetic::purchasable)
+                .allMatch(cosmetic -> cosmetic.price().currency().equals(CosmeticSettings.DEFAULT_CURRENCY)));
+        assertTrue(tags.stream().anyMatch(cosmetic -> !cosmetic.purchasable() && !cosmetic.permissionOnly()));
+        Set<String> shown = new HashSet<>();
+        for (Cosmetic tag : tags) {
+            assertTrue(tag.id().endsWith("-tag"), tag.id());
+            assertFalse(tag.icon().isEmpty(), tag.id());
+            for (String template : tag.tag().orElseThrow().text().templates().values()) {
+                String text = plain(template);
+                assertTrue(text.startsWith("[") && text.endsWith("]"), tag.id() + " " + text);
+                assertTrue(text.length() <= 18, tag.id() + " " + text);
+                assertTrue(text.codePoints().allMatch(point -> point < 0x2000 || point == 0x25C6 || point == 0x25CF),
+                        tag.id() + " " + text);
+                assertTrue(template.contains("<dark_gray>[</dark_gray>"), tag.id());
+                assertTrue(List.of("<gray>", "#2DD4BF", "#22D3EE", "#FBBF24").stream().anyMatch(template::contains),
+                        tag.id());
+                shown.add(text);
+            }
+        }
+        assertTrue(shown.size() >= TAGS, shown.toString());
+        assertEquals("[Entdecker]", plain(find(settings, "explorer-tag").tag().orElseThrow().text()
+                .template(Locale.GERMAN)));
+        assertEquals("[Explorer]", plain(find(settings, "explorer-tag").tag().orElseThrow().text()
+                .template(Locale.ENGLISH)));
+        assertEquals("[◆ Legende ◆]", plain(find(settings, "legend-tag").tag().orElseThrow().text()
+                .template(Locale.GERMAN)));
+        assertTrue(find(settings, "vip-tag").tag().orElseThrow().text().template(null).contains("#FBBF24"));
+        assertEquals(10_000L, find(settings, "legend-tag").price().amount());
+    }
+
+    private static String plain(String template) {
+        return PlainTextComponentSerializer.plainText().serialize(MiniMessage.miniMessage().deserialize(
+                LegacyColors.toMiniMessage(template)));
     }
 
     private static boolean contains(List<String> problems, String start) {

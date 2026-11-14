@@ -52,15 +52,17 @@ public final class CosmeticMenus {
     private final MenuStyle style;
     private final PaperCosmetics cosmetics;
     private final CosmeticTexts texts;
+    private final CosmeticTags tags;
 
     @Inject
     public CosmeticMenus(PrismarinCorePlugin plugin, MenuService menus, MenuStyle style, PaperCosmetics cosmetics,
-                         CosmeticTexts texts) {
+                         CosmeticTexts texts, CosmeticTags tags) {
         this.plugin = plugin;
         this.menus = menus;
         this.style = style;
         this.cosmetics = cosmetics;
         this.texts = texts;
+        this.tags = tags;
     }
 
     public void open(Player player) {
@@ -390,6 +392,14 @@ public final class CosmeticMenus {
                 texts.rarity(cosmetics.rarityOf(cosmetic), language))));
         cosmetic.about().ifPresent(about -> lore.add(texts.render(language, "cosmetics.menu.description",
                 Placeholder.component("description", texts.text(about, language, uuid)))));
+        if (cosmetic.tag().isPresent()) {
+            lore.add(Component.empty());
+            lore.add(texts.render(language, "cosmetics.menu.tag-preview"));
+            lore.add(tags.preview(player, cosmetic, language));
+            if (tags.nicked(player)) {
+                lore.add(texts.render(language, "cosmetics.menu.tag-nicked"));
+            }
+        }
         lore.add(Component.empty());
         if (equipped) {
             lore.add(texts.render(language, "cosmetics.menu.state-equipped"));

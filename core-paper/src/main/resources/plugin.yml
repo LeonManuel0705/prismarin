@@ -169,7 +169,7 @@ commands:
     usage: /joinme [preview|list|cancel]
     permission: prismarin.command.joinme
   cosmetics:
-    description: Opens your cosmetics, trails, auras and hats.
+    description: Opens your cosmetics, trails, auras, hats and tags.
     usage: /cosmetics [category|hide]
     aliases: [cosmetic]
     permission: prismarin.command.cosmetics
@@ -309,4 +309,6 @@ permissions:
   prismarin.cosmetics.vip:
     default: false
   prismarin.cosmetics.team:
+    default: false
+  prismarin.cosmetics.creator:
     default: false
