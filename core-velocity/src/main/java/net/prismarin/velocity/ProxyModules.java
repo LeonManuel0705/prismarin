@@ -32,11 +32,12 @@ public final class ProxyModules {
     public static final String VOTES = "votes";
     public static final String QUEUE = "queue";
     public static final String JOINME = "joinme";
+    public static final String ANNOUNCEMENTS = "announcements";
 
     public static final List<String> ALL = List.of(MOTD, MAINTENANCE, HUB_COMMAND, SENDALL_COMMAND, LOBBY_FALLBACK,
             LOBBY_BALANCING, STAFF_CHAT, STAFF_LIST, FIND, SEND, GOTO, ALERT, PUNISHMENTS, REPORTS, PLAYER_INFO, AUDIT,
             CHAT_FILTER, ALTS, NETEXEC, SERVER_MAINTENANCE, NETWORK_ALERTS, FRIENDS, PARTY, PRIVATE_MESSAGES, CLANS,
-            VOTES, QUEUE, JOINME);
+            VOTES, QUEUE, JOINME, ANNOUNCEMENTS);
 
     private ProxyModules() {
         throw new AssertionError();

@@ -29,7 +29,7 @@ net.prismarin.api
 │                            enabledSystems(), systemEnabled(name)
 │                            players, friends, parties, reports, punishmentTemplates, nicks, mentions, storage,
 │                            audit, maintenance, notifications, levels, vanish, staffMode, chatFilter, alts,
-│                            stats, playtime, dailyRewards, votes, queue
+│                            stats, playtime, dailyRewards, votes, queue, announcements
 │                            (Standardmethoden über die Halter unten)
 ├── PrismarinSystems         ECONOMY, LEVELS, NETWORK_STATUS
 ├── PrismarinProvider        get(), isAvailable(); register/unregister nur durch die Core-Plugins
@@ -43,6 +43,17 @@ net.prismarin.api
 │   ├── NoticeText           Texte je Sprache (*, Tag, Sprache, en) und Platzhalter als Rohtext
 │   ├── StaffAlert, StaffChat, Broadcast, Delivery
 │   └── MaintenanceChangedEvent, StaffAlertEvent
+├── announcement
+│   ├── AnnouncementService  announcements, announcement(id), register -> Subscription, send(id), send(announcement),
+│   │                        hidden, setHidden, toggle; SETTING_HIDDEN
+│   ├── Announcement         Record (id, texts, display, servers, groups, permission, enabled, bossBar, title),
+│   │                        BossBarOptions, TitleOptions, text(language, fallback), covers, permits, with...
+│   ├── AnnouncementDisplay  CHAT, ACTION_BAR, BOSS_BAR, TITLE
+│   ├── AnnouncementResult   Record (status SENT, NO_RECEIVERS, CANCELLED, UNKNOWN; receivers)
+│   ├── AnnouncementTrigger  ROTATION, COMMAND, API
+│   ├── AnnouncementSendEvent  cancellable, receivers and placeholders can be changed, proxy only
+│   ├── AnnouncementSentEvent, AnnouncementVisibilityChangedEvent
+│   └── AnnouncementApi      holder behind Prismarin.announcements()
 ├── brand
 │   └── Branding             Record (name, primaryColor, accentColor, prefix), DEFAULT, gradient(), title()
 ├── economy
@@ -114,7 +125,9 @@ net.prismarin.api
 │   │                        progress(), addXp(amount, reason), setLevel(level, reason), setProgress(...)
 │   ├── ProfileService       load/getCached/save/unload/modify
 │   ├── ProfileLoadedEvent   nach dem Laden (created = Erstjoin)
-│   └── ProfileUnloadedEvent nach Speichern und Entladen
+│   ├── ProfileUnloadedEvent nach Speichern und Entladen
+│   └── ProfileSettingChangedEvent  setting changed by another server (key, value, empty removes), lands in the
+│                            cached profile
 ├── queue
 │   ├── QueueService         join, leave, positions, position, size, queues, queue, pause, resume, clear, sendNext,
 │   │                        joinable(server, joinable), closedServers
@@ -238,12 +251,15 @@ Both are platform neutral interfaces with the Paper implementation of `Prismarin
 
 ## Tests
 
-`StatModelTest`, `StatGameTest` (fallback names, game metadata, guessed formats, lambda sources), `PlayerProfileTest`, `CurrencyTest`, `BrandingTest`, `ViewerRulesTest`, `NetworkPlayerTest`, `PlayerAttributesTest`, `PlayerProfileProgressTest` (progress listener rules), `LevelProgressTest`, `VanishApiTest` (holders, toggle defaults, event level), `StorageNamesTest`, `TypedCollectionTest`, `NoticeTextTest`, `AdminModelTest`, `QueueTargetTest` (targets, ids, results), `PlaytimeModelTest` (group order, milestones, events, holder).
+`StatModelTest`, `StatGameTest` (fallback names, game metadata, guessed formats, lambda sources), `PlayerProfileTest`, `CurrencyTest`, `BrandingTest`, `ViewerRulesTest`, `NetworkPlayerTest`, `PlayerAttributesTest`, `PlayerProfileProgressTest` (progress listener rules), `LevelProgressTest`, `VanishApiTest` (holders, toggle defaults, event level), `StorageNamesTest`, `TypedCollectionTest`, `NoticeTextTest`, `AdminModelTest`, `QueueTargetTest` (targets, ids, results), `PlaytimeModelTest` (group order, milestones, events, holder), `AnnouncementModelTest` (normalising, text fallback, targets, negated permissions, options, events, toggle), `ProfileSettingChangedEventTest`.
 
 ## JoinMe and skin faces
 
 `net.prismarin.api.joinme`: `JoinMeService` (behind `Prismarin.joinMe()`, holder `JoinMeApi`), `JoinMe`, `JoinMeSpot`, `JoinMeAudience`, `JoinMeRequest`, `JoinMeResult`, `JoinMeHandler`, `JoinMeScope` (`server`, `groups`, `worlds`, `when`), `JoinMeArrival`, `JoinMeOutcome` and the events `JoinMeCreateEvent`, `JoinMeCreatedEvent`, `JoinMeJoinEvent`, `JoinMeArrivedEvent`, `JoinMeExpiredEvent`, `JoinMePreviewEvent` (placeholders and face rows of a `/joinme preview`, never cancellable). `JoinMeService.preview(uuid)` and `preview(JoinMeRequest)` send the broadcast only to the creator. `net.prismarin.api.skin`: `SkinFaces` (behind `Prismarin.skinFaces()`, holder `SkinFaceApi`) and `ChatFace`. Usage in [`docs/api.md`](../api.md#joinme). Tests: `JoinMeModelTest`, `ChatFaceTest`.
 
+## Announcements
+
+`net.prismarin.api.announcement`: `AnnouncementService` (behind `Prismarin.announcements()`, holder `AnnouncementApi`, only on the proxy), `Announcement` with `BossBarOptions` and `TitleOptions`, `AnnouncementDisplay`, `AnnouncementResult`, `AnnouncementTrigger` and the events `AnnouncementSendEvent` (cancellable, receivers and extra placeholders), `AnnouncementSentEvent`, `AnnouncementVisibilityChangedEvent`. `net.prismarin.api.profile.ProfileSettingChangedEvent` carries a profile setting the proxy changed to the server the player is on. Usage in [`docs/api.md`](../api.md#announcements). Tests: `AnnouncementModelTest`, `ProfileSettingChangedEventTest`.
 
 ## Cosmetics
 

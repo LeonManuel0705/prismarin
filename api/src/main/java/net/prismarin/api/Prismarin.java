@@ -9,6 +9,8 @@ import net.prismarin.api.admin.NotificationService;
 import net.prismarin.api.admin.PlatformApi;
 import net.prismarin.api.admin.ReloadService;
 import net.prismarin.api.admin.UpdateService;
+import net.prismarin.api.announcement.AnnouncementApi;
+import net.prismarin.api.announcement.AnnouncementService;
 import net.prismarin.api.brand.Branding;
 import net.prismarin.api.cosmetics.CosmeticApi;
 import net.prismarin.api.cosmetics.CosmeticService;
@@ -161,6 +163,10 @@ public interface Prismarin {
 
     default Optional<QueueService> queue() {
         return QueueApi.service();
+    }
+
+    default Optional<AnnouncementService> announcements() {
+        return AnnouncementApi.service();
     }
 
     default Optional<JoinMeService> joinMe() {

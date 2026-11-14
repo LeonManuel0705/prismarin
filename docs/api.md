@@ -1,6 +1,6 @@
 # PRISMARIN API
 
-Everything PRISMARIN does for a network is reachable from other plugins through the `:api` module: players, profiles, currencies, storage, stats and leaderboards, playtime, daily rewards, votes, friends, parties, nicks, chat mentions, reports, punishments, the chat filter, alt accounts, the audit log, maintenance, staff alerts, game states, the server queue and the server directory. A game plugin or an anticheat never needs its own database, its own nick handling or its own connection to the proxy.
+Everything PRISMARIN does for a network is reachable from other plugins through the `:api` module: players, profiles, currencies, storage, stats and leaderboards, playtime, daily rewards, votes, friends, parties, nicks, chat mentions, reports, punishments, the chat filter, alt accounts, the audit log, maintenance, staff alerts, game states, the server queue, announcements and the server directory. A game plugin or an anticheat never needs its own database, its own nick handling or its own connection to the proxy.
 
 This page lists every service, how to get it on Paper and on Velocity, the events, and short examples. The example plugin in [`example-paper`](../example-paper) uses most of it in small classes. Module details live in [`docs/modules`](modules).
 
@@ -91,7 +91,7 @@ public final class MyPlugin {
 }
 ```
 
-`PrismarinProvider.isAvailable()` tells whether PrismarinCore is enabled. Every service below hangs off the `Prismarin` instance; the static holders (`PlayerApi`, `SocialApi`, `ModerationApi`, `NickApi`, `QueueApi`, `StorageApi`, `AdminApi`) return the same objects for code that has no `Prismarin` at hand.
+`PrismarinProvider.isAvailable()` tells whether PrismarinCore is enabled. Every service below hangs off the `Prismarin` instance; the static holders (`PlayerApi`, `SocialApi`, `ModerationApi`, `NickApi`, `QueueApi`, `AnnouncementApi`, `StorageApi`, `AdminApi`) return the same objects for code that has no `Prismarin` at hand.
 
 ## Entry points
 
@@ -124,6 +124,7 @@ public final class MyPlugin {
 | `dailyRewards()` | `Optional<DailyRewardService>` | when `modules.daily-rewards` is on | empty |
 | `votes()` | `Optional<VoteService>` | forwarded to the proxy | when `modules.votes` is on |
 | `queue()` | `Optional<QueueService>` | yes, forwarded to the proxy | when `modules.queue` is on |
+| `announcements()` | `Optional<AnnouncementService>` | empty | when `modules.announcements` is on: the timed announcements and the choice of every player |
 | `joinMe()` | `Optional<JoinMeService>` | when `modules.joinme` is on: the command side, handlers, calls to the proxy | when `modules.joinme` is on: the JoinMes, cooldowns and broadcast |
 | `skinFaces()` | `Optional<SkinFaces>` | when `modules.joinme` is on | when `modules.joinme` is on |
 | `cosmetics()` | `Optional<CosmeticService>` | when `modules.cosmetics` is on: catalogue, ownership, menus, particles, hats, effects | empty |
@@ -883,6 +884,49 @@ The queue runs on the proxy, one per server and one per server group of `servers
 
 The queue is per proxy: with several proxies each one keeps its own queues and shares only the player counts of the servers through the ping.
 
+## Announcements
+
+```java
+prismarin.announcements().ifPresent(announcements -> {
+    Subscription tournament = announcements.register(Announcement.of("bedwars-tournament", "de",
+                    "%brand_prefix%Heute um 20 Uhr startet das BedWars-Turnier. "
+                            + "<click:run_command:\"/play bedwars\"><color:#22D3EE>[Mitspielen]</color></click></gray>")
+            .withText("en", "%brand_prefix%The BedWars tournament starts tonight at 8 pm. "
+                    + "<click:run_command:\"/play bedwars\"><color:#22D3EE>[Join]</color></click></gray>")
+            .withGroups("lobby"));
+    announcements.send("bedwars-tournament").thenAccept(result -> log(result.status() + " " + result.receivers()));
+    announcements.send(Announcement.of("restart", "en", "<red>Restart in 5 minutes<newline><gray>%server_display%")
+            .withText("de", "<red>Neustart in 5 Minuten<newline><gray>%server_display%")
+            .withDisplay(AnnouncementDisplay.TITLE));
+    announcements.hidden(uuid).thenAccept(hidden -> log(uuid + " hides announcements: " + hidden));
+    announcements.toggle(uuid).thenAccept(hidden -> menu.refresh(uuid));
+});
+prismarin.events().subscribe(AnnouncementSendEvent.class, event -> {
+    event.recipients().removeIf(arenas::inRound);
+    event.placeholder("next_event", tournaments.nextStart());
+});
+```
+
+Announcements live on the proxy (`modules.announcements`, file `announcements.yml`): every `interval-seconds` the next one goes to every player it is meant for, each in his own language. On Paper `announcements()` is empty.
+
+| Call | What it does |
+|:---|:---|
+| `announcements()`, `announcement(id)` | every announcement, those of `announcements.yml` first, then those of plugins, switched off ones included |
+| `register(announcement)` | adds an announcement to the rotation (with `withEnabled(false)` only for `send`). An id of `announcements.yml` is refused with `IllegalArgumentException`, registering an id that a plugin already registered replaces that entry, `unsubscribe()` removes it; when a reload brings the same id into the file, the file wins |
+| `send(id)`, `send(announcement)` | sends now to everyone it is meant for, also a switched off or unregistered announcement, without looking at `min-players`; answers `AnnouncementResult(status, receivers)` with `SENT`, `NO_RECEIVERS`, `CANCELLED` (a plugin cancelled `AnnouncementSendEvent`) or `UNKNOWN` |
+| `hidden(player)`, `setHidden(player, hidden)`, `toggle(player)` | the player's own choice, stored in his profile setting `announcements.hidden` (`AnnouncementService.SETTING_HIDDEN`); `setHidden` answers whether it changed, `toggle` the new state. For a player on this proxy it applies at once and reaches his server; for an offline player it is stored. A player online through another proxy keeps his old state there until his next login, and his server may write the old value back, so call it on the player's proxy. While `toggle.enabled` is false or the player lacks `toggle.permission` the announcements reach him anyway |
+
+`Announcement` is a record: `id` (`[a-z0-9][a-z0-9_-]{0,47}`, lowercased), `texts` (language tag to text; `text(language, fallback)` picks the exact tag, the language, another text of that language such as `pt-br` for `pt`, then the same for the fallback, then the first text), `display` (`AnnouncementDisplay`: `CHAT`, `ACTION_BAR`, `BOSS_BAR`, `TITLE`), `servers` and `groups` (lowercased, both empty means everywhere, `covers(server, group)`), `permission` (a `!` in front negates it, `permits(permissions)`), `enabled`, `bossBar` (`BossBarOptions(color, overlay, seconds)` with Adventure's `BossBar.Color` and `BossBar.Overlay`, 1 to 300 seconds) and `title` (`TitleOptions(fadeInMillis, stayMillis, fadeOutMillis)`; the text up to the first line break is the title, the rest the subtitle). `of(id, texts)` and `of(id, language, text)` create one for chat, everywhere and switched on; `withText`, `withDisplay`, `withServers`, `withGroups`, `withPermission`, `withEnabled`, `withBossBar` and `withTitle` return changed copies. Invalid ids, language tags, empty texts and permissions throw `IllegalArgumentException`. Texts are formatted like PRISMARIN's own (MiniMessage, `&` codes, brand tags) with `%player%`, `%server%`, `%server_display%` and `%online%`.
+
+| Event | Fires | Notes |
+| --- | --- | --- |
+| `AnnouncementSendEvent` | the proxy, before an announcement goes out | cancellable; `announcement()`, `trigger()` (`ROTATION`, `COMMAND`, `API`), `recipients()` (a live set of UUIDs: remove players, for example those in a round, or add some), `placeholders()` and `placeholder(key, value)` (more `%key%` placeholders as plain text, keys `[a-z0-9_]{1,32}`; keys named like a built-in placeholder, a MiniMessage tag such as `color` or `newline`, or a brand tag are ignored) |
+| `AnnouncementSentEvent(announcement, trigger, recipients)` | the proxy, after it went out | the players who got it |
+| `AnnouncementVisibilityChangedEvent(player, hidden)` | the proxy | a player switched the announcements off or on, through `/announcements toggle` or `setHidden`; for a player on the proxy right away on the calling thread, for an offline player on a worker thread once the change is stored |
+| `ProfileSettingChangedEvent(player, key, value)` | the proxy, relayed to the server the player is on | package `profile`; an empty value means removed. Every `ProfileService` writes it into its cached profile, so a backend's next save keeps a setting the proxy changed. PRISMARIN relays only its own changes (the announcement choice); publishing the event on the proxy yourself reaches no backend |
+
+The events fire on the thread that sends: the proxy scheduler for the rotation, the command thread for `/announcements send`, the calling thread for `send`. The file, the commands and the permissions: [`core-velocity.md`](modules/core-velocity.md#announcements).
+
 ## Message bus, locale and branding
 
 ```java
@@ -927,6 +971,8 @@ Subscribe with `prismarin.events().subscribe(Type.class, handler)` and keep the 
 | `PartyCreatedEvent`, `PartyInviteEvent`, `PartyJoinedEvent`, `PartyLeftEvent`, `PartyRoleChangedEvent`, `PartySettingsChangedEvent`, `PartyDisbandedEvent` | `social` | the proxy, and backends with a member or invitee online |
 | `QueueJoinedEvent`, `QueueLeftEvent` (reason `LEFT`, `SWITCHED_SERVER`, `DISCONNECTED`, `OTHER_QUEUE`, `SENT_ELSEWHERE`, `PARTY_CHANGED`, `CLEARED`, `FAILED`), `QueueSentEvent`, `QueuePausedEvent` | `queue` | the proxy, relayed to every backend with players |
 | `QueueJoinEvent`, `QueueSendEvent` (cancellable) | `queue` | the proxy before a player is put into a queue (also when he is sent right away) and before a unit is sent |
+| `AnnouncementSendEvent` (cancellable), `AnnouncementSentEvent`, `AnnouncementVisibilityChangedEvent` | `announcement` | the proxy, before and after an announcement goes out, and when a player switches them off or on |
+| `ProfileSettingChangedEvent` | `profile` | the proxy when it changed the announcement choice of a player, relayed to the server he is on (only PRISMARIN's own changes are relayed) |
 | `MaintenanceChangedEvent` | `admin` | the proxy |
 | `StaffAlertEvent` | `admin` | the proxy |
 | `StatChangedEvent`, `StatRecordEvent` | `stats` | the server that changed the stat |

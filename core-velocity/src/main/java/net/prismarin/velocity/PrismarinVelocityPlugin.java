@@ -26,6 +26,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import net.prismarin.api.PrismarinProvider;
 import net.prismarin.api.PrismarinSystems;
+import net.prismarin.api.announcement.AnnouncementApi;
 import net.prismarin.api.joinme.JoinMeApi;
 import net.prismarin.api.level.LevelApi;
 import net.prismarin.api.moderation.ModerationApi;
@@ -76,6 +77,7 @@ import net.prismarin.velocity.admin.ReportFlow;
 import net.prismarin.velocity.admin.ServerMaintenance;
 import net.prismarin.velocity.admin.StaffCommands;
 import net.prismarin.velocity.admin.VanishRegistry;
+import net.prismarin.velocity.announcement.AnnouncementModule;
 import net.prismarin.velocity.command.HubCommand;
 import net.prismarin.velocity.command.MaintenanceCommand;
 import net.prismarin.velocity.command.SendAllCommand;
@@ -202,6 +204,9 @@ public final class PrismarinVelocityPlugin {
         if (coreConfig.moduleEnabled(ProxyModules.VOTES)) {
             VoteModule.register(this, logger, admin, executor, dataDirectory);
         }
+        if (coreConfig.moduleEnabled(ProxyModules.ANNOUNCEMENTS)) {
+            AnnouncementModule.register(this, logger, admin, platform.reloads(), executor, dataDirectory);
+        }
         if (queue != null) {
             QueueModule.start(queue, this, proxy, logger, messages,
                     serverMaintenance == null ? null : serverMaintenance::blocked, social, platform.reloads());
@@ -327,6 +332,7 @@ public final class PrismarinVelocityPlugin {
         SkinFaceApi.unregister();
         LevelApi.unregister();
         QueueApi.unregister();
+        AnnouncementApi.unregister();
         ProxyRemote.unregister();
         if (services != null) {
             services.close();
@@ -344,7 +350,10 @@ public final class PrismarinVelocityPlugin {
         CoreConfig config = ConfigLoader.load(file, ProxyModules.ALL);
         platformSettings = PlatformSettings.load(file);
         ConfigComments.apply(file, Map.of("modules.votes", List.of(
-                "Vote rewards through NuVotifier and /vote, see votes.yml. Backends hand the rewards out.")));
+                "Vote rewards through NuVotifier and /vote, see votes.yml. Backends hand the rewards out."),
+                "modules.announcements", List.of(
+                        "Timed announcements in the language of every player and /announcements, see",
+                        "announcements.yml. The bundled announcements start switched off.")));
         return config;
     }
 

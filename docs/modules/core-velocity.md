@@ -60,6 +60,7 @@ net.prismarin.velocity
 | `prismarin.maintenance.bypass` | Login trotz aktiven Wartungsmodus |
 | `prismarin.clan.color` | `/clan color` (zusätzlich zur Rolle, Key `clans.color-permission`) |
 | `prismarin.clan.size.vip` | größere Clans für den Leiter (Beispiel aus `clans.size-permissions`) |
+| `prismarin.announcements.list`, `.send`, `.reload` | `/announcements list`, `send`, `reload` (siehe [Announcements](#announcements)) |
 
 Velocity kennt keine `plugin.yml`-Permission-Defaults; Vergabe über LuckPerms (Velocity-Modul) oder Proxy-Konfiguration.
 
@@ -487,6 +488,81 @@ On a login that is still allowed, for a player without `prismarin.alts.bypass`: 
 Storage (shared `DocumentStore`, every storage mode): `alt-accounts/<uuid>` with name, first and last login and the newest `max-addresses-per-player` hashes with first and last use; `alt-addresses/<hash>` with up to `shared-address-limit + 1` accounts (uuid, name, first and last use). A lookup reads the player's hashes, the accounts behind each fresh hash and the current name of each alt; bans and mutes come from `PunishmentService.active`. Classes: `AltTracker`, `AltSettings`, `AltCommands`; shared `AltStore`, `DocumentAltService`. Tests: `AltSettingsTest`, `ChatFilterMessagesTest`, `AltStoreTest`, `RemoteAltsTest`.
 
 `DocumentAltService` is the `AltService` behind `Prismarin.alts()`; backends ask the proxy with the network call `alts-find`.
+
+## Announcements
+
+Module `announcements` in `config.yml` (on by default). The proxy sends timed announcements to every player they are meant for, and every player reads them in his own language: the text for the language his server reported for him (the one he chose, otherwise his client language; `de-AT` takes `de-at`, then `de`, then any other `de-` text), then the one for `locale.default`, then the first text of the entry. `AnnouncementModule` loads `announcements.yml`, registers `ProxyAnnouncementService` as `Prismarin.announcements()` and `/announcements`, and runs one round every `interval-seconds`.
+
+**Networks that update:** the file is created with three examples (`vote`, `discord`, `lobby-players`) that all have `enabled: false`, so installing or updating PRISMARIN never starts sending messages on its own. Nothing is sent until an operator sets `enabled: true` on an entry or adds one of his own. An existing `announcements.yml` keeps its values: missing keys are added with their comments, and an `announcements` section with entries, or written as `announcements: {}` for none, stays as it is. A bare `announcements:` without anything after it counts as missing and gets the three switched off examples. A file that cannot be read is left untouched, the proxy logs `announcements.yml could not be read, using the defaults` and runs with the examples, so with nothing switched on.
+
+### A round
+
+1. Every `interval-seconds`, the first time one interval after the start, the proxy counts the players on this proxy without vanished staff. With fewer than `min-players`, or nobody, the round is skipped and the rotation keeps its place.
+2. The next enabled announcement is picked. `sequential` goes from top to bottom, announcements of plugins after those of the file. `random` shuffles them and shows each one once before any of them comes again, and never the same one twice in a row while another one has receivers. An announcement that reaches nobody right now (a lobby tip while the lobbies are empty) is passed over for the next one, so a round only stays silent when no announcement has a receiver.
+3. Receivers are the players on a server (players still connecting are left out) who are on one of `servers` or on a server of one of `groups` (both empty means everywhere), who have `permission` (with `!` in front: who do not have it) and who did not switch the announcements off.
+4. `AnnouncementSendEvent` fires with the receivers; a plugin can cancel it, remove or add receivers and add placeholders.
+5. Every receiver gets the text of his language with his placeholders, as chat, action bar, boss bar or title. `AnnouncementSentEvent` follows.
+
+With several proxies every proxy runs its own rotation for its own players. The choice of a player lives in his profile and follows him to every proxy.
+
+### `announcements.yml`
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `interval-seconds` | `300` | seconds between two announcements, 10 to 86400 |
+| `order` | `sequential` | `sequential` or `random` |
+| `min-players` | `0` | skips a round while fewer players are online on this proxy, vanished staff do not count |
+| `toggle.enabled` | `true` | `/announcements toggle` for players; `false` removes it and shows the announcements to everybody, also to players who switched them off before |
+| `toggle.permission` | empty | only players with this permission may switch them off, for example a premium rank; a player who loses it gets the announcements again |
+| `commands` | `[announcements]` | command and aliases, the first name is the main command; needs a restart |
+| `announcements.<id>` | `vote`, `discord`, `lobby-players`, all with `enabled: false` | one entry per announcement, the id has 1 to 48 of `a-z`, `0-9`, `-` and `_` |
+
+Keys of an entry:
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` | `false` keeps the entry out of the rotation, `/announcements send <id>` still sends it |
+| `display` | `chat` | `chat`, `action-bar`, `boss-bar` or `title`; action bar and boss bar show the text as one line |
+| `servers`, `groups` | `[]` | server names and server groups of `servers.yml`; the entry reaches players on one of them, both empty means everywhere |
+| `permission` | empty | only players with this permission; `"!prismarin.premium"` means only players without it |
+| `text.<language>` | | one text per language tag (`de`, `en`, `fr`, `pt-br`, ...); a list writes one line per item, a single text without languages belongs to `locale.default` and so reaches everybody |
+| `boss-bar.color`, `.style`, `.seconds` | `blue`, `progress`, `10` | colour (`pink`, `blue`, `red`, `green`, `yellow`, `purple`, `white`), style (`progress`, `notched_6`, `notched_10`, `notched_12`, `notched_20`) and seconds it stays, 1 to 300; the bar empties second by second, a newer boss bar announcement replaces it |
+| `title.fade-in-millis`, `.stay-millis`, `.fade-out-millis` | `300`, `4000`, `600` | for `display: title`, 0 to 60000; the text up to the first line break (`<newline>`, `<br>` or a real one) is the title, the rest the subtitle |
+
+A wrong value is logged with its path (`announcements.tip.display: 'hologram' is no display ...`) and falls back to the default; an `enabled` that is neither true nor false keeps the entry off. An entry without a usable text, with an invalid id, with an id another entry already has (ids are compared in lower case) or with an invalid permission is skipped, and a list under `announcements` instead of one entry per id is reported. Texts are formatted like every other text: MiniMessage, `&` codes, `&#RRGGBB`, the brand tags (`%brand%`, `%brand_prefix%`, `<brand_primary>`, ...), links and commands through `<click:open_url:"https://...">`, `<click:run_command:"/vote">` and `<hover:show_text:"...">` (single or double quotes). Placeholders: `%player%` (the receiver), `%server%` and `%server_display%` (his server and its display name from `servers.yml`), `%online%` (players on this proxy without vanished staff, grouped the way the receiver's language writes numbers, `1.234` in German and `1,234` in English) and every placeholder a plugin adds in `AnnouncementSendEvent` (names of MiniMessage tags, brand tags and the four placeholders above are ignored there). Unknown placeholders stay as they are.
+
+### Commands and permissions
+
+| Command | Effect | Permission |
+| --- | --- | --- |
+| `/announcements` | whether you get the announcements, then the help | none |
+| `/announcements toggle` | switches the announcements off or on for yourself, stored in your profile | none, or `toggle.permission` |
+| `/announcements list` | every announcement with on or off, display, targets and languages; entries of plugins are marked, the hover shows the text in your language, a click puts `/announcements send <id>` into the chat | `prismarin.announcements.list` |
+| `/announcements send <id>` | sends one announcement now to everyone it is meant for, also a switched off one, without looking at `min-players`; written to the audit log as `announcement` | `prismarin.announcements.send` |
+| `/announcements reload` | reads `announcements.yml` again, like the part `announcements` of `/prismarinproxy reload` | `prismarin.announcements.reload` |
+| `/announcements help` | the help | none |
+
+Like the other player commands of the proxy (`/vote`, `/queue`, `/hub`), `/announcements toggle` checks no permission, because Velocity has no permission defaults and players would otherwise need LuckPerms on the proxy for it. Staff actions without the permission, and `toggle` while it is switched off or the player lacks `toggle.permission`, are missing from the help and the tab completion; typing them shows the help. A player who can use none of them does not see `/announcements` at all. With `modules.announcements: false` the command is not registered. The console can use the staff actions.
+
+### Where the choice is stored
+
+`/announcements toggle` and `setHidden` store `announcements.hidden: "true"` in the profile settings of the player (`PlayerProfile#getSettings()`); switching them on again removes the key. The proxy reads the setting after the login and keeps it in memory, sending never waits for the storage.
+
+The proxy writes every change itself through `ProfileService.modify`, which reads the stored profile and writes it back with the new setting. The changes of one player are written strictly one after the other in the order they were made, also when several plugins or threads change them at the same time. A player without a profile in the proxy's storage (for example with `storage.mode: LOCAL` on the proxy) gets one with his name, but only after the storage confirmed that he has none.
+
+A PRISMARIN backend holds its own copy of the profile of every player on it and saves the whole profile regularly and on quit. So the proxy also sends every change to the server of the player as `network-event` `profile-setting` (`ProfileSettingChangedEvent`); the backend puts it into its cached profile and its next save keeps it. After every server switch in the same session the proxy sends it again for the new server. Sending is best effort: when the connection to that server is just closing, the change is still stored and the next server gets it after the switch. Newer level, XP and settings the backend holds in memory reach the storage with its next save as before; only a backend save that lands in the few milliseconds between the proxy's read and write is overwritten, and if that was the save on quit, its changes are lost.
+
+Backends need this PRISMARIN version: an older one ignores `profile-setting` and its next save of the profile may write the old value back, so the choice may only last until the player logs in again. A change for a player who is online through another proxy is stored, but that proxy and his server keep their old state until he logs in again and may write the old value back; change the setting on the proxy the player is on.
+
+### API for proxy plugins
+
+`ProxyAnnouncementService` is the `AnnouncementService` behind `prismarin.announcements()` and `AnnouncementApi.service()`; it is empty while the module is off and always on Paper. Usage and events: [`docs/api.md`](../api.md#announcements).
+
+### Classes and tests
+
+`announcement/AnnouncementModule` (wiring), `ProxyAnnouncementService` (API, rounds, listeners), `AnnouncementSettings` (`announcements.yml`), `AnnouncementRegistry` (entries of the file and of plugins), `AnnouncementRotation` (both orders and `min-players`), `AnnouncementTargets` (servers, groups, permissions, hidden players), `AnnouncementPreferences` (the choice of a player in his profile), `AnnouncementBroadcaster` (chat, action bar, boss bar, title), `AnnouncementCommands`. Tests: `AnnouncementSettingsTest` (defaults, every option, broken file, wrong values, doubled ids, lists, unclear switches, the bundled links render), `AnnouncementRegistryTest`, `AnnouncementRotationTest`, `AnnouncementTargetsTest`, `AnnouncementPreferencesTest` (login read, storing, quick and parallel changes in order, a new profile only when none exists, offline players, the backend copy keeps the choice and its own data when it saves), `AnnouncementCommandsTest`, `AnnouncementMessagesTest`, `ProxyAnnouncementServiceTest` (languages, placeholders and reserved names, events, rotation, toggle rules, displays, boss bar countdown, reload, online count, the relayed message); in `:api` `AnnouncementModelTest` and `ProfileSettingChangedEventTest`, in `:shared` `NetworkEventsTest` and `ProfileServiceImplTest`.
+
+Texts under `announcements` in both language files: `help-header`, `help.<action>`, `status-shown`, `status-hidden`, `hidden`, `shown`, `not-saved`, `usage-send`, `unknown`, `sent`, `no-receivers`, `cancelled`, `list-empty`, `list-header`, `list-entry`, `list-entry-off`, `list-plugin`, `list-hover`, `everywhere`, `order.<order>`, `display.<display>`, `reloaded`, `reload-problems`, `reload-failed`. The interval in `/announcements list` uses the units under `punishment.time`.
 
 ## Votes
 
