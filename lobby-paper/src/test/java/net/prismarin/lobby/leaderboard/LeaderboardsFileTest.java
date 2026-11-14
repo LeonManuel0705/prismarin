@@ -77,6 +77,48 @@ class LeaderboardsFileTest {
     }
 
     @Test
+    void anUnreadableFileIsNeverOverwritten() throws IOException {
+        Path file = directory.resolve(LeaderboardsFile.FILE_NAME);
+        String broken = """
+                boards:
+                  good: [unclosed
+                """;
+        Files.writeString(file, broken, StandardCharsets.UTF_8);
+
+        LeaderboardsFile boards = LeaderboardsFile.load(file);
+
+        assertFalse(boards.readable());
+        assertTrue(boards.boards().isEmpty());
+        assertEquals(broken, Files.readString(file, StandardCharsets.UTF_8));
+        assertThrows(IllegalStateException.class, boards::save);
+        assertEquals(broken, Files.readString(file, StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void skippedBoardsStayInTheFileWhenOthersAreSaved() throws IOException {
+        Path file = directory.resolve(LeaderboardsFile.FILE_NAME);
+        Files.writeString(file, """
+                boards:
+                  good:
+                    stat: votes
+                    world: lobby
+                  bad:
+                    stat: "no key"
+                    world: lobby
+                """, StandardCharsets.UTF_8);
+
+        LeaderboardsFile boards = LeaderboardsFile.load(file);
+        boards.put(new LeaderboardBoard("fresh", "votes", StatPeriod.ALL_TIME, 10, "lobby", 1.0, 64.0, 1.0, 0.0f,
+                "", ""));
+        boards.save();
+        LeaderboardsFile reloaded = LeaderboardsFile.load(file);
+
+        assertEquals(List.of("good", "fresh"), reloaded.boards().stream().map(LeaderboardBoard::id).toList());
+        assertEquals(1, reloaded.warnings().size());
+        assertTrue(Files.readString(file, StandardCharsets.UTF_8).contains("no key"));
+    }
+
+    @Test
     void backgroundsParseAsArgb() {
         assertEquals(Optional.of(0xFF112233), display("#112233").argb());
         assertEquals(Optional.of(0x40112233), display("#40112233").argb());

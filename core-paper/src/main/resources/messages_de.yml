@@ -238,6 +238,7 @@ lobby:
     invalid-period: "%error_prefix%Erlaubte Zeiträume: <color:#22D3EE>%periods%</color>.</gray>"
     invalid-size: "%error_prefix%Die Größe muss zwischen 1 und %max% liegen.</gray>"
     failed: "%error_prefix%Die Bestenlisten konnten nicht gespeichert werden.</gray>"
+    file-broken: "%error_prefix%Die leaderboards.yml lässt sich nicht lesen: <white>%error%</white>. Bis sie korrigiert ist und der Server neu startet, wird nichts gespeichert.</gray>"
   npc:
     line:
       name: "<b>%name%</b>"

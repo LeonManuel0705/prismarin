@@ -238,6 +238,7 @@ lobby:
     invalid-period: "%error_prefix%Use one of these periods: <color:#22D3EE>%periods%</color>.</gray>"
     invalid-size: "%error_prefix%The size must be between 1 and %max%.</gray>"
     failed: "%error_prefix%The leaderboards could not be saved.</gray>"
+    file-broken: "%error_prefix%leaderboards.yml cannot be read: <white>%error%</white>. Nothing is saved until it is fixed and the server restarts.</gray>"
   npc:
     line:
       name: "<b>%name%</b>"

@@ -115,6 +115,9 @@ public final class LeaderboardCommand implements TabExecutor {
             return;
         }
         LeaderboardArguments.Create create = (LeaderboardArguments.Create) result;
+        if (!writable(sender)) {
+            return;
+        }
         if (displays.file().board(create.id()).isPresent()) {
             send(sender, "lobby.leaderboard.exists", Placeholder.unparsed("id", create.id()));
             return;
@@ -137,6 +140,9 @@ public final class LeaderboardCommand implements TabExecutor {
             return;
         }
         String id = args[1].toLowerCase(Locale.ROOT);
+        if (!writable(sender)) {
+            return;
+        }
         if (displays.file().board(id).isEmpty()) {
             send(sender, "lobby.leaderboard.unknown", Placeholder.unparsed("id", args[1]));
             return;
@@ -152,6 +158,9 @@ public final class LeaderboardCommand implements TabExecutor {
         }
         if (args.length != 2) {
             send(sender, "lobby.leaderboard.usage");
+            return;
+        }
+        if (!writable(sender)) {
             return;
         }
         Optional<LeaderboardBoard> found = displays.file().board(args[1]);
@@ -187,6 +196,15 @@ public final class LeaderboardCommand implements TabExecutor {
                     Placeholder.unparsed("z", Long.toString(Math.round(board.z())))));
         }
         lines.forEach(sender::sendMessage);
+    }
+
+    private boolean writable(CommandSender sender) {
+        LeaderboardsFile file = displays.file();
+        if (file.readable()) {
+            return true;
+        }
+        send(sender, "lobby.leaderboard.file-broken", Placeholder.unparsed("error", file.problem()));
+        return false;
     }
 
     private void save(CommandSender sender, String success, TagResolver... resolvers) {

@@ -76,24 +76,30 @@ public final class LeaderboardsFile {
     private final int refreshSeconds;
     private final Display display;
     private final List<String> warnings;
+    private final String problem;
+    private final Map<String, ConfigurationNode> skipped;
     private volatile Map<String, LeaderboardBoard> boards;
 
     private LeaderboardsFile(Path file, int refreshSeconds, Display display, Map<String, LeaderboardBoard> boards,
-                             List<String> warnings) {
+                             Map<String, ConfigurationNode> skipped, List<String> warnings, String problem) {
         this.file = file;
         this.refreshSeconds = refreshSeconds;
         this.display = display;
         this.boards = Collections.unmodifiableMap(new LinkedHashMap<>(boards));
+        this.skipped = new LinkedHashMap<>(skipped);
         this.warnings = List.copyOf(warnings);
+        this.problem = problem;
     }
 
     public static LeaderboardsFile load(Path file) {
         List<String> warnings = new ArrayList<>();
         ConfigurationNode root;
+        String problem = "";
         try {
             root = Files.exists(file) ? loader(file).load() : loader(file).createNode();
         } catch (ConfigurateException e) {
-            warnings.add(FILE_NAME + " could not be read: " + e.getMessage());
+            problem = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage().strip();
+            warnings.add(FILE_NAME + " could not be read and stays as it is until it is fixed: " + problem);
             root = loader(file).createNode();
         }
         ConfigurationNode settings = root.node("display");
@@ -103,6 +109,7 @@ public final class LeaderboardsFile {
                 settings.node("line-width").getInt(Display.DEFAULT.lineWidth()),
                 settings.node("scale").getDouble(Display.DEFAULT.scale()));
         Map<String, LeaderboardBoard> boards = new LinkedHashMap<>();
+        Map<String, ConfigurationNode> skipped = new LinkedHashMap<>();
         for (Map.Entry<Object, ? extends ConfigurationNode> entry : root.node("boards").childrenMap().entrySet()) {
             String id = entry.getKey().toString();
             ConfigurationNode node = entry.getValue();
@@ -112,6 +119,7 @@ public final class LeaderboardsFile {
             String world = node.node("world").getString("");
             if (!LeaderboardBoard.validId(id) || !StatKeys.valid(stat) || period.isEmpty() || world.isBlank()) {
                 warnings.add("boards." + id + " needs a valid id, stat, period and world and is skipped");
+                skipped.put(id, node.copy());
                 continue;
             }
             LeaderboardBoard board = new LeaderboardBoard(id, stat, period.get(),
@@ -122,9 +130,19 @@ public final class LeaderboardsFile {
             boards.put(board.id(), board);
         }
         int refresh = Math.clamp(root.node("refresh-seconds").getInt(DEFAULT_REFRESH_SECONDS), 5, 3_600);
-        LeaderboardsFile loaded = new LeaderboardsFile(file, refresh, display, boards, warnings);
-        loaded.save();
+        LeaderboardsFile loaded = new LeaderboardsFile(file, refresh, display, boards, skipped, warnings, problem);
+        if (loaded.readable()) {
+            loaded.save();
+        }
         return loaded;
+    }
+
+    public boolean readable() {
+        return problem.isEmpty();
+    }
+
+    public String problem() {
+        return problem;
     }
 
     public int refreshSeconds() {
@@ -150,6 +168,7 @@ public final class LeaderboardsFile {
     public synchronized void put(LeaderboardBoard board) {
         Map<String, LeaderboardBoard> updated = new LinkedHashMap<>(boards);
         updated.put(board.id(), board);
+        skipped.remove(board.id());
         boards = Collections.unmodifiableMap(updated);
     }
 
@@ -164,6 +183,9 @@ public final class LeaderboardsFile {
     }
 
     public synchronized void save() {
+        if (!readable()) {
+            throw new IllegalStateException(FILE_NAME + " could not be read: " + problem);
+        }
         try {
             Path parent = file.toAbsolutePath().getParent();
             if (parent != null) {
@@ -177,11 +199,14 @@ public final class LeaderboardsFile {
             root.node("display", "shadow").set(display.shadow());
             root.node("display", "line-width").set(display.lineWidth());
             root.node("display", "scale").set(display.scale());
-            if (boards.isEmpty()) {
+            if (boards.isEmpty() && skipped.isEmpty()) {
                 root.node("boards").set(Map.of());
             }
             for (LeaderboardBoard board : boards.values()) {
                 write(root.node("boards", board.id()), board);
+            }
+            for (Map.Entry<String, ConfigurationNode> entry : skipped.entrySet()) {
+                root.node("boards", entry.getKey()).from(entry.getValue());
             }
             loader.save(root);
             YamlComments.apply(file, HEADER, COMMENTS);
