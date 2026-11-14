@@ -3,11 +3,13 @@ package net.prismarin.shared.network;
 import com.google.gson.JsonObject;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import net.prismarin.api.event.PrismarinEvent;
 import net.prismarin.api.joinme.JoinMeCreatedEvent;
 import net.prismarin.api.joinme.JoinMeExpiredEvent;
 import net.prismarin.api.moderation.Report;
 import net.prismarin.api.moderation.ReportFiledEvent;
+import net.prismarin.api.profile.ProfileSettingChangedEvent;
 import net.prismarin.api.reward.Vote;
 import net.prismarin.api.reward.VoteReceivedEvent;
 import net.prismarin.shared.queue.QueueEvents;
@@ -20,6 +22,7 @@ public final class NetworkEvents {
     public static final String VOTE_RECEIVED = "vote-received";
     public static final String JOINME_CREATED = "joinme-created";
     public static final String JOINME_EXPIRED = "joinme-expired";
+    public static final String PROFILE_SETTING = "profile-setting";
 
     private NetworkEvents() {
         throw new AssertionError();
@@ -42,6 +45,14 @@ public final class NetworkEvents {
         Optional<JsonObject> queue = QueueEvents.encode(event);
         if (queue.isPresent()) {
             return queue.filter(NetworkCalls::fits);
+        }
+        if (event instanceof ProfileSettingChangedEvent changed) {
+            JsonObject message = new JsonObject();
+            message.addProperty("event", PROFILE_SETTING);
+            message.addProperty("player", changed.player().toString());
+            message.addProperty("key", changed.key());
+            message.addProperty("value", changed.value());
+            return NetworkCalls.fits(message) ? Optional.of(message) : Optional.empty();
         }
         if (event instanceof JoinMeCreatedEvent created) {
             JsonObject message = new JsonObject();
@@ -76,6 +87,11 @@ public final class NetworkEvents {
             }
             if (NetworkCalls.text(message.get("event")).startsWith(QueueEvents.PREFIX)) {
                 return QueueEvents.decode(message);
+            }
+            if (PROFILE_SETTING.equals(event)) {
+                return Optional.of(new ProfileSettingChangedEvent(UUID.fromString(NetworkCalls.text(
+                        message.get("player"))), NetworkCalls.text(message.get("key")),
+                        NetworkCalls.text(message.get("value"))));
             }
             if (JOINME_CREATED.equals(event)) {
                 return JoinMeCodec.joinMe(message.get("joinme")).map(JoinMeCreatedEvent::new);

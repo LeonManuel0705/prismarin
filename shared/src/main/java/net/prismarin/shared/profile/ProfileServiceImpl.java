@@ -16,6 +16,7 @@ import net.prismarin.api.level.XpGainedEvent;
 import net.prismarin.api.profile.PlayerProfile;
 import net.prismarin.api.profile.ProfileLoadedEvent;
 import net.prismarin.api.profile.ProfileService;
+import net.prismarin.api.profile.ProfileSettingChangedEvent;
 import net.prismarin.api.profile.ProfileUnloadedEvent;
 import net.prismarin.shared.storage.DocumentStore;
 import net.prismarin.shared.storage.ProfileRepository;
@@ -45,6 +46,8 @@ public final class ProfileServiceImpl implements ProfileService {
         this.events = events;
         events.subscribe(BalanceChangedEvent.class, event -> getCached(event.uuid())
                 .ifPresent(profile -> profile.balance(event.currency(), event.newBalance())));
+        events.subscribe(ProfileSettingChangedEvent.class, event -> getCached(event.player())
+                .ifPresent(profile -> event.applyTo(profile.getSettings())));
     }
 
     @Override

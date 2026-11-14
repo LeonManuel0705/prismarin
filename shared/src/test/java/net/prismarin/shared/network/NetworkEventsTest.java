@@ -14,6 +14,7 @@ import net.prismarin.api.moderation.Report;
 import net.prismarin.api.moderation.ReportFiledEvent;
 import net.prismarin.api.profile.PlayerProfile;
 import net.prismarin.api.profile.ProfileLoadedEvent;
+import net.prismarin.api.profile.ProfileSettingChangedEvent;
 import org.junit.jupiter.api.Test;
 
 class NetworkEventsTest {
@@ -41,6 +42,24 @@ class NetworkEventsTest {
 
         assertTrue(NetworkCalls.fits(message));
         assertEquals(List.of(), event.report().chat());
+    }
+
+    @Test
+    void profileSettingsTravelToTheServerThatHoldsTheProfile() {
+        UUID player = UUID.randomUUID();
+        ProfileSettingChangedEvent hidden = new ProfileSettingChangedEvent(player, "announcements.hidden", "true");
+        ProfileSettingChangedEvent removed = new ProfileSettingChangedEvent(player, "announcements.hidden", "");
+
+        JsonObject message = NetworkEvents.encode(hidden).orElseThrow();
+
+        assertEquals(NetworkEvents.PROFILE_SETTING, message.get("event").getAsString());
+        assertEquals(Optional.of(hidden), NetworkEvents.decode(JsonParser.parseString(message.toString())
+                .getAsJsonObject()));
+        assertEquals(Optional.of(removed), NetworkEvents.decode(NetworkEvents.encode(removed).orElseThrow()));
+        assertEquals(Optional.empty(), NetworkEvents.decode(JsonParser.parseString(
+                "{\"event\":\"profile-setting\",\"player\":\"nope\",\"key\":\"vanished\"}").getAsJsonObject()));
+        assertEquals(Optional.empty(), NetworkEvents.decode(JsonParser.parseString("{\"event\":\"profile-setting\","
+                + "\"player\":\"" + player + "\",\"key\":\"Bad Key\",\"value\":\"x\"}").getAsJsonObject()));
     }
 
     @Test

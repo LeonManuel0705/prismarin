@@ -1,6 +1,7 @@
 package net.prismarin.shared.profile;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
@@ -11,6 +12,7 @@ import java.util.concurrent.Executors;
 import net.prismarin.api.economy.BalanceChangedEvent;
 import net.prismarin.api.economy.Currency;
 import net.prismarin.api.profile.PlayerProfile;
+import net.prismarin.api.profile.ProfileSettingChangedEvent;
 import net.prismarin.shared.event.SimpleEventBus;
 import net.prismarin.shared.storage.JsonFileProfileRepository;
 import org.junit.jupiter.api.AfterEach;
@@ -95,6 +97,20 @@ class ProfileServiceImplTest {
         service.save(profile).join();
 
         assertEquals(100L, repository.find(uuid).orElseThrow().balance(Currency.COINS));
+    }
+
+    @Test
+    void settingEventsUpdateTheCachedProfileSoItsNextSaveKeepsThem() {
+        PlayerProfile profile = service.load(uuid, "Leon").join();
+
+        events.publish(new ProfileSettingChangedEvent(uuid, "announcements.hidden", "true"));
+        service.save(profile).join();
+
+        assertEquals("true", repository.find(uuid).orElseThrow().getSettings().get("announcements.hidden"));
+        events.publish(new ProfileSettingChangedEvent(uuid, "announcements.hidden", ""));
+        assertFalse(service.getCached(uuid).orElseThrow().getSettings().containsKey("announcements.hidden"));
+        events.publish(new ProfileSettingChangedEvent(UUID.randomUUID(), "vanished", "true"));
+        assertFalse(service.getCached(uuid).orElseThrow().getSettings().containsKey("vanished"));
     }
 
     @Test

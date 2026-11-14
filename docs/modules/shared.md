@@ -242,6 +242,7 @@ Tests: `StatUpdatesTest` (also mirroring), `TopListTest`, `StatPeriodsTest`, `Do
 - `reward/VoteRules`: site rewards and milestones; `RewardConfig` reads and writes rewards from YAML; `RewardPlaceholders` fills `%name%` in commands and texts.
 - `StorageMigration` copies profiles, balances and every document collection the source store has (`DocumentStore#collections()`), so friends, clans, cosmetics, nicks, alt tracking, stats, rewards, votes and plugin `ext_` collections all move along, including collections added in later versions.
 - `network/RemoteVotes`: the backend's `VoteService`, claims in batches of `RemoteDispatcher.CLAIM_BATCH` (`RemoteVotesTest`); `NetworkEvents` relays `VoteReceivedEvent` as `vote-received`.
+- `NetworkEvents` also carries `ProfileSettingChangedEvent` as `profile-setting` (`player`, `key`, `value`, an empty value removes the setting); the proxy sends it to the server of the player after changing one of his profile settings, and `ProfileServiceImpl` writes it into the cached profile on every platform (`NetworkEventsTest`, `ProfileServiceImplTest`).
 
 ## JoinMe and skin faces
 
