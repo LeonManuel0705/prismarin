@@ -42,6 +42,8 @@ import net.prismarin.core.essentials.EssentialsCommands;
 import net.prismarin.core.gui.MenuService;
 import net.prismarin.core.joinme.JoinMeCommand;
 import net.prismarin.core.joinme.PaperJoinMe;
+import net.prismarin.core.mention.MentionCommand;
+import net.prismarin.core.mention.PaperMentions;
 import net.prismarin.core.moderation.ModerationChannel;
 import net.prismarin.core.moderation.MuteListener;
 import net.prismarin.core.moderation.NetExecListener;
@@ -109,6 +111,7 @@ public final class PrismarinCorePlugin extends JavaPlugin {
     private VanishListener vanishListener;
     private final List<Command> balanceCommands = new ArrayList<>();
     private NickManager nickManager;
+    private PaperMentions mentions;
     private PaperStats stats;
     private PaperDailyRewards dailyRewards;
     private VoteRewards voteRewards;
@@ -166,6 +169,14 @@ public final class PrismarinCorePlugin extends JavaPlugin {
         }
         if (modules.enabled(CoreModules.CHAT_FILTER)) {
             pluginManager.registerEvents(injector.getInstance(PaperChatFilter.class), this);
+        }
+        if (modules.enabled(CoreModules.MENTIONS)) {
+            mentions = injector.getInstance(PaperMentions.class);
+            mentions.start();
+            pluginManager.registerEvents(mentions, this);
+            registerCommand("mentions", injector.getInstance(MentionCommand.class));
+        } else {
+            removeCommand("mentions");
         }
         if (modules.enabled(CoreModules.VANISH)) {
             vanishListener = injector.getInstance(VanishListener.class);
@@ -298,6 +309,9 @@ public final class PrismarinCorePlugin extends JavaPlugin {
         }
         injector.getInstance(RankDisplaySettings.class);
         injector.getInstance(PlatformFeatures.class).start();
+        if (mentions != null) {
+            PlatformApi.reloads().ifPresent(reloads -> reloads.register("mentions", mentions::reload));
+        }
         if (joinMe != null) {
             PlatformApi.reloads().ifPresent(reloads -> reloads.register("joinme", joinMe::reload));
         }
@@ -356,6 +370,10 @@ public final class PrismarinCorePlugin extends JavaPlugin {
         if (nickManager != null) {
             nickManager.stop();
             nickManager = null;
+        }
+        if (mentions != null) {
+            mentions.stop();
+            mentions = null;
         }
         if (voteRewards != null) {
             voteRewards.stop();

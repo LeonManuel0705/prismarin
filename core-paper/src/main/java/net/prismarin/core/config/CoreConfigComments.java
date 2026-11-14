@@ -32,6 +32,9 @@ public final class CoreConfigComments {
             Map.entry("rank-display.luckperms-meta", List.of(
                     "LuckPerms meta key that sets %rank% directly, for example",
                     "/lp group admin meta set rank-label \"&cAdmin\". Empty: always the trimmed prefix.")),
+            Map.entry("modules.mentions", List.of("Chat mentions: a player whose name is written in chat hears a",
+                    "sound, sees who wrote it and sees the name highlighted, see mentions.yml.",
+                    "/mentions turns it off for a single player.")),
             Map.entry("modules.stats", List.of("Stats and leaderboards for game plugins, /stats and the",
                     "%prismarin_stat_...% placeholders, see stats.yml.")),
             Map.entry("modules.daily-rewards", List.of("/daily with a login streak, see daily-rewards.yml.")),

@@ -51,6 +51,10 @@ commands:
     description: Shows who is behind a nick.
     usage: /realname [nick]
     permission: prismarin.nick.realname
+  mentions:
+    description: Turns chat mentions of your name on or off.
+    usage: /mentions [on|off]
+    permission: prismarin.command.mentions
   tpall:
     description: Teleports every visible player to you.
     permission: prismarin.essentials.tpall
@@ -187,6 +191,10 @@ permissions:
   prismarin.admin.update:
     default: op
   prismarin.chatfilter.bypass:
+    default: op
+  prismarin.command.mentions:
+    default: true
+  prismarin.mentions.everyone:
     default: op
   prismarin.staff.mode:
     default: op

@@ -431,6 +431,13 @@ chat-filter:
     repeat: "Bitte schick nicht noch einmal dieselbe Nachricht."
     flood: "Du schreibst zu schnell, warte einen Moment."
     custom: "Sie verstößt gegen die Chatregeln."
+mentions:
+  actionbar: "<brand_accent>◆</brand_accent> <white>%player%</white> <gray>hat dich im Chat erwähnt</gray>"
+  actionbar-everyone: "<brand_accent>◆</brand_accent> <white>%player%</white> <gray>hat alle im Chat erwähnt</gray>"
+  enabled: "%success_prefix%Erwähnungen sind <color:#2DD4BF>an</color>. Schreibt jemand deinen Namen in den Chat, hörst du einen Ton.</gray>"
+  disabled: "%success_prefix%Erwähnungen sind <color:#22D3EE>aus</color>. Schreibt jemand deinen Namen, bekommst du keinen Ton und keinen Hinweis mehr.</gray>"
+  failed: "%error_prefix%Die Einstellung konnte nicht gespeichert werden, bitte versuche es gleich noch einmal.</gray>"
+  usage: "%brand_prefix%Verwendung: <color:#22D3EE>/mentions [on|off]</color></gray>"
 admin:
   info-header: "%brand_prefix%PRISMARIN <white>%version%</white> auf <color:#22D3EE>%server%</color></gray>"
   info-storage: " <gray>Speicher</gray> <white>%storage%</white> <dark_gray>·</dark_gray> <gray>Bus</gray> <white>%bus%</white>"

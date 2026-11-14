@@ -5,6 +5,8 @@ import com.google.inject.Provider;
 import com.google.inject.Singleton;
 import net.prismarin.api.level.LevelApi;
 import net.prismarin.api.level.LevelService;
+import net.prismarin.api.mention.MentionApi;
+import net.prismarin.api.mention.MentionService;
 import net.prismarin.api.moderation.ChatFilterService;
 import net.prismarin.api.moderation.ModerationApi;
 import net.prismarin.api.reward.DailyRewardService;
@@ -23,6 +25,7 @@ import net.prismarin.core.chatfilter.PaperChatFilter;
 import net.prismarin.core.gui.MenuService;
 import net.prismarin.core.gui.MenuStyle;
 import net.prismarin.core.level.PaperLevels;
+import net.prismarin.core.mention.MentionPreferences;
 import net.prismarin.core.reward.PaperDailyRewards;
 import net.prismarin.core.scoreboard.SidebarManager;
 import net.prismarin.core.staff.PaperStaffModeService;
@@ -48,13 +51,15 @@ public final class PaperApis {
     private final MenuStyle menuStyle;
     private final Provider<PaperStats> stats;
     private final Provider<PaperDailyRewards> daily;
+    private final Provider<MentionPreferences> mentions;
 
     @Inject
     public PaperApis(PrismarinCorePlugin plugin, ModuleState modules, PaperLevels levels,
                      Provider<PaperVanishService> vanish, Provider<PaperStaffModeService> staffMode,
                      Provider<SidebarManager> sidebar, Provider<TablistManager> tablist,
                      Provider<ChatDecorations> chat, Provider<PaperChatFilter> chatFilter, MenuService menus,
-                     MenuStyle menuStyle, Provider<PaperStats> stats, Provider<PaperDailyRewards> daily) {
+                     MenuStyle menuStyle, Provider<PaperStats> stats, Provider<PaperDailyRewards> daily,
+                     Provider<MentionPreferences> mentions) {
         this.plugin = plugin;
         this.modules = modules;
         this.levels = levels;
@@ -68,6 +73,7 @@ public final class PaperApis {
         this.menuStyle = menuStyle;
         this.stats = stats;
         this.daily = daily;
+        this.mentions = mentions;
     }
 
     public void register() {
@@ -100,6 +106,11 @@ public final class PaperApis {
             ModerationApi.registerChatFilter(service);
             services.register(ChatFilterService.class, service, plugin, ServicePriority.Normal);
         }
+        if (modules.enabled(CoreModules.MENTIONS)) {
+            MentionService service = mentions.get();
+            MentionApi.register(service);
+            services.register(MentionService.class, service, plugin, ServicePriority.Normal);
+        }
         if (modules.enabled(CoreModules.STATS)) {
             stats.get().service().ifPresent(service -> {
                 StatsApi.register(service);
@@ -120,6 +131,7 @@ public final class PaperApis {
         VanishApi.unregister();
         StaffModeApi.unregister();
         ModerationApi.registerChatFilter(null);
+        MentionApi.unregister();
         StatsApi.unregister();
         RewardApi.registerDaily(null);
     }

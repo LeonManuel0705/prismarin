@@ -1,6 +1,6 @@
 # PRISMARIN API
 
-Everything PRISMARIN does for a network is reachable from other plugins through the `:api` module: players, profiles, currencies, storage, stats and leaderboards, daily rewards, votes, friends, parties, nicks, reports, punishments, the chat filter, alt accounts, the audit log, maintenance, staff alerts, game states, the server queue and the server directory. A game plugin or an anticheat never needs its own database, its own nick handling or its own connection to the proxy.
+Everything PRISMARIN does for a network is reachable from other plugins through the `:api` module: players, profiles, currencies, storage, stats and leaderboards, daily rewards, votes, friends, parties, nicks, chat mentions, reports, punishments, the chat filter, alt accounts, the audit log, maintenance, staff alerts, game states, the server queue and the server directory. A game plugin or an anticheat never needs its own database, its own nick handling or its own connection to the proxy.
 
 This page lists every service, how to get it on Paper and on Velocity, the events, and short examples. The example plugin in [`example-paper`](../example-paper) uses most of it in small classes. Module details live in [`docs/modules`](modules).
 
@@ -70,7 +70,7 @@ depend: [PrismarinCore]
 Prismarin prismarin = PrismarinProvider.get();
 ```
 
-The same instances are registered in the Bukkit `ServicesManager`: `Prismarin`, `PlayerService`, `FriendService`, `PartyService`, `NickService` (when the nick module is on), `DataStorage`, `AuditService`, `MaintenanceService`, `NotificationService`, `ReportService`, `PunishmentTemplates`, `AltService`, `VoteService`, `QueueService`, `ChatFilterService` (when the chat filter module is on), `StatsService` (when `modules.stats` is on) and `DailyRewardService` (when `modules.daily-rewards` is on).
+The same instances are registered in the Bukkit `ServicesManager`: `Prismarin`, `PlayerService`, `FriendService`, `PartyService`, `NickService` (when the nick module is on), `DataStorage`, `AuditService`, `MaintenanceService`, `NotificationService`, `ReportService`, `PunishmentTemplates`, `AltService`, `VoteService`, `QueueService`, `ChatFilterService` (when the chat filter module is on), `MentionService` (when `modules.mentions` is on), `StatsService` (when `modules.stats` is on) and `DailyRewardService` (when `modules.daily-rewards` is on).
 
 ```java
 NotificationService notifications = Bukkit.getServicesManager().load(NotificationService.class);
@@ -118,6 +118,7 @@ public final class MyPlugin {
 | `chatFilter()` | `Optional<ChatFilterService>` | this server's filter when `modules.chat-filter` is on | the proxy's filter for private and party messages when `modules.chat-filter` is on |
 | `alts()` | `Optional<AltService>` | forwarded to the proxy | when `modules.alts` is on |
 | `nicks()` | `Optional<NickService>` | when `modules.nick` is on | empty |
+| `mentions()` | `Optional<MentionService>` | when `modules.mentions` is on | empty |
 | `stats()` | `Optional<StatsService>` | when `modules.stats` is on | empty |
 | `dailyRewards()` | `Optional<DailyRewardService>` | when `modules.daily-rewards` is on | empty |
 | `votes()` | `Optional<VoteService>` | forwarded to the proxy | when `modules.votes` is on |
@@ -676,6 +677,45 @@ The filter runs where the message is: a backend filters its public chat (`AsyncC
 
 `ChatFilteredEvent` fires on the server that filtered the message, after the rules and before the writer is told. Cancelling it lets the original message through and skips the alert, the audit entry and the escalation. Details and every setting: [`core-paper.md`](modules/core-paper.md#chat-filter) and [`core-velocity.md`](modules/core-velocity.md#chat-filter-on-the-proxy).
 
+## Chat mentions
+
+```java
+prismarin.mentions().ifPresent(mentions -> {
+    if (mentions.enabled(player.getUniqueId())) {
+        mentions.setEnabled(player.getUniqueId(), false).thenRun(() -> log("mentions off for the tournament"));
+    }
+});
+
+prismarin.events().subscribe(MentionEvent.class, event -> {
+    if (event.everyone() && arenas.running()) {
+        event.setCancelled(true);
+    } else if (arenas.playing(event.target())) {
+        event.ping(false);
+    }
+});
+```
+
+`MentionService` lives on the backends (`modules.mentions`). A player is mentioned when his name, as everyone sees it (the nick of a nicked player), stands in a chat message he receives; he hears a sound, sees the writer in the action bar and, with PRISMARIN's chat format, sees his name highlighted in his own view of the line.
+
+| Call | What it does |
+|:---|:---|
+| `enabled(uuid)` | whether the player gets mentions, read from the profile cache of this server; `true` for players without a loaded profile |
+| `setEnabled(uuid, enabled)`, `toggle(uuid)` | stores the choice in the profile (setting `mentions`), so it counts on every server, also for offline players with a stored profile; `toggle` answers with the new state |
+| `PERMISSION_EVERYONE` | `prismarin.mentions.everyone`, needed for `@everyone` |
+
+`MentionEvent` fires once per mentioned player and message, before anything happens, on the thread of the chat event: the async chat thread for everything players type. Answer from memory there and do not touch worlds or entities.
+
+| Method | Meaning |
+|:---|:---|
+| `sender()`, `target()` | the writer and the mentioned player |
+| `message()` | the text as it is sent, after the chat filter, without formatting |
+| `everyone()` | `true` when the player is only reached through `@everyone`, not by name |
+| `hidden()` | `true` when the writer cannot see the player because of vanish. Leave such mentions out of anything other players or the writer can see |
+| `ping()`, `ping(boolean)` | whether the sound and the action bar play; `false` while the cooldown of this writer and player runs. `ping(false)` keeps only the highlight, `ping(true)` plays them anyway and starts the cooldown again |
+| `setCancelled(true)` | no highlight, sound or action bar for this player |
+
+Players with mentions off, the writer and players who do not get the message never cause an event. Details and every setting: [`core-paper.md`](modules/core-paper.md#chat-mentions).
+
 ## Alt accounts
 
 ```java
@@ -844,6 +884,7 @@ Subscribe with `prismarin.events().subscribe(Type.class, handler)` and keep the 
 | `ReportMergedEvent`, `ReportClaimedEvent`, `ReportReleasedEvent`, `ReportClosedEvent` | `moderation` | the proxy |
 | `ChatFilteredEvent` | `moderation` | the server that filtered the message: the backend for public chat, the proxy for private and party messages; cancellable |
 | `ChatFilterEscalatedEvent`, `BannedAltJoinEvent` | `moderation` | the proxy |
+| `MentionEvent` (cancellable) | `mention` | the backend of the chat message, on the async chat thread, once per mentioned player before the highlight, the sound and the action bar |
 | `FriendRequestEvent`, `FriendAddedEvent`, `FriendRemovedEvent` | `social` | the proxy |
 | `ClanCreatedEvent`, `ClanDisbandedEvent`, `ClanRenamedEvent`, `ClanMemberJoinedEvent`, `ClanMemberLeftEvent`, `ClanRoleChangedEvent`, `ClanColorChangedEvent`, `ClanAccessChangedEvent`, `ClanDataChangedEvent`, `ClanInviteEvent` | `social` | the proxy, relayed to every backend with players |
 | `ClanCreateEvent`, `ClanJoinEvent`, `ClanDisbandEvent`, `ClanChatEvent` (cancellable) | `social` | the proxy before the change; `ClanChatEvent` also reaches backends after delivery |

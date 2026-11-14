@@ -431,6 +431,13 @@ chat-filter:
     repeat: "Please do not send the same message again."
     flood: "You are writing too fast, wait a moment."
     custom: "It breaks the chat rules."
+mentions:
+  actionbar: "<brand_accent>◆</brand_accent> <white>%player%</white> <gray>mentioned you in chat</gray>"
+  actionbar-everyone: "<brand_accent>◆</brand_accent> <white>%player%</white> <gray>mentioned everyone in chat</gray>"
+  enabled: "%success_prefix%Mentions are <color:#2DD4BF>on</color>. When someone writes your name in chat, you hear a sound.</gray>"
+  disabled: "%success_prefix%Mentions are <color:#22D3EE>off</color>. When someone writes your name, you no longer get a sound or a notice.</gray>"
+  failed: "%error_prefix%The setting could not be saved, please try again in a moment.</gray>"
+  usage: "%brand_prefix%Usage: <color:#22D3EE>/mentions [on|off]</color></gray>"
 admin:
   info-header: "%brand_prefix%PRISMARIN <white>%version%</white> on <color:#22D3EE>%server%</color></gray>"
   info-storage: " <gray>Storage</gray> <white>%storage%</white> <dark_gray>·</dark_gray> <gray>Bus</gray> <white>%bus%</white>"

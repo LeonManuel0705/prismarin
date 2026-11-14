@@ -19,6 +19,8 @@ import net.prismarin.api.joinme.JoinMeService;
 import net.prismarin.api.level.LevelApi;
 import net.prismarin.api.level.LevelService;
 import net.prismarin.api.locale.LocaleService;
+import net.prismarin.api.mention.MentionApi;
+import net.prismarin.api.mention.MentionService;
 import net.prismarin.api.messaging.MessageBus;
 import net.prismarin.api.moderation.AltService;
 import net.prismarin.api.moderation.ChatFilterService;
@@ -133,6 +135,10 @@ public interface Prismarin {
 
     default Optional<NickService> nicks() {
         return NickApi.service();
+    }
+
+    default Optional<MentionService> mentions() {
+        return MentionApi.service();
     }
 
     default Optional<StatsService> stats() {

@@ -157,6 +157,7 @@ Everything PRISMARIN shows or switches on a backend can be used by other plugins
 | Sidebar | `net.prismarin.core.api.SidebarService` | `CoreApi.get().sidebar()` | module `sidebar` is off |
 | Tab list | `net.prismarin.core.api.TablistService` | `CoreApi.get().tablist()` | module `tablist` is off |
 | Chat line | `net.prismarin.core.api.ChatService` | `CoreApi.get().chat()` | module `chat` is off |
+| Chat mentions | `net.prismarin.api.mention.MentionService` | `PrismarinProvider.get().mentions()` | module `mentions` is off |
 | Menus | `net.prismarin.core.gui.MenuService`, `MenuStyle` | `CoreApi.get().menus()`, `CoreApi.get().menuStyle()` | never |
 | Lobby | `net.prismarin.lobby.api.LobbyService` | `LobbyApi.service()` (see `lobby.md`) | PrismarinLobby is not installed |
 
@@ -264,7 +265,7 @@ Subscription chatHook = CoreApi.get().chat().map(chat -> chat.register(new ChatD
 
     @Override
     public Component message(Player source, Audience viewer, Component message) {
-        return viewer instanceof Player target ? mentions.highlight(message, target.getName()) : message;
+        return viewer instanceof Player target && spoilers.hidden(target) ? spoilers.blur(message) : message;
     }
 
     @Override
@@ -281,7 +282,7 @@ chat:
 
 - Decorators run on the async chat thread once per viewer: never touch worlds or entities there and answer from memory.
 - Placeholder keys are lower case `[a-z0-9_-]`; `prefix`, `name`, `suffix`, `message` and the brand tags are reserved. With several decorators the higher priority wins a key. Unknown `%key%` stay for PlaceholderAPI.
-- Message rewrites run one after another in priority order.
+- Message rewrites run one after another in priority order. The mention highlight of PRISMARIN itself is a decorator with priority 1000, so it sees the message before rewrites with a lower priority (see [Chat mentions](#chat-mentions)).
 
 ### Menus
 
@@ -657,6 +658,64 @@ The proxy takes it only from a `ServerConnection` whose player is `uuid`, checks
 `PaperChatFilter` is the `ChatFilterService` behind `Prismarin.chatFilter()` and in the `ServicesManager` while the module is on (see [`api.md`](../api.md#chat-filter)). `filter` uses the online player for bypass permissions and the text to the writer, `check` never touches player state. `ChatFilteredEvent` is fired on the local `EventBus`, on the chat thread.
 
 Classes: `chatfilter/PaperChatFilter`; `ModerationChannel.sendChatViolation`; `CoreModule` provides `ChatFilterSettings`. Tests: `ChatFilterMessagesTest` (both languages, placeholders, a reason per rule) and the engine tests in `:shared`.
+
+## Chat mentions
+
+Module `mentions` in `config.yml`, on by default. When a chat message contains the name of a player, that player hears a sound, sees in the action bar who wrote it and, with PRISMARIN's chat format, sees the name highlighted in his own view of the line. `PaperMentions` listens to `AsyncChatEvent` at priority `MONITOR` with `ignoreCancelled`. It therefore only reads messages that are really sent: a message stopped by a mute (`MuteListener`), by the chat filter or by another plugin never mentions anyone, and a name the chat filter replaced is gone. It also sees the final list of receivers, so a player who does not get the message (for example in the silent lobby) is not mentioned. For every mentioned player it fires `MentionEvent`, then plays the sound and shows the action bar on the main thread.
+
+### How names are found
+
+- Only players who get the message count, the writer never does.
+- A name counts as a whole word: letters, digits and `_` may not touch it, punctuation may (`Leon!`, `(Leon)`, `Leon's`, `gg,Leon`). `Leonardo`, `Leon2` and `Leons` do not mention `Leon`. Case does not matter.
+- `@Leon` works as well, the `@` is highlighted together with the name. An `@` right after a word (`mail@Leon`) is no mention. With `require-at: true` only `@Leon` counts.
+- Names shorter than `min-length` only count with `@` in front, so short names do not fire on normal words.
+- When names overlap, the longest name wins: in `.Leon` the Bedrock player `.Leon` is mentioned, not `Leon`.
+- Each player is mentioned once per message, every place of his name is highlighted. At most `max-targets` players are mentioned by name, the first ones in the message.
+- Players are found by the name everyone sees: the nick of a nicked player, never his real name. Typing the real name of a nicked player mentions nobody, so a mention never shows who is behind a nick.
+- `@everyone` (the word from `everyone.word`, the `@` is always needed) pings every player who gets the message and has mentions on. It needs `prismarin.mentions.everyone`, without it the word stays plain text. `max-targets` does not limit it.
+- A cooldown per writer and player (`cooldown-seconds`) keeps the sound and the action bar from repeating. The highlight still shows during the cooldown.
+
+### Vanished players
+
+The writer is never told anything about a mention: no message, no sound and no highlight on his side, whoever he mentions. A vanished player the writer cannot see is mentioned like everyone else, because the highlight, the sound and the action bar only reach the vanished player, and staff in vanish usually want to know when somebody asks for them. So that nothing changes for players the writer can see, vanished players are matched after them: they never take a place under `max-targets` from a visible player, and their name never takes a place in the text from a visible player's name. For every visible player the result is the same as if the vanished player were offline. `MentionEvent.hidden()` is `true` for such a mention, so plugins that pass mentions on somewhere else can leave them out. Vanished players get `@everyone` like everyone who receives the message.
+
+### Other chat plugins
+
+When a chat plugin formats the chat, PRISMARIN's chat module steps aside (`modules.chat`, `compatibility.auto-detect`). Mentions keep working: the sound, the action bar, the cooldown, `/mentions` and `MentionEvent` only need the chat event. Only the highlight needs PRISMARIN's chat format, because it is drawn into PRISMARIN's chat line as a `ChatDecorator` with priority 1000; with another chat plugin the line keeps that plugin's look. Chat plugins that cancel the chat event and send the lines themselves, as some channel plugins do, leave no message to react to, so their chat mentions nobody. If another plugin already pings on mentions, switch `modules.mentions` off.
+
+### `mentions.yml`
+
+Written with comments on the first start, missing keys are added on every start, mistakes are logged and replaced by the default. A file that is no valid YAML stays as it is, the problem is logged and the defaults apply until it is fixed. `/prismarin reload` reads the file again.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `require-at` | `false` | `true`: only `@Name` mentions a player |
+| `min-length` | `3` | 1 to 16, names shorter than this only count with `@` |
+| `max-targets` | `5` | 1 to 100, players one message can mention by name |
+| `cooldown-seconds` | `3` | 0 to 3600, per writer and mentioned player; `0` turns the cooldown off |
+| `highlight` | `<brand_accent><b>%mention%</b></brand_accent>` | MiniMessage, `%mention%` is the name as written, with its `@`; empty turns the highlight off, a text without `%mention%` is refused |
+| `sound.key`, `sound.volume`, `sound.pitch` | `minecraft:block.note_block.pling`, `0.8`, `1.6` | any sound key, also one of a resource pack; volume 0 to 1, pitch 0.5 to 2; an empty key or `sound: false` plays nothing |
+| `action-bar` | `true` | shows the mentioned player who wrote the name |
+| `everyone.enabled`, `everyone.word` | `true`, `everyone` | `@everyone`; the word is letters, digits or `_`, a leading `@` is dropped; `everyone: false` turns it off |
+
+### Command, permissions and texts
+
+| Command | Effect | Permission |
+| --- | --- | --- |
+| `/mentions [on\|off]` | without an argument it switches mentions for yourself, `on` and `off` set them. The choice is stored in the profile (setting `mentions`) and counts on every server | `prismarin.command.mentions` (`true`) |
+
+| Permission | Default | Effect |
+| --- | --- | --- |
+| `prismarin.command.mentions` | `true` | `/mentions` |
+| `prismarin.mentions.everyone` | `op` | `@everyone` pings |
+
+With the module off `/mentions` is removed, it neither runs nor shows up in suggestions. Players with mentions off get no highlight, sound or action bar; they can still mention others. Texts under `mentions` in `messages_de.yml` and `messages_en.yml`: `actionbar` and `actionbar-everyone` with `%player%` (the writer's name as everyone sees it), `enabled`, `disabled`, `failed`, `usage`. An empty action bar text sends nothing.
+
+### API
+
+`MentionPreferences` is the `MentionService` behind `Prismarin.mentions()` and in the `ServicesManager` while the module is on (see [`api.md`](../api.md#chat-mentions)). `MentionEvent` is fired on the local `EventBus` on the thread of the chat event (the async chat thread for everything players type), once per mentioned player and message, before any effect.
+
+Classes: `mention/PaperMentions` (listener, effects, decorator), `MentionPreferences`, `MentionCommand`, `MentionSettings`; pure and tested: `MentionMatcher` (`MentionMatcherTest`), `MentionCooldowns` (`MentionCooldownsTest`), `MentionHighlighter` (`MentionHighlighterTest`), `MentionSettingsTest`, `MentionPreferencesTest`, and `MentionMessagesTest` for both languages and `plugin.yml`.
 
 ## Stats and leaderboards
 

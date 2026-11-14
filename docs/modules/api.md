@@ -27,8 +27,8 @@ Auf Paper liegt die Instanz zusätzlich im ServicesManager (`Bukkit.getServicesM
 net.prismarin.api
 ├── Prismarin                serverId, branding, profiles, economy, locale, messageBus, servers, serverStatus, events,
 │                            enabledSystems(), systemEnabled(name)
-│                            players, friends, parties, reports, punishmentTemplates, nicks, storage, audit,
-│                            maintenance, notifications, levels, vanish, staffMode, chatFilter, alts,
+│                            players, friends, parties, reports, punishmentTemplates, nicks, mentions, storage,
+│                            audit, maintenance, notifications, levels, vanish, staffMode, chatFilter, alts,
 │                            stats, dailyRewards, votes, queue
 │                            (Standardmethoden über die Halter unten)
 ├── PrismarinSystems         ECONOMY, LEVELS, NETWORK_STATUS
@@ -63,6 +63,10 @@ net.prismarin.api
 │   └── LevelApi             holder behind Prismarin.levels()
 ├── locale
 │   └── LocaleService        render(key, locale, resolvers), raw(key, locale), format(text, resolvers)
+├── mention
+│   ├── MentionService       enabled(uuid), setEnabled(uuid, enabled), toggle(uuid), PERMISSION_EVERYONE
+│   ├── MentionEvent         cancellable, once per mentioned player before the effects; everyone, hidden, ping
+│   └── MentionApi           holder behind Prismarin.mentions()
 ├── messaging
 │   ├── MessageBus           publish/subscribe/close/serverId, JSON-Payloads
 │   └── NetworkMessage       Record-Envelope
