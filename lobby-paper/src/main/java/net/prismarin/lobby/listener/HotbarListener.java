@@ -21,6 +21,7 @@ import net.prismarin.lobby.item.LobbyItems;
 import net.prismarin.lobby.menu.LobbyMenus;
 import net.prismarin.lobby.menu.NickToolMenu;
 import net.prismarin.lobby.network.LobbyTravel;
+import net.prismarin.lobby.npc.NpcClicks;
 import net.prismarin.lobby.player.BuildModeService;
 import net.prismarin.lobby.player.PlayerHiderService;
 import net.prismarin.lobby.player.SilentLobbyService;
@@ -57,6 +58,7 @@ public final class HotbarListener implements Listener {
     private final SilentLobbyService silent;
     private final LobbyExtensions extensions;
     private final Provider<CosmeticEntries> cosmetics;
+    private final NpcClicks npcClicks;
     private final CooldownTracker debounce = new CooldownTracker(CLICK_DEBOUNCE);
     private final Map<UUID, Long> lastDrop = new ConcurrentHashMap<>();
 
@@ -64,9 +66,10 @@ public final class HotbarListener implements Listener {
     public HotbarListener(LobbyItems items, LobbyMenus menus, PlayerHiderService hider, BuildModeService buildMode,
                           LobbyWorlds worlds, LobbyTravel travel, ActionRunner actions, NickToolMenu nickTool,
                           SilentLobbyService silent, LobbyExtensions extensions,
-                          Provider<CosmeticEntries> cosmetics) {
+                          Provider<CosmeticEntries> cosmetics, NpcClicks npcClicks) {
         this.extensions = extensions;
         this.cosmetics = cosmetics;
+        this.npcClicks = npcClicks;
         this.nickTool = nickTool;
         this.silent = silent;
         this.items = items;
@@ -95,6 +98,9 @@ public final class HotbarListener implements Listener {
         Player player = event.getPlayer();
         long now = System.currentTimeMillis();
         if (left && now - lastDrop.getOrDefault(player.getUniqueId(), 0L) < DROP_SWING_MILLIS) {
+            return;
+        }
+        if (npcClicks.justClicked(player.getUniqueId(), now)) {
             return;
         }
         Optional<CustomItem> custom = items.customItem(id.get());

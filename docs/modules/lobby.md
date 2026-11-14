@@ -219,6 +219,7 @@ On the PRISMARIN `EventBus`, on the main thread:
 | --- | --- |
 | `LobbyEnteredEvent(player, world, previousWorld, cause)` | `JOIN`: the player joined into a lobby world (after the spawn teleport and the hotbar). `WORLD_CHANGE`: he changed into a lobby world, also from another lobby world |
 | `LobbyLeftEvent(player, world, nextWorld, cause)` | `WORLD_CHANGE`: he left a lobby world. `QUIT`: he quit while in a lobby world |
+| `LobbyNpcClickEvent(player, npc, click)` | a player clicked an NPC, before its actions run; cancellable, see [NPCs](#npcs) |
 
 ```java
 PrismarinProvider.get().events().subscribe(LobbyEnteredEvent.class, event -> {
@@ -228,6 +229,8 @@ PrismarinProvider.get().events().subscribe(LobbyEnteredEvent.class, event -> {
     }
 });
 ```
+
+`npcs()` gives the `LobbyNpcService` while the feature `npcs` is on: list the NPCs, spawn your own for as long as your plugin runs and look up their entities. The calls and an example are in [`api.md`](../api.md#lobby-npcs).
 
 Classes: `PaperLobbyService`, `LobbyExtensions` (registries, icons and buttons), `EntryRegistry` and `HotbarSlots` (pure, tested in `EntryRegistryTest`).
 
@@ -263,6 +266,104 @@ Aliases `/leaderboards` and `/lb`. Ids match `[a-z0-9][a-z0-9-]{0,31}`. The play
 | `boards.<id>` | written by the command | `stat`, `period`, `size`, `world`, `x`, `y`, `z`, `yaw`, `title`, `line` |
 
 Broken boards are skipped with a warning. The file is saved off the main thread. Classes: `leaderboard/LeaderboardDisplays`, `LeaderboardsFile`, `LeaderboardBoard`, `LeaderboardArguments`, `LeaderboardCommand`. Tests: `LeaderboardsFileTest`, `LeaderboardArgumentsTest`.
+
+## NPCs
+
+Feature `npcs` in the lobby `config.yml`, on by default. Nothing appears until an NPC is placed. With the feature off there is no `/lobbynpc`, no NPC is spawned and `LobbyService.npcs()` is empty. No NPC plugin is needed.
+
+An NPC is a player figure with a floating text above it: the name of a server group, how many play there and the state of its servers. A click sends the player there.
+
+| Command | Effect | Permission |
+| --- | --- | --- |
+| `/lobbynpc create <id> [group]` | places an NPC where you stand, looking where you look. With a group it shows the numbers of that group and a right click runs `group: <group>`; without one a right click opens the navigator | `prismarin.lobby.npc` (`op`) |
+| `/lobbynpc move <id>` | moves an NPC to you | same |
+| `/lobbynpc remove <id>` | removes an NPC | same |
+| `/lobbynpc skin <id> <player>` | gives the NPC the skin of a player: the current skin when he is online, otherwise looked up at Mojang off the main thread | same |
+| `/lobbynpc name <id> [text]` | sets `%name%` (a text or a message key); without text the NPC shows the display name of its group again | same |
+| `/lobbynpc list` | every NPC with group and position, NPCs of plugins are marked | same |
+| `/lobbynpc reload` | reads `npcs.yml` again and spawns every NPC anew | same |
+
+Alias `/lnpc`; `/npc` stays free for Citizens and FancyNpcs. Ids match `[a-z0-9][a-z0-9-]{0,31}`, the group must have a server in `servers.yml`. Tab completion offers the actions, the ids, the server groups and the online players. Actions, own lines, equipment, pose and entity type are edited in `npcs.yml` and applied with `/lobbynpc reload`. NPCs that a plugin spawned through the API cannot be changed with the command.
+
+### Mannequins and older servers
+
+- On Minecraft 1.21.9 and newer an NPC is a mannequin: a player figure with the skin and every skin layer, no name tag, no "NPC" line below it and immovable. `pose` lets it stand, crouch, swim, glide (`fall_flying`) or sleep.
+- Paper 1.21.7 and 1.21.8 have no mannequins. The lobby looks the entity type `minecraft:mannequin` up in the registry at runtime and only touches mannequin classes after that check (`MannequinLook` is the only class that uses them). There NPCs use `fallback-entity`, by default an armor stand with arms and without base plate that wears the skin as a player head. Any living entity works, `villager` or `zombie` for example. The log names the entity once at start. A Paper build of 1.21.9 that is older than the final mannequin API is treated the same way.
+- `entity` of one NPC picks another living entity on every version, empty means a mannequin (or the fallback). An unknown type is logged once and ignored.
+
+### How an NPC behaves
+
+- The entities are not persistent and carry a marker. They are spawned when their chunk or world loads, when a player joins and on every refresh, and removed on disable and reload. Marked entities nobody owns, for example after a crash, are removed when they load.
+- NPCs are invulnerable, silent, without AI, gravity, collisions or pushing. Damage (`/kill` excepted), fire, targeting, leashing, fishing rods, shearing, transformations, drops, riding, portals, trading and other interaction menus and taking items from armor stands are cancelled. An NPC removed by `/kill` or a clean up plugin, or moved away by water, a piston or `/tp`, is back in place after the next refresh. NPC spawns pass the spawn protection of the lobby.
+- `look-at-players`: the head turns to the nearest player within `look-at-players.radius` blocks, spectators and vanished players do not count. The task runs every 2 ticks and only while at least one NPC has it on; for each NPC it asks the world for players near that NPC, skips worlds without players and only turns when the angle changes by a degree or more. When nobody is near the NPC turns back.
+- Clicks: a right click runs `actions.right-click`, a left click `actions.left-click`, shift clicks fall back to the plain click. The actions are the ones of `custom-items` (`player:`, `console:`, `message:`, `actionbar:`, `menu:`, `server:`, `group:`, `lobby:`, `sound:`, with `%player%`). `LobbyNpcClickEvent` comes first and can cancel them. A player runs NPC actions at most once per `click-cooldown-millis`, and a click on an NPC never also uses the lobby item in his hand.
+
+### Floating text
+
+- One `TextDisplay` per NPC and language in use, like the leaderboards: every player sees only the one of his language (`setVisibleByDefault(false)` and `showEntity`), so texts and number formats follow his language. Entities of languages nobody uses anymore are removed. An NPC whose lines are all left out has no text.
+- Every `refresh-seconds` the text is rendered again and only sent when it changed.
+- Lines: `hologram.lines` (message keys or texts) for every NPC, unless the NPC has its own `lines`: one list for every language, or one list per language with `default` for all other languages. The bundled keys are `lobby.npc.line.name`, `lobby.npc.line.players` and `lobby.npc.line.queue` in the PrismarinCore messages files.
+- Placeholders: `%name%` (the name of the NPC, else the display name of the group), `%group%` (display name of the group in `servers.yml`), `%online%` (players on its online servers), `%joinable%` (free servers), `%state%` and `%queue%` (players waiting in the queue of the group, with the queue module). Numbers are grouped in the language of the player.
+- `%state%` is the state of the server a click would pick (the one `/play` picks): `lobby.npc.state.open` for servers without game state, otherwise `game-state.waiting`, `starting` and so on. When no server is free it is the state of the first online server (`game-state.full`, `running`, ...), `lobby.npc.state.offline` when none is online.
+- A line is left out while a placeholder in it has nothing to show: `%queue%` while nobody waits, the group placeholders on an NPC without group, `%name%` on an NPC without name and group.
+- The text is the same for every player of a language, so PlaceholderAPI placeholders of a player do not work in it.
+
+### `npcs.yml`
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `refresh-seconds` | `5` | 1 to 300 |
+| `click-cooldown-millis` | `500` | 200 to 10000 |
+| `fallback-entity` | `armor_stand` | living entity on servers without mannequins |
+| `look-at-players.enabled` | `true` | `false` keeps every NPC still |
+| `look-at-players.radius` | `8.0` | 1 to 32 blocks |
+| `hologram.lines` | `lobby.npc.line.name`, `lobby.npc.line.players`, `lobby.npc.line.queue` | lines of NPCs without own lines |
+| `hologram.offset` | `0.3` | gap in blocks between the head and the lowest line |
+| `hologram.billboard`, `background`, `shadow`, `line-width`, `scale` | `center`, `default`, `true`, `200`, `1.0` | look of the text, the same values as `display.*` in `leaderboards.yml` |
+| `npcs.<id>` | written by the command | `world`, `x`, `y`, `z`, `yaw`, `pitch`, `group`, `name`, `skin` (`player`, `value`, `signature`), `entity`, `pose`, `look-at-players`, `equipment` (`head`, `chest`, `legs`, `feet`, `hand`, `off-hand` with an item name), `lines`, `actions` |
+
+```yaml
+npcs:
+  bedwars:
+    world: lobby
+    x: 12.5
+    y: 65.0
+    z: -3.5
+    yaw: 90.0
+    pitch: 0.0
+    group: bedwars
+    name: "&#EF4444BedWars"
+    skin:
+      player: Notch
+      value: ""
+      signature: ""
+    entity: ""
+    pose: standing
+    look-at-players: true
+    equipment:
+      hand: RED_BED
+    lines:
+      de:
+        - "<b>%name%</b>"
+        - "<gray>%online% Spieler</gray> <dark_gray>·</dark_gray> %state%"
+        - "<color:#FBBF24>%queue% in der Warteschlange</color>"
+      default:
+        - "<b>%name%</b>"
+        - "<gray>%online% players</gray> <dark_gray>·</dark_gray> %state%"
+    actions:
+      right-click:
+        - "group: bedwars"
+      left-click:
+        - "message: &7Two teams of four, protect your bed."
+```
+
+A player name in `skin.player` without `value` is looked up after the next start or `/lobbynpc reload` and written into the file. Broken NPCs are skipped with a warning and stay in the file, as do actions that cannot be read. While `npcs.yml` cannot be read at all, nothing is written and the commands say so until the file is fixed and reloaded. The file is saved off the main thread.
+
+### Next to Citizens or FancyNpcs
+
+Both can stay installed. PRISMARIN only reacts to its own entities (known by entity id and marker), only lets its own NPC spawns through the spawn protection of the lobby and uses `/lobbynpc` instead of `/npc`. FancyNpcs shows its NPCs with packets, so there are no entities to clash with. Plugins that remove entities, such as clean up plugins, can remove PRISMARIN NPCs; they are back after `refresh-seconds`.
+
+Classes: `npc/LobbyNpcs` (spawning, texts, look task), `NpcBodies` (entity type, setup, skin head), `MannequinLook` (the only class that touches mannequins), `NpcListener` (protection and clicks), `NpcSkins`, `LobbyNpcCommand`, `PaperLobbyNpcService`; pure and tested: `NpcsFile`, `NpcArguments`, `NpcLines`, `NpcGroupStats`, `NpcBodyType`, `LookAt`, `NpcClicks`, `NpcChecks`. Tests: `NpcsFileTest`, `NpcArgumentsTest`, `NpcLinesTest`, `NpcGroupStatsTest`, `NpcBodyTypeTest`, `LookAtTest`, `NpcClicksTest`, `LobbyNpcModelTest` and `LobbyNpcMessagesTest` in PrismarinCore. The API is described in [`api.md`](../api.md#lobby-npcs).
 
 ## Profile entries for stats and daily rewards
 

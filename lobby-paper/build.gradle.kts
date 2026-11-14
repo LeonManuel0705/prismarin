@@ -16,6 +16,7 @@ dependencies {
     testImplementation(libs.mockito.core)
     testImplementation(libs.mockito.junit.jupiter)
     testImplementation(libs.configurate.yaml)
+    testImplementation(libs.gson)
     testImplementation(project(":api"))
     testImplementation(project(":shared"))
 }

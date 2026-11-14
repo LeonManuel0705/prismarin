@@ -29,6 +29,13 @@ import net.prismarin.lobby.menu.NickToolMenu;
 import net.prismarin.lobby.menu.SocialMenus;
 import net.prismarin.lobby.network.LobbyDirectory;
 import net.prismarin.lobby.network.LobbyTravel;
+import net.prismarin.lobby.npc.LobbyNpcCommand;
+import net.prismarin.lobby.npc.LobbyNpcs;
+import net.prismarin.lobby.npc.NpcBodies;
+import net.prismarin.lobby.npc.NpcClicks;
+import net.prismarin.lobby.npc.NpcListener;
+import net.prismarin.lobby.npc.NpcSkins;
+import net.prismarin.lobby.npc.PaperLobbyNpcService;
 import net.prismarin.lobby.player.BuildModeService;
 import net.prismarin.lobby.player.LobbyPlayerSetup;
 import net.prismarin.lobby.player.LobbyVisibility;
@@ -88,6 +95,13 @@ public final class LobbyModule extends AbstractModule {
         bind(LeaderboardCommand.class);
         bind(ProfileEntries.class);
         bind(JoinMeEntries.class);
+        bind(NpcClicks.class);
+        bind(NpcBodies.class);
+        bind(NpcSkins.class);
+        bind(LobbyNpcs.class);
+        bind(NpcListener.class);
+        bind(LobbyNpcCommand.class);
+        bind(PaperLobbyNpcService.class);
     }
 
     @Provides

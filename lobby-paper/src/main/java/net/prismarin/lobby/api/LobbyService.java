@@ -46,4 +46,8 @@ public interface LobbyService {
     Subscription addProfileEntry(LobbyMenuEntry entry);
 
     Subscription addSelectorEntry(LobbyMenuEntry entry);
+
+    default Optional<LobbyNpcService> npcs() {
+        return Optional.empty();
+    }
 }

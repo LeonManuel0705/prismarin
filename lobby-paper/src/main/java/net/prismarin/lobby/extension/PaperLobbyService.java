@@ -12,6 +12,7 @@ import net.prismarin.lobby.api.LobbyHotbarItem;
 import net.prismarin.lobby.api.LobbyInfo;
 import net.prismarin.lobby.api.LobbyMenu;
 import net.prismarin.lobby.api.LobbyMenuEntry;
+import net.prismarin.lobby.api.LobbyNpcService;
 import net.prismarin.lobby.api.LobbyService;
 import net.prismarin.lobby.menu.LobbyMenus;
 import net.prismarin.lobby.network.LobbyArrangement;
@@ -20,6 +21,7 @@ import net.prismarin.lobby.network.LobbyTarget;
 import net.prismarin.lobby.network.LobbyTarget.ServerTarget;
 import net.prismarin.lobby.network.LobbyTarget.WorldTarget;
 import net.prismarin.lobby.network.LobbyTravel;
+import net.prismarin.lobby.npc.PaperLobbyNpcService;
 import net.prismarin.lobby.player.LobbyPlayerSetup;
 import net.prismarin.lobby.world.LobbyWorlds;
 import org.bukkit.Location;
@@ -36,10 +38,12 @@ public final class PaperLobbyService implements LobbyService {
     private final LobbyMenus menus;
     private final LobbyPlayerSetup setup;
     private final LobbyExtensions extensions;
+    private final PaperLobbyNpcService npcs;
 
     @Inject
     public PaperLobbyService(LobbyPlugin plugin, LobbyWorlds worlds, LobbyDirectory lobbies, LobbyTravel travel,
-                             LobbyMenus menus, LobbyPlayerSetup setup, LobbyExtensions extensions) {
+                             LobbyMenus menus, LobbyPlayerSetup setup, LobbyExtensions extensions,
+                             PaperLobbyNpcService npcs) {
         this.plugin = plugin;
         this.worlds = worlds;
         this.lobbies = lobbies;
@@ -47,6 +51,7 @@ public final class PaperLobbyService implements LobbyService {
         this.menus = menus;
         this.setup = setup;
         this.extensions = extensions;
+        this.npcs = npcs;
     }
 
     @Override
@@ -128,6 +133,11 @@ public final class PaperLobbyService implements LobbyService {
     @Override
     public Subscription addSelectorEntry(LobbyMenuEntry entry) {
         return extensions.selector().register(entry);
+    }
+
+    @Override
+    public Optional<LobbyNpcService> npcs() {
+        return npcs.running() ? Optional.of(npcs) : Optional.empty();
     }
 
     private void refreshLobbyPlayers() {

@@ -57,6 +57,7 @@ Taken on a test network running PRISMARIN 1.1.0.
 | Compatibility | Switches its own tablist, sidebar or chat format off when TAB, a scoreboard plugin or a chat plugin is installed |
 | Systems and modules | Whole systems (economy, levels, network status) and single features (chat, tablist, sidebar, join messages, commands, proxy features, lobby parts) can each be switched off |
 | Lobby | An optional ready made lobby with navigator, lobby selector for several lobby worlds or servers with premium lobbies, profile menu, language menu, nick tool, silent lobby, player hider, double jump, void teleport and custom hotbar items with click actions |
+| Lobby NPCs | Player figures as server selectors in the lobby, placed with `/lobbynpc`: a floating text shows the group, its players, its state and its queue in the language of each player, and a click sends the player there or runs actions like the custom items; mannequins with any skin on 1.21.9 and newer, armor stands wearing the skin as a head on 1.21.7 and 1.21.8; an API to spawn NPCs from plugins and a cancellable click event |
 
 ## Compatibility
 

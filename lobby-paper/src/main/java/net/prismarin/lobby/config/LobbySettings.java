@@ -45,10 +45,11 @@ public record LobbySettings(Map<String, Boolean> features, List<String> worlds, 
     public static final String LEADERBOARDS = "leaderboards";
     public static final String NAVIGATOR_QUEUE = "navigator-queue";
     public static final String COSMETICS = "cosmetics";
+    public static final String NPCS = "npcs";
 
     public static final List<String> ALL = List.of(NAVIGATOR, LOBBY_SELECTOR, PROFILE_MENU, PLAYER_HIDER,
             PREMIUM_LOBBY, CUSTOM_ITEMS, DOUBLE_JUMP, PROTECTION, VOID_TELEPORT, SPAWN_ON_JOIN, LOBBY_DISTRIBUTION,
-            SIDEBAR, JOIN_TITLE, NICK_TOOL, SILENT_LOBBY, LEADERBOARDS, NAVIGATOR_QUEUE, COSMETICS);
+            SIDEBAR, JOIN_TITLE, NICK_TOOL, SILENT_LOBBY, LEADERBOARDS, NAVIGATOR_QUEUE, COSMETICS, NPCS);
 
     public static final String NAVIGATOR_ITEM = "navigator";
     public static final String LOBBY_SELECTOR_ITEM = "lobby-selector";
@@ -547,6 +548,9 @@ public record LobbySettings(Map<String, Boolean> features, List<String> worlds, 
                 "Cosmetics item in the hotbar, opens the cosmetics menu. Needs the cosmetics module of",
                 "PrismarinCore, see cosmetics.yml there."));
         comments.put("items.cosmetics", List.of("Opens the cosmetics menu, the same as /cosmetics."));
+        comments.put("features.npcs", List.of(
+                "Clickable NPCs that send players to a server group, placed with /lobbynpc, see npcs.yml.",
+                "Nothing appears until an NPC is created."));
         comments.put("items.silent-lobby", List.of(
                 "Toggles the silent lobby. active-material shows while it is on, permission decides who gets it."));
         comments.put("custom-items", List.of(

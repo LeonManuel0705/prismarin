@@ -20,6 +20,11 @@ commands:
     usage: /leaderboard <create|remove|move|list>
     aliases: [leaderboards, lb]
     permission: prismarin.lobby.leaderboard
+  lobbynpc:
+    description: Places, moves, renames and removes the clickable lobby NPCs.
+    usage: /lobbynpc <create|remove|move|list|skin|name|reload>
+    aliases: [lnpc]
+    permission: prismarin.lobby.npc
 permissions:
   prismarin.lobby.build:
     default: op
@@ -30,6 +35,8 @@ permissions:
   prismarin.lobby.setvoid:
     default: op
   prismarin.lobby.leaderboard:
+    default: op
+  prismarin.lobby.npc:
     default: op
   prismarin.lobby.premium:
     default: false

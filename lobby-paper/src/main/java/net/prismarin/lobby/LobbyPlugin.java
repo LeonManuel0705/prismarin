@@ -7,6 +7,7 @@ import net.prismarin.core.CoreApi;
 import net.prismarin.core.api.SidebarService;
 import net.prismarin.core.scoreboard.SidebarManager;
 import net.prismarin.lobby.api.LobbyApi;
+import net.prismarin.lobby.api.LobbyNpcService;
 import net.prismarin.lobby.api.LobbyService;
 import net.prismarin.lobby.command.LobbyBuildCommand;
 import net.prismarin.lobby.command.SetSpawnCommand;
@@ -22,6 +23,10 @@ import net.prismarin.lobby.listener.JoinListener;
 import net.prismarin.lobby.listener.ProtectionListener;
 import net.prismarin.lobby.listener.VoidTeleportListener;
 import net.prismarin.lobby.network.QueueBoard;
+import net.prismarin.lobby.npc.LobbyNpcCommand;
+import net.prismarin.lobby.npc.LobbyNpcs;
+import net.prismarin.lobby.npc.NpcListener;
+import net.prismarin.lobby.npc.PaperLobbyNpcService;
 import net.prismarin.lobby.player.PlayerHiderService;
 import net.prismarin.lobby.player.SilentLobbyService;
 import net.prismarin.lobby.cosmetics.CosmeticEntries;
@@ -45,6 +50,7 @@ public final class LobbyPlugin extends JavaPlugin {
     private QueueBoard queues;
     private JoinMeEntries joinMeEntries;
     private CosmeticEntries cosmeticEntries;
+    private LobbyNpcs npcs;
 
     @Override
     public void onEnable() {
@@ -105,6 +111,20 @@ public final class LobbyPlugin extends JavaPlugin {
             queues = injector.getInstance(QueueBoard.class);
             queues.start();
         }
+        if (settings.enabled(LobbySettings.NPCS)) {
+            if (queues == null) {
+                queues = injector.getInstance(QueueBoard.class);
+                queues.start();
+            }
+            npcs = injector.getInstance(LobbyNpcs.class);
+            npcs.start();
+            pluginManager.registerEvents(injector.getInstance(NpcListener.class), this);
+            registerCommand("lobbynpc", injector.getInstance(LobbyNpcCommand.class));
+            getServer().getServicesManager().register(LobbyNpcService.class,
+                    injector.getInstance(PaperLobbyNpcService.class), this, ServicePriority.Normal);
+        } else {
+            removeCommand("lobbynpc");
+        }
         LobbyService lobby = injector.getInstance(PaperLobbyService.class);
         LobbyApi.register(lobby);
         getServer().getServicesManager().register(LobbyService.class, lobby, this, ServicePriority.Normal);
@@ -138,6 +158,10 @@ public final class LobbyPlugin extends JavaPlugin {
         if (leaderboards != null) {
             leaderboards.stop();
             leaderboards = null;
+        }
+        if (npcs != null) {
+            npcs.stop();
+            npcs = null;
         }
         LobbyApi.unregister();
         getServer().getServicesManager().unregisterAll(this);

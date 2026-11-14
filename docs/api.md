@@ -931,6 +931,52 @@ Announcements live on the proxy (`modules.announcements`, file `announcements.ym
 
 The events fire on the thread that sends: the proxy scheduler for the rotation, the command thread for `/announcements send`, the calling thread for `send`. The file, the commands and the permissions: [`core-velocity.md`](modules/core-velocity.md#announcements).
 
+## Lobby NPCs
+
+The clickable NPCs of PrismarinLobby ([`lobby.md`](modules/lobby.md#npcs)) have a service in the lobby API, `net.prismarin.lobby.api.LobbyNpcService`. Add `PrismarinLobby` to `depend` or `softdepend`. The service is there while the lobby feature `npcs` is on: `LobbyApi.get().npcs()` (empty otherwise) or `Bukkit.getServicesManager().load(LobbyNpcService.class)`. Call it on the main thread; only the future of `skin(name)` completes on a worker thread.
+
+```java
+LobbyApi.service().flatMap(LobbyService::npcs).ifPresent(npcs -> {
+    LobbyNpc arena = LobbyNpc.at("arena", arenaSpot)
+            .withGroup("arena")
+            .withName("<gradient:#F472B6:#FBBF24><b>Arena</b></gradient>")
+            .withLines("de", List.of("<b>%name%</b>", "<gray>%online% Spieler</gray> <dark_gray>·</dark_gray> %state%"))
+            .withLines(LobbyNpc.EVERY_LANGUAGE, List.of("<b>%name%</b>",
+                    "<gray>%online% players</gray> <dark_gray>·</dark_gray> %state%"))
+            .withEquipment("hand", "DIAMOND_SWORD")
+            .withActions(LobbyNpcClick.RIGHT_CLICK, List.of("group: arena"));
+    npcs.skin("Notch").thenAccept(skin -> Bukkit.getScheduler().runTask(plugin,
+            () -> arenaNpc = npcs.spawn(arena.withSkin(skin.orElse(LobbyNpc.Skin.NONE)))));
+});
+
+PrismarinProvider.get().events().subscribe(LobbyNpcClickEvent.class, event -> {
+    if (event.npc().equals("arena") && event.left()) {
+        event.setCancelled(true);
+        Player player = Bukkit.getPlayer(event.player());
+        if (player != null) {
+            arenaStats.open(player);
+        }
+    }
+});
+```
+
+Call `arenaNpc.unsubscribe()` in `onDisable`.
+
+| Call | What it does |
+|:---|:---|
+| `npcs()`, `npc(id)` | every NPC, those of `npcs.yml` first, then those of plugins |
+| `saved(id)` | `true` for an NPC of `npcs.yml` |
+| `spawn(npc)` | shows the NPC of a plugin until `unsubscribe()` or until PrismarinLobby stops, it is never written into `npcs.yml`. Throws `IllegalArgumentException` for an id that is taken or for an action, equipment slot, pose, entity type or skin that cannot be read, and `IllegalStateException` off the main thread. When `/lobbynpc reload` brings the same id into the file, the file wins |
+| `entity(id)` | the figure while its chunk is loaded, for example to play an animation on it |
+| `npcOf(entity)` | the id of the NPC an entity belongs to (figure or floating text), so other plugins can leave these entities alone |
+| `skin(player)`, `skin(name)` | the skin of an online player right away, or of any player name: online players without a lookup, everyone else from Mojang off the main thread; empty when there is none |
+
+`LobbyNpc` is a record: `id` (`[a-z0-9][a-z0-9-]{0,31}`, lowercased), `position` (`Position(world, x, y, z, yaw, pitch)`, `Position.of(location)`), `group` (a group of `servers.yml` whose numbers the text shows, empty for none), `name` (`%name%`: a text or a message key, empty shows the display name of the group), `skin` (`Skin(player, value, signature)` with the base64 value of a `textures` property; `Skin.player(name)` alone is only fetched for NPCs of `npcs.yml`), `entity` (empty for a mannequin, or a living entity such as `villager`), `pose` (`standing`, `crouching`, `swimming`, `fall_flying`, `sleeping`), `lookAtPlayers`, `equipment` (`head`, `chest`, `legs`, `feet`, `hand`, `off-hand` to an item name), `lines` (language to lines, `EVERY_LANGUAGE` for all other languages, empty for the default lines) and `actions` (`LobbyNpcClick` to actions in the format of the lobby's custom items). `of(id, position)` and `at(id, location)` create one that looks at players and does nothing on a click; `withGroup`, `withName`, `withSkin`, `withEntity`, `withPose`, `withLookAtPlayers`, `withEquipment`, `withLines`, `withActions`, `withPosition` and `withLocation` return changed copies. `actionsFor(click)` falls back from a shift click to the plain one.
+
+| Event | Fires | Notes |
+| --- | --- | --- |
+| `LobbyNpcClickEvent(player, npc, click)` | the lobby server, main thread, when a player clicks an NPC | cancellable, before the actions of the NPC run. `click()` is `RIGHT_CLICK`, `LEFT_CLICK`, `SHIFT_RIGHT_CLICK` or `SHIFT_LEFT_CLICK`, `left()` and `sneaking()` say the same. Fires at most once per player and click cooldown, also for NPCs without actions |
+
 ## Message bus, locale and branding
 
 ```java
@@ -990,6 +1036,7 @@ Subscribe with `prismarin.events().subscribe(Type.class, handler)` and keep the 
 | `JoinMePreviewEvent` | `joinme` | the backend of the creator, then the proxy |
 | `CosmeticPurchaseEvent`, `CosmeticEquipEvent`, `CosmeticEffectEvent` (cancellable) | `cosmetics` | the backend, main thread, before the change or the effect |
 | `CosmeticUnlockedEvent`, `CosmeticUnequippedEvent` | `cosmetics` | the backend that stored the change |
+| `LobbyNpcClickEvent` (cancellable) | `net.prismarin.lobby.api` of PrismarinLobby | the lobby server, main thread, before the actions of the clicked NPC |
 
 ## The example plugin
 
