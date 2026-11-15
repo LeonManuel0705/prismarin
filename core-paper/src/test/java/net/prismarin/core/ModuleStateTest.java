@@ -52,6 +52,15 @@ class ModuleStateTest {
     }
 
     @Test
+    void staffModeIsAModuleThatCanBeSwitchedOff() {
+        ModuleState state = ModuleState.compute(config(Map.of("staff-mode", false), Map.of(), true), name -> false);
+
+        assertTrue(CoreModules.ALL.contains(CoreModules.STAFF_MODE));
+        assertFalse(state.enabled(CoreModules.STAFF_MODE));
+        assertEquals("it is switched off in config.yml", state.disabledReasons().get(CoreModules.STAFF_MODE));
+    }
+
+    @Test
     void configSwitchWins() {
         ModuleState state = ModuleState.compute(config(Map.of("vault", false), Map.of(), true), name -> false);
         assertEquals("it is switched off in config.yml", state.disabledReasons().get(CoreModules.VAULT));

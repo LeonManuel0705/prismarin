@@ -12,12 +12,15 @@ import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.prismarin.api.Prismarin;
 import net.prismarin.api.admin.ReloadResult;
 import net.prismarin.api.locale.LocaleService;
+import net.prismarin.api.profile.ProfileService;
 import net.prismarin.core.ModuleState;
 import net.prismarin.core.PrismarinCorePlugin;
+import net.prismarin.core.locale.PlayerLocales;
 import net.prismarin.core.platform.PlatformFeatures;
 import net.prismarin.shared.config.CoreConfig;
 import net.prismarin.shared.storage.ProfileStorage;
 import net.prismarin.shared.storage.StorageMigration;
+import net.prismarin.shared.text.Numbers;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.ConsoleCommandSender;
@@ -37,10 +40,12 @@ public final class PrismarinCommand implements TabExecutor {
     private final LocaleService locale;
     private final ExecutorService executor;
     private final PlatformFeatures platform;
+    private final ProfileService profiles;
 
     @Inject
     public PrismarinCommand(PrismarinCorePlugin plugin, Prismarin prismarin, CoreConfig config, ModuleState modules,
-                            LocaleService locale, ExecutorService executor, PlatformFeatures platform) {
+                            LocaleService locale, ExecutorService executor, PlatformFeatures platform,
+                            ProfileService profiles) {
         this.plugin = plugin;
         this.prismarin = prismarin;
         this.config = config;
@@ -48,11 +53,13 @@ public final class PrismarinCommand implements TabExecutor {
         this.locale = locale;
         this.executor = executor;
         this.platform = platform;
+        this.profiles = profiles;
     }
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        Locale target = sender instanceof Player player ? player.locale() : Locale.forLanguageTag(config.defaultLocale());
+        Locale target = sender instanceof Player player ? PlayerLocales.of(player, profiles)
+                : Locale.forLanguageTag(config.defaultLocale());
         if (args.length == 1 && args[0].equalsIgnoreCase("reload")) {
             reload(sender, target);
             return true;
@@ -71,14 +78,15 @@ public final class PrismarinCommand implements TabExecutor {
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        if (!sender.hasPermission(PERMISSION)) {
-            return List.of();
-        }
         if (args.length == 1) {
             return Stream.of("info", "migrate", "reload")
-                    .filter(option -> !option.equals("reload") || sender.hasPermission(PlatformFeatures.RELOAD_PERMISSION))
+                    .filter(option -> sender.hasPermission(option.equals("reload")
+                            ? PlatformFeatures.RELOAD_PERMISSION : PERMISSION))
                     .filter(option -> option.startsWith(args[0].toLowerCase(Locale.ROOT)))
                     .toList();
+        }
+        if (!sender.hasPermission(PERMISSION)) {
+            return List.of();
         }
         if (args.length <= 3 && args[0].equalsIgnoreCase("migrate")) {
             return Stream.of(CoreConfig.StorageMode.values()).map(Enum::name)
@@ -114,7 +122,7 @@ public final class PrismarinCommand implements TabExecutor {
         modules.disabledReasons().forEach((module, reason) -> sender.sendMessage(locale.render("admin.info-off", target,
                 Placeholder.unparsed("module", module), Placeholder.unparsed("reason", reason))));
         sender.sendMessage(locale.render("admin.info-players", target,
-                Placeholder.unparsed("players", String.valueOf(plugin.getServer().getOnlinePlayers().size())),
+                Placeholder.unparsed("players", Numbers.format(plugin.getServer().getOnlinePlayers().size(), target)),
                 Placeholder.unparsed("servers", String.valueOf(prismarin.servers().servers().size()))));
     }
 
@@ -146,9 +154,9 @@ public final class PrismarinCommand implements TabExecutor {
                          plugin.getDataFolder().toPath())) {
                 StorageMigration.Result result = StorageMigration.run(source, destination);
                 sender.sendMessage(locale.render("admin.migrate-done", target,
-                        Placeholder.unparsed("profiles", String.valueOf(result.profiles())),
-                        Placeholder.unparsed("balances", String.valueOf(result.balances())),
-                        Placeholder.unparsed("documents", String.valueOf(result.documents())),
+                        Placeholder.unparsed("profiles", Numbers.format(result.profiles(), target)),
+                        Placeholder.unparsed("balances", Numbers.format(result.balances(), target)),
+                        Placeholder.unparsed("documents", Numbers.format(result.documents(), target)),
                         Placeholder.unparsed("to", to.name())));
             } catch (RuntimeException e) {
                 plugin.getLogger().log(Level.WARNING, "Storage migration failed", e);

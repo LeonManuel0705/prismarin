@@ -8,15 +8,19 @@ import io.papermc.paper.connection.PlayerConnection;
 import io.papermc.paper.connection.PlayerLoginConnection;
 import io.papermc.paper.event.connection.PlayerConnectionValidateLoginEvent;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.logging.Level;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
+import net.prismarin.api.event.EventBus;
 import net.prismarin.api.locale.LocaleService;
 import net.prismarin.api.profile.PlayerProfile;
+import net.prismarin.api.profile.ProfileLoadedEvent;
 import net.prismarin.api.profile.ProfileService;
 import net.prismarin.core.CoreModules;
 import net.prismarin.core.ModuleState;
@@ -52,12 +56,13 @@ public final class ConnectionListener implements Listener {
     private final PermissionSnapshots snapshots;
     private final ModuleState modules;
     private final VanishService vanish;
+    private final Set<UUID> newcomers = ConcurrentHashMap.newKeySet();
 
     @Inject
     public ConnectionListener(PrismarinCorePlugin plugin, ProfileService profiles, LocaleService locale,
                               CoreConfig config, SidebarManager sidebar, TablistManager tablist,
                               PlayerBoards boards, PermissionSnapshots snapshots, ModuleState modules,
-                              VanishService vanish) {
+                              VanishService vanish, EventBus events) {
         this.plugin = plugin;
         this.profiles = profiles;
         this.locale = locale;
@@ -68,6 +73,11 @@ public final class ConnectionListener implements Listener {
         this.snapshots = snapshots;
         this.modules = modules;
         this.vanish = vanish;
+        events.subscribe(ProfileLoadedEvent.class, event -> {
+            if (event.created()) {
+                newcomers.add(event.profile().getUuid());
+            }
+        });
     }
 
     @EventHandler
@@ -115,16 +125,17 @@ public final class ConnectionListener implements Listener {
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
         snapshots.refresh(player);
+        boolean firstJoin = newcomers.remove(player.getUniqueId()) && !player.hasPlayedBefore();
         if (modules.enabled(CoreModules.JOIN_MESSAGES)) {
             event.joinMessage(null);
             if (!vanish.vanished(player)) {
-                broadcast(player.hasPlayedBefore() ? "join.message" : "join.first-message", player.getName(), null);
+                broadcast(firstJoin ? "join.first-message" : "join.message", player.getName(), null);
             }
         } else if (vanish.vanished(player)) {
             event.joinMessage(null);
         }
         if (modules.enabled(CoreModules.TABLIST)) {
-            tablist.handleJoin(player);
+            tablist.handleJoin();
         }
     }
 
@@ -158,6 +169,7 @@ public final class ConnectionListener implements Listener {
         }
         boards.remove(player.getUniqueId());
         snapshots.forget(player.getUniqueId());
+        newcomers.remove(player.getUniqueId());
         profiles.unload(player.getUniqueId()).whenComplete((unused, error) -> {
             if (error != null) {
                 plugin.getLogger().log(Level.WARNING,
@@ -179,6 +191,7 @@ public final class ConnectionListener implements Listener {
     }
 
     private void discard(UUID uuid) {
+        newcomers.remove(uuid);
         profiles.unload(uuid).whenComplete((unused, error) -> {
             if (error != null) {
                 plugin.getLogger().log(Level.WARNING,

@@ -63,7 +63,7 @@ menu:
   previous: "<color:#22D3EE>● Previous page</color>"
 tablist:
   header: "%title%<newline><gray>Players online: <color:#22D3EE>%online%</color></gray>"
-  footer: "<gray>play.prismarin.net</gray>"
+  footer: "<gray>Ping: <color:#22D3EE>%ping% ms</color></gray>"
 sidebar:
   title: "%brand%"
 lobby:

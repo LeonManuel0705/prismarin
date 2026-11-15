@@ -2,6 +2,7 @@ package net.prismarin.core.rank;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
@@ -18,23 +19,21 @@ public final class LuckPermsRankFormatProvider implements RankFormatProvider {
 
     private final TextFormatter formatter;
     private final RankFormatProvider fallback;
-    private final String labelMeta;
+    private final Supplier<String> labelMeta;
     private final Map<String, Component> prefixCache = new ConcurrentHashMap<>();
 
-    public LuckPermsRankFormatProvider(TextFormatter formatter, RankFormatProvider fallback) {
-        this(formatter, fallback, "");
-    }
-
-    public LuckPermsRankFormatProvider(TextFormatter formatter, RankFormatProvider fallback, String labelMeta) {
+    public LuckPermsRankFormatProvider(TextFormatter formatter, RankFormatProvider fallback,
+                                       Supplier<String> labelMeta) {
         this.formatter = formatter;
         this.fallback = fallback;
-        this.labelMeta = labelMeta == null ? "" : labelMeta;
+        this.labelMeta = labelMeta;
     }
 
     @Override
     public Component label(Player player) {
-        if (!labelMeta.isBlank()) {
-            String label = metaData(player).getMetaValue(labelMeta);
+        String meta = labelMeta.get();
+        if (meta != null && !meta.isBlank()) {
+            String label = metaData(player).getMetaValue(meta);
             if (label != null && !label.isBlank()) {
                 Component rendered = format(label);
                 if (PrefixStyle.visible(rendered)) {

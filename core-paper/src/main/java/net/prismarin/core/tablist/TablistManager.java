@@ -4,9 +4,11 @@ import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.prismarin.api.brand.Branding;
 import net.prismarin.api.event.Subscription;
 import net.prismarin.api.locale.LocaleService;
@@ -22,6 +24,7 @@ import net.prismarin.core.rank.RankFormatProvider;
 import net.prismarin.core.scoreboard.AnimatedTitle;
 import net.prismarin.core.scoreboard.PlayerBoards;
 import net.prismarin.core.vanish.VanishService;
+import net.prismarin.shared.text.Numbers;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.scoreboard.Scoreboard;
@@ -81,7 +84,7 @@ public final class TablistManager implements TablistService {
         }
     }
 
-    public void handleJoin(Player player) {
+    public void handleJoin() {
         refreshAll();
     }
 
@@ -106,14 +109,16 @@ public final class TablistManager implements TablistService {
 
     public void refreshAll() {
         Component frame = title.next();
+        int online = vanish.visibleCount(null);
         for (Player viewer : plugin.getServer().getOnlinePlayers()) {
-            String online = String.valueOf(vanish.visibleCount(null));
             snapshots.refresh(viewer);
-            Component header = locale.render("tablist.header", PlayerLocales.of(viewer, profiles),
-                    viewer.getUniqueId(), Placeholder.component("title", frame),
-                    Placeholder.unparsed("online", online));
-            Component footer = locale.render("tablist.footer", PlayerLocales.of(viewer, profiles),
-                    viewer.getUniqueId(), Placeholder.unparsed("online", online));
+            Locale language = PlayerLocales.of(viewer, profiles);
+            TagResolver numbers = TagResolver.resolver(
+                    Placeholder.unparsed("online", Numbers.format(online, language)),
+                    Placeholder.unparsed("ping", String.valueOf(viewer.getPing())));
+            Component header = locale.render("tablist.header", language, viewer.getUniqueId(),
+                    Placeholder.component("title", frame), numbers);
+            Component footer = locale.render("tablist.footer", language, viewer.getUniqueId(), numbers);
             viewer.sendPlayerListHeaderAndFooter(
                     DisplayParts.lines(header, contributors.collectAll(contributor -> contributor.header(viewer))),
                     DisplayParts.lines(footer, contributors.collectAll(contributor -> contributor.footer(viewer))));
@@ -123,6 +128,10 @@ public final class TablistManager implements TablistService {
 
     private void syncTeams(Player viewer, Scoreboard board) {
         for (Player target : plugin.getServer().getOnlinePlayers()) {
+            if (!vanish.canSee(viewer, target)) {
+                removeEntry(board, target.getName());
+                continue;
+            }
             String key = TeamSortKeys.sortKey(ranks.weight(target), target.getName());
             Team current = board.getEntryTeam(target.getName());
             if (current != null && !current.getName().equals(key) && TeamSortKeys.isManaged(current.getName())) {

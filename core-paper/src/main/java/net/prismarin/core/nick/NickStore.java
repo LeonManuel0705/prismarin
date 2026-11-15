@@ -38,11 +38,12 @@ public final class NickStore {
     }
 
     public boolean claim(UUID player, NickIdentity identity, String server, long now, long expiryMillis) {
-        if (claimedByOther(identity.name(), player, now, expiryMillis)) {
-            return false;
-        }
-        writeClaim(player, identity, server, now);
-        boolean won = claim(identity.name()).map(claim -> claim.owner().equals(player)).orElse(false);
+        String wanted = claimJson(player, identity, server, now);
+        boolean won = documents.update(CLAIMS, key(identity.name()),
+                        current -> takenByOther(current, player, now, expiryMillis) ? null : wanted)
+                .flatMap(NickStore::parseClaim)
+                .map(claim -> claim.owner().equals(player))
+                .orElse(false);
         if (won) {
             writeOwner(player, identity, now);
         }
@@ -50,7 +51,7 @@ public final class NickStore {
     }
 
     public void touch(UUID player, NickIdentity identity, String server, long now) {
-        writeClaim(player, identity, server, now);
+        documents.save(CLAIMS, key(identity.name()), claimJson(player, identity, server, now));
         writeOwner(player, identity, now);
     }
 
@@ -114,7 +115,14 @@ public final class NickStore {
         documents.save(SKINS, key(skin.name()), object.toString());
     }
 
-    private void writeClaim(UUID player, NickIdentity identity, String server, long now) {
+    private static boolean takenByOther(String current, UUID player, long now, long expiryMillis) {
+        return current != null && parseClaim(current)
+                .filter(claim -> !claim.owner().equals(player))
+                .filter(claim -> !claim.expired(now, expiryMillis))
+                .isPresent();
+    }
+
+    private static String claimJson(UUID player, NickIdentity identity, String server, long now) {
         JsonObject claim = new JsonObject();
         claim.addProperty("uuid", player.toString());
         claim.addProperty("name", identity.name());
@@ -122,7 +130,7 @@ public final class NickStore {
         addKind(claim, identity.kind());
         claim.addProperty("server", server);
         claim.addProperty("updated", now);
-        documents.save(CLAIMS, key(identity.name()), claim.toString());
+        return claim.toString();
     }
 
     private void writeOwner(UUID player, NickIdentity identity, long now) {

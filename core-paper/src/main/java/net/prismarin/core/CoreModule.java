@@ -243,7 +243,7 @@ public final class CoreModule extends AbstractModule {
                                           Provider<FakeRankFormat> fakeRank, RankDisplayHolder display) {
         DefaultRankFormatProvider fallback = new DefaultRankFormatProvider(localeService, snapshots, profiles);
         RankFormatProvider base = plugin.getServer().getPluginManager().getPlugin("LuckPerms") != null
-                ? new LuckPermsRankFormatProvider(services.formatter(), fallback, display.get().luckPermsMeta())
+                ? new LuckPermsRankFormatProvider(services.formatter(), fallback, () -> display.get().luckPermsMeta())
                 : fallback;
         RankFormatProvider real = new ExternalRankFormatProvider(base, RankSources.global());
         RankFormatProvider shown = modules.enabled(CoreModules.NICK)

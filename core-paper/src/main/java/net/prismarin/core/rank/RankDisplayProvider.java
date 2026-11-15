@@ -77,10 +77,15 @@ public final class RankDisplayProvider implements RankFormatProvider {
         Component safePrefix = prefix == null ? Component.empty() : prefix;
         Component safeLabel = label == null ? safePrefix : label;
         String trim = settings.get().trim();
-        return cache.computeIfAbsent(List.of(template, trim, safePrefix, safeLabel), key -> {
-            if (cache.size() > CACHE_LIMIT) {
-                cache.clear();
-            }
+        List<Object> key = List.of(template, trim, safePrefix, safeLabel);
+        Component cached = cache.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        if (cache.size() > CACHE_LIMIT) {
+            cache.clear();
+        }
+        return cache.computeIfAbsent(key, ignored -> {
             Component rank = PrefixStyle.trimTrailing(safeLabel, trim);
             if (!PrefixStyle.visible(rank) && !PrefixStyle.visible(safePrefix)) {
                 return Component.empty();

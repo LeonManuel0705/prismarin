@@ -54,7 +54,7 @@ public final class ReportMenu {
         }
         Locale viewerLocale = PlayerLocales.of(reporter, profiles);
         List<Integer> slots = slots(reasons.size());
-        int rows = slots.getLast() / COLUMNS + 2;
+        int rows = Math.min(6, slots.getLast() / COLUMNS + 2);
         Menu menu = new Menu(locale.render("report.menu.title", viewerLocale,
                 Placeholder.unparsed("player", targetName)), rows);
         ItemStack pane = ItemBuilder.of(Material.BLACK_STAINED_GLASS_PANE).name(Component.space()).build();
@@ -70,7 +70,7 @@ public final class ReportMenu {
                 .name(locale.render("report.menu.target", viewerLocale, Placeholder.unparsed("player", targetName)))
                 .lore(locale.render("report.menu.target-lore", viewerLocale))
                 .build(), context -> context.player().updateInventory()));
-        for (int i = 0; i < reasons.size(); i++) {
+        for (int i = 0; i < reasons.size() && slots.get(i) < (rows - 1) * COLUMNS; i++) {
             Reason reason = reasons.get(i);
             Material material = Material.matchMaterial(reason.icon());
             ItemStack icon = ItemBuilder.of(material != null && material.isItem() ? material : Material.PAPER)

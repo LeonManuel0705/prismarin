@@ -5,6 +5,7 @@ import com.google.inject.Singleton;
 import java.util.List;
 import java.util.Optional;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.prismarin.shared.text.Numbers;
 import org.bukkit.Location;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
@@ -44,7 +45,7 @@ public final class TeleportCommand implements TabExecutor {
                 count++;
             }
             support.send(player, count == 0 ? "essentials.teleport.nobody" : "essentials.teleport.all",
-                    Placeholder.unparsed("count", String.valueOf(count)));
+                    Placeholder.unparsed("count", Numbers.format(count, support.localeOf(player))));
             return true;
         }
         if (args.length != 1) {

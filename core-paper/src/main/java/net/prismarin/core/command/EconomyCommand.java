@@ -4,6 +4,7 @@ import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import net.kyori.adventure.text.Component;
@@ -84,6 +85,11 @@ public final class EconomyCommand implements TabExecutor {
     }
 
     private void resolveOffline(CommandSender sender, EconomyCommandParser.Parsed parsed) {
+        Optional<UUID> known = profiles.lookup(parsed.targetName()).exceptionally(error -> Optional.empty()).join();
+        if (known.isPresent()) {
+            apply(sender, parsed, known.get(), parsed.targetName());
+            return;
+        }
         OfflinePlayer target = Bukkit.getOfflinePlayer(parsed.targetName());
         if (!target.hasPlayedBefore() && !target.isOnline()) {
             send(sender, "general.player-not-found", Placeholder.unparsed("player", parsed.targetName()));
@@ -101,7 +107,7 @@ public final class EconomyCommand implements TabExecutor {
                     .whenComplete((result, error) -> handleTransfer(sender, parsed, targetId, targetName,
                             "economy.take-success", "economy.withdraw-success", result, error));
             case SET -> economy.set(targetId, parsed.currency(), parsed.amount())
-                    .whenComplete((result, error) -> handleSet(sender, parsed, targetId, targetName, result, error));
+                    .whenComplete((result, error) -> handleSet(sender, parsed, targetName, result, error));
         }
     }
 
@@ -142,8 +148,8 @@ public final class EconomyCommand implements TabExecutor {
         });
     }
 
-    private void handleSet(CommandSender sender, EconomyCommandParser.Parsed parsed, UUID targetId,
-                           String targetName, EconomyResult result, Throwable error) {
+    private void handleSet(CommandSender sender, EconomyCommandParser.Parsed parsed, String targetName,
+                           EconomyResult result, Throwable error) {
         Bukkit.getScheduler().runTask(plugin, () -> {
             Locale senderLocale = localeOf(sender);
             if (error != null || result == null) {

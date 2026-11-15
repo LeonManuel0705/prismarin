@@ -17,15 +17,17 @@ libraries:
 commands:
   economy:
     description: Manages player balances.
+    permission: prismarin.admin.economy
   network:
     description: Opens the live overview of all network servers.
     aliases: [servers]
+    permission: prismarin.admin.network
   play:
     description: Sends you to a free server of a group.
     permission: prismarin.command.play
   prismarin:
-    description: Shows the PRISMARIN status or moves data between storages.
-    permission: prismarin.admin.info
+    description: Shows the PRISMARIN status, reloads it or moves data between storages.
+    permission: prismarin.admin.info;prismarin.admin.reload
   mod:
     description: Turns the staff mode on or off (nick and or vanish, see staff-mode in config.yml).
     aliases: [staff, staffmode]

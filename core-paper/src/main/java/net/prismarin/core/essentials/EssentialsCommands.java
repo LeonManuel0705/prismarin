@@ -68,6 +68,8 @@ public final class EssentialsCommands {
         }
         if (active.contains(EssentialsFeature.INVSEE) || active.contains(EssentialsFeature.ENDERCHEST)) {
             plugin.getServer().getPluginManager().registerEvents(injector.getInstance(InventoryWatch.class), plugin);
+        }
+        if (active.contains(EssentialsFeature.FLY)) {
             plugin.getServer().getPluginManager().registerEvents(injector.getInstance(FlightGrants.class), plugin);
         }
         return List.copyOf(active);

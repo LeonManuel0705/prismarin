@@ -5,6 +5,7 @@ import com.google.inject.Singleton;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.JoinConfiguration;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -12,6 +13,7 @@ import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.prismarin.api.server.ServerStatus;
 import net.prismarin.shared.status.NetworkStatusService;
+import net.prismarin.shared.text.Numbers;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabExecutor;
@@ -48,15 +50,17 @@ public final class ListCommand implements TabExecutor {
                         .decorate(TextDecoration.ITALIC));
             }
         }
-        support.send(sender, "essentials.list.here", Placeholder.unparsed("count", String.valueOf(visible)),
-                Placeholder.unparsed("max", String.valueOf(support.plugin().getServer().getMaxPlayers())));
+        Locale language = support.localeOf(sender);
+        support.send(sender, "essentials.list.here", Placeholder.unparsed("count", Numbers.format(visible, language)),
+                Placeholder.unparsed("max", Numbers.format(support.plugin().getServer().getMaxPlayers(), language)));
         if (!names.isEmpty()) {
             sender.sendMessage(Component.text(" ").append(Component.join(
                     JoinConfiguration.separator(Component.text(", ", NamedTextColor.DARK_GRAY)), names)));
         }
         int network = status.statuses().stream().filter(ServerStatus::online).mapToInt(ServerStatus::players).sum();
         if (network > 0) {
-            support.send(sender, "essentials.list.network", Placeholder.unparsed("count", String.valueOf(network)));
+            support.send(sender, "essentials.list.network",
+                    Placeholder.unparsed("count", Numbers.format(network, language)));
         }
         return true;
     }

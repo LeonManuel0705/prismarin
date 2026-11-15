@@ -26,6 +26,7 @@ import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
 import org.bukkit.event.entity.FoodLevelChangeEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.player.PlayerAdvancementDoneEvent;
 import org.bukkit.event.player.PlayerGameModeChangeEvent;
@@ -224,6 +225,13 @@ public final class VanishListener implements Listener {
     public void onAdvancement(PlayerAdvancementDoneEvent event) {
         if (vanish.vanished(event.getPlayer())) {
             event.message(null);
+        }
+    }
+
+    @EventHandler
+    public void onDeath(PlayerDeathEvent event) {
+        if (vanish.vanished(event.getEntity())) {
+            event.deathMessage(null);
         }
     }
 

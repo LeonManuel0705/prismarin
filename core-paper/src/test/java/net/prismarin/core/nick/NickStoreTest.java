@@ -6,10 +6,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 import net.prismarin.api.nick.NickService;
+import net.prismarin.shared.storage.DocumentStore;
 import net.prismarin.shared.storage.JsonFileDocumentStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,6 +48,20 @@ class NickStoreTest {
         assertEquals(leon, store.claim("silentFox").orElseThrow().owner());
         assertEquals("bw-1", store.claim("silentFox").orElseThrow().server());
         assertEquals(Optional.of(identity), store.owner(leon));
+    }
+
+    @Test
+    void aClaimAnotherServerWritesInTheMeantimeIsNeverOverwritten() {
+        NickIdentity identity = new NickIdentity("SilentFox", null);
+        NickStore otherServer = new NickStore(documents);
+        boolean[] otherWon = new boolean[1];
+        DocumentStore racing = new ClaimRace(documents,
+                () -> otherWon[0] = otherServer.claim(tim, identity, "bw-2", 1_000L, EXPIRY));
+
+        boolean won = new NickStore(racing).claim(leon, identity, "bw-1", 1_000L, EXPIRY);
+
+        assertFalse(won && otherWon[0]);
+        assertEquals(won ? leon : tim, store.claim("SilentFox").orElseThrow().owner());
     }
 
     @Test
@@ -186,5 +203,67 @@ class NickStoreTest {
         assertEquals("notch", new NickIdentity("Fox", "Notch").skin());
         assertTrue(new NickIdentity("Fox", NickIdentity.DEFAULT_SKIN).defaultSkin());
         assertTrue(new NickIdentity("Fox", "x").sameName("fOX"));
+    }
+
+    private static final class ClaimRace implements DocumentStore {
+
+        private final DocumentStore delegate;
+        private Runnable otherServer;
+
+        private ClaimRace(DocumentStore delegate, Runnable otherServer) {
+            this.delegate = delegate;
+            this.otherServer = otherServer;
+        }
+
+        @Override
+        public Optional<String> find(String collection, String id) {
+            Optional<String> found = delegate.find(collection, id);
+            if (NickStore.CLAIMS.equals(collection) && found.isEmpty() && otherServer != null) {
+                Runnable race = otherServer;
+                otherServer = null;
+                race.run();
+            }
+            return found;
+        }
+
+        @Override
+        public void save(String collection, String id, String json) {
+            delegate.save(collection, id, json);
+        }
+
+        @Override
+        public List<String> findAll(String collection) {
+            return delegate.findAll(collection);
+        }
+
+        @Override
+        public Map<String, String> entries(String collection) {
+            return delegate.entries(collection);
+        }
+
+        @Override
+        public List<String> findBy(String collection, String field, String value) {
+            return delegate.findBy(collection, field, value);
+        }
+
+        @Override
+        public boolean delete(String collection, String id) {
+            return delegate.delete(collection, id);
+        }
+
+        @Override
+        public Optional<String> update(String collection, String id, UnaryOperator<String> change) {
+            return delegate.update(collection, id, change);
+        }
+
+        @Override
+        public List<String> collections() {
+            return delegate.collections();
+        }
+
+        @Override
+        public void close() {
+            delegate.close();
+        }
     }
 }

@@ -14,6 +14,7 @@ import net.prismarin.api.locale.LocaleService;
 import net.prismarin.api.profile.ProfileService;
 import net.prismarin.core.locale.PlayerLocales;
 import net.prismarin.shared.config.CoreConfig;
+import net.prismarin.shared.text.Numbers;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabExecutor;
@@ -104,7 +105,7 @@ public final class RealnameCommand implements TabExecutor {
             return;
         }
         sender.sendMessage(locale.render("nick.realname.list-header", target,
-                Placeholder.unparsed("count", String.valueOf(all.size()))));
+                Placeholder.unparsed("count", Numbers.format(all.size(), target))));
         all.values().stream()
                 .sorted(Comparator.comparing(shown -> shown.nick().toLowerCase(Locale.ROOT)))
                 .forEach(shown -> sender.sendMessage(locale.render("nick.realname.list-entry", target,
