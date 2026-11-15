@@ -77,7 +77,9 @@ final class ParticleTicker {
 
     void wear(UUID player, Cosmetic trail, Cosmetic aura) {
         if (trail == null && aura == null) {
-            forget(player);
+            worn.remove(player);
+            positions.remove(player);
+            stopWhenIdle();
             return;
         }
         worn.put(player, new Worn(trail, aura));

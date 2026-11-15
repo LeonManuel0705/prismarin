@@ -54,6 +54,20 @@ class CosmeticPlaceholdersTest {
     }
 
     @Test
+    void ownedHiddenCosmeticsCountIntoTheTotalLikeInTheMenu() {
+        cosmetics.unlock(player, "flame-trail", CosmeticSource.PURCHASE);
+        cosmetics.unlock(player, "kill-hearts", CosmeticSource.REWARD);
+        cosmetics.unlock(player, "secret", CosmeticSource.STAFF);
+        cosmetics.permitted.add("crown");
+
+        assertEquals("4", placeholders.resolve(player, "cosmetics_owned"));
+        assertEquals("4", placeholders.resolve(player, "cosmetics_total"));
+        assertEquals("100", placeholders.resolve(player, "cosmetics_percent"));
+        assertEquals("3", placeholders.resolve(UUID.randomUUID(), "cosmetics_total"));
+        assertEquals("3", placeholders.resolve(null, "cosmetics_total"));
+    }
+
+    @Test
     void showsTheCosmeticOfASlot() {
         cosmetics.unlock(player, "kill-hearts", CosmeticSource.REWARD);
         cosmetics.equip(player, "kill-hearts");

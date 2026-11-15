@@ -58,7 +58,7 @@ public final class RewardSummary {
         }
         if (config.systemEnabled(PrismarinSystems.LEVELS) && reward.levels() > 0) {
             parts.add(locale.render(reward.levels() == 1 ? "reward.level" : "reward.levels", language,
-                    Placeholder.unparsed("amount", Integer.toString(reward.levels()))));
+                    Placeholder.unparsed("amount", Numbers.format(reward.levels(), language))));
         }
         boolean extra = !reward.commands().isEmpty();
         for (Map.Entry<String, String> custom : reward.custom().entrySet()) {

@@ -280,9 +280,9 @@ public final class PaperJoinMe implements JoinMeService {
         Optional<JoinMeHandler> handler = handlers.select(spot);
         Map<Integer, String> lines = new TreeMap<>();
         Map<String, String> values = new LinkedHashMap<>();
-        values.put(JoinMePlaceholders.PLAYERS, Integer.toString(plugin.getServer().getOnlinePlayers().size()));
+        values.put(JoinMePlaceholders.PLAYERS, Long.toString(visible(plugin.getServer().getOnlinePlayers())));
         values.put(JoinMePlaceholders.MAX_PLAYERS, Integer.toString(plugin.getServer().getMaxPlayers()));
-        values.put(JoinMePlaceholders.WORLD_PLAYERS, Integer.toString(player.getWorld().getPlayers().size()));
+        values.put(JoinMePlaceholders.WORLD_PLAYERS, Long.toString(visible(player.getWorld().getPlayers())));
         if (handler.isPresent()) {
             try {
                 if (!preview && !handler.get().allows(spot)) {
@@ -424,6 +424,12 @@ public final class PaperJoinMe implements JoinMeService {
         if (settings.sendBackWhenRefused()) {
             arrivals.previousServer(player).ifPresent(previous -> connector.connect(player.getUniqueId(), previous));
         }
+    }
+
+    private static long visible(Collection<? extends Player> players) {
+        return VanishApi.service().map(vanish -> players.stream()
+                .filter(online -> !vanish.vanished(online.getUniqueId())).count())
+                .orElse((long) players.size());
     }
 
     private JoinMeSpot spot(UUID creator, String world) {

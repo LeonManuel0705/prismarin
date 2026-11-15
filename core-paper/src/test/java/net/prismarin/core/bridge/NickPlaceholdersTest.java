@@ -2,6 +2,8 @@ package net.prismarin.core.bridge;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.nio.file.Path;
 import java.util.Collection;
@@ -13,12 +15,19 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import net.kyori.adventure.text.Component;
 import net.prismarin.api.Prismarin;
 import net.prismarin.api.brand.Branding;
 import net.prismarin.api.nick.NickResult;
 import net.prismarin.api.nick.NickService;
 import net.prismarin.api.server.NetworkServer;
 import net.prismarin.api.server.ServerDirectory;
+import net.prismarin.api.social.Clan;
+import net.prismarin.api.social.ClanAccess;
+import net.prismarin.api.social.ClanMember;
+import net.prismarin.api.social.ClanRole;
+import net.prismarin.api.social.ClanService;
+import net.prismarin.api.social.SocialApi;
 import net.prismarin.shared.economy.DisabledEconomyService;
 import net.prismarin.shared.event.SimpleEventBus;
 import net.prismarin.shared.locale.YamlLocaleService;
@@ -108,6 +117,33 @@ class NickPlaceholdersTest {
         assertEquals("SilentFox", placeholders.resolveRelational(staff, true, nicked, "nick"));
         assertNull(placeholders.resolveRelational(staff, true, nicked, "balance"));
         assertNull(placeholders.resolveRelational(staff, true, null, "realname"));
+    }
+
+    @Test
+    void clanPlaceholdersShowNoClanWhileNicked() {
+        Clan clan = new Clan(UUID.randomUUID(), "Nightowls", "OWL", "gold", ClanAccess.OPEN, plain,
+                List.of(new ClanMember(plain, "Tim", ClanRole.LEADER, 1L),
+                        new ClanMember(nicked, "Leon", ClanRole.MEMBER, 2L)), Set.of(), Map.of("wins", "4"), 1L);
+        ClanService clans = mock(ClanService.class);
+        when(clans.clanOf(plain)).thenReturn(Optional.of(clan));
+        when(clans.clanOf(nicked)).thenReturn(Optional.of(clan));
+        when(clans.formatTag(clan)).thenReturn(Component.text("[OWL]"));
+        SocialApi.register(null, null, clans);
+        try {
+            PrismarinPlaceholders placeholders = new PrismarinPlaceholders(prismarin, new StubNicks());
+            assertEquals("true", placeholders.resolve(plain, "has_clan"));
+            assertEquals("[OWL]", placeholders.resolve(plain, "clan_tag"));
+            assertEquals("Nightowls", placeholders.resolve(plain, "clan_name"));
+            assertEquals("4", placeholders.resolve(plain, "clan_data_wins"));
+            assertEquals("false", placeholders.resolve(nicked, "has_clan"));
+            assertEquals("0", placeholders.resolve(nicked, "clan_members"));
+            for (String key : List.of("clan_tag", "clan_tag_raw", "clan_name", "clan_color", "clan_role",
+                    "clan_role_id", "clan_leader", "clan_data_wins")) {
+                assertEquals("", placeholders.resolve(nicked, key), key);
+            }
+        } finally {
+            SocialApi.unregister();
+        }
     }
 
     private final class StubNicks implements NickService {

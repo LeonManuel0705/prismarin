@@ -99,7 +99,8 @@ public final class PlaytimeCommand implements TabExecutor {
                 send(sender, language, "playtime.none", Placeholder.unparsed("player", shown));
                 return;
             }
-            show(sender, new Target(target.uuid(), shown, players.canSee(viewer, target)), language);
+            show(sender, new Target(target.uuid(), shown, target.online() && players.canSee(viewer, target)),
+                    language);
         }));
         return true;
     }

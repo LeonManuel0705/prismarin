@@ -141,7 +141,10 @@ public final class PrismarinPlaceholders {
     }
 
     private Optional<Clan> clan(UUID player) {
-        return player == null ? Optional.empty() : prismarin.clans().flatMap(clans -> clans.clanOf(player));
+        if (player == null || nicks != null && nicks.isNicked(player)) {
+            return Optional.empty();
+        }
+        return prismarin.clans().flatMap(clans -> clans.clanOf(player));
     }
 
     private Optional<ClanRole> clanRole(UUID player) {

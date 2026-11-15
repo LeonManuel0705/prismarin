@@ -528,8 +528,8 @@ public final class PaperPlaytime implements PlaytimeService, Listener {
 
     private void grant(UUID uuid, List<PlaytimeMilestone> won, long total) {
         Player online = plugin.getServer().getPlayer(uuid);
-        String name = online != null ? online.getName()
-                : profiles.getCached(uuid).map(PlayerProfile::getName).orElse("");
+        String name = profiles.getCached(uuid).map(PlayerProfile::getName)
+                .orElse(online != null ? online.getName() : "");
         for (PlaytimeMilestone milestone : won) {
             PlaytimeMilestoneEvent event = new PlaytimeMilestoneEvent(uuid, milestone, total);
             events.publish(event);

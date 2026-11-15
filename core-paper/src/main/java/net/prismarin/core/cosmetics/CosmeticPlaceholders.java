@@ -92,9 +92,10 @@ public final class CosmeticPlaceholders {
         List<CosmeticSlot> slots = service.slots();
         List<Cosmetic> listed = service.cosmetics().stream().filter(cosmetic -> slots.contains(cosmetic.slot()))
                 .toList();
-        long total = listed.stream().filter(cosmetic -> !cosmetic.hidden()).count();
         long owned = player == null ? 0L : listed.stream().filter(cosmetic -> service.owns(player, cosmetic.id()))
                 .count();
+        long total = listed.stream().filter(cosmetic -> !cosmetic.hidden()
+                || player != null && service.owns(player, cosmetic.id())).count();
         return switch (part) {
             case "owned" -> Long.toString(owned);
             case "total" -> Long.toString(total);

@@ -50,10 +50,14 @@ public final class JoinMeView {
         return locale.render(key, language(sender), resolvers);
     }
 
-    public TagResolver resolver(CommandSender viewer, JoinMe joinMe) {
-        boolean revealed = !(viewer instanceof Player player) || ViewerRules.revealsRealName(player.getUniqueId(),
+    public boolean revealed(CommandSender viewer, JoinMe joinMe) {
+        return !(viewer instanceof Player player) || ViewerRules.revealsRealName(player.getUniqueId(),
                 joinMe.creator(), player.hasPermission(PlayerService.REAL_NAME_PERMISSION));
-        Map<String, String> values = JoinMePlaceholders.values(joinMe, revealed, System.currentTimeMillis());
+    }
+
+    public TagResolver resolver(CommandSender viewer, JoinMe joinMe) {
+        Map<String, String> values = JoinMePlaceholders.values(joinMe, revealed(viewer, joinMe),
+                System.currentTimeMillis());
         Map<String, Component> rich = new HashMap<>();
         rich.put("group", locale.format(directory.group(joinMe.group()).map(ServerGroup::displayName)
                 .orElseGet(() -> joinMe.group().isEmpty() ? "?" : joinMe.group().substring(0, 1)

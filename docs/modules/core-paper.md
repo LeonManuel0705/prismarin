@@ -367,6 +367,8 @@ Futures complete off the main thread, switch back before touching Bukkit. Classe
 | `%prismarin_clan_members%`, `%prismarin_clan_leader%` | member count, name of the leader |
 | `%prismarin_clan_data_<key>%` | a value from the clan data, for example `%prismarin_clan_data_wars:points%` |
 
+While a player is nicked these placeholders answer as if he had no clan, like the tag in chat and the tab list.
+
 Classes: `BackendClanService`, `ClanMirror` (tested in `ClanMirrorTest`), `ClanTags`; `SocialView` carries `ClanView`, `ClanBadge` and the visible sub-commands for the lobby menus.
 
 ## Players: names, nicks, language, server and world
@@ -905,7 +907,7 @@ Module `joinme` in `config.yml` (on by default). The proxy keeps the JoinMes, th
 | `/joinme preview` | sends the JoinMe message only to you, exactly as `/joinme` would (handler, placeholders, face rows, your skin face, a nick's skin with a nick), on every server including lobbies and blocked groups, without cooldown or cost; nothing is created, the click does nothing | `prismarin.joinme` |
 | `/joinme list` | open JoinMes you may see (audience filter of friends, party, clan), each line clickable | `prismarin.command.joinme` (`true`) |
 | `/joinme cancel` | ends your own JoinMe | `prismarin.joinme` |
-| `/joinme cancel <id\|player>` | ends any JoinMe, by id, real name or nick | `prismarin.joinme.cancel` (`op`) |
+| `/joinme cancel <id\|player>` | ends any JoinMe, by id or nick, by the real name only with `prismarin.nick.realname` | `prismarin.joinme.cancel` (`op`) |
 | `/joinme help` | the parts you may use | `prismarin.command.joinme` |
 | `/joinme join <id>` | the click of the message; never in help, tab completion or menus | `prismarin.command.joinme` |
 
@@ -913,7 +915,7 @@ The cooldown, cost, lifetime and join tiers (`prismarin.joinme.cooldown.<tier>`,
 
 ### Creating a JoinMe
 
-On the main thread `PaperJoinMe` refuses vanished players, builds the `JoinMeSpot` (creator, `server-id`, its group, world, the game state of this server), picks a handler (see below), refuses when its `allows(spot)` is false, and collects the placeholders `players`, `max_players`, `world_players`, the handler's `placeholders(spot)`, the request's own values, the handler's `lines(spot)` and the value of the `textures` property of the creator's profile (with a nick exactly the skin the others see). Then `joinme-check` goes to the proxy, `JoinMeCreateEvent` fires here (cancellable, change placeholders, face rows, lifetime, max joins, audience), the cost is withdrawn through `Prismarin.economy()` (an unknown currency logs a warning and stays free), and `joinme-create` follows. When the proxy refuses at this point the money is paid back. Results come back as `JoinMeResult` and the command shows `JoinMeTexts.created(status)`.
+On the main thread `PaperJoinMe` refuses vanished players, builds the `JoinMeSpot` (creator, `server-id`, its group, world, the game state of this server), picks a handler (see below), refuses when its `allows(spot)` is false, and collects the placeholders `players`, `max_players`, `world_players` (vanished players are not counted), the handler's `placeholders(spot)`, the request's own values, the handler's `lines(spot)` and the value of the `textures` property of the creator's profile (with a nick exactly the skin the others see). Then `joinme-check` goes to the proxy, `JoinMeCreateEvent` fires here (cancellable, change placeholders, face rows, lifetime, max joins, audience), the cost is withdrawn through `Prismarin.economy()` (an unknown currency logs a warning and stays free), and `joinme-create` follows. When the proxy refuses at this point the money is paid back. Results come back as `JoinMeResult` and the command shows `JoinMeTexts.created(status)`.
 
 ### Arriving players
 
@@ -1151,7 +1153,7 @@ Default catalogue:
 
 | Placeholder | Value |
 | --- | --- |
-| `%prismarin_cosmetics_owned%`, `_total`, `_percent` | owned cosmetics of active categories (with permission ones), all that are not hidden, the share |
+| `%prismarin_cosmetics_owned%`, `_total`, `_percent` | owned cosmetics of enabled categories (with permission ones), all that are not hidden plus the hidden ones the player owns, the share; the same numbers as the menu |
 | `%prismarin_cosmetics_hidden%` | `true` when the player hides the particles of others |
 | `%prismarin_cosmetic_<slot>%` | name of the worn cosmetic of that slot, for example `%prismarin_cosmetic_aura%` or `%prismarin_cosmetic_kill-effect%`; empty when none |
 | `%prismarin_cosmetic_<slot>_id%`, `_rarity` | its id and its rarity name; for `tag` all three stay empty while the player is nicked |

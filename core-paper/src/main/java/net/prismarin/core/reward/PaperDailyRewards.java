@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -64,6 +65,7 @@ public final class PaperDailyRewards implements DailyRewardService, Listener {
     private final Provider<StatsSettings> statsSettings;
     private final ArrivalTracker arrivals;
     private final Map<UUID, DailyStatus> cache = new ConcurrentHashMap<>();
+    private final Set<UUID> refreshing = ConcurrentHashMap.newKeySet();
     private volatile DailyLedger ledger;
 
     @Inject
@@ -96,6 +98,7 @@ public final class PaperDailyRewards implements DailyRewardService, Listener {
     public void stop() {
         HandlerList.unregisterAll(this);
         cache.clear();
+        refreshing.clear();
     }
 
     public DailyRewardSettings settings() {
@@ -117,8 +120,8 @@ public final class PaperDailyRewards implements DailyRewardService, Listener {
     @Override
     public Optional<DailyStatus> cached(UUID player) {
         DailyStatus status = player == null ? null : cache.get(player);
-        if (status != null && status.nextReset() <= System.currentTimeMillis()) {
-            status(player);
+        if (status != null && status.nextReset() <= System.currentTimeMillis() && refreshing.add(player)) {
+            status(player).whenComplete((fresh, error) -> refreshing.remove(player));
         }
         return Optional.ofNullable(status);
     }
@@ -132,7 +135,9 @@ public final class PaperDailyRewards implements DailyRewardService, Listener {
         DailyLedger current = ledger();
         String name = profiles.getCached(player).map(PlayerProfile::getName).orElse(online.getName());
         return CompletableFuture.supplyAsync(() -> current.claim(player, name), executor).thenCompose(outcome -> {
-            cache.put(player, outcome.status());
+            if (plugin.getServer().getPlayer(player) != null) {
+                cache.put(player, outcome.status());
+            }
             if (!outcome.claimed()) {
                 return CompletableFuture.completedFuture(new DailyClaim(DailyClaim.Result.ALREADY_CLAIMED,
                         outcome.status(), Reward.EMPTY, settings.schedule().day(outcome.status().nextStreak()), false,

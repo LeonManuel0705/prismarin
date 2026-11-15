@@ -81,7 +81,7 @@ public final class JoinMeCommand implements TabExecutor {
             String typed = args[1].toLowerCase(Locale.ROOT);
             Set<String> found = new LinkedHashSet<>();
             for (JoinMe known : joinMe.known()) {
-                for (String option : List.of(known.id(), known.name(true), known.name(false))) {
+                for (String option : List.of(known.id(), known.name(view.revealed(sender, known)))) {
                     if (!option.isEmpty() && option.toLowerCase(Locale.ROOT).startsWith(typed)) {
                         found.add(option);
                     }
@@ -167,7 +167,7 @@ public final class JoinMeCommand implements TabExecutor {
         }
         String typed = args[1];
         joinMe.active().thenCompose(all -> {
-            Optional<JoinMe> target = match(all, typed);
+            Optional<JoinMe> target = match(sender, all, typed);
             if (target.isEmpty()) {
                 return CompletableFuture.completedFuture(Optional.<JoinMe>empty());
             }
@@ -224,7 +224,7 @@ public final class JoinMeCommand implements TabExecutor {
         deliver(sender, lines);
     }
 
-    private static Optional<JoinMe> match(List<JoinMe> all, String typed) {
+    private Optional<JoinMe> match(CommandSender sender, List<JoinMe> all, String typed) {
         String wanted = typed.toLowerCase(Locale.ROOT);
         for (JoinMe candidate : all) {
             if (candidate.id().equals(wanted)) {
@@ -232,7 +232,8 @@ public final class JoinMeCommand implements TabExecutor {
             }
         }
         for (JoinMe candidate : all) {
-            if (candidate.creatorName().equalsIgnoreCase(typed) || candidate.shownName().equalsIgnoreCase(typed)) {
+            if (candidate.shownName().equalsIgnoreCase(typed)
+                    || view.revealed(sender, candidate) && candidate.creatorName().equalsIgnoreCase(typed)) {
                 return Optional.of(candidate);
             }
         }

@@ -31,6 +31,7 @@ import net.prismarin.core.PrismarinCorePlugin;
 import net.prismarin.core.locale.PlayerLocales;
 import net.prismarin.shared.config.CoreConfig;
 import net.prismarin.shared.stats.DocumentStatsService;
+import net.prismarin.shared.text.Numbers;
 import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
@@ -251,7 +252,8 @@ public final class StatsCommand implements TabExecutor {
                            Map<String, OptionalInt> ranks, Locale language) {
         OptionalInt rank = ranks.getOrDefault(definition.key(), OptionalInt.empty());
         Component rankText = rank.isPresent()
-                ? locale.render("stats.rank", language, Placeholder.unparsed("rank", Integer.toString(rank.getAsInt())))
+                ? locale.render("stats.rank", language, Placeholder.unparsed("rank",
+                        Numbers.format(rank.getAsInt(), language)))
                 : Component.empty();
         List<Component> hover = new ArrayList<>();
         for (StatPeriod period : List.of(StatPeriod.WEEKLY, StatPeriod.MONTHLY)) {
