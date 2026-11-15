@@ -17,7 +17,7 @@ public final class ConfigComments {
             Map.entry("storage.mode", List.of("LOCAL (JSON files), SQLITE (one file), MYSQL or MARIADB, MONGO.",
                     "LOCAL and SQLITE only work for a single server. A network shares MYSQL or MONGO.",
                     "Move existing data with /prismarin migrate <from> <to> in the console.",
-                    "The SQLite and MongoDB drivers are downloaded on first start when that mode is used.")),
+                    "On the proxy the SQLite and MongoDB drivers are downloaded on first start when that mode is used.")),
             Map.entry("storage.mysql.properties", List.of("Options passed to the database driver, for example",
                     "sslMode: trust for self signed certificates or sslMode: disable without TLS.")),
             Map.entry("storage.mysql.pool-size", List.of("Connections this server keeps open.")),

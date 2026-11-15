@@ -26,11 +26,6 @@ public record JoinMeDraft(JoinMeSpot spot, String shownName, String handler, boo
                 request.audience(), request.ignoreCooldown(), request.free(), JoinMeLook.NONE);
     }
 
-    public JoinMeDraft withSpot(JoinMeSpot value) {
-        return new JoinMeDraft(value, shownName, handler, worldFallback, placeholders, lifetimeMillis, maxJoins,
-                audience, ignoreCooldown, free, look);
-    }
-
     public JoinMeDraft withShownName(String value) {
         return new JoinMeDraft(spot, value, handler, worldFallback, placeholders, lifetimeMillis, maxJoins, audience,
                 ignoreCooldown, free, look);

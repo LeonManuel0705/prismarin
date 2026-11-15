@@ -1,7 +1,6 @@
 package net.prismarin.shared.reward;
 
 import java.util.Map;
-import java.util.TreeMap;
 import net.prismarin.api.reward.Reward;
 
 public record DailySchedule(int cycle, Map<Integer, Reward> days, Reward fallback, Map<Integer, Reward> milestones) {
@@ -25,9 +24,5 @@ public record DailySchedule(int cycle, Map<Integer, Reward> days, Reward fallbac
         Reward base = days.getOrDefault(day(streak), fallback);
         Reward bonus = milestones.get(streak);
         return bonus == null ? base : base.plus(bonus);
-    }
-
-    public Map<Integer, Reward> sortedMilestones() {
-        return new TreeMap<>(milestones);
     }
 }

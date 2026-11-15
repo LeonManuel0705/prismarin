@@ -5,6 +5,7 @@ import java.util.Locale;
 public final class Numbers {
 
     private Numbers() {
+        throw new AssertionError();
     }
 
     public static String format(long value, Locale locale) {

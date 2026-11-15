@@ -8,34 +8,6 @@ This page lists every service, how to get it on Paper and on Velocity, the event
 
 The API is a small jar without platform code. Paper and Velocity already ship Adventure and Gson, so the jar declares no dependencies of its own. Always add it as `compileOnly`, PrismarinCore provides the classes at runtime.
 
-### GitHub Packages
-
-```kotlin
-repositories {
-    maven("https://maven.pkg.github.com/LeonManuel0705/prismarin") {
-        credentials {
-            username = providers.gradleProperty("gpr.user").get()
-            password = providers.gradleProperty("gpr.key").get()
-        }
-    }
-}
-
-dependencies {
-    compileOnly("net.prismarin:prismarin-api:1.0.0")
-}
-```
-
-GitHub Packages needs a personal access token with `read:packages`, even for public packages.
-
-```xml
-<dependency>
-    <groupId>net.prismarin</groupId>
-    <artifactId>prismarin-api</artifactId>
-    <version>1.0.0</version>
-    <scope>provided</scope>
-</dependency>
-```
-
 ### JitPack
 
 ```kotlin
@@ -48,6 +20,20 @@ dependencies {
 }
 ```
 
+```xml
+<repository>
+    <id>jitpack.io</id>
+    <url>https://jitpack.io</url>
+</repository>
+
+<dependency>
+    <groupId>com.github.LeonManuel0705</groupId>
+    <artifactId>prismarin</artifactId>
+    <version>v1.1.0</version>
+    <scope>provided</scope>
+</dependency>
+```
+
 JitPack builds the tag with `jitpack.yml` (Java 21, only `:api` is installed). Because that is the only artifact, JitPack publishes it as `com.github.LeonManuel0705:prismarin:<tag>`.
 
 ### Building it yourself
@@ -56,7 +42,7 @@ JitPack builds the tag with `jitpack.yml` (Java 21, only `:api` is installed). B
 ./gradlew :api:publishToMavenLocal
 ```
 
-Then use `mavenLocal()` and `net.prismarin:prismarin-api:1.0.0`. Maintainers publish to GitHub Packages with `GITHUB_ACTOR` and `GITHUB_TOKEN` set: `./gradlew :api:publishApiPublicationToGitHubPackagesRepository`. The publication contains the jar, a sources jar and a POM with the MIT license.
+Then use `mavenLocal()` and `net.prismarin:prismarin-api` with the version of your checkout (`1.1.0` for the tag `v1.1.0`). The publication contains the jar, a sources jar and a POM with the MIT license.
 
 ## Getting the API
 
@@ -70,7 +56,7 @@ depend: [PrismarinCore]
 Prismarin prismarin = PrismarinProvider.get();
 ```
 
-The same instances are registered in the Bukkit `ServicesManager`: `Prismarin`, `PlayerService`, `FriendService`, `PartyService`, `NickService` (when the nick module is on), `DataStorage`, `AuditService`, `MaintenanceService`, `NotificationService`, `ReportService`, `PunishmentTemplates`, `AltService`, `VoteService`, `QueueService`, `ChatFilterService` (when the chat filter module is on), `MentionService` (when `modules.mentions` is on), `StatsService` (when `modules.stats` is on), `PlaytimeService` (when `modules.playtime` is on) and `DailyRewardService` (when `modules.daily-rewards` is on).
+The same instances are registered in the Bukkit `ServicesManager`: `Prismarin`, `PlayerService`, `FriendService`, `PartyService`, `ClanService`, `NickService` (when the nick module is on), `DataStorage`, `AuditService`, `MaintenanceService`, `NotificationService`, `ReportService`, `PunishmentTemplates`, `AltService`, `VoteService`, `QueueService`, `LevelService` (when `systems.levels` is on), `VanishService` (when `modules.vanish` is on), `StaffModeService` (when `modules.staff-mode` is on), `ChatFilterService` (when the chat filter module is on), `MentionService` (when `modules.mentions` is on), `StatsService` (when `modules.stats` is on), `PlaytimeService` (when `modules.playtime` is on), `DailyRewardService` (when `modules.daily-rewards` is on), `JoinMeService` (when `modules.joinme` is on) and `CosmeticService` (when `modules.cosmetics` is on).
 
 ```java
 NotificationService notifications = Bukkit.getServicesManager().load(NotificationService.class);
@@ -91,7 +77,7 @@ public final class MyPlugin {
 }
 ```
 
-`PrismarinProvider.isAvailable()` tells whether PrismarinCore is enabled. Every service below hangs off the `Prismarin` instance; the static holders (`PlayerApi`, `SocialApi`, `ModerationApi`, `NickApi`, `QueueApi`, `AnnouncementApi`, `StorageApi`, `AdminApi`) return the same objects for code that has no `Prismarin` at hand.
+`PrismarinProvider.isAvailable()` tells whether PrismarinCore is enabled. Every service below hangs off the `Prismarin` instance; the static holders of each package (`PlayerApi`, `SocialApi`, `ModerationApi`, `StatsApi`, `AdminApi` and the other classes named `...Api`) return the same objects for code that has no `Prismarin` at hand.
 
 ## Entry points
 
@@ -111,6 +97,8 @@ public final class MyPlugin {
 | `events()` | `EventBus` | events of this server | events of the proxy |
 | `enabledSystems()`, `systemEnabled(name)` | `Set<String>`, `boolean` | yes | yes |
 | `players()` | `PlayerService` | yes | yes |
+| `levels()` | `Optional<LevelService>` | when `systems.levels` is on | when `systems.levels` is on |
+| `vanish()`, `staffMode()` | `Optional<VanishService>`, `Optional<StaffModeService>` | `vanish()` when `modules.vanish` is on, `staffMode()` when `modules.staff-mode` is on | empty |
 | `friends()`, `parties()` | `Optional<FriendService>`, `Optional<PartyService>` | yes | when the module is on |
 | `clans()` | `Optional<ClanService>` | yes, mirror plus calls to the proxy | when `modules.clans` is on |
 | `reports()` | `Optional<ReportService>` | forwarded to the proxy | when `modules.reports` is on |
@@ -132,6 +120,7 @@ public final class MyPlugin {
 | `audit()` | `AuditService` | yes | yes |
 | `maintenance()` | `Optional<MaintenanceService>` | forwarded to the proxy | when `maintenance` or `server-maintenance` is on |
 | `notifications()` | `NotificationService` | forwarded to the proxy | yes |
+| `reloads()`, `updates()` | `ReloadService`, `Optional<UpdateService>` | yes | yes |
 
 All I/O returns a `CompletableFuture` that completes on a worker thread. Switch back to the main thread before touching Bukkit (`Bukkit.getScheduler().runTask(plugin, ...)`); sending Adventure messages is safe from any thread.
 
@@ -159,6 +148,8 @@ prismarin.profiles().modify(uuid, profile -> profile.addXp(50));
 ```
 
 `getCached` reads the profile of an online player without I/O. `modify` loads the profile when needed, applies the change in order with other changes of that player and saves it. `addXp` levels up automatically. Check `systemEnabled(PrismarinSystems.LEVELS)` before showing levels.
+
+`prismarin.levels()` is the level service itself (`Optional<LevelService>`, empty while `systems.levels` is off): `addXp(uuid, amount, reason)`, `setLevel` and `addLevels` answer with a `LevelChange`, `progress(uuid)` and `find(uuid)` read the progress. `XpGainedEvent` fires when XP was added, `LevelChangedEvent` when the level changed. Details: [`modules/api.md`](modules/api.md#levels-and-xp).
 
 ## Economy
 
@@ -395,7 +386,7 @@ prismarin.events().subscribe(CosmeticEffectEvent.class, event -> event.setCancel
 | `effectEntity(uuid)`, `CosmeticApi.effectEntity(uuid)` | `true` for squids, sheep, items, fireworks, displays and lightning of cosmetic effects; game plugins that count mobs or entities skip them |
 | `registerEffectKind(kind, effect)` | an effect kind of your own, see below |
 
-Every call that changes something returns `CosmeticResult(status, cosmetic, missing)` with `DONE`, `UNKNOWN`, `CATEGORY_OFF`, `NOT_OWNED`, `ALREADY_OWNED`, `ALREADY_EQUIPPED`, `NOT_EQUIPPED`, `NOT_FOR_SALE` (no price, unknown currency or economy off), `NOT_ENOUGH_MONEY` (`missing` is the difference in the cosmetic's currency), `CANCELLED` or `FAILED`. Ownership, the worn cosmetics and the viewer setting are one document `cosmetics/<uuid>` that every change updates atomically, so with `MONGO`, `MYSQL` or `MARIADB` they count on every server. Built in slots (`CosmeticSlot`): `TRAIL` (particles while walking), `AURA` (particles while standing, while walking too when no trail is worn), `HAT` (head slot), `TAG` (a title next to the name in chat, the tab list and the name tag), and the effect slots `PROJECTILE_TRAIL` (follows the projectiles a player shoots or throws, by itself), `KILL_EFFECT` (plays where his victim fell, by itself) and `WIN_EFFECT` (through `playEffect` or `/cosmetics play`, because Bukkit has no win event). A game that wants to decide itself, for example only final kills, switches the automatic trigger off with `setAutomatic(slot, false)` or `triggers.<slot>.auto: false` and plays the effect through the API; a game without code adds `cosmetics play {player} win-effect` to the commands it runs for winners (see [`core-paper.md`](modules/core-paper.md#win-effects-without-code)).
+`purchase`, `unlock`, `revoke`, `equip` and `unequip` answer `CosmeticResult(status, cosmetic, missing)` with `DONE`, `UNKNOWN`, `CATEGORY_OFF`, `NOT_OWNED`, `ALREADY_OWNED`, `ALREADY_EQUIPPED`, `NOT_EQUIPPED`, `NOT_FOR_SALE` (no price, unknown currency or economy off), `NOT_ENOUGH_MONEY` (`missing` is the difference in the cosmetic's currency), `CANCELLED` or `FAILED`. Ownership, the worn cosmetics and the viewer setting are one document `cosmetics/<uuid>` that every change updates atomically, so with `MONGO`, `MYSQL` or `MARIADB` they count on every server. Built in slots (`CosmeticSlot`): `TRAIL` (particles while walking), `AURA` (particles while standing, while walking too when no trail is worn), `HAT` (head slot), `TAG` (a title next to the name in chat, the tab list and the name tag), and the effect slots `PROJECTILE_TRAIL` (follows the projectiles a player shoots or throws, by itself), `KILL_EFFECT` (plays where his victim fell, by itself) and `WIN_EFFECT` (through `playEffect` or `/cosmetics play`, because Bukkit has no win event). A game that wants to decide itself, for example only final kills, switches the automatic trigger off with `setAutomatic(slot, false)` or `triggers.<slot>.auto: false` and plays the effect through the API; a game without code adds `cosmetics play {player} win-effect` to the commands it runs for winners (see [`core-paper.md`](modules/core-paper.md#win-effects-without-code)).
 
 ### Own cosmetics, shapes and filters
 
@@ -818,7 +809,7 @@ prismarin.notifications().broadcast(Broadcast.group("bedwars", NoticeText.of("<g
 
 | Type | What it holds |
 |:---|:---|
-| `NoticeText` | MiniMessage or `&` texts per language (`*` for any language, then the exact tag, the language, `en`) and placeholders that are inserted as plain text, so player names cannot inject tags |
+| `NoticeText` | MiniMessage or `&` texts per language (the exact tag first, then the language, then `*` for any language, then `en`) and placeholders that are inserted as plain text, so player names cannot inject tags |
 | `StaffAlert` | source label shown in brackets, permission (default `prismarin.staff.alerts`), text; shown to every player with the permission and the proxy console, and fired as `StaffAlertEvent` on the proxy |
 | `StaffChat` | author and message, shown in the `/sc` format to `prismarin.staff.chat` |
 | `Broadcast` | scope `all`, `server:<name>` or `group:<name>` and a text, shown like `/alert` and written to the audit log |
@@ -1054,6 +1045,8 @@ Subscribe with `prismarin.events().subscribe(Type.class, handler)` and keep the 
 | `ServerChangedEvent` | `player` | the proxy for every switch, a backend when a player arrives there |
 | `LocaleChangedEvent` | `player` | proxy and backends |
 | `NickChangedEvent` | `nick` | the backend that changed the nick |
+| `XpGainedEvent`, `LevelChangedEvent` | `level` | the server that changed the profile, on that thread |
+| `VanishChangedEvent` | `vanish` | the backend, main thread |
 | `StaffModeChangedEvent` | `staff` | the backend |
 | `PunishmentIssuedEvent`, `PunishmentRevokedEvent` | `moderation` | the server that issued or revoked it, usually the proxy |
 | `ReportFiledEvent` | `moderation` | the proxy, relayed to backends with players |
@@ -1071,6 +1064,7 @@ Subscribe with `prismarin.events().subscribe(Type.class, handler)` and keep the 
 | `ProfileSettingChangedEvent` | `profile` | the proxy when it changed the announcement choice of a player, relayed to the server he is on (only PRISMARIN's own changes are relayed) |
 | `MaintenanceChangedEvent` | `admin` | the proxy |
 | `StaffAlertEvent` | `admin` | the proxy |
+| `PrismarinReloadedEvent`, `UpdateAvailableEvent` | `admin` | the server that reloaded or found the update |
 | `StatChangedEvent`, `StatRecordEvent` | `stats` | the server that changed the stat |
 | `DailyRewardClaimedEvent`, `DailyStreakBrokenEvent` | `reward` | the backend that paid the reward |
 | `AfkChangedEvent`, `PlaytimeMilestoneEvent` (cancellable) | `playtime` | the backend the player is on, main thread |
