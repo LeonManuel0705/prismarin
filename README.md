@@ -37,20 +37,20 @@ Taken on a test network running PRISMARIN 1.1.0.
 | Servers | A directory with groups and properties per server, used by the navigator and by plugins |
 | Game servers | Game states (waiting, starting, running, ending, full) from the API or from a placeholder of any game plugin, visible to lobbies even without Redis, plus `/play <group>` and `connectToGroup` that pick the best free server |
 | Server queue | Full servers and groups, and servers with a running round, put players into a queue on the proxy instead of an error: priority levels by permission, first come first served, parties that queue together and go in together, a reconnect grace time, action bar or boss bar with the place, `/queue` for players and pause, clear and send for staff, all from `queue.yml` and the API |
-| Announcements | Timed announcements in chat, action bar, boss bar or title with one text per language, so every player reads his own; aimed at servers, server groups or a permission (also only at players without it), in order or shuffled, paused below a player count; players switch them off with `/announcements toggle`, staff list, send and reload them; the bundled examples ship switched off, so an update never starts sending on its own |
+| Announcements | Timed announcements in chat, action bar, boss bar or title with one text per language, so every player reads their own; aimed at servers, server groups or a permission (also only at players without it), in order or shuffled, paused below a player count; players switch them off with `/announcements toggle`, staff list, send and reload them; the bundled examples ship switched off, so an update never starts sending on its own |
 | Admin | Staff chat, staff list, `/find`, `/send`, `/goto`, bans, temporary bans, IP bans, mutes, kicks and warnings with templates that escalate on repeat offences, a punish menu, `/check` and history, reports, broadcasts, maintenance per server or group, player records, an audit log, outage alerts with Discord webhook, `/netexec`, a SuperVanish style vanish with silent containers, and `/prismarin migrate` to move all data between storage backends |
 | Essentials | `/tpall`, `/tphere`, `/heal`, `/feed`, `/fly`, `/gm`, `/speed`, `/clearinventory`, `/invsee`, `/enderchest`, `/day`, `/night`, `/sun`, `/rain`, `/thunder`, `/ping`, `/hat` and `/skull`, each with its own permission and switch, stepping aside when EssentialsX or CMI is installed |
 | Reports | `/report` opens a reason menu, bundles reports against the same player into one case, attaches the recent chat as evidence, shows staff the client, ping and record with one click actions, closes cases when a punishment is issued and thanks the reporters, also for offline players |
 | Nicks | A cross server nick system that changes the name and the skin, with a fake rank that keeps real permissions, auto nick, rules per server group, per round and per world |
 | Chat mentions | A name in chat, with or without `@`, pings that player with a sound and an action bar line and highlights it in their own view of the line; `@everyone` for staff, a cooldown against ping spam, `/mentions` to turn it off; nicks and vanish give nothing away, and it keeps working next to other chat plugins |
 | Friends and parties | Friend requests, online status and jump, parties with chat and follow the leader, network wide `/msg` and `/r`, all reachable from the lobby profile menu |
-| JoinMe | `/joinme` sends a clickable invite with the creator's skin face drawn in chat to the lobbies, the whole network or only friends, party and clan; tiers for cooldown, cost, lifetime and joins by permission; a click brings the player to the creator's server and world, or a game plugin's handler puts him into the arena or team; works without Redis |
+| JoinMe | `/joinme` sends a clickable invite with the creator's skin face drawn in chat to the lobbies, the whole network or only friends, party and clan; tiers for cooldown, cost, lifetime and joins by permission; a click brings the player to the creator's server and world, or a game plugin's handler puts them into the arena or team; works without Redis |
 | Clans | Persistent clans across the network with member, moderator, co-leader and leader, a coloured tag next to the name in chat, tab list and name tag, clan chat, a lobby menu and a full API for plugins such as clan wars |
 | Cosmetics | Particle trails, auras and wings, hats from any item or head texture, arrow trails and kill effects that play by themselves, win effects through one command for any minigame plugin, effects with real fireworks, lightning, squids and sheep that never touch the game, tags next to the name in chat, tab list and name tag that stay hidden while a player is nicked; bought with the network's currencies in a colourful paged menu with preview and confirmation, unlocked by permission, daily rewards, votes or the API; network wide ownership, particles only for players who may see the wearer and on one task that only runs while someone wears them |
 | Playtime | Network wide playtime per player and per server group that skips AFK time, `/playtime` with this week, this month, the session and the most played groups, milestone rewards paid once per player, weekly and monthly leaderboards through the stats, placeholders, events and an API |
 | Ranks and levels | `/rank` sets, adds or removes LuckPerms groups with optional durations, LuckPerms prefixes with `&` codes colour the name, `/level` sets, adds or removes levels and XP, a balance command per currency plus `/balance` |
 | Network overview | `/network` opens a live inventory with status, players, ping, version, TPS, memory and uptime per server |
-| Events | Profiles, balances, server switches, nicks, mentions, punishments, reports, friends, parties, clans, maintenance and staff alerts, listed in `docs/api.md` |
+| Events | Profiles and their settings, balances, levels, server switches, languages, nicks, vanish, staff mode, mentions, the chat filter, punishments, reports, friends, parties, clans, the queue, JoinMe, cosmetics, stats, playtime, daily and vote rewards, announcements, maintenance and staff alerts, plus lobby events for NPC clicks, parkour runs and jump pads, all listed in `docs/api.md` |
 | Plugin API | One interface for every service, storage for other plugins, audit log, maintenance and staff alerts reachable from backends, see `docs/api.md` |
 | Vault | Registers as the Vault economy for the classic API and the multi currency VaultUnlocked API, so every shop or game plugin pays out network currency |
 | PlaceholderAPI | `%prismarin_balance%`, `%prismarin_group_online_bedwars%`, `%prismarin_rank_prefix%`, `%prismarin_language%`, `%prismarin_data_<key>%` for attributes of other plugins and more, and PlaceholderAPI placeholders inside PRISMARIN's own tablist, sidebar and chat |
@@ -87,16 +87,16 @@ core-velocity  core-paper
 
 | Module | Purpose |
 |:---|:---|
-| `:api` | The contract for other plugins. `Prismarin`, players (names, nicks, language, server, world, viewer rules and an attribute registry), profiles, economy, events, locale, messaging, server directory, status, game states, the connector and punishments. |
-| `:shared` | The implementations. Config loading, JSON, SQLite, MySQL/MariaDB and MongoDB storage, local and Redis message bus, YAML locales, the text formatter, server list ping, heartbeats, server selection, punishments, reports and the audit log. |
-| `:core-paper` | Core plugin for Paper backends. Chat format with rank prefixes, tablist, sidebar and menu frameworks, economy commands, network overview. |
-| `:core-velocity` | Core plugin for the proxy. MOTD, maintenance mode, `/hub`, `/sendall`, lobby fallback when a backend drops a player. |
-| `:lobby-paper` | Optional lobby gameplay on top of the core. |
+| `:api` | The contract for other plugins: `Prismarin` with one service per system (players, profiles, economy, levels, servers and game states, moderation, social, cosmetics, stats, rewards, queue, JoinMe, playtime, mentions, announcements, storage, admin tools), and the events. |
+| `:shared` | What both platforms share: config loading, JSON, SQLite, MySQL/MariaDB and MongoDB storage, the local and the Redis message bus, YAML locales, the text formatter, server list ping, heartbeats, server selection and the logic of moderation, social, stats, rewards and cosmetics. |
+| `:core-paper` | Core plugin for Paper backends: chat, tab list, sidebar and menus, nicks, vanish, mentions, cosmetics, stats, playtime, rewards, essentials, the network overview, and the Vault and PlaceholderAPI bridges. |
+| `:core-velocity` | Core plugin for the proxy: bans, mutes, reports and the other staff tools, friends, parties, clans and `/msg`, the server queue, JoinMe, announcements, votes, MOTD, maintenance, `/hub` and the lobby fallback when a backend drops a player. |
+| `:lobby-paper` | The optional lobby on top of the core: hotbar items, navigator, profile menu, NPCs, parkour, jump pads and floating leaderboards. |
 | `:example-paper` | An example plugin that uses only the API, built but not shipped. |
 
 ## Using the API
 
-The API is published as `net.prismarin:prismarin-api` (GitHub Packages) and through JitPack, both as a small jar with a sources jar. Add it as `compileOnly`, PrismarinCore provides it at runtime:
+The API is published through JitPack as a small jar with a sources jar. Add it as `compileOnly`, PrismarinCore provides it at runtime:
 
 ```kotlin
 repositories {
@@ -108,7 +108,7 @@ dependencies {
 }
 ```
 
-For GitHub Packages use `https://maven.pkg.github.com/LeonManuel0705/prismarin` with a token that has `read:packages` and `compileOnly("net.prismarin:prismarin-api:1.0.0")`; `./gradlew :api:publishToMavenLocal` puts the same coordinates into `mavenLocal()`.
+To build against a local checkout instead, `./gradlew :api:publishToMavenLocal` puts it into `mavenLocal()` as `net.prismarin:prismarin-api`.
 
 Add `depend: [PrismarinCore]` to your `plugin.yml` (on Velocity a dependency on `prismarin-core`), then:
 
@@ -153,7 +153,7 @@ prismarin.punishmentTemplates().ifPresent(templates -> templates.punish(suspect,
 prismarin.maintenance().ifPresent(maintenance -> maintenance.setServer("bw-1", true, "BedwarsReset"));
 ```
 
-`displayName` shows the real name only to the player himself and to staff with `prismarin.nick.realname`, `resolve` finds a player by what someone typed without leaking a real name. Registered attributes show up as `%prismarin_data_<key>%` and in the lobby profile.
+`displayName` shows the real name of a nicked player only to that player and to staff with `prismarin.nick.realname`, `resolve` finds a player by what someone typed without leaking a real name. Registered attributes show up as `%prismarin_data_<key>%` and in the lobby profile.
 
 Every service, how to get it on Paper and Velocity, the events and the limits are listed in [`docs/api.md`](docs/api.md). The module `example-paper` is a complete plugin that uses the API in small classes; it is built with the project but not shipped in `dist`.
 
@@ -193,7 +193,7 @@ A network that keeps its own coin plugin sets `systems.economy: false`. Commands
 | `MONGO` | MongoDB, `storage.mongo.uri` and `storage.mongo.database` | yes |
 | `MYSQL` or `MARIADB` | MySQL 5.7 or newer, or MariaDB, through MariaDB Connector/J and a HikariCP pool | yes |
 
-`LOCAL` and `SQLITE` make a single server usable with no infrastructure at all, the message bus then runs in process. Drivers, the Redis client, Guice and Configurate are downloaded from Maven Central on first start, with checksums checked, and only what the configuration uses (Paper through `libraries:` in `plugin.yml`, the proxy into `plugins/prismarin-core/libraries/`). That keeps all three jars at about 4 MB together. `MONGO` or `MYSQL` plus `redis.enabled: true` turns the same jars into a network where profiles, messages and heartbeats are shared across every server.
+`LOCAL` and `SQLITE` make a single server usable with no infrastructure at all, the message bus then runs in process. Drivers, the Redis client, Guice and Configurate are downloaded from Maven Central on the first start instead of being packed into the jars: Paper loads them through `libraries:` in `plugin.yml`, the proxy fetches only what its configuration uses into `plugins/prismarin-core/libraries/` and checks the SHA-256 of every file. That keeps all three jars under 7 MB together. `MONGO` or `MYSQL` plus `redis.enabled: true` turns the same jars into a network where profiles, messages and heartbeats are shared across every server.
 
 A MySQL or MariaDB network sets the connection under `storage.mysql`:
 
@@ -227,7 +227,7 @@ servers:
 
 ## Testing
 
-More than 1,400 unit tests run on every build. 5 more classes are integration tests, tagged separately, that spin up real MongoDB, Redis, MySQL and MariaDB containers through Testcontainers.
+More than 1,700 unit tests run on every build. 5 more classes are integration tests, tagged separately, that spin up real MongoDB, Redis, MySQL and MariaDB containers through Testcontainers.
 
 ```bash
 ./gradlew build             # compile plus unit tests

@@ -9,7 +9,7 @@ Every system can be switched off, every text lives in YAML with MiniMessage, `&`
 ## Installation
 
 1. Put `PrismarinVelocity.jar` on the Velocity proxy and `PrismarinCore.jar` on every Paper server.
-2. Lobby servers also get `PrismarinLobby.jar`, a separate download: the project **PRISMARIN Lobby**. The [GitHub releases](https://github.com/LeonManuel0705/prismarin/releases) have all three jars, also as one ZIP.
+2. Lobby servers also get `PrismarinLobby.jar`, a separate download on Hangar: [PRISMARIN Lobby Extension](https://hangar.papermc.io/0CPSLeon/PRISMARIN-Lobby-Extension). The [GitHub releases](https://github.com/LeonManuel0705/prismarin/releases) have all three jars, also as one ZIP.
 3. Start everything once. Each server writes its `config.yml` and adds new options on later updates by itself.
 4. With more than one backend, set `storage.mode` to `MYSQL`, `MARIADB` or `MONGO` on all servers and turn on `redis.enabled`. A single test server runs on JSON files or SQLite without any database.
 
