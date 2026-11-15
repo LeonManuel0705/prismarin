@@ -281,7 +281,7 @@ public record NickSettings(NickPolicy policy, Set<GameState> roundStates, int ac
         comments.put("fake-rank.group", List.of(
                 "LuckPerms group whose prefix, weight and name-color meta the fake rank copies."));
         comments.put("fake-rank.prefix", List.of(
-                "Overrides the prefix. Empty: the prefix of the group, without LuckPerms rank.default-prefix.",
+                "Overrides the prefix. Empty: the prefix of the group, without LuckPerms the text rank.default-prefix.",
                 "If a LuckPerms group shows the same text, nicked players sort and colour like that group."));
         comments.put("fake-rank.name-color", List.of(
                 "Overrides the name colour, for example gray. Empty: the name-color meta of the group, else gray."));

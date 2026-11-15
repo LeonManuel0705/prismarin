@@ -14,8 +14,6 @@ import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
 public record VanishSettings(boolean silentContainers, boolean silentBlocks, boolean flight, boolean invincible,
                              boolean noHunger, boolean mobsIgnore, boolean inspectInventories) {
 
-    public static final VanishSettings DEFAULT = new VanishSettings(true, true, true, true, true, true, true);
-
     public static VanishSettings load(Path file) {
         try {
             YamlConfigurationLoader loader = YamlConfigurationLoader.builder()

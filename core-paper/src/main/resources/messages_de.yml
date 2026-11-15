@@ -12,7 +12,6 @@ currency:
   coins: "<color:#FBBF24>Coins</color>"
   gems: "<color:#2DD4BF>Gems</color>"
 chat:
-  format: "%prefix% %name% <dark_gray>»</dark_gray> %message%"
   line: "%prefix%%name%%suffix% <dark_gray>»</dark_gray> %message%"
 rank:
   admin-prefix: "<red><b>Admin</b></red>"
@@ -664,7 +663,7 @@ admin:
   migrate-done: "%success_prefix%Fertig: <white>%profiles%</white> Profile, <white>%balances%</white> Kontostände, <white>%documents%</white> Dokumente. Stell jetzt <color:#22D3EE>storage.mode: %to%</color> ein und starte neu.</gray>"
   migrate-failed: "%error_prefix%Umzug abgebrochen: <white>%reason%</white></gray>"
 nick:
-  usage: "%brand_prefix%Nutzung: <color:#22D3EE>/nick</color>, <color:#22D3EE>/nick Name</color> oder <color:#22D3EE>/nick auto</color></gray>"
+  usage: "%brand_prefix%Verwendung: <color:#22D3EE>/nick</color>, <color:#22D3EE>/nick \\<Name></color> oder <color:#22D3EE>/nick auto</color></gray>"
   applied: "%success_prefix%Du bist jetzt als <color:#22D3EE>%nick%</color> genickt<gray>.</gray>"
   stored: "%success_prefix%Dein Nick <color:#22D3EE>%nick%</color> ist gespeichert. Er erscheint überall, wo Nicks an sind, etwa auf Spielservern oder in einer Runde.</gray>"
   removed: "%success_prefix%Dein Nick ist weg. Du spielst wieder als <color:#22D3EE>%name%</color>.</gray>"
@@ -688,7 +687,7 @@ nick:
     removed: "%success_prefix%Der Nick <color:#22D3EE>%player%</color> von <color:#FBBF24>%name%</color> wurde entfernt<gray>.</gray>"
     not-nicked: "%error_prefix%<color:#22D3EE>%player%</color> ist nicht genickt.</gray>"
   realname:
-    usage: "%brand_prefix%Nutzung: <color:#22D3EE>/realname Nick</color></gray>"
+    usage: "%brand_prefix%Verwendung: <color:#22D3EE>/realname [\\<Nick>]</color></gray>"
     result: "%brand_prefix%<color:#22D3EE>%nick%</color> ist <color:#FBBF24>%name%</color><gray>.</gray>"
     result-remote: "%brand_prefix%<color:#22D3EE>%nick%</color> ist <color:#FBBF24>%name%</color> <dark_gray>(zuletzt auf %server%)</dark_gray></gray>"
     unknown: "%error_prefix%Niemand nutzt den Nick <color:#22D3EE>%nick%</color><gray>.</gray>"

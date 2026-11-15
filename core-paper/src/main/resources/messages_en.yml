@@ -12,7 +12,6 @@ currency:
   coins: "<color:#FBBF24>Coins</color>"
   gems: "<color:#2DD4BF>Gems</color>"
 chat:
-  format: "%prefix% %name% <dark_gray>»</dark_gray> %message%"
   line: "%prefix%%name%%suffix% <dark_gray>»</dark_gray> %message%"
 rank:
   admin-prefix: "<red><b>Admin</b></red>"
@@ -688,7 +687,7 @@ nick:
     removed: "%success_prefix%Removed the nick <color:#22D3EE>%player%</color> of <color:#FBBF24>%name%</color><gray>.</gray>"
     not-nicked: "%error_prefix%<color:#22D3EE>%player%</color> is not nicked.</gray>"
   realname:
-    usage: "%brand_prefix%Usage: <color:#22D3EE>/realname nick</color></gray>"
+    usage: "%brand_prefix%Usage: <color:#22D3EE>/realname [\\<nick>]</color></gray>"
     result: "%brand_prefix%<color:#22D3EE>%nick%</color> is <color:#FBBF24>%name%</color><gray>.</gray>"
     result-remote: "%brand_prefix%<color:#22D3EE>%nick%</color> is <color:#FBBF24>%name%</color> <dark_gray>(last seen on %server%)</dark_gray></gray>"
     unknown: "%error_prefix%Nobody uses the nick <color:#22D3EE>%nick%</color><gray>.</gray>"

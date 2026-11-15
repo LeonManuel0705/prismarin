@@ -14,9 +14,6 @@ final class PaperMetrics {
     }
 
     static Metrics start(JavaPlugin plugin, CoreConfig config) {
-        if (PLUGIN_ID <= 0) {
-            return null;
-        }
         Metrics metrics = new Metrics(plugin, PLUGIN_ID);
         metrics.addCustomChart(new SimplePie("storage_mode", () -> config.storageMode().name()));
         metrics.addCustomChart(new SimplePie("redis", () -> config.redisEnabled() ? "on" : "off"));

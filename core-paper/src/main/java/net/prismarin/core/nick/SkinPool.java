@@ -76,10 +76,6 @@ public final class SkinPool {
         return stored;
     }
 
-    public int size() {
-        return skins.size();
-    }
-
     private void loadAll() {
         long now = System.currentTimeMillis();
         long maxAge = settings.skins().refreshMillis();
