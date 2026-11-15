@@ -1,5 +1,6 @@
 package net.prismarin.velocity.admin;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -20,13 +21,20 @@ public final class DiscordWebhook {
         if (url == null || !url.startsWith("https://")) {
             return;
         }
-        JsonObject body = new JsonObject();
-        body.addProperty("content", content.length() > MAX_LENGTH ? content.substring(0, MAX_LENGTH) : content);
         HttpRequest request = HttpRequest.newBuilder(URI.create(url))
                 .timeout(Duration.ofSeconds(10))
                 .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
+                .POST(HttpRequest.BodyPublishers.ofString(body(content).toString()))
                 .build();
         CLIENT.sendAsync(request, HttpResponse.BodyHandlers.discarding());
+    }
+
+    static JsonObject body(String content) {
+        JsonObject body = new JsonObject();
+        body.addProperty("content", content.length() > MAX_LENGTH ? content.substring(0, MAX_LENGTH) : content);
+        JsonObject mentions = new JsonObject();
+        mentions.add("parse", new JsonArray());
+        body.add("allowed_mentions", mentions);
+        return body;
     }
 }

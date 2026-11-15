@@ -3,8 +3,13 @@ package net.prismarin.velocity.admin;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import com.velocitypowered.api.command.CommandSource;
 import java.time.Duration;
+import java.util.Set;
 import java.util.UUID;
 import net.prismarin.api.moderation.Punishment;
 import net.prismarin.api.moderation.PunishmentRequest;
@@ -60,5 +65,26 @@ class PunishmentRulesTest {
         assertEquals("tempmute", PunishmentKind.TEMPMUTE.key());
         assertEquals(PunishmentType.BAN, PunishmentKind.parse(" TempBan ").orElseThrow().type());
         assertTrue(PunishmentKind.parse("jail").isEmpty());
+    }
+
+    private static CommandSource staff(String... permissions) {
+        Set<String> granted = Set.of(permissions);
+        CommandSource source = mock(CommandSource.class);
+        when(source.hasPermission(anyString())).thenAnswer(call -> granted.contains(call.getArgument(0)));
+        return source;
+    }
+
+    @Test
+    void aTemplateOnlyIssuesWhatTheStaffMemberMayIssue() {
+        PunishmentTemplate.Step permanentBan = new PunishmentTemplate.Step(PunishmentType.BAN, null);
+        PunishmentTemplate.Step weekBan = new PunishmentTemplate.Step(PunishmentType.BAN, Duration.ofDays(7));
+        PunishmentTemplate.Step hourMute = new PunishmentTemplate.Step(PunishmentType.MUTE, Duration.ofHours(1));
+
+        assertFalse(PunishmentFlow.mayApply(staff("prismarin.staff.mute"), permanentBan));
+        assertTrue(PunishmentFlow.mayApply(staff("prismarin.staff.mute"), hourMute));
+        assertFalse(PunishmentFlow.mayApply(staff("prismarin.staff.tempban"), permanentBan));
+        assertTrue(PunishmentFlow.mayApply(staff("prismarin.staff.tempban"), weekBan));
+        assertTrue(PunishmentFlow.mayApply(staff("prismarin.staff.ban"), permanentBan));
+        assertTrue(PunishmentFlow.mayApply(staff(PunishmentFlow.PUNISH), permanentBan));
     }
 }

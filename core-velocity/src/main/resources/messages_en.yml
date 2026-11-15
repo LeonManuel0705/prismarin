@@ -194,6 +194,8 @@ info:
   profile: " <gray>First join</gray> <white>%first%</white> <dark_gray>·</dark_gray> <gray>Level</gray> <white>%level%</white> <dark_gray>·</dark_gray> <gray>Language</gray> <white>%locale%</white>"
   balances: " <gray>Balances:</gray> <white>%balances%</white>"
   punishments: " <gray>Punishments:</gray> <white>%count%</white> <dark_gray>·</dark_gray> <gray>banned</gray> <white>%banned%</white> <dark_gray>·</dark_gray> <gray>muted</gray> <white>%muted%</white>"
+  "yes": "yes"
+  "no": "no"
   alts: " <gray>Alts:</gray> %alts%"
 audit:
   header: "%brand_prefix%Latest actions: <white>%count%</white></gray>"

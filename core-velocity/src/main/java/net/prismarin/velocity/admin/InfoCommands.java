@@ -10,8 +10,10 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 import net.kyori.adventure.text.Component;
@@ -24,6 +26,7 @@ import net.prismarin.api.moderation.PunishmentType;
 import net.prismarin.api.profile.PlayerProfile;
 import net.prismarin.api.server.NetworkServer;
 import net.prismarin.shared.admin.AuditLog;
+import net.prismarin.shared.text.Numbers;
 
 public final class InfoCommands {
 
@@ -55,7 +58,7 @@ public final class InfoCommands {
                         return;
                     }
                     AdminContext.Target target = found.get();
-                    Optional<Player> online = context.proxy().getPlayer(target.uuid());
+                    Optional<Player> online = visibleOnline(context, source, target.uuid());
                     CompletableFuture<Optional<List<AltAccount>>> alts = AltCommands.lookup(target.uuid());
                     context.services().profiles().find(target.uuid()).thenCombine(
                             context.services().punishments().history(target.uuid()), Map::entry)
@@ -76,19 +79,19 @@ public final class InfoCommands {
                                     EconomyService economy = context.services().economy();
                                     if (economy.enabled()) {
                                         context.send(source, "info.balances", Placeholder.unparsed("balances",
-                                                economy.currencies().stream()
-                                                        .map(currency -> currency.id() + " " + value.balance(currency))
-                                                        .collect(Collectors.joining(", "))));
+                                                balances(economy, value, context.messages().localeOf(source))));
                                     }
                                 });
                                 PlayerInfoLines.render(source, target.uuid()).forEach(source::sendMessage);
                                 long now = System.currentTimeMillis();
                                 context.send(source, "info.punishments",
                                         Placeholder.unparsed("count", String.valueOf(history.size())),
-                                        Placeholder.unparsed("banned", String.valueOf(history.stream().anyMatch(entry ->
-                                                entry.type() == PunishmentType.BAN && entry.inForce(now)))),
-                                        Placeholder.unparsed("muted", String.valueOf(history.stream().anyMatch(entry ->
-                                                entry.type() == PunishmentType.MUTE && entry.inForce(now)))));
+                                        Placeholder.component("banned", answer(context, source, history.stream()
+                                                .anyMatch(entry -> entry.type() == PunishmentType.BAN
+                                                        && entry.inForce(now)))),
+                                        Placeholder.component("muted", answer(context, source, history.stream()
+                                                .anyMatch(entry -> entry.type() == PunishmentType.MUTE
+                                                        && entry.inForce(now)))));
                                 accounts.ifPresent(linked -> context.send(source, "info.alts",
                                         Placeholder.component("alts", AltCommands.names(context, source, linked))));
                                 return null;
@@ -98,6 +101,9 @@ public final class InfoCommands {
 
             @Override
             public List<String> suggest(Invocation invocation) {
+                if (!invocation.source().hasPermission("prismarin.staff.pinfo")) {
+                    return List.of();
+                }
                 return StaffCommands.playerNames(context, invocation.source(), invocation.arguments());
             }
         };
@@ -194,6 +200,20 @@ public final class InfoCommands {
             context.send(source, "netexec.sent", Placeholder.unparsed("target", args[0]),
                     Placeholder.unparsed("command", command));
         };
+    }
+
+    static String balances(EconomyService economy, PlayerProfile profile, Locale locale) {
+        return economy.currencies().stream()
+                .map(currency -> currency.id() + " " + Numbers.format(profile.balance(currency), locale))
+                .collect(Collectors.joining(", "));
+    }
+
+    static Optional<Player> visibleOnline(AdminContext context, CommandSource viewer, UUID player) {
+        return context.proxy().getPlayer(player).filter(online -> context.vanish().canSee(viewer, online));
+    }
+
+    static Component answer(AdminContext context, CommandSource viewer, boolean yes) {
+        return context.messages().render(viewer, yes ? "info.yes" : "info.no");
     }
 
     static boolean matches(AdminContext context, Player player, String scope) {

@@ -38,7 +38,7 @@ public record AltSettings(int maxAddresses, int sharedLimit, long retentionMilli
             Map.entry("shared-address-limit", List.of("An address used by more accounts than this is treated as shared,",
                     "for example a school, a mobile network or a proxy in front of the network, and links nobody.")),
             Map.entry("retention", List.of("How long an address is remembered after its last login, for example 30d or 1y.",
-                    "Older entries are removed on start and once a day.")),
+                    "Older entries are removed one minute after the start and once a day.")),
             Map.entry("alert-staff", List.of("Tell staff with prismarin.staff.alts when an account joins that shares an",
                     "address with a banned account.")),
             Map.entry("enforce-bans", List.of("true also keeps such accounts out with the ban screen of the banned account",

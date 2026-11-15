@@ -4,7 +4,9 @@ import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.player.ServerPreConnectEvent;
+import com.velocitypowered.api.proxy.server.RegisteredServer;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
@@ -57,7 +59,11 @@ public final class ServerMaintenance {
 
     @Subscribe
     public void onPreConnect(ServerPreConnectEvent event) {
-        String server = event.getOriginalServer().getServerInfo().getName();
+        Optional<RegisteredServer> target = event.getResult().getServer();
+        if (target.isEmpty()) {
+            return;
+        }
+        String server = target.get().getServerInfo().getName();
         if (!blocked(server) || event.getPlayer().hasPermission(BYPASS)) {
             return;
         }

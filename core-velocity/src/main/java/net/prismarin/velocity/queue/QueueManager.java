@@ -31,6 +31,9 @@ import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.prismarin.api.event.EventBus;
 import net.prismarin.api.event.PrismarinEvent;
+import net.prismarin.api.player.NetworkPlayer;
+import net.prismarin.api.player.PlayerApi;
+import net.prismarin.api.player.PlayerService;
 import net.prismarin.api.queue.QueueEntry;
 import net.prismarin.api.queue.QueueInfo;
 import net.prismarin.api.queue.QueueJoinEvent;
@@ -87,6 +90,7 @@ public final class QueueManager implements QueueService {
     private final Set<String> closed = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Expected> expected = new ConcurrentHashMap<>();
     private final Map<UUID, String> names = new ConcurrentHashMap<>();
+    private final Map<UUID, String> publicNames = new ConcurrentHashMap<>();
     private final AtomicBoolean refreshing = new AtomicBoolean();
     private final AtomicBoolean pending = new AtomicBoolean();
     private volatile QueueSettings settings;
@@ -358,6 +362,22 @@ public final class QueueManager implements QueueService {
                 .orElseGet(() -> names.getOrDefault(player, player.toString().substring(0, 8)));
     }
 
+    String shownTo(UUID viewer, UUID player) {
+        Optional<PlayerService> players = PlayerApi.service();
+        if (players.isEmpty() || players.get().revealsRealName(viewer, player)) {
+            return nameOf(player);
+        }
+        return players.get().online(player).map(NetworkPlayer::shownName)
+                .orElseGet(() -> publicNames.getOrDefault(player, nameOf(player)));
+    }
+
+    private void remember(Player player) {
+        UUID id = player.getUniqueId();
+        names.put(id, player.getUsername());
+        publicNames.put(id, PlayerApi.service().flatMap(players -> players.online(id)).map(NetworkPlayer::shownName)
+                .orElse(player.getUsername()));
+    }
+
     boolean away(UUID player) {
         return book.away(player);
     }
@@ -434,8 +454,8 @@ public final class QueueManager implements QueueService {
         if (event.isCancelled()) {
             return QueueResult.of(QueueStatus.CANCELLED);
         }
-        names.put(id, player.getUsername());
-        party.forEach(member -> proxy.getPlayer(member).ifPresent(found -> names.put(member, found.getUsername())));
+        remember(player);
+        party.forEach(member -> proxy.getPlayer(member).ifPresent(this::remember));
         QueueSettings current = settings;
         QueueBook.Joined joined = book.join(target, id, party, current.priority(player::hasPermission),
                 current.onePerPlayer(), clock.millis());
@@ -828,13 +848,14 @@ public final class QueueManager implements QueueService {
             default -> null;
         };
         TagResolver target = Placeholder.component("target", targetName(removal.target()));
-        TagResolver player = Placeholder.unparsed("player", nameOf(removal.player()));
         if (own != null) {
-            proxy.getPlayer(removal.player()).ifPresent(online -> messages.send(online, own, target, player));
+            proxy.getPlayer(removal.player()).ifPresent(online -> messages.send(online, own, target,
+                    Placeholder.unparsed("player", nameOf(removal.player()))));
         }
         if (others != null) {
             for (UUID member : removal.party()) {
-                proxy.getPlayer(member).ifPresent(online -> messages.send(online, others, target, player));
+                proxy.getPlayer(member).ifPresent(online -> messages.send(online, others, target,
+                        Placeholder.unparsed("player", shownTo(member, removal.player()))));
             }
         }
     }
@@ -845,12 +866,12 @@ public final class QueueManager implements QueueService {
         if (position.paused()) {
             messages.send(player, "queue.joined-paused", resolvers);
         }
-        TagResolver leader = Placeholder.unparsed("player", player.getUsername());
         for (UUID member : position.party()) {
             proxy.getPlayer(member).ifPresent(online -> {
                 TagResolver[] memberResolvers = new TagResolver[resolvers.length + 1];
                 System.arraycopy(resolvers, 0, memberResolvers, 0, resolvers.length);
-                memberResolvers[resolvers.length] = leader;
+                memberResolvers[resolvers.length] = Placeholder.unparsed("player",
+                        shownTo(member, player.getUniqueId()));
                 messages.send(online, "queue.party-queued", memberResolvers);
             });
         }

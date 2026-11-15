@@ -143,7 +143,7 @@ public final class QueueCommands {
             if (!position.party().isEmpty()) {
                 messages.send(player, position.owner().equals(player.getUniqueId()) ? "queue.status-party"
                         : "queue.status-member", with(resolvers,
-                        Placeholder.unparsed("player", queue.nameOf(position.owner()))));
+                        Placeholder.unparsed("player", queue.shownTo(player.getUniqueId(), position.owner()))));
             }
         }
     }

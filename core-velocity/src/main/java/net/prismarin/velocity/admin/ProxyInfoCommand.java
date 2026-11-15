@@ -5,6 +5,7 @@ import com.velocitypowered.api.command.SimpleCommand;
 import com.velocitypowered.api.proxy.ConsoleCommandSource;
 import com.velocitypowered.api.proxy.Player;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
@@ -19,6 +20,8 @@ import net.prismarin.shared.storage.StorageMigration;
 import net.prismarin.velocity.platform.ProxyPlatform;
 
 public final class ProxyInfoCommand implements SimpleCommand {
+
+    static final String INFO_PERMISSION = "prismarin.admin.info";
 
     private final AdminContext context;
     private final Path dataDirectory;
@@ -45,7 +48,7 @@ public final class ProxyInfoCommand implements SimpleCommand {
             reload(source);
             return;
         }
-        if (!context.allowed(source, "prismarin.admin.info")) {
+        if (!context.allowed(source, INFO_PERMISSION)) {
             return;
         }
         if (args.length == 3 && args[0].equalsIgnoreCase("migrate")) {
@@ -82,15 +85,26 @@ public final class ProxyInfoCommand implements SimpleCommand {
     public List<String> suggest(Invocation invocation) {
         String[] args = invocation.arguments();
         if (args.length <= 1) {
-            List<String> options = invocation.source().hasPermission(ProxyPlatform.RELOAD_PERMISSION)
-                    ? List.of("info", "migrate", "reload") : List.of("info", "migrate");
-            return StaffCommands.filter(options, args.length == 0 ? "" : args[0]);
+            return StaffCommands.filter(actions(invocation.source()), args.length == 0 ? "" : args[0]);
         }
-        if (args.length <= 3 && args[0].equalsIgnoreCase("migrate")) {
+        if (args.length <= 3 && args[0].equalsIgnoreCase("migrate")
+                && invocation.source().hasPermission(INFO_PERMISSION)) {
             return StaffCommands.filter(Stream.of(CoreConfig.StorageMode.values()).map(Enum::name).toList(),
                     args[args.length - 1]);
         }
         return List.of();
+    }
+
+    static List<String> actions(CommandSource source) {
+        List<String> actions = new ArrayList<>();
+        if (source.hasPermission(INFO_PERMISSION)) {
+            actions.add("info");
+            actions.add("migrate");
+        }
+        if (source.hasPermission(ProxyPlatform.RELOAD_PERMISSION)) {
+            actions.add("reload");
+        }
+        return List.copyOf(actions);
     }
 
     private void migrate(CommandSource source, String fromName, String toName) {

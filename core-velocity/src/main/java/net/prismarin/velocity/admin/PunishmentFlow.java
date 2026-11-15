@@ -89,6 +89,10 @@ public final class PunishmentFlow {
         return !template.restricted() || source.hasPermission(template.permission());
     }
 
+    static boolean mayApply(CommandSource source, PunishmentTemplate.Step step) {
+        return source.hasPermission(PUNISH) || mayIssue(source, step.kind());
+    }
+
     public List<PunishmentTemplate> usableTemplates(CommandSource source) {
         return templates().stream().filter(template -> mayUse(source, template)).toList();
     }
@@ -238,6 +242,11 @@ public final class PunishmentFlow {
         context.services().punishments().history(subject.uuid()).thenAccept(history -> {
             Escalation.Outcome outcome = Escalation.next(template, history, now(), settings.countLifted());
             PunishmentTemplate.Step step = outcome.step();
+            if (!mayApply(source, step)) {
+                context.send(source, KEY + "template-locked", Placeholder.unparsed("template",
+                        template.name(context.messages().localeOf(source))));
+                return;
+            }
             PunishmentRequest request = request(subject, template, step, AdminContext.actor(source), note.trim());
             if (step.type() == PunishmentType.KICK && subject.online() == null) {
                 context.send(source, KEY + "kick-offline", Placeholder.unparsed("player", subject.name()));

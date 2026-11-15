@@ -86,14 +86,16 @@ public record PunishmentSettings(String appealUrl, ZoneId zone, boolean showActo
                     "Every key below is one template id. Add a block to add a template, delete a block to remove it",
                     "and move blocks to change their order in the menu and in the suggestions.",
                     "templates: {} keeps no template at all, deleting the whole section brings the defaults back.",
-                    "name: one name per language tag, the first one is used when a language is missing.",
+                    "name: one name per language tag. A missing language uses en, otherwise the first name.",
                     "description: optional short note per language tag, shown in the punish menu.",
                     "icon: item shown in the menu. type: ban, mute, kick or warn for steps without a type.",
                     "steps: as many levels as you need, one entry per offence, the last one repeats.",
                     "A step is a duration such as 30m, 12h, 7d, 1w or 1y, permanent, or a type with a duration:",
                     "\"mute 2h\", \"ban 7d\", \"ban permanent\", \"warn\", \"kick\". One template may mix types,",
                     "for example [warn, \"mute 1h\", \"ban 1d\", \"ban permanent\"].",
-                    "permission: optional extra permission needed to use the template.",
+                    "permission: optional extra permission needed to use the template. Without",
+                    "prismarin.staff.punish a command only applies a template when its next step is allowed",
+                    "for the staff member, /mute <player> hacking does not ban for someone with mute rights only.",
                     "forget-after: offences older than this no longer count, empty keeps them forever.",
                     "Removed or renamed templates stay in the history of old punishments.")));
 

@@ -222,12 +222,12 @@ public final class ModerationChannel {
             JsonObject message = JsonParser.parseString(new String(event.getData(), StandardCharsets.UTF_8))
                     .getAsJsonObject();
             String type = message.get("type").getAsString();
-            OperatorRegistry registry = operators;
-            if ("operator".equals(type) && registry != null) {
-                registry.update(UUID.fromString(message.get("uuid").getAsString()), message.get("op").getAsBoolean());
-            }
             UUID subject = UUID.fromString(message.get("uuid").getAsString());
             Player carrier = connection.getPlayer();
+            OperatorRegistry registry = operators;
+            if ("operator".equals(type) && registry != null && carrier.getUniqueId().equals(subject)) {
+                registry.update(subject, message.get("op").getAsBoolean());
+            }
             if ("locale".equals(type) && carrier.getUniqueId().equals(subject)) {
                 locales.update(subject, message.get("locale").getAsString(), connection.getServerInfo().getName());
             }
@@ -268,10 +268,9 @@ public final class ModerationChannel {
                     playerHandler.query(carrier, message);
                 }
             }
-            if ("vanish".equals(type)) {
-                vanish.update(UUID.fromString(message.get("uuid").getAsString()),
-                        message.get("vanished").getAsBoolean(), message.has("level")
-                                ? message.get("level").getAsInt() : 1);
+            if ("vanish".equals(type) && carrier.getUniqueId().equals(subject)) {
+                vanish.update(subject, message.get("vanished").getAsBoolean(), message.has("level")
+                        ? message.get("level").getAsInt() : 1);
             }
         } catch (RuntimeException ignored) {
             return;
