@@ -4,12 +4,14 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalDouble;
+import net.prismarin.lobby.util.KeptNumbers;
 import net.prismarin.shared.config.YamlComments;
 import org.spongepowered.configurate.ConfigurationNode;
 import org.spongepowered.configurate.serialize.SerializationException;
@@ -25,38 +27,47 @@ public final class LocationsFile {
             "Written by /setspawn and /setvoid, you rarely need to edit this file by hand.");
 
     private final Path file;
+    private final KeptNumbers numbers;
+    private final List<String> warnings;
     private volatile Map<String, SpawnPoint> spawns;
     private volatile Map<String, Double> voidHeights;
 
-    private LocationsFile(Path file, Map<String, SpawnPoint> spawns, Map<String, Double> voidHeights) {
+    private LocationsFile(Path file, Map<String, SpawnPoint> spawns, Map<String, Double> voidHeights,
+                          KeptNumbers numbers, List<String> warnings) {
         this.file = file;
         this.spawns = Collections.unmodifiableMap(new LinkedHashMap<>(spawns));
         this.voidHeights = Collections.unmodifiableMap(new LinkedHashMap<>(voidHeights));
+        this.numbers = numbers;
+        this.warnings = List.copyOf(warnings);
     }
 
     public static LocationsFile load(Path file) {
+        List<String> warnings = new ArrayList<>();
+        KeptNumbers numbers = new KeptNumbers(warnings);
         if (Files.notExists(file)) {
-            return new LocationsFile(file, Map.of(), Map.of());
+            return new LocationsFile(file, Map.of(), Map.of(), numbers, warnings);
         }
         try {
             ConfigurationNode root = loader(file).load();
             Map<String, SpawnPoint> spawns = new LinkedHashMap<>();
             for (Map.Entry<Object, ? extends ConfigurationNode> entry : root.node("spawns").childrenMap().entrySet()) {
                 String world = entry.getKey().toString();
-                spawns.put(world, read(world, entry.getValue()));
+                spawns.put(world, read(world, entry.getValue(), numbers));
             }
             Map<String, Double> voidHeights = new LinkedHashMap<>();
             for (Map.Entry<Object, ? extends ConfigurationNode> entry
                     : root.node("void-heights").childrenMap().entrySet()) {
-                Object value = entry.getValue().raw();
-                if (value instanceof Number number) {
-                    voidHeights.put(entry.getKey().toString(), number.doubleValue());
+                String world = entry.getKey().toString();
+                double height = numbers.decimal(entry.getValue(), Double.NaN, "void teleport stays off in " + world);
+                if (!Double.isNaN(height)) {
+                    voidHeights.put(world, height);
                 }
             }
             ConfigurationNode legacy = root.node("spawn");
             boolean migrate = !legacy.virtual() || !root.node("void-teleport-y").virtual();
             if (!legacy.virtual()) {
-                SpawnPoint old = read(legacy.node("world").getString("world"), legacy);
+                SpawnPoint old = read(legacy.node("world").getString("world"), legacy, numbers);
+                numbers.forget("spawn");
                 if (!old.equals(SEEDED_SPAWN)) {
                     spawns.putIfAbsent(old.world(), old);
                     ConfigurationNode legacyVoid = root.node("void-teleport-y");
@@ -66,7 +77,7 @@ public final class LocationsFile {
                     }
                 }
             }
-            LocationsFile locations = new LocationsFile(file, spawns, voidHeights);
+            LocationsFile locations = new LocationsFile(file, spawns, voidHeights, numbers, warnings);
             if (migrate) {
                 locations.save();
             } else {
@@ -98,11 +109,16 @@ public final class LocationsFile {
             if (voidHeights.isEmpty()) {
                 root.node("void-heights").set(Map.of());
             }
+            numbers.writeBack(root);
             loader.save(root);
             YamlComments.apply(file, HEADER, Map.of());
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    public List<String> warnings() {
+        return warnings;
     }
 
     public Map<String, SpawnPoint> spawns() {
@@ -117,6 +133,7 @@ public final class LocationsFile {
         Map<String, SpawnPoint> updated = new LinkedHashMap<>(spawns);
         updated.put(point.world(), point);
         spawns = Collections.unmodifiableMap(updated);
+        numbers.forget("spawns", point.world());
     }
 
     public synchronized boolean removeSpawn(String world) {
@@ -126,6 +143,7 @@ public final class LocationsFile {
         Map<String, SpawnPoint> updated = new LinkedHashMap<>(spawns);
         updated.remove(world);
         spawns = Collections.unmodifiableMap(updated);
+        numbers.forget("spawns", world);
         return true;
     }
 
@@ -146,19 +164,20 @@ public final class LocationsFile {
             updated.remove(world);
         }
         voidHeights = Collections.unmodifiableMap(updated);
+        numbers.forget("void-heights", world);
     }
 
     public Optional<String> firstSpawnWorld() {
         return spawns.keySet().stream().findFirst();
     }
 
-    private static SpawnPoint read(String world, ConfigurationNode node) {
+    private static SpawnPoint read(String world, ConfigurationNode node, KeptNumbers numbers) {
         return new SpawnPoint(world,
-                node.node("x").getDouble(0.5),
-                node.node("y").getDouble(64.0),
-                node.node("z").getDouble(0.5),
-                (float) node.node("yaw").getDouble(0.0),
-                (float) node.node("pitch").getDouble(0.0));
+                numbers.decimal(node.node("x"), 0.5),
+                numbers.decimal(node.node("y"), 64.0),
+                numbers.decimal(node.node("z"), 0.5),
+                (float) numbers.decimal(node.node("yaw"), 0.0),
+                (float) numbers.decimal(node.node("pitch"), 0.0));
     }
 
     private static void write(ConfigurationNode node, SpawnPoint point) throws SerializationException {

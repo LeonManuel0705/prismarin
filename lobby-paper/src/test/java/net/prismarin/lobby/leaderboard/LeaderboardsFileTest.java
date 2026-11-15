@@ -136,6 +136,36 @@ class LeaderboardsFileTest {
     }
 
     @Test
+    void aBoardWhoseCoordinatesAreNoNumbersIsSkippedInsteadOfStandingAtZero() throws IOException {
+        Path file = directory.resolve(LeaderboardsFile.FILE_NAME);
+        Files.writeString(file, """
+                refresh-seconds: "10s"
+                boards:
+                  wins:
+                    stat: votes
+                    world: lobby
+                    x: "12,5"
+                    y: 64
+                    z: 3
+                """, StandardCharsets.UTF_8);
+
+        LeaderboardsFile boards = LeaderboardsFile.load(file);
+
+        assertTrue(boards.board("wins").isEmpty());
+        assertEquals(LeaderboardsFile.DEFAULT_REFRESH_SECONDS, boards.refreshSeconds());
+        assertTrue(boards.warnings().stream().anyMatch(warning -> warning.startsWith("boards.wins")),
+                boards.warnings().toString());
+        assertTrue(boards.warnings().contains("refresh-seconds: '10s' is no whole number, using 30"),
+                boards.warnings().toString());
+        String content = Files.readString(file, StandardCharsets.UTF_8);
+        assertTrue(content.contains("12,5"), content);
+        assertTrue(content.contains("10s"), content);
+        assertFalse(content.contains("NaN"), content);
+        assertFalse(content.contains("period:"), content);
+        assertEquals(boards.warnings(), LeaderboardsFile.load(file).warnings());
+    }
+
+    @Test
     void backgroundsParseAsArgb() {
         assertEquals(Optional.of(0xFF112233), display("#112233").argb());
         assertEquals(Optional.of(0x40112233), display("#40112233").argb());

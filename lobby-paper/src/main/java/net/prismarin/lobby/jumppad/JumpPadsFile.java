@@ -12,6 +12,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import net.prismarin.lobby.action.SoundSpec;
+import net.prismarin.lobby.util.KeptNumbers;
 import net.prismarin.shared.config.YamlComments;
 import org.spongepowered.configurate.ConfigurateException;
 import org.spongepowered.configurate.ConfigurationNode;
@@ -69,11 +70,12 @@ public final class JumpPadsFile {
     private final List<JumpPadCombination> combinations;
     private final List<String> warnings;
     private final Map<Kept, ConfigurationNode> skipped;
+    private final KeptNumbers numbers;
     private volatile Map<String, JumpPad> pads;
 
     private JumpPadsFile(Path file, boolean readable, int cooldownMillis, int fallProtectionSeconds,
                          JumpPadStyle defaults, List<JumpPadCombination> combinations, Map<String, JumpPad> pads,
-                         Map<Kept, ConfigurationNode> skipped, List<String> warnings) {
+                         Map<Kept, ConfigurationNode> skipped, KeptNumbers numbers, List<String> warnings) {
         this.file = file;
         this.readable = readable;
         this.cooldownMillis = cooldownMillis;
@@ -82,6 +84,7 @@ public final class JumpPadsFile {
         this.combinations = List.copyOf(combinations);
         this.pads = Collections.unmodifiableMap(new LinkedHashMap<>(pads));
         this.skipped = new LinkedHashMap<>(skipped);
+        this.numbers = numbers;
         this.warnings = new ArrayList<>(warnings);
     }
 
@@ -99,12 +102,13 @@ public final class JumpPadsFile {
             root = loader.createNode();
             readable = false;
         }
-        int cooldown = root.node("cooldown-millis").getInt(DEFAULT_COOLDOWN_MILLIS);
+        KeptNumbers numbers = new KeptNumbers(warnings);
+        int cooldown = numbers.whole(root.node("cooldown-millis"), DEFAULT_COOLDOWN_MILLIS);
         if (cooldown < 0 || cooldown > 60_000) {
             warnings.add("cooldown-millis must be between 0 and 60000, using " + Math.clamp(cooldown, 0, 60_000));
             cooldown = Math.clamp(cooldown, 0, 60_000);
         }
-        int protection = root.node("fall-protection-seconds").getInt(DEFAULT_FALL_PROTECTION_SECONDS);
+        int protection = numbers.whole(root.node("fall-protection-seconds"), DEFAULT_FALL_PROTECTION_SECONDS);
         if (protection < 0 || protection > 120) {
             warnings.add("fall-protection-seconds must be between 0 and 120, using " + Math.clamp(protection, 0, 120));
             protection = Math.clamp(protection, 0, 120);
@@ -145,7 +149,7 @@ public final class JumpPadsFile {
             pads.put(pad.get().id(), pad.get());
         }
         JumpPadsFile loaded = new JumpPadsFile(file, readable, cooldown, protection, defaults, combinations, pads,
-                skipped, warnings);
+                skipped, numbers, warnings);
         if (readable) {
             try {
                 loaded.save();
@@ -261,6 +265,7 @@ public final class JumpPadsFile {
             for (Map.Entry<Kept, ConfigurationNode> entry : skipped.entrySet()) {
                 root.node(entry.getKey().section(), entry.getKey().key()).from(entry.getValue());
             }
+            numbers.writeBack(root);
             loader.save(root);
             YamlComments.apply(file, HEADER, COMMENTS);
         } catch (IOException e) {

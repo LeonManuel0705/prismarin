@@ -16,6 +16,7 @@ import net.prismarin.lobby.action.ItemAction;
 import net.prismarin.lobby.api.LobbyNpc;
 import net.prismarin.lobby.api.LobbyNpcClick;
 import net.prismarin.lobby.leaderboard.LeaderboardsFile;
+import net.prismarin.lobby.util.KeptNumbers;
 import net.prismarin.shared.config.YamlComments;
 import net.prismarin.shared.skin.SkinTextures;
 import org.spongepowered.configurate.ConfigurateException;
@@ -67,14 +68,16 @@ public final class NpcsFile {
     private final List<String> warnings;
     private final String problem;
     private final Map<String, ConfigurationNode> skipped;
+    private final KeptNumbers numbers;
     private volatile Map<String, LobbyNpc> npcs;
 
     private NpcsFile(Path file, Settings settings, Map<String, LobbyNpc> npcs, Map<String, ConfigurationNode> skipped,
-                     List<String> warnings, String problem) {
+                     KeptNumbers numbers, List<String> warnings, String problem) {
         this.file = file;
         this.settings = settings;
         this.npcs = Collections.unmodifiableMap(new LinkedHashMap<>(npcs));
         this.skipped = new LinkedHashMap<>(skipped);
+        this.numbers = numbers;
         this.warnings = List.copyOf(warnings);
         this.problem = problem;
     }
@@ -97,7 +100,8 @@ public final class NpcsFile {
             warnings.add(FILE_NAME + " could not be read and stays as it is until it is fixed: " + problem);
             root = loader.createNode();
         }
-        Settings settings = settings(root, warnings);
+        KeptNumbers numbers = new KeptNumbers(warnings);
+        Settings settings = settings(root, numbers, warnings);
         Map<String, LobbyNpc> npcs = new LinkedHashMap<>();
         Map<String, ConfigurationNode> skipped = new LinkedHashMap<>();
         for (Map.Entry<Object, ? extends ConfigurationNode> entry : root.node("npcs").childrenMap().entrySet()) {
@@ -113,7 +117,7 @@ public final class NpcsFile {
                 npcs.put(npc.get().id(), npc.get());
             }
         }
-        NpcsFile loaded = new NpcsFile(file, settings, npcs, skipped, warnings, problem);
+        NpcsFile loaded = new NpcsFile(file, settings, npcs, skipped, numbers, warnings, problem);
         if (loaded.readable()) {
             loaded.save();
         }
@@ -206,6 +210,7 @@ public final class NpcsFile {
             for (Map.Entry<String, ConfigurationNode> entry : broken.entrySet()) {
                 root.node("npcs", entry.getKey()).from(entry.getValue());
             }
+            numbers.writeBack(root);
             loader.save(root);
             YamlComments.apply(file, HEADER, COMMENTS);
         } catch (IOException e) {
@@ -213,15 +218,15 @@ public final class NpcsFile {
         }
     }
 
-    private static Settings settings(ConfigurationNode root, List<String> warnings) {
+    private static Settings settings(ConfigurationNode root, KeptNumbers numbers, List<String> warnings) {
         Settings defaults = Settings.DEFAULT;
         ConfigurationNode hologram = root.node("hologram");
         LeaderboardsFile.Display display = new LeaderboardsFile.Display(
                 hologram.node("billboard").getString(DEFAULT_DISPLAY.billboard()),
                 hologram.node("background").getString(DEFAULT_DISPLAY.background()),
                 hologram.node("shadow").getBoolean(DEFAULT_DISPLAY.shadow()),
-                hologram.node("line-width").getInt(DEFAULT_DISPLAY.lineWidth()),
-                hologram.node("scale").getDouble(DEFAULT_DISPLAY.scale()));
+                numbers.whole(hologram.node("line-width"), DEFAULT_DISPLAY.lineWidth()),
+                numbers.decimal(hologram.node("scale"), DEFAULT_DISPLAY.scale()));
         ConfigurationNode linesNode = hologram.node("lines");
         List<String> lines = linesNode.virtual() ? defaults.lines()
                 : strings(linesNode, "hologram.lines", warnings);
@@ -230,13 +235,13 @@ public final class NpcsFile {
             warnings.add("fallback-entity: '" + fallback + "' is no entity type, using " + NpcBodyType.ARMOR_STAND);
             fallback = NpcBodyType.ARMOR_STAND;
         }
-        return new Settings(root.node("refresh-seconds").getInt(defaults.refreshSeconds()),
-                root.node("click-cooldown-millis").getLong(defaults.clickCooldownMillis()),
+        return new Settings(numbers.whole(root.node("refresh-seconds"), defaults.refreshSeconds()),
+                numbers.whole(root.node("click-cooldown-millis"), defaults.clickCooldownMillis()),
                 fallback,
                 root.node("look-at-players", "enabled").getBoolean(defaults.lookAtPlayers()),
-                root.node("look-at-players", "radius").getDouble(defaults.lookRadius()),
+                numbers.decimal(root.node("look-at-players", "radius"), defaults.lookRadius()),
                 lines,
-                hologram.node("offset").getDouble(defaults.offset()),
+                numbers.decimal(hologram.node("offset"), defaults.offset()),
                 display);
     }
 

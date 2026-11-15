@@ -13,9 +13,11 @@ import java.util.Map;
 import java.util.Optional;
 import net.prismarin.api.stats.StatKeys;
 import net.prismarin.api.stats.StatPeriod;
+import net.prismarin.lobby.util.KeptNumbers;
 import net.prismarin.shared.config.YamlComments;
 import org.spongepowered.configurate.ConfigurateException;
 import org.spongepowered.configurate.ConfigurationNode;
+import org.spongepowered.configurate.serialize.Scalars;
 import org.spongepowered.configurate.serialize.SerializationException;
 import org.spongepowered.configurate.yaml.NodeStyle;
 import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
@@ -78,15 +80,18 @@ public final class LeaderboardsFile {
     private final List<String> warnings;
     private final String problem;
     private final Map<String, ConfigurationNode> skipped;
+    private final KeptNumbers numbers;
     private volatile Map<String, LeaderboardBoard> boards;
 
     private LeaderboardsFile(Path file, int refreshSeconds, Display display, Map<String, LeaderboardBoard> boards,
-                             Map<String, ConfigurationNode> skipped, List<String> warnings, String problem) {
+                             Map<String, ConfigurationNode> skipped, KeptNumbers numbers, List<String> warnings,
+                             String problem) {
         this.file = file;
         this.refreshSeconds = refreshSeconds;
         this.display = display;
         this.boards = Collections.unmodifiableMap(new LinkedHashMap<>(boards));
         this.skipped = new LinkedHashMap<>(skipped);
+        this.numbers = numbers;
         this.warnings = List.copyOf(warnings);
         this.problem = problem;
     }
@@ -102,12 +107,13 @@ public final class LeaderboardsFile {
             warnings.add(FILE_NAME + " could not be read and stays as it is until it is fixed: " + problem);
             root = loader(file).createNode();
         }
+        KeptNumbers numbers = new KeptNumbers(warnings);
         ConfigurationNode settings = root.node("display");
         Display display = new Display(settings.node("billboard").getString(Display.DEFAULT.billboard()),
                 settings.node("background").getString(Display.DEFAULT.background()),
                 settings.node("shadow").getBoolean(Display.DEFAULT.shadow()),
-                settings.node("line-width").getInt(Display.DEFAULT.lineWidth()),
-                settings.node("scale").getDouble(Display.DEFAULT.scale()));
+                numbers.whole(settings.node("line-width"), Display.DEFAULT.lineWidth()),
+                numbers.decimal(settings.node("scale"), Display.DEFAULT.scale()));
         Map<String, LeaderboardBoard> boards = new LinkedHashMap<>();
         Map<String, ConfigurationNode> skipped = new LinkedHashMap<>();
         for (Map.Entry<Object, ? extends ConfigurationNode> entry : root.node("boards").childrenMap().entrySet()) {
@@ -123,15 +129,24 @@ public final class LeaderboardsFile {
                 skipped.put(id, original);
                 continue;
             }
+            double x = coordinate(node.node("x"), 0.0);
+            double y = coordinate(node.node("y"), 64.0);
+            double z = coordinate(node.node("z"), 0.0);
+            if (Double.isNaN(x) || Double.isNaN(y) || Double.isNaN(z)) {
+                warnings.add("boards." + id + ": x, y and z must be numbers, the board is skipped and stays in "
+                        + FILE_NAME + " as it is");
+                skipped.put(id, original);
+                continue;
+            }
             LeaderboardBoard board = new LeaderboardBoard(id, stat, period.get(),
-                    node.node("size").getInt(LeaderboardBoard.DEFAULT_SIZE), world, node.node("x").getDouble(0.0),
-                    node.node("y").getDouble(64.0), node.node("z").getDouble(0.0),
+                    node.node("size").getInt(LeaderboardBoard.DEFAULT_SIZE), world, x, y, z,
                     (float) node.node("yaw").getDouble(0.0), node.node("title").getString(""),
                     node.node("line").getString(""));
             boards.put(board.id(), board);
         }
-        int refresh = Math.clamp(root.node("refresh-seconds").getInt(DEFAULT_REFRESH_SECONDS), 5, 3_600);
-        LeaderboardsFile loaded = new LeaderboardsFile(file, refresh, display, boards, skipped, warnings, problem);
+        int refresh = Math.clamp(numbers.whole(root.node("refresh-seconds"), DEFAULT_REFRESH_SECONDS), 5, 3_600);
+        LeaderboardsFile loaded = new LeaderboardsFile(file, refresh, display, boards, skipped, numbers, warnings,
+                problem);
         if (loaded.readable()) {
             loaded.save();
         }
@@ -209,6 +224,7 @@ public final class LeaderboardsFile {
             for (Map.Entry<String, ConfigurationNode> entry : skipped.entrySet()) {
                 root.node("boards", entry.getKey()).from(entry.getValue());
             }
+            numbers.writeBack(root);
             loader.save(root);
             YamlComments.apply(file, HEADER, COMMENTS);
         } catch (IOException e) {
@@ -227,6 +243,14 @@ public final class LeaderboardsFile {
         node.node("yaw").set(round(board.yaw()));
         node.node("title").set(board.title());
         node.node("line").set(board.line());
+    }
+
+    private static double coordinate(ConfigurationNode node, double fallback) {
+        if (node.virtual()) {
+            return fallback;
+        }
+        Double value = Scalars.DOUBLE.tryDeserialize(node.rawScalar());
+        return value == null || !Double.isFinite(value) ? Double.NaN : value;
     }
 
     private static double round(double value) {

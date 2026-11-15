@@ -180,7 +180,7 @@ public final class NickManager implements NickService {
         long now = System.currentTimeMillis();
         Optional<NickIdentity> identity = store.resolve(uuid, profileSettings, now, claimExpiry());
         Conflict conflict = identity.map(found -> conflict(found.name(), uuid, now)).orElse(Conflict.FREE);
-        if (conflict == Conflict.LASTING) {
+        if (conflict == Conflict.LASTING || identity.isPresent() && !touchQuietly(uuid, identity.get(), now)) {
             store.release(uuid, identity.get().name());
             identity = Optional.empty();
         }
@@ -203,7 +203,6 @@ public final class NickManager implements NickService {
             event.setPlayerProfile(profileOf(uuid, shown.name(),
                     disguisedProperties(shown, skinFor(shown), realProperties)));
         }
-        identity.ifPresent(found -> touchQuietly(uuid, found, now));
     }
 
     void discardLogin(UUID uuid) {
@@ -894,11 +893,12 @@ public final class NickManager implements NickService {
         return false;
     }
 
-    private void touchQuietly(UUID uuid, NickIdentity identity, long now) {
+    private boolean touchQuietly(UUID uuid, NickIdentity identity, long now) {
         try {
-            store.touch(uuid, identity, config.serverId(), now);
+            return store.touch(uuid, identity, config.serverId(), now, claimExpiry());
         } catch (RuntimeException e) {
             plugin.getLogger().log(Level.WARNING, "Could not refresh the nick claim " + identity.name(), e);
+            return true;
         }
     }
 

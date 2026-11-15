@@ -149,6 +149,29 @@ class JumpPadsFileTest {
     }
 
     @Test
+    void aSettingThatIsNoNumberUsesTheDefaultAndStaysInTheFile() throws IOException {
+        Path file = directory.resolve(JumpPadsFile.FILE_NAME);
+        Files.writeString(file, """
+                cooldown-millis: "1,5s"
+                fall-protection-seconds: 12
+                """, StandardCharsets.UTF_8);
+
+        JumpPadsFile pads = JumpPadsFile.load(file);
+        pads.put(new JumpPad("north", "lobby", 4, 65, -12, 0.0f, JumpPadStyle.DEFAULT));
+        pads.save();
+
+        assertEquals(JumpPadsFile.DEFAULT_COOLDOWN_MILLIS, pads.cooldownMillis());
+        assertEquals(12, pads.fallProtectionSeconds());
+        assertEquals(List.of("cooldown-millis: '1,5s' is no whole number, using 800"), pads.warnings());
+        String text = Files.readString(file, StandardCharsets.UTF_8);
+        assertTrue(text.contains("1,5s"), text);
+        assertFalse(text.contains("cooldown-millis: 800"), text);
+        JumpPadsFile reloaded = JumpPadsFile.load(file);
+        assertEquals(pads.warnings(), reloaded.warnings());
+        assertTrue(reloaded.pad("north").isPresent());
+    }
+
+    @Test
     void anUnreadableFileIsLeftAlone() throws IOException {
         Path file = directory.resolve(JumpPadsFile.FILE_NAME);
         String broken = "pads: {broken\n";

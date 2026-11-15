@@ -235,6 +235,28 @@ class NpcsFileTest {
     }
 
     @Test
+    void aSettingThatIsNoNumberUsesTheDefaultAndStaysInTheFile() throws IOException {
+        Path file = directory.resolve(NpcsFile.FILE_NAME);
+        Files.writeString(file, """
+                refresh-seconds: "10s"
+                look-at-players:
+                  radius: "8,5"
+                """, StandardCharsets.UTF_8);
+
+        NpcsFile npcs = NpcsFile.load(file);
+
+        assertEquals(NpcsFile.DEFAULT_REFRESH_SECONDS, npcs.settings().refreshSeconds());
+        assertEquals(NpcsFile.DEFAULT_LOOK_RADIUS, npcs.settings().lookRadius());
+        assertEquals(List.of("refresh-seconds: '10s' is no whole number, using 5",
+                "look-at-players.radius: '8,5' is no number, using 8.0"), npcs.warnings());
+        String content = Files.readString(file, StandardCharsets.UTF_8);
+        assertTrue(content.contains("10s"), content);
+        assertTrue(content.contains("8,5"), content);
+        assertFalse(content.contains("refresh-seconds: 5"), content);
+        assertEquals(npcs.warnings(), NpcsFile.load(file).warnings());
+    }
+
+    @Test
     void placingAnNpcReplacesASkippedEntryOfTheSameId() throws IOException {
         Path file = directory.resolve(NpcsFile.FILE_NAME);
         Files.writeString(file, """

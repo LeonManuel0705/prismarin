@@ -54,6 +54,7 @@ import net.prismarin.shared.joinme.JoinMeEndpoint;
 import net.prismarin.shared.joinme.JoinMeLook;
 import net.prismarin.shared.joinme.JoinMeRoute;
 import net.prismarin.shared.joinme.JoinMeTerms;
+import net.prismarin.shared.moderation.Durations;
 import net.prismarin.velocity.admin.AdminContext;
 import net.prismarin.velocity.admin.ModerationChannel;
 import net.prismarin.velocity.admin.ProxyRemote;
@@ -376,7 +377,7 @@ public final class ProxyJoinMeService implements JoinMeService, JoinMeEndpoint {
         JoinMe joinMe = new JoinMe(registry.newId(), uuid, creator.get().getUsername(), shown, spot.server(),
                 spot.group(), spot.world(), spot.state(), draft.handler(),
                 JoinMeCodec.cleanPlaceholders(event.placeholders()), event.audience(), event.maxJoins(), 0, now,
-                now + event.lifetime().toMillis());
+                Durations.after(now, event.lifetime()));
         JoinMeLook look = draft.look().withLines(new TreeMap<>(event.lines()));
         registry.put(joinMe, draft.worldFallback(), look);
         registry.stamp(uuid, now);

@@ -5,6 +5,7 @@ import java.util.Objects;
 import net.prismarin.api.joinme.JoinMeAudience;
 import net.prismarin.api.joinme.JoinMeRequest;
 import net.prismarin.api.joinme.JoinMeSpot;
+import net.prismarin.shared.moderation.Durations;
 
 public record JoinMeDraft(JoinMeSpot spot, String shownName, String handler, boolean worldFallback,
                           Map<String, String> placeholders, long lifetimeMillis, int maxJoins,
@@ -22,7 +23,7 @@ public record JoinMeDraft(JoinMeSpot spot, String shownName, String handler, boo
 
     public static JoinMeDraft of(JoinMeSpot spot, JoinMeRequest request) {
         return new JoinMeDraft(spot, "", "", false, request.placeholders(),
-                request.customLifetime().map(duration -> duration.toMillis()).orElse(0L), request.maxJoins(),
+                request.customLifetime().map(Durations::millis).orElse(0L), request.maxJoins(),
                 request.audience(), request.ignoreCooldown(), request.free(), JoinMeLook.NONE);
     }
 

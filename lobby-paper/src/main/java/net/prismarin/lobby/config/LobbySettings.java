@@ -19,6 +19,7 @@ import net.prismarin.shared.config.YamlComments;
 import net.prismarin.shared.status.LobbySelector.Strategy;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurationNode;
+import org.spongepowered.configurate.serialize.Scalars;
 import org.spongepowered.configurate.serialize.SerializationException;
 import org.spongepowered.configurate.yaml.NodeStyle;
 import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
@@ -248,7 +249,8 @@ public record LobbySettings(Map<String, Boolean> features, List<String> worlds, 
 
     private static int stored(CommentedConfigurationNode menu, String key) {
         CommentedConfigurationNode node = menu.node(key);
-        return node.virtual() ? Integer.MIN_VALUE : node.getInt(Integer.MIN_VALUE);
+        Integer value = node.virtual() ? null : Scalars.INTEGER.tryDeserialize(node.rawScalar());
+        return value == null ? Integer.MIN_VALUE : value;
     }
 
     private static boolean fill(CommentedConfigurationNode node, Object value) throws SerializationException {

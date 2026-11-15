@@ -1,6 +1,6 @@
 # PRISMARIN Brand Guide
 
-Brand identity for the PRISMARIN network. Applies to every player-facing surface: chat, scoreboard, tablist, boss bars, MOTD, holograms, web.
+The PRISMARIN brand and the look of every bundled text: chat, sidebar, tab list, boss bars, MOTD, holograms and the web. A network that runs PRISMARIN sets its own name and colours under `branding` in `config.yml`, so these values are the defaults.
 
 ## Palette
 
@@ -15,7 +15,7 @@ Brand identity for the PRISMARIN network. Applies to every player-facing surface
 | Text bright | white | `<white>` | Player names, values the eye should land on |
 | Error | red | `<red>` | Failures, denied actions |
 
-Brand gradient: `<gradient:#22D3EE:#2DD4BF>` — always in this direction, never reversed.
+Brand gradient: `<gradient:#22D3EE:#2DD4BF>`, always in this direction, never reversed.
 
 ## Chat prefix
 
@@ -32,37 +32,41 @@ Rules:
 Examples:
 
 ```
-PRISMARIN | Du wurdest mit der Lobby verbunden.
-PRISMARIN | BedWars startet in 5 Sekunden.
-PRISMARIN | Dein Freund Notch ist jetzt online.
+PRISMARIN | You were sent to the lobby.
+PRISMARIN | BedWars starts in 5 seconds.
+PRISMARIN | Your friend Notch is online now.
 ```
 
 ## Scoreboard layout (lobby)
 
 ```
-   ◆ PRISMARIN ◆          <- title: brand gradient + bold, ◆ in #22D3EE
+   PRISMARIN               <- title: %brand%, brand gradient and bold
                            <- blank spacer
-   Rang                    <- label: gray
-    ● Premium              <- value: #FBBF24, ● in rank color
-   Coins                   <- label: gray
-    ● 12.480               <- value: white
-   Online                  <- label: gray
-    ● 1.337 Spieler        <- value: white
+   Rank                    <- label: gray
+    Premium                <- the rank in its own colour
                            <- blank spacer
-   prismarin.net           <- footer: #2DD4BF
+   ◆ Coins: 12,480         <- ◆ and value in the currency colour, label gray
+   ◆ Gems: 320
+                           <- blank spacer
+   Level 12                <- label gray, value #22D3EE
+    ▮▮▮▮▮▯▯▯ 450/1,000     <- progress bar, numbers dark gray
+                           <- blank spacer
+   Online: 1,337           <- label gray, value #22D3EE
+                           <- blank spacer
+   lobby-1                 <- footer: the server name, #22D3EE
 ```
 
-Labels gray, values white on the following indented line, one `●` bullet in `#22D3EE` or context color. Maximum 12 lines, at least two blank spacers.
+Labels gray, values in the colour of what they count, blank spacers between the groups. At most 15 lines, the limit of the Minecraft sidebar.
 
 ## Tablist layout
 
 ```
 Header:
   <gradient:#22D3EE:#2DD4BF><b>PRISMARIN</b></gradient>
-  <gray>Lobby-1 <dark_gray>●</dark_gray> <white>1.337</white> <gray>Spieler online
+  <gray>Players online: <color:#22D3EE>1,337</color>
 
 Footer:
-  <gray>Ping: <white>{ping}ms</white> <dark_gray>●</dark_gray> <gray>prismarin.net
+  <gray>Ping: <color:#22D3EE>23 ms</color>
 ```
 
 Player entries are sorted by rank weight; rank tag before the name in the rank color, name in white.
@@ -80,20 +84,20 @@ Player entries are sorted by rank weight; rank tag before the name in the rank c
 | Do | Don't |
 |---|---|
 | Unicode glyphs `◆ ●` as markers, success and errors shown by text colour | Emojis of any kind, check marks or crosses |
-| Concrete, data-driven text: "BedWars startet in 5 Sekunden." | Motivational slogans: "Dein Abenteuer beginnt!" |
-| Numbers formatted with dots: `12.480` | Raw unformatted values: `12480` |
+| Concrete, data-driven text: "BedWars starts in 5 seconds." | Motivational slogans: "Your adventure begins!" |
+| Numbers grouped in the player's language: `12.480` in German, `12,480` in English | Raw unformatted values: `12480` |
 | One prefix, one gradient direction | Per-feature prefixes or reversed gradients |
-| German default, complete English fallback, identical keys | Hardcoded strings in Java |
+| German and English texts with identical keys | Hardcoded strings in Java |
 | `<white>` to highlight the one value that matters | Rainbow highlighting of half the sentence |
 
 ## Logo usage
 
 The logo is the wave P: a pixel sprite whose bowl curls in like a wave, with spray pixels breaking off the crest. It is drawn on a 13 × 14 pixel grid in flat colours, no gradients.
 
-- `logo.svg` — the sprite on its own grid. Scale it only by whole numbers (2×, 3×, 4×) with nearest-neighbour scaling (`image-rendering: pixelated`), so no pixel blurs.
-- `wordmark.svg` — sprite plus the pixel lettering PRISMARIN in white, for dark backgrounds.
-- `wordmark-on-light.svg` — the same with navy lettering and darker spray pixels, for white or light backgrounds.
-- `server-icon.svg` / `server-icon.png` — the sprite at 4× on `#0F172A`, 64 × 64, for the Minecraft server list.
-- `assets/listing/icon.png` — the sprite at 48× on `#0F172A`, 1024 × 1024, for Hangar, Spigot and GitHub.
+- `logo.svg`: the sprite on its own grid. Scale it only by whole numbers (2×, 3×, 4×) with nearest-neighbour scaling (`image-rendering: pixelated`), so no pixel blurs.
+- `wordmark.svg`: sprite plus the pixel lettering PRISMARIN in white, for dark backgrounds.
+- `wordmark-on-light.svg`: the same with navy lettering and darker spray pixels, for white or light backgrounds.
+- `server-icon.svg` and `server-icon.png`: the sprite at 4× on `#0F172A`, 64 × 64, for the Minecraft server list.
+- `assets/listing/icon.png`: the sprite at 48× on `#0F172A`, 1024 × 1024, for Hangar, Spigot and GitHub.
 - Clear space around the sprite: at least two sprite pixels on every side.
 - Do not recolor, rotate, outline, smooth or anti-alias the sprite. Preferred backgrounds: `#0F172A` or white.

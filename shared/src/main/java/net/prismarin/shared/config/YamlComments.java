@@ -49,8 +49,10 @@ public final class YamlComments {
             if (startsWith(lines, headerLines)) {
                 start = headerLines.size();
             } else {
-                out.add("");
-                start = outdatedHeaderEnd(lines, headerLines.getFirst());
+                start = outdatedHeaderEnd(lines, headerLines);
+                if (start == 0 || !lines.get(start - 1).strip().startsWith("#")) {
+                    out.add("");
+                }
             }
         }
         Deque<Entry> stack = new ArrayDeque<>();
@@ -109,14 +111,23 @@ public final class YamlComments {
         return trimmed.substring(0, colon);
     }
 
-    private static int outdatedHeaderEnd(List<String> lines, String first) {
-        if (lines.isEmpty() || !lines.getFirst().equals(first)) {
+    private static int outdatedHeaderEnd(List<String> lines, List<String> header) {
+        if (lines.isEmpty() || !lines.getFirst().equals(header.getFirst())) {
             return 0;
         }
-        int end = 0;
-        while (end < lines.size() && lines.get(end).strip().startsWith("#")) {
-            end++;
+        int block = 0;
+        while (block < lines.size() && lines.get(block).strip().startsWith("#")) {
+            block++;
         }
+        String last = header.getLast();
+        for (int index = header.size() - 1; index > 0 && last.equals("#"); index--) {
+            last = header.get(index - 1);
+        }
+        int known = last.equals("#") ? -1 : lines.subList(0, block).lastIndexOf(last);
+        if (known >= 0 && known + 1 < block) {
+            return known + 1;
+        }
+        int end = block;
         while (end < lines.size() && lines.get(end).isBlank()) {
             end++;
         }

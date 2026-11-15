@@ -50,9 +50,8 @@ public final class NickStore {
         return won;
     }
 
-    public void touch(UUID player, NickIdentity identity, String server, long now) {
-        documents.save(CLAIMS, key(identity.name()), claimJson(player, identity, server, now));
-        writeOwner(player, identity, now);
+    public boolean touch(UUID player, NickIdentity identity, String server, long now, long expiryMillis) {
+        return claim(player, identity, server, now, expiryMillis);
     }
 
     public void release(UUID player, String name) {

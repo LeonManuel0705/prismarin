@@ -30,7 +30,7 @@ class MotdBuilderTest {
         MotdBuilder branded = new MotdBuilder(BrandingTags.formatter(Branding.DEFAULT));
         String plain = PlainTextComponentSerializer.plainText()
                 .serialize(branded.description(ProxyConfigCodec.defaults()));
-        assertEquals("PRISMARIN\nLobby, Spiele und mehr", plain);
+        assertEquals("PRISMARIN\nLobby, games and more", plain);
     }
 
     private String plain(ProxyConfig config) {

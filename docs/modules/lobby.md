@@ -99,13 +99,13 @@ The listeners of leaderboards, NPCs, parkour and jump pads are described in thei
 | `lobbies.premium-auto-join` | `false` | `false` keeps premium lobbies out of the distribution |
 | `lobbies.worlds.<id>` | `main` (on), `premium` (off) | `enabled`, `world`, `display-name`, `icon`, `soft-max-players` (0 means no limit), `permission` (makes the lobby premium) |
 | `items.<item>` | see below | `enabled`, `slot` (0 to 8), `material`; `player-hider` also has `hidden-material`, `silent-lobby` `active-material` and `permission`, `nick-tool` `permission` and `premium-lobby` `target` (a lobby id or server name, empty picks one) |
-| `custom-items.<id>` | a switched off `example` | own hotbar items: `enabled`, `slot`, `material`, `name`, `lore`, `glow`, `custom-model-data`, `permission` and `actions` per click (`player:`, `console:`, `message:`, `actionbar:`, `menu:`, `server:`, `group:`, `lobby:`, `sound:`, with `%player%`) |
+| `custom-items.<id>` | a switched off `example` | own hotbar items: `enabled`, `slot`, `material`, `name`, `lore`, `glow`, `custom-model-data`, `permission` and `actions` per click (`player:`, `console:`, `message:`, `actionbar:`, `menu:`, `server:`, `group:`, `lobby:`, `sound:`, with `%player%` (the name on this server, so the nick of a nicked player), `%uuid%` and `%world%`) |
 | `profile.head` | `currencies`, `level` | lore of the profile item: `currencies`, `currency: <id>`, `level`, `rank`, `clan`, `empty`, `text: <text>`, `attribute: <key>`, `attributes` |
 | `profile.menu.*` | 5 rows | `rows`, `head-slot`, `entry-row`, `action-row`, `back-slot`, `close-slot` (-1 hides), `language-click` (`menu` or `toggle`) and `entries.<entry>` (`auto`, a slot or `off`) |
 
 The built in items and their default slots: `navigator` 0 (compass), `lobby-selector` 1 (nether star, only with more than one lobby), `nick-tool` 2 (name tag, for players with a nick permission), `profile` 4 (player head), `cosmetics` 5 (chest), `silent-lobby` 6 (amethyst shard), `premium-lobby` 7 (TNT, only when a premium lobby exists) and `player-hider` 8 (lime dye).
 
-Spawns and void heights live in `locations.yml`, written by the commands: `spawns.<world>` (`x`, `y`, `z`, `yaw`, `pitch`) by `/setspawn` and `void-heights.<world>` by `/setvoid`. A file of an older version with a single `spawn` and `void-teleport-y` is moved to this layout on start.
+Spawns and void heights live in `locations.yml`, written by the commands: `spawns.<world>` (`x`, `y`, `z`, `yaw`, `pitch`) by `/setspawn` and `void-heights.<world>` by `/setvoid`. A file of an older version with a single `spawn` and `void-teleport-y` is moved to this layout on start. A value that is no number, such as `x: 12,5`, is logged on start: the spawn uses the default for it, a void height counts as not set, and the file keeps what is written until `/setspawn` or `/setvoid` changes that world.
 
 Texts: `lobby.join.*`, `lobby.item.*`, `lobby.navigator.*`, `lobby.profile.*`, `lobby.selector.*`, `lobby.premium.*`, `lobby.hider.*`, `lobby.silent.*`, `lobby.nick-tool.*`, `lobby.build.*`, `lobby.setspawn.*`, `lobby.setvoid.*` and `lobby.sidebar.*` in `core-paper/src/main/resources/messages_de.yml` and `messages_en.yml`, plus the keys named in the sections below. The last line of the sidebar, `lobby.sidebar.footer`, shows `%server%`: the display name of this server in `servers.yml`, or its `server-id` when it is not listed there.
 
@@ -231,7 +231,7 @@ On the PRISMARIN `EventBus`, on the main thread:
 | `LobbyEnteredEvent(player, world, previousWorld, cause)` | `JOIN`: the player joined into a lobby world (after the spawn teleport and the hotbar). `WORLD_CHANGE`: he changed into a lobby world, also from another lobby world |
 | `LobbyLeftEvent(player, world, nextWorld, cause)` | `WORLD_CHANGE`: he left a lobby world. `QUIT`: he quit while in a lobby world |
 | `LobbyNpcClickEvent(player, npc, click)` | a player clicked an NPC, before its actions run; cancellable, see [NPCs](#npcs) |
-| `ParkourStartEvent(player, course, restart)` (cancellable) | before a run starts, and before a run starts again with `restart()` true (restart item, `/parkour restart`, the start plate after a checkpoint) |
+| `ParkourStartEvent(player, course, restart)` (cancellable) | before a run starts, and before a run starts again with `restart()` true (restart item, `/parkour restart`, the start plate after a checkpoint). The restart item and `/parkour restart` first bring the player to the start plate, so a cancelled restart leaves him there with his run going on, like a restart on the plate; when another plugin refuses that teleport, no event comes and the run goes on where he is |
 | `ParkourCheckpointEvent(player, course, checkpoint, checkpoints, elapsedMillis)` | a checkpoint was reached in the right order |
 | `ParkourFinishEvent` | the finish was reached: `timeMillis()`, `previousBest()`, `personalBest()`, `courseRecord()`, `firstCompletion()`, `bestRewarded()` (the best time reward is part of the payout), `reachedGoals()` (goal times reached for the first time); `reward(Reward)` replaces what is paid, see [Rewards](#rewards) |
 | `ParkourCancelEvent(player, course, reason, elapsedMillis)` | a run ended without a finish, `reason` is one of `LEFT`, `FLIGHT`, `RIPTIDE`, `EFFECT`, `GAMEMODE`, `TELEPORT`, `WORLD`, `DEATH`, `QUIT`, `OTHER_COURSE`, `COURSE_CHANGED`, `SHUTDOWN`, `PLUGIN` |
@@ -304,7 +304,7 @@ Aliases `/leaderboards` and `/lb`. Ids match `[a-z0-9][a-z0-9-]{0,31}`. The play
 | `display.shadow`, `display.line-width`, `display.scale` | `true`, `250`, `1.0` | text shadow, wrap width in pixels, size |
 | `boards.<id>` | written by the command | `stat`, `period`, `size`, `world`, `x`, `y`, `z`, `yaw`, `title`, `line` |
 
-Broken boards are skipped with a warning and stay in the file as they are. A file that cannot be read is left alone, and the commands refuse to change boards until it is fixed and the server restarts. The file is saved off the main thread. Classes: `leaderboard/LeaderboardDisplays`, `LeaderboardsFile`, `LeaderboardBoard`, `LeaderboardArguments`, `LeaderboardCommand`. Tests: `LeaderboardsFileTest`, `LeaderboardArgumentsTest`.
+Broken boards, also boards whose `x`, `y` or `z` is no number, are skipped with a warning and stay in the file as they are. A setting that is no number, such as `refresh-seconds: 10s`, is logged and the default is used, while the file keeps what is written. A file that cannot be read is left alone, and the commands refuse to change boards until it is fixed and the server restarts. The file is saved off the main thread. Classes: `leaderboard/LeaderboardDisplays`, `LeaderboardsFile`, `LeaderboardBoard`, `LeaderboardArguments`, `LeaderboardCommand`. Tests: `LeaderboardsFileTest`, `LeaderboardArgumentsTest`.
 
 ## NPCs
 
@@ -335,7 +335,7 @@ Alias `/lnpc`; `/npc` stays free for Citizens and FancyNpcs. Ids match `[a-z0-9]
 - The entities are not persistent and carry a marker. They are spawned when their chunk or world loads, when a player joins and on every refresh, and removed on disable and reload. Marked entities nobody owns, for example after a crash, are removed when they load.
 - NPCs are invulnerable, silent, without AI, gravity, collisions or pushing. Damage (`/kill` excepted), fire, targeting, leashing, fishing rods, shearing, transformations, drops, riding, portals, trading and other interaction menus and taking items from armor stands are cancelled. An NPC removed by `/kill` or a clean up plugin, or moved away by water, a piston or `/tp`, is back in place after the next refresh. NPC spawns pass the spawn protection of the lobby.
 - `look-at-players`: the head turns to the nearest player within `look-at-players.radius` blocks, spectators and vanished players do not count. The task runs every 2 ticks and only while at least one NPC has it on; for each NPC it asks the world for players near that NPC, skips worlds without players and only turns when the angle changes by a degree or more. When nobody is near the NPC turns back.
-- Clicks: a right click runs `actions.right-click`, a left click `actions.left-click`, shift clicks fall back to the plain click. The actions are the ones of `custom-items` (`player:`, `console:`, `message:`, `actionbar:`, `menu:`, `server:`, `group:`, `lobby:`, `sound:`, with `%player%`). `LobbyNpcClickEvent` comes first and can cancel them. A player runs NPC actions at most once per `click-cooldown-millis`, and a click on an NPC never also uses the lobby item in his hand.
+- Clicks: a right click runs `actions.right-click`, a left click `actions.left-click`, shift clicks fall back to the plain click. The actions are the ones of `custom-items` (`player:`, `console:`, `message:`, `actionbar:`, `menu:`, `server:`, `group:`, `lobby:`, `sound:`, with `%player%`, `%uuid%` and `%world%`). `LobbyNpcClickEvent` comes first and can cancel them. A player runs NPC actions at most once per `click-cooldown-millis`, and a click on an NPC never also uses the lobby item in their hand.
 
 ### Floating text
 
@@ -396,7 +396,7 @@ npcs:
         - "message: &7Two teams of four, protect your bed."
 ```
 
-A player name in `skin.player` without `value` is looked up after the next start or `/lobbynpc reload` and written into the file. Broken NPCs are skipped with a warning and stay in the file, as do actions that cannot be read. While `npcs.yml` cannot be read at all, also after a `/lobbynpc reload`, its NPCs are not shown, nothing is written and the commands say so until the file is fixed and reloaded. The file is saved off the main thread.
+A player name in `skin.player` without `value` is looked up after the next start or `/lobbynpc reload` and written into the file. Broken NPCs are skipped with a warning and stay in the file, as do actions that cannot be read. A setting that is no number, such as `refresh-seconds: 10s`, is logged and the default is used, while the file keeps what is written. While `npcs.yml` cannot be read at all, also after a `/lobbynpc reload`, its NPCs are not shown, nothing is written and the commands say so until the file is fixed and reloaded. The file is saved off the main thread.
 
 ### Next to Citizens or FancyNpcs
 
@@ -499,7 +499,7 @@ With `hologram: true` (the default for new courses) a `TextDisplay` shows the co
 
 ### `parkour.yml`
 
-Written on the first start and by every command, saved off the main thread. A course with a mistake is skipped with a warning and stays in the file as it is; a file that cannot be read is left alone, no course runs and the commands that change courses refuse until it is fixed and reloaded.
+Written on the first start and by every command, saved off the main thread. A course with a mistake is skipped with a warning and stays in the file as it is. A setting that is no number, such as `timer-ticks` or an item `slot`, is logged and the default is used, while the file keeps what is written. A file that cannot be read is left alone, no course runs and the commands that change courses refuse until it is fixed and reloaded.
 
 ```yaml
 timer-ticks: 4
@@ -590,7 +590,7 @@ courses:
 | `courses.<id>.hologram` | `true` | floating text at the start |
 | `courses.<id>.fall-y` | none | height below which players go back to their last checkpoint |
 | `courses.<id>.start`, `.checkpoints`, `.finish` | written by the commands | block position of the plate, `yaw` is the facing after a fall back |
-| `courses.<id>.rewards.first`, `.rewards.best`, `.rewards.goals.<time>` | none | rewards in the format of `daily-rewards.yml` (`currencies`, `xp`, `levels`, `commands`, `message`/`messages`, `custom`), see below; commands and messages also know `%course%` and `%time%` |
+| `courses.<id>.rewards.first`, `.rewards.best`, `.rewards.goals.<time>` | none | rewards in the format of `daily-rewards.yml` (`currencies`, `xp`, `levels`, `commands`, `message`/`messages`, `custom`), see below; commands and messages also know `%course%` and `%time%`, and `%player%` is the real name, also while the player is nicked |
 | `courses.<id>.rewards.best-cooldown-hours` | `24` | 1 to 8760, how long `rewards.best` waits before it pays the same player on the same course again |
 
 ### Rewards
@@ -672,7 +672,7 @@ pads:
 | `combinations.<id>` | `slime`, off | `enabled`, `plate` (a pressure plate material), `block` (the block under it), `power`, `height`, `sound`, `particle` |
 | `pads.<id>` | written by the command | `world`, `x`, `y`, `z` (the plate), `yaw` (launch direction), `power`, `height`, `sound`, `particle` |
 
-Mistakes are logged and replaced by the default; a pad without position stays in the file as it is and is skipped, an unreadable file is left alone until it is fixed and reloaded. Texts under `lobby.jump-pad.*`.
+Mistakes are logged and replaced by the default; a `cooldown-millis` or `fall-protection-seconds` that is no number keeps what is written in the file, a pad without position stays in the file as it is and is skipped, an unreadable file is left alone until it is fixed and reloaded. Texts under `lobby.jump-pad.*`.
 
 Classes: `jumppad/JumpPads` (listener, launch, fall protection), `JumpPadCommand`, and the pure `JumpPadsFile`, `JumpPad`, `JumpPadCombination`, `JumpPadStyle`, `JumpPadIndex`, `JumpPadMath` (direction from the yaw, speed limits), `JumpPadCooldowns`, `ParticleSpec`, `JumpPadArguments`. Tests: `JumpPadMathTest` (vector math, cooldown, fall protection, particles), `JumpPadsFileTest`, `JumpPadArgumentsTest`.
 

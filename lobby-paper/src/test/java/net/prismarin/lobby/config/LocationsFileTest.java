@@ -108,6 +108,68 @@ class LocationsFileTest {
     }
 
     @Test
+    void valuesThatAreNoNumbersFallBackWithAWarningAndStayInTheFile() throws IOException {
+        Path file = tempDir.resolve("locations.yml");
+        Files.writeString(file, """
+                spawns:
+                  hub:
+                    x: "12,5"
+                    y: 70.0
+                    z: -8.5
+                    yaw: 90.0
+                    pitch: 0.0
+                void-heights:
+                  hub: "-10,5"
+                """);
+
+        LocationsFile locations = LocationsFile.load(file);
+
+        assertEquals(Optional.of(new SpawnPoint("hub", 0.5, 70.0, -8.5, 90.0f, 0.0f)), locations.spawn("hub"));
+        assertEquals(OptionalDouble.empty(), locations.voidHeight("hub"));
+        assertEquals(List.of("spawns.hub.x: '12,5' is no number, using 0.5",
+                "void-heights.hub: '-10,5' is no number, void teleport stays off in hub"), locations.warnings());
+        locations.spawn(new SpawnPoint("lobby", 1.0, 64.0, 1.0, 0.0f, 0.0f));
+        locations.voidHeight("lobby", OptionalDouble.of(20.0));
+        locations.save();
+        String written = Files.readString(file);
+        assertTrue(written.contains("12,5"), written);
+        assertTrue(written.contains("-10,5"), written);
+        assertFalse(written.contains("x: 0.5"), written);
+        LocationsFile reloaded = LocationsFile.load(file);
+        assertEquals(locations.spawn("hub"), reloaded.spawn("hub"));
+        assertEquals(OptionalDouble.of(20.0), reloaded.voidHeight("lobby"));
+        assertEquals(locations.warnings(), reloaded.warnings());
+    }
+
+    @Test
+    void setspawnAndSetvoidReplaceAValueThatIsNoNumber() throws IOException {
+        Path file = tempDir.resolve("locations.yml");
+        Files.writeString(file, """
+                spawns:
+                  hub:
+                    x: "12,5"
+                    y: 70.0
+                    z: -8.5
+                void-heights:
+                  hub: "-10,5"
+                """);
+        LocationsFile locations = LocationsFile.load(file);
+        SpawnPoint fixed = new SpawnPoint("hub", 12.5, 70.0, -8.5, 0.0f, 0.0f);
+
+        locations.spawn(fixed);
+        locations.voidHeight("hub", OptionalDouble.empty());
+        locations.save();
+
+        String written = Files.readString(file);
+        assertFalse(written.contains("12,5"), written);
+        assertFalse(written.contains("-10,5"), written);
+        LocationsFile reloaded = LocationsFile.load(file);
+        assertEquals(Optional.of(fixed), reloaded.spawn("hub"));
+        assertEquals(OptionalDouble.empty(), reloaded.voidHeight("hub"));
+        assertEquals(List.of(), reloaded.warnings());
+    }
+
+    @Test
     void removesSpawnsAndVoidHeights() {
         Path file = tempDir.resolve("locations.yml");
         LocationsFile locations = LocationsFile.load(file);

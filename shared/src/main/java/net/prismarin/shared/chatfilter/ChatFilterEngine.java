@@ -114,9 +114,50 @@ public final class ChatFilterEngine {
         if (original.isBlank()) {
             return ChatFilterResult.untouched(original);
         }
+        if (original.length() <= MAX_LENGTH) {
+            return evaluatePart(message, bypassed, stateful);
+        }
+        List<ChatFilterMatch> matches = new ArrayList<>();
+        StringBuilder text = new StringBuilder(original.length());
+        boolean first = true;
+        for (String part : parts(original)) {
+            ChatFilterResult result = evaluatePart(message.withText(part), bypassed, stateful && first);
+            first = false;
+            matches.addAll(result.matches());
+            if (result.blocked()) {
+                return new ChatFilterResult(original, original, true, matches);
+            }
+            text.append(result.text());
+        }
+        return new ChatFilterResult(original, text.toString(), false, matches);
+    }
+
+    static List<String> parts(String text) {
+        List<String> parts = new ArrayList<>();
+        int start = 0;
+        while (text.length() - start > MAX_LENGTH) {
+            int end = start + MAX_LENGTH;
+            int cut = end;
+            while (cut > start + MAX_LENGTH / 2 && !Character.isWhitespace(text.charAt(cut - 1))) {
+                cut--;
+            }
+            if (cut > start + MAX_LENGTH / 2) {
+                end = cut;
+            } else if (Character.isHighSurrogate(text.charAt(end - 1))) {
+                end--;
+            }
+            parts.add(text.substring(start, end));
+            start = end;
+        }
+        parts.add(text.substring(start));
+        return parts;
+    }
+
+    private ChatFilterResult evaluatePart(ChatMessage message, Predicate<String> bypassed, boolean stateful) {
+        String original = message.text();
         String channel = message.channel();
         long now = clock.millis();
-        Pass pass = new Pass(original.length() > MAX_LENGTH ? original.substring(0, MAX_LENGTH) : original);
+        Pass pass = new Pass(original);
         ChatState state = stateful ? state(message.sender(), channel, now) : null;
         String simplified = TextNormalizer.simplify(pass.text);
         if (state != null) {

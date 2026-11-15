@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.UnaryOperator;
+import java.util.logging.Logger;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -27,6 +28,7 @@ public final class JsonFileDocumentStore implements DocumentStore {
     private static final String SUFFIX = ".json";
     private static final String ID_SUFFIX = ".id";
     private static final String HASHED = "h";
+    private static final Logger LOGGER = Logger.getLogger(JsonFileDocumentStore.class.getName());
     private static final int MAX_HEX_NAME = 200;
 
     private final Path directory;
@@ -81,23 +83,28 @@ public final class JsonFileDocumentStore implements DocumentStore {
         if (Files.notExists(folder)) {
             return Map.of();
         }
+        List<Path> found;
         try (Stream<Path> files = Files.list(folder)) {
-            Map<String, String> entries = new LinkedHashMap<>();
-            files.filter(file -> file.getFileName().toString().endsWith(SUFFIX))
-                    .sorted()
-                    .forEach(file -> {
-                        String name = file.getFileName().toString();
-                        String stem = name.substring(0, name.length() - SUFFIX.length());
-                        if (!hashed(file)) {
-                            entries.put(new String(HexFormat.of().parseHex(stem), StandardCharsets.UTF_8), read(file));
-                        } else if (Files.exists(idFile(file))) {
-                            entries.put(read(idFile(file)), read(file));
-                        }
-                    });
-            return entries;
-        } catch (IOException | IllegalArgumentException e) {
+            found = files.filter(file -> file.getFileName().toString().endsWith(SUFFIX)).sorted().toList();
+        } catch (IOException e) {
             throw new IllegalStateException("could not list documents in " + collection, e);
         }
+        Map<String, String> entries = new LinkedHashMap<>();
+        int unlisted = 0;
+        for (Path file : found) {
+            Optional<String> id = idOf(file);
+            if (id.isPresent()) {
+                entries.put(id.get(), read(file));
+            } else {
+                unlisted++;
+            }
+        }
+        if (unlisted > 0) {
+            LOGGER.warning(unlisted + " file(s) in documents/" + collection + " are left out of the list, for example"
+                    + " of /prismarin migrate, because their document id cannot be read. A document whose id is"
+                    + " longer than 100 bytes and was written before 1.2.0 is listed again once it is saved.");
+        }
+        return entries;
     }
 
     @Override
@@ -174,6 +181,19 @@ public final class JsonFileDocumentStore implements DocumentStore {
         }
         String hex = HexFormat.of().formatHex(id.getBytes(StandardCharsets.UTF_8));
         return folderFor(collection).resolve((hex.length() > MAX_HEX_NAME ? HASHED + sha256(id) : hex) + SUFFIX);
+    }
+
+    private static Optional<String> idOf(Path file) {
+        String name = file.getFileName().toString();
+        String stem = name.substring(0, name.length() - SUFFIX.length());
+        if (hashed(file)) {
+            return Files.exists(idFile(file)) ? Optional.of(read(idFile(file))) : Optional.empty();
+        }
+        try {
+            return Optional.of(new String(HexFormat.of().parseHex(stem), StandardCharsets.UTF_8));
+        } catch (IllegalArgumentException e) {
+            return Optional.empty();
+        }
     }
 
     private static boolean hashed(Path file) {

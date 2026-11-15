@@ -75,7 +75,7 @@ public final class LeaderboardDisplays implements Listener {
     }
 
     public void start() {
-        file.warnings().forEach(warning -> plugin.getLogger().warning(warning));
+        file.warnings().forEach(warning -> plugin.getLogger().warning(LeaderboardsFile.FILE_NAME + ": " + warning));
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         plugin.getServer().getOnlinePlayers().forEach(this::assign);
         file.boards().forEach(this::spawn);

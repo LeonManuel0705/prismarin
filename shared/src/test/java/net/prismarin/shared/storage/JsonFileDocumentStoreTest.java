@@ -52,6 +52,16 @@ class JsonFileDocumentStoreTest extends DocumentStoreContract {
     }
 
     @Test
+    void filesWithoutAReadableIdAreLeftOutInsteadOfBreakingTheList() throws IOException {
+        store.save("names", "short", "{\"a\":3}");
+        Path folder = directory.resolve("documents").resolve("names");
+        Files.writeString(folder.resolve("notes.json"), "{}");
+        Files.writeString(folder.resolve("h" + "ab".repeat(32) + ".json"), "{\"old\":true}");
+
+        assertEquals(Map.of("short", "{\"a\":3}"), store.entries("names"));
+    }
+
+    @Test
     void longIdsStayBelowTheFileNameLimit() {
         JsonFileDocumentStore store = new JsonFileDocumentStore(directory);
         String id = "ä".repeat(128);

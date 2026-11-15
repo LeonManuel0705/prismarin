@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -69,6 +70,14 @@ class JoinMeCodecTest {
         assertFalse(clean.containsKey("bad key"));
         assertEquals(JoinMeCodec.MAX_VALUE, clean.get("long").length());
         assertEquals(JoinMeCodec.MAX_PLACEHOLDERS, clean.size());
+    }
+
+    @Test
+    void aLifetimeTooLongForMillisecondsDoesNotBreakTheDraft() {
+        JoinMeSpot spot = new JoinMeSpot(creator, "bedwars-2", "bedwars", "arena-1", GameState.WAITING);
+        JoinMeDraft draft = JoinMeDraft.of(spot, JoinMeRequest.of(creator)
+                .withLifetime(ChronoUnit.FOREVER.getDuration()));
+        assertEquals(Long.MAX_VALUE, draft.lifetimeMillis());
     }
 
     @Test

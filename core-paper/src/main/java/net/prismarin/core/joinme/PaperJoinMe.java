@@ -64,6 +64,7 @@ import net.prismarin.shared.joinme.JoinMeHandlerRegistry;
 import net.prismarin.shared.joinme.JoinMeLook;
 import net.prismarin.shared.joinme.JoinMePlaceholders;
 import net.prismarin.shared.joinme.JoinMeTerms;
+import net.prismarin.shared.moderation.Durations;
 import net.prismarin.shared.network.JoinMeCalls;
 import net.prismarin.shared.network.ProxyLink;
 import net.prismarin.shared.skin.SkinFaceService;
@@ -322,7 +323,7 @@ public final class PaperJoinMe implements JoinMeService {
                 return CompletableFuture.completedFuture(JoinMeResult.of(JoinMeResult.Status.CANCELLED));
             }
             JoinMeDraft finished = draft.withPlaceholders(event.placeholders())
-                    .withTerms(event.lifetime().toMillis(), event.maxJoins(), event.audience())
+                    .withTerms(Durations.millis(event.lifetime()), event.maxJoins(), event.audience())
                     .withLook(draft.look().withLines(new TreeMap<>(event.lines())));
             Optional<Currency> currency = terms.paid() && economy.enabled() ? economy.currency(terms.currency())
                     : Optional.empty();

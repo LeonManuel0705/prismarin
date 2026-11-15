@@ -217,6 +217,21 @@ class LobbySettingsTest {
     }
 
     @Test
+    void aMistypedLayoutNumberStaysAsWrittenWhenDefaultsAreAdded() throws IOException {
+        Path file = directory.resolve("config.yml");
+        Files.writeString(file, """
+                profile:
+                  menu:
+                    rows: five
+                """);
+        LobbySettings settings = LobbySettings.load(file);
+        String written = Files.readString(file);
+        assertTrue(written.contains("rows: five"));
+        assertFalse(written.contains(String.valueOf(Integer.MIN_VALUE)));
+        assertEquals(5, settings.profile().rows());
+    }
+
+    @Test
     void warnsAboutItemsSharingASlot() throws IOException {
         Path file = directory.resolve("config.yml");
         Files.writeString(file, """

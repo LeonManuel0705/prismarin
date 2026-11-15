@@ -155,6 +155,7 @@ public final class LobbyPlugin extends JavaPlugin {
         getLogger().info("Lobby features " + LobbySettings.ALL.stream().filter(settings::enabled).toList()
                 + " in worlds " + worlds.names());
         LocationsFile locations = injector.getInstance(LocationsFile.class);
+        locations.warnings().forEach(warning -> getLogger().warning("locations.yml: " + warning));
         if (locations.spawns().isEmpty()) {
             getLogger().info("No lobby spawn is set yet, players stay where they join. Use /setspawn in the lobby.");
         } else if (settings.enabled(LobbySettings.VOID_TELEPORT)) {

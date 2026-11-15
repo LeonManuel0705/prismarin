@@ -241,6 +241,36 @@ class ParkourFileTest {
     }
 
     @Test
+    void aSettingThatIsNoNumberUsesTheDefaultAndStaysInTheFile() throws IOException {
+        Path file = directory.resolve(ParkourFile.FILE_NAME);
+        Files.writeString(file, """
+                timer-ticks: fast
+                hologram:
+                  height: "2,5"
+                items:
+                  restart:
+                    slot: four
+                """, StandardCharsets.UTF_8);
+
+        ParkourFile parkour = ParkourFile.load(file);
+        parkour.put(ParkourCourse.create("fresh", "lobby"));
+        parkour.save();
+
+        ParkourSettings settings = parkour.settings();
+        assertEquals(ParkourSettings.DEFAULT_TIMER_TICKS, settings.timerTicks());
+        assertEquals(ParkourSettings.Hologram.DEFAULT.height(), settings.hologram().height());
+        assertEquals(ParkourSettings.DEFAULT_ITEMS.get(1).slot(), settings.items().get(1).slot());
+        assertEquals(List.of("timer-ticks: 'fast' is no whole number, using 4",
+                "hologram.height: '2,5' is no number, using 2.0",
+                "items.restart.slot: 'four' is no whole number, using 4"), parkour.warnings());
+        String text = Files.readString(file, StandardCharsets.UTF_8);
+        assertTrue(text.contains("timer-ticks: fast"), text);
+        assertTrue(text.contains("2,5"), text);
+        assertTrue(text.contains("slot: four"), text);
+        assertEquals(parkour.warnings(), ParkourFile.load(file).warnings());
+    }
+
+    @Test
     void removedCoursesLeaveTheFile() throws IOException {
         Path file = directory.resolve(ParkourFile.FILE_NAME);
         ParkourFile parkour = ParkourFile.load(file);

@@ -24,36 +24,46 @@ public final class Durations {
         Matcher matcher = PART.matcher(lower);
         Duration total = Duration.ZERO;
         int end = 0;
-        try {
-            while (matcher.find()) {
-                if (matcher.start() != end) {
-                    return Optional.empty();
-                }
-                long amount = Long.parseLong(matcher.group(1));
-                total = total.plus(switch (matcher.group(2)) {
-                    case "s" -> Duration.ofSeconds(amount);
-                    case "m" -> Duration.ofMinutes(amount);
-                    case "h" -> Duration.ofHours(amount);
-                    case "d" -> Duration.ofDays(amount);
-                    case "w" -> Duration.ofDays(Math.multiplyExact(amount, 7L));
-                    default -> Duration.ofDays(Math.multiplyExact(amount, 365L));
-                });
-                end = matcher.end();
+        while (matcher.find()) {
+            if (matcher.start() != end) {
+                return Optional.empty();
             }
-            return end == lower.length() && total.toMillis() > 0L && total.compareTo(MAXIMUM) <= 0
-                    ? Optional.of(total) : Optional.empty();
+            total = capped(total.plus(capped(part(matcher.group(1), matcher.group(2)))));
+            end = matcher.end();
+        }
+        return end == lower.length() && !total.isZero() ? Optional.of(total) : Optional.empty();
+    }
+
+    private static Duration part(String digits, String unit) {
+        try {
+            long amount = Long.parseLong(digits);
+            return switch (unit) {
+                case "s" -> Duration.ofSeconds(amount);
+                case "m" -> Duration.ofMinutes(amount);
+                case "h" -> Duration.ofHours(amount);
+                case "d" -> Duration.ofDays(amount);
+                case "w" -> Duration.ofDays(Math.multiplyExact(amount, 7L));
+                default -> Duration.ofDays(Math.multiplyExact(amount, 365L));
+            };
         } catch (NumberFormatException | ArithmeticException e) {
-            return Optional.empty();
+            return MAXIMUM;
+        }
+    }
+
+    private static Duration capped(Duration duration) {
+        return duration.compareTo(MAXIMUM) > 0 ? MAXIMUM : duration;
+    }
+
+    public static long millis(Duration duration) {
+        try {
+            return duration.toMillis();
+        } catch (ArithmeticException e) {
+            return duration.isNegative() ? Long.MIN_VALUE : Long.MAX_VALUE;
         }
     }
 
     public static long after(long start, Duration duration) {
-        long millis;
-        try {
-            millis = duration.toMillis();
-        } catch (ArithmeticException e) {
-            return duration.isNegative() ? start : Long.MAX_VALUE;
-        }
+        long millis = millis(duration);
         if (millis <= 0L) {
             return start;
         }

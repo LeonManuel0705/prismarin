@@ -73,6 +73,27 @@ class YamlCommentsTest {
     }
 
     @Test
+    void keepsNotesWrittenDirectlyBelowAnOutdatedHeader() {
+        List<String> lines = List.of(
+                "# Title",
+                "# old second line",
+                "# Shared last line",
+                "# Our network: ask the owner before changing this",
+                "",
+                "server-id: lobby");
+        List<String> header = List.of("Title", "new second line", "Shared last line");
+        List<String> annotated = YamlComments.annotate(lines, header, Map.of());
+        assertEquals(List.of(
+                "# Title",
+                "# new second line",
+                "# Shared last line",
+                "# Our network: ask the owner before changing this",
+                "",
+                "server-id: lobby"), annotated);
+        assertEquals(annotated, YamlComments.annotate(annotated, header, Map.of()));
+    }
+
+    @Test
     void keepsCommentsOfTheOwnerAboveANewHeader() {
         List<String> lines = List.of("# my own note", "", "server-id: lobby");
         assertEquals(List.of("# Title", "", "# my own note", "", "server-id: lobby"),

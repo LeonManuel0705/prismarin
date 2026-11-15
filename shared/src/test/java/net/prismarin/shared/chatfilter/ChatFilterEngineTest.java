@@ -79,6 +79,32 @@ class ChatFilterEngineTest {
     }
 
     @Test
+    void wordsAndLinksAfterTheFirstThousandCharactersAreFoundToo() {
+        String page = "a quiet book page ".repeat(60);
+        assertTrue(engine("").check(page + "du Hurensohn").blocked());
+        assertFalse(engine("").check(page + "join coolserver.de now").clean());
+    }
+
+    @Test
+    void longTextsKeepEveryCharacterWhenAPartIsSoftened() {
+        String text = "HELLO EVERYONE HOW ARE YOU ".repeat(60);
+        ChatFilterResult result = engine("").check(text);
+        assertEquals(text.length(), result.text().length());
+        assertTrue(result.changed());
+    }
+
+    @Test
+    void longTextsAreCutIntoPartsAtSpacesWithoutLosingAnything() {
+        String text = "word ".repeat(700);
+        List<String> parts = ChatFilterEngine.parts(text);
+        assertEquals(text, String.join("", parts));
+        assertTrue(parts.stream().allMatch(part -> part.length() <= 1_024));
+        assertTrue(parts.stream().limit(parts.size() - 1).allMatch(part -> part.endsWith(" ")));
+        String solid = "x".repeat(3_000);
+        assertEquals(solid, String.join("", ChatFilterEngine.parts(solid)));
+    }
+
+    @Test
     void insultsAreBlockedByDefault() {
         ChatFilterResult result = say(engine(""), "du Hurensohn");
         assertTrue(result.blocked());

@@ -19,6 +19,7 @@ import net.prismarin.api.admin.NoticeText;
 import net.prismarin.api.reward.Reward;
 import net.prismarin.lobby.action.SoundSpec;
 import net.prismarin.lobby.api.ParkourGoal;
+import net.prismarin.lobby.util.KeptNumbers;
 import net.prismarin.shared.config.YamlComments;
 import net.prismarin.shared.reward.RewardConfig;
 import org.spongepowered.configurate.ConfigurateException;
@@ -88,17 +89,19 @@ public final class ParkourFile {
     private final List<String> warnings;
     private final Map<String, ConfigurationNode> skipped;
     private final Map<String, ConfigurationNode> rewards;
+    private final KeptNumbers numbers;
     private volatile Map<String, ParkourCourse> courses;
 
     private ParkourFile(Path file, boolean readable, ParkourSettings settings, Map<String, ParkourCourse> courses,
                         Map<String, ConfigurationNode> skipped, Map<String, ConfigurationNode> rewards,
-                        List<String> warnings) {
+                        KeptNumbers numbers, List<String> warnings) {
         this.file = file;
         this.readable = readable;
         this.settings = settings;
         this.courses = Collections.unmodifiableMap(new LinkedHashMap<>(courses));
         this.skipped = new LinkedHashMap<>(skipped);
         this.rewards = new LinkedHashMap<>(rewards);
+        this.numbers = numbers;
         this.warnings = new ArrayList<>(warnings);
     }
 
@@ -115,7 +118,8 @@ public final class ParkourFile {
             root = loader.createNode();
             readable = false;
         }
-        ParkourSettings settings = settings(root, warnings);
+        KeptNumbers numbers = new KeptNumbers(warnings);
+        ParkourSettings settings = settings(root, numbers, warnings);
         Map<String, ParkourCourse> courses = new LinkedHashMap<>();
         Map<String, ConfigurationNode> skipped = new LinkedHashMap<>();
         Map<String, ConfigurationNode> rewards = new LinkedHashMap<>();
@@ -139,7 +143,7 @@ public final class ParkourFile {
                 rewards.put(course.get().id(), reward.copy());
             }
         }
-        ParkourFile loaded = new ParkourFile(file, readable, settings, courses, skipped, rewards, warnings);
+        ParkourFile loaded = new ParkourFile(file, readable, settings, courses, skipped, rewards, numbers, warnings);
         if (readable) {
             try {
                 loaded.save();
@@ -240,6 +244,7 @@ public final class ParkourFile {
             for (Map.Entry<String, ConfigurationNode> entry : skipped.entrySet()) {
                 root.node("courses", entry.getKey()).from(entry.getValue());
             }
+            numbers.writeBack(root);
             loader.save(root);
             YamlComments.apply(file, HEADER, COMMENTS);
         } catch (IOException e) {
@@ -247,19 +252,19 @@ public final class ParkourFile {
         }
     }
 
-    private static ParkourSettings settings(ConfigurationNode root, List<String> warnings) {
-        int timer = root.node("timer-ticks").getInt(ParkourSettings.DEFAULT_TIMER_TICKS);
+    private static ParkourSettings settings(ConfigurationNode root, KeptNumbers numbers, List<String> warnings) {
+        int timer = numbers.whole(root.node("timer-ticks"), ParkourSettings.DEFAULT_TIMER_TICKS);
         if (timer < 1 || timer > 20) {
             warnings.add("timer-ticks must be between 1 and 20, using " + Math.clamp(timer, 1, 20));
         }
         ParkourSettings.Hologram hologram = new ParkourSettings.Hologram(
-                root.node("hologram", "height").getDouble(ParkourSettings.Hologram.DEFAULT.height()),
+                numbers.decimal(root.node("hologram", "height"), ParkourSettings.Hologram.DEFAULT.height()),
                 root.node("hologram", "background").getString(ParkourSettings.Hologram.DEFAULT_BACKGROUND));
         List<ParkourSettings.Item> items = new ArrayList<>();
         Map<Integer, List<String>> slots = new TreeMap<>();
         for (ParkourSettings.Item fallback : ParkourSettings.DEFAULT_ITEMS) {
             ConfigurationNode node = root.node("items", fallback.id());
-            int slot = node.node("slot").getInt(fallback.slot());
+            int slot = numbers.whole(node.node("slot"), fallback.slot());
             if (slot < 0 || slot >= HOTBAR_SLOTS) {
                 warnings.add("items." + fallback.id() + ".slot: " + slot + " is no hotbar slot (0-8), using "
                         + fallback.slot());

@@ -27,6 +27,7 @@ import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.prismarin.api.event.EventBus;
 import net.prismarin.api.locale.LocaleService;
 import net.prismarin.api.player.PlayerService;
+import net.prismarin.api.profile.PlayerProfile;
 import net.prismarin.api.profile.ProfileService;
 import net.prismarin.api.reward.Reward;
 import net.prismarin.api.reward.RewardContext;
@@ -537,13 +538,13 @@ public final class PaperParkour implements ParkourService {
 
     private boolean restart(Player player, ParkourRun run, boolean teleport) {
         UUID uuid = player.getUniqueId();
+        if (teleport && !teleport(player, run.course().start().orElseThrow())) {
+            return false;
+        }
         ParkourStartEvent event = new ParkourStartEvent(uuid, run.course().id(), true);
         events.publish(event);
         if (event.isCancelled()) {
             refusals.tryUse(uuid, tracker.now());
-            return false;
-        }
-        if (teleport && !teleport(player, run.course().start().orElseThrow())) {
             return false;
         }
         run.restart(tracker.now());
@@ -561,7 +562,7 @@ public final class PaperParkour implements ParkourService {
         restore(player, true);
         ParkourCourse course = run.course();
         long time = run.time();
-        String name = player.getName();
+        String name = profiles.getCached(uuid).map(PlayerProfile::getName).orElse(player.getName());
         CompletableFuture<Optional<ParkourStats.Stored>> stored = stats.service().isEmpty()
                 ? CompletableFuture.completedFuture(Optional.empty())
                 : stats.store(uuid, course, time).handle((found, error) -> {

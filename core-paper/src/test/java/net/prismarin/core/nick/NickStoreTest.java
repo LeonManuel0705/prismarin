@@ -65,6 +65,35 @@ class NickStoreTest {
     }
 
     @Test
+    void aLoginNeverRefreshesAClaimAnotherServerWroteAfterTheCheck() {
+        NickIdentity identity = new NickIdentity("SilentFox", null);
+        store.claim(leon, identity, "bw-1", 0L, EXPIRY);
+        NickIdentity returning = store.resolve(leon, Map.of(), EXPIRY, EXPIRY).orElseThrow();
+        assertFalse(store.claimedByOther(returning.name(), leon, EXPIRY, EXPIRY));
+
+        assertTrue(new NickStore(documents).claim(tim, identity, "bw-2", EXPIRY, EXPIRY));
+
+        assertFalse(store.touch(leon, returning, "bw-1", EXPIRY, EXPIRY));
+        NickStore.Claim claim = store.claim("SilentFox").orElseThrow();
+        assertEquals(tim, claim.owner());
+        assertEquals("bw-2", claim.server());
+    }
+
+    @Test
+    void touchRefreshesTheOwnClaimEvenWhenItExpired() {
+        NickIdentity identity = new NickIdentity("SilentFox", "notch");
+        store.claim(leon, identity, "bw-1", 0L, EXPIRY);
+
+        assertTrue(store.touch(leon, identity, "lobby-1", EXPIRY, EXPIRY));
+        NickStore.Claim claim = store.claim("SilentFox").orElseThrow();
+        assertEquals(leon, claim.owner());
+        assertEquals("lobby-1", claim.server());
+        assertEquals(EXPIRY, claim.updated());
+        assertTrue(store.claimedByOther("SilentFox", tim, EXPIRY + 1L, EXPIRY));
+        assertEquals(Optional.of(identity), store.owner(leon));
+    }
+
+    @Test
     void aLostClaimLeavesTheOwnerDocumentAlone() {
         store.claim(tim, new NickIdentity("LuckyOtter", null), "bw-2", 1_000L, EXPIRY);
         store.claim(leon, new NickIdentity("SilentFox", null), "bw-1", 1_000L, EXPIRY);

@@ -49,7 +49,8 @@ net.prismarin.core
 ├── level
 │   └── PaperLevels            LevelService while systems.levels is on
 ├── profile
-│   └── ConnectionListener     loads the profile in the pre-login (10 s), join and quit messages, unload
+│   ├── ConnectionListener     loads the profile in the pre-login (10 s), join and quit messages, unload
+│   └── FirstJoins             whether a join gets join.first-message, through the profile setting first-join
 ├── rank
 │   ├── RankFormatProvider     prefix/weight/nameColor
 │   ├── DefaultRankFormatProvider   fallback through prismarin.rank.admin
@@ -59,7 +60,8 @@ net.prismarin.core
 │   ├── AnimatedTitle          gradient frames for the brand name
 │   └── PlayerBoards           one scoreboard per player
 ├── tablist
-│   ├── TablistManager         header and footer every 100 ticks, teams sorted by rank weight
+│   ├── TablistManager         header and footer every 100 ticks, teams sorted by rank weight, a player's team
+│   │                          at once when he vanishes or reappears
 │   └── TeamSortKeys           "psm" + order from the weight (4 digits) + name
 └── task
     └── PeriodicSaveTask       saves every online profile every 5 minutes, off the main thread
@@ -77,7 +79,7 @@ Listeners of the core (the module sections below list their own):
 | `ConnectionListener` | `AsyncPlayerPreLoginEvent` (loads the profile, kicks on failure), `PlayerJoinEvent` (join message, tab list), `PlayerClientOptionsChangeEvent` (client language into the profile), `PlayerQuitEvent` (quit message, cleanup, unloads the profile) |
 | `MenuService` | `InventoryClickEvent`, `InventoryDragEvent`, `InventoryCloseEvent`, only for `MenuHolder` inventories |
 
-`join.first-message` replaces `join.message` only when this login created the profile and the player has never been on this server either. With `MONGO` or `MYSQL` that is the first visit to the whole network, not the first visit to every new server.
+`join.first-message` replaces `join.message` once per player. A new profile gets the setting `first-join: pending`, saved right away. The first join on any server removes it, and only that join shows `join.first-message`, provided the player has never been on that server either. A first login refused by the whitelist, a full server or another plugin keeps the setting, so the player is greeted on the server he reaches next, for example the lobby the proxy falls back to. Profiles stored by PRISMARIN 1.1.0 and older have no such setting, so their players are never greeted as new. With `MONGO` or `MYSQL` that is the first visit to the whole network, not the first visit to every new server. Tested in `FirstJoinsTest`.
 
 The event types are part of `:api` (see [`api.md`](../api.md#events)), this module fires them on Paper.
 
@@ -143,7 +145,7 @@ Commands of the core. The modules (essentials, mentions, stats, cosmetics and th
 - `DisplayPartsTest` (7): prefix and suffix parts, extra lines, chat placeholders.
 - `VanishRulesTest` (6): visibility by level and permission, the level from permissions.
 - `ModuleStateTest` (9): switches, conflicting plugins, systems, modules that need another module, staff mode.
-- Nicks: `NickStoreTest` (15, also two servers claiming the same nick at once), `NickSettingsTest`, `NickPolicyTest`, `NickNamesTest`, `NickWorldsTest`, `FakeRankResolverTest`, `NickMessagesTest`.
+- Nicks: `NickStoreTest` (17, also two servers claiming the same nick at once and a login that must not take back a nick another server claimed after its check), `NickSettingsTest`, `NickPolicyTest`, `NickNamesTest`, `NickWorldsTest`, `FakeRankResolverTest`, `NickMessagesTest`.
 - `RankDisplayProviderTest`, `RankDisplaysTest`, `ReportsViewTest`, `NetworkLayoutTest`, `UptimeFormatTest`, `AdminResourcesTest` (permissions of `/prismarin`, `/economy` and `/network` in `plugin.yml`).
 
 Classes bound to Bukkit (listeners, managers) are kept thin on purpose and are not unit tested.
@@ -288,7 +290,7 @@ Subscription tab = CoreApi.get().tablist().map(tablist -> tablist.register(new T
 
 - Header lines follow `tablist.header`, footer lines follow `tablist.footer`, in priority order. Both texts know `%online%` (players on this server without vanished staff, digits grouped in the viewer's language) and `%ping%` (the viewer's ping in ms), the header also `%title%` (the animated brand name).
 - `prefix` goes before the rank prefix, `afterRank` between the rank prefix and the name, `suffix` after the rank suffix, each separated by a space; empty components are skipped.
-- Refreshed every 100 ticks and when a player joins; `refresh()` renders at once (main thread).
+- Refreshed every 100 ticks and when a player joins; `refresh()` renders at once (main thread). When a player vanishes or reappears (`VanishChangedEvent`), his team is updated for every viewer at once: viewers who may not see him lose the entry, and after `/vanish` off his rank shows again right away.
 
 ### Chat line
 

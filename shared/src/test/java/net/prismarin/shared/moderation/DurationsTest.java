@@ -28,19 +28,22 @@ class DurationsTest {
     }
 
     @Test
-    void numbersTooLargeForADurationAreRejectedInsteadOfThrown() {
-        assertTrue(Durations.parse("99999999999999999999d").isEmpty());
-        assertTrue(Durations.parse("9999999999999999y").isEmpty());
-        assertTrue(Durations.parse("1000000000y").isEmpty());
-        assertTrue(Durations.parse("9223372036854775807s9223372036854775807s").isEmpty());
+    void numbersTooLargeForADurationAreCappedInsteadOfThrown() {
+        Optional<Duration> longest = Optional.of(Durations.MAXIMUM);
+        assertEquals(longest, Durations.parse("99999999999999999999d"));
+        assertEquals(longest, Durations.parse("9999999999999999y"));
+        assertEquals(longest, Durations.parse("1000000000y"));
+        assertEquals(longest, Durations.parse("9223372036854775807s9223372036854775807s"));
+        assertEquals(longest, Durations.parse("1000y9223372036854775807s"));
         assertEquals(Optional.of(Duration.ofDays(36_500)), Durations.parse("100y"));
     }
 
     @Test
-    void durationsLongerThanAThousandYearsAreRejected() {
+    void durationsLongerThanAThousandYearsAreCappedAtAThousandYears() {
         assertEquals(Optional.of(Duration.ofDays(365_000)), Durations.parse("1000y"));
-        assertTrue(Durations.parse("1001y").isEmpty());
-        assertTrue(Durations.parse("292471200y").isEmpty());
+        assertEquals(Optional.of(Durations.MAXIMUM), Durations.parse("1001y"));
+        assertEquals(Optional.of(Durations.MAXIMUM), Durations.parse("2000y"));
+        assertEquals(Optional.of(Durations.MAXIMUM), Durations.parse("292471200y"));
     }
 
     @Test
@@ -50,6 +53,13 @@ class DurationsTest {
         assertEquals(Long.MAX_VALUE, Durations.after(now, ChronoUnit.FOREVER.getDuration()));
         assertEquals(Long.MAX_VALUE, Durations.after(now, Duration.ofMillis(Long.MAX_VALUE - 1L)));
         assertEquals(now, Durations.after(now, Duration.ofMinutes(-5)));
+    }
+
+    @Test
+    void millisSaturateInsteadOfThrowing() {
+        assertEquals(90_000L, Durations.millis(Duration.ofSeconds(90)));
+        assertEquals(Long.MAX_VALUE, Durations.millis(ChronoUnit.FOREVER.getDuration()));
+        assertEquals(Long.MIN_VALUE, Durations.millis(ChronoUnit.FOREVER.getDuration().negated()));
     }
 
     @Test
