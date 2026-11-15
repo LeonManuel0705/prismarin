@@ -153,7 +153,7 @@ commands:
     permission: prismarin.essentials.skull
   stats:
     description: Shows the stats of you or another player.
-    usage: /stats [player] [game]
+    usage: /stats [player] [game] [page]
     aliases: [statistics]
     permission: prismarin.command.stats
   daily:

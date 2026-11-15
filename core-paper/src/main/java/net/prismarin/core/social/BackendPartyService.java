@@ -116,7 +116,7 @@ public final class BackendPartyService implements PartyService {
     }
 
     private CompletableFuture<SocialResult> act(UUID actor, String action, UUID target, JsonObject options) {
-        if (actor == null || "party-setting".equals(action) && options == null) {
+        if (actor == null) {
             return CompletableFuture.completedFuture(SocialResult.FAILED);
         }
         Player player = plugin.getServer().getPlayer(actor);

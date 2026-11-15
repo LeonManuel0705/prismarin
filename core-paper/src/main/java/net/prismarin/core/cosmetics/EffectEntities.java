@@ -61,10 +61,6 @@ final class EffectEntities implements Listener {
         registry.max(value);
     }
 
-    boolean room(int count) {
-        return registry.room(count);
-    }
-
     boolean marked(UUID entity) {
         return registry.marked(entity);
     }
@@ -72,10 +68,6 @@ final class EffectEntities implements Listener {
     boolean marked(Entity entity) {
         return entity != null && (registry.marked(entity.getUniqueId())
                 || entity.getPersistentDataContainer().has(key, PersistentDataType.LONG));
-    }
-
-    int size() {
-        return registry.size();
     }
 
     <T extends Entity> T spawn(World world, Location at, Class<T> type, long run, List<Player> viewers,

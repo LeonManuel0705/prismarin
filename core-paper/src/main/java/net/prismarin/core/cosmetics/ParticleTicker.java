@@ -99,14 +99,6 @@ final class ParticleTicker {
         schedule();
     }
 
-    boolean running() {
-        return task != null;
-    }
-
-    int wearers() {
-        return worn.size();
-    }
-
     void stop() {
         if (task != null) {
             task.cancel();

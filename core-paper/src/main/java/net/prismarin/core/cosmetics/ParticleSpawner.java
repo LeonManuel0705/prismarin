@@ -22,7 +22,6 @@ final class ParticleSpawner {
 
     private static final int WHITE = 0xFFFFFF;
     private static final double FORCE_DISTANCE = 32.0;
-    private static final float VOLUME = 0.8f;
 
     private final Map<String, Optional<Particle>> particles = new ConcurrentHashMap<>();
     private final Map<String, Optional<Key>> sounds = new ConcurrentHashMap<>();
@@ -82,10 +81,6 @@ final class ParticleSpawner {
                     : data(type, look, point.color() >= 0 ? point.color() : look.color(index));
             builder.location(world, x + point.x(), y + point.y(), z + point.z()).data(data).spawn();
         }
-    }
-
-    void sound(World world, double x, double y, double z, String key, List<Player> receivers) {
-        sound(world, x, y, z, key, VOLUME, 1.0f, receivers);
     }
 
     void sound(World world, double x, double y, double z, String key, float volume, float pitch,

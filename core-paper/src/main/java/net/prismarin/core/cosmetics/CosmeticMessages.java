@@ -1,6 +1,5 @@
 package net.prismarin.core.cosmetics;
 
-import java.util.List;
 import net.prismarin.api.cosmetics.CosmeticResult.Status;
 
 public final class CosmeticMessages {
@@ -13,9 +12,6 @@ public final class CosmeticMessages {
         GIVE,
         TAKE
     }
-
-    public static final List<String> GENERAL = List.of("cosmetics.unknown", "cosmetics.category-off",
-            "cosmetics.cancelled", "cosmetics.failed");
 
     private CosmeticMessages() {
         throw new AssertionError();

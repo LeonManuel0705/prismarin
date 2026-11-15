@@ -31,10 +31,6 @@ public record SocialView(int id, String view, Features features, Counts counts, 
         public Features(boolean friends, boolean party, boolean messages) {
             this(friends, party, messages, false, true);
         }
-
-        public boolean any() {
-            return friends || party || messages || clans;
-        }
     }
 
     public record Counts(int friends, int requests, int party, int partyInvites, int clan, int clanInvites) {

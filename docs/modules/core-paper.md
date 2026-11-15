@@ -337,7 +337,7 @@ friends.areFriends(player.getUniqueId(), target.getUniqueId()).thenAccept(togeth
 prismarin.events().subscribe(PartyLeftEvent.class, event -> teams.remove(event.player()));
 ```
 
-Futures complete off the main thread, switch back before touching Bukkit. Classes: `BackendFriendService`, `BackendPartyService`, `BackendSocial` (registration), `PartyMirror` (pure, tested in `PartyMirrorTest`), `SocialClient` (requests, queries, quit cleanup). The lobby party menu shows roles, a party settings menu and only the buttons the proxy allows (`SocialView.Permissions`).
+Futures complete on any thread. Answers of the proxy arrive on the main thread, so never `join()` such a future there (it would wait for the timeout), and switch back with the scheduler before touching Bukkit. Classes: `BackendFriendService`, `BackendPartyService`, `BackendSocial` (registration), `PartyMirror` (pure, tested in `PartyMirrorTest`), `SocialClient` (requests, queries, quit cleanup). The lobby party menu shows roles, a party settings menu and only the buttons the proxy allows (`SocialView.Permissions`).
 
 ## Clans on backends
 
@@ -764,7 +764,7 @@ Numbers are read tolerantly (`StatNumbers`): colour codes, MiniMessage tags and 
 
 | Command | Effect | Permission |
 | --- | --- | --- |
-| `/stats [game] [page]` | your own stats, grouped by game in the game's name and colour, with the all time value and the rank where a top list exists; hover shows this week and this month | `prismarin.command.stats` (`true`) |
+| `/stats [game] [page]` (`/statistics`) | your own stats, grouped by game in the game's name and colour, with the all time value and the rank where a top list exists; hover shows this week and this month | `prismarin.command.stats` (`true`) |
 | `/stats <player> [game] [page]` | stats of another player, only one game with the second argument | `prismarin.command.stats.others` (`true`) |
 
 `StatsArguments` reads the arguments: a first argument that is a known game (and no player on this server with that name) means the own stats of that game; a number in place of the game is a page. Games come from `stats.yml`, `defineGame`, the shared catalog, definitions and sources, sorted by `order`; inside a game the `featured` stats come first, then the order of `stats.yml`, then the rest by key. With more games than `command.game-list-above`, `/stats` without a game shows the list of games instead (`stats.games-header`, one `stats.game-entry` per game with the number of stats and the first featured value, a hover with up to six values, a click opens `/stats <player> <game>`). Long lists are paged by `command.page-size` with clickable `« Back` and `Next »` links (`stats.page`); a single game shows `« All games` back to the list. Ranks are only looked up for the lines on the page.
@@ -877,7 +877,7 @@ On join the status is loaded; with `reminder.on-join` a player with an open rewa
 | `cycle` | `7` | length of the cycle; day 8 gives the reward of day 1 again |
 | `days.<n>` | days 1 to 7: 50, 75, 100, 125, 150, 200, 300 coins and 25 XP per day, day 7 also 5 gems and a message | reward per day of the cycle |
 | `default` | 50 coins | reward for days without an entry |
-| `milestones.<n>` | 30: 25 gems and a message, 100: 100 gems | extra reward when the streak reaches exactly `n`, on top of the day |
+| `milestones.<n>` | 30: 25 gems, a message and the `streak-flame` trail, 100: 100 gems | extra reward when the streak reaches exactly `n`, on top of the day |
 
 A reward is `currencies` (any id of `economy.currencies`, unknown ones are logged), `xp`, `levels`, `commands` (run by the console on the main thread, `%player%`, `%uuid%`, `%streak%`, `%day%`, `%source%` replaced, a leading `/` is dropped), `message` or `messages` (a text, a message key or one text per language, the same placeholders) and `custom` (ids registered through `RewardApi.handlers()`).
 

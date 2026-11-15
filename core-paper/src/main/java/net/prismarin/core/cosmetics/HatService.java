@@ -109,10 +109,6 @@ final class HatService implements Listener {
         worn.clear();
     }
 
-    boolean wearing(UUID player) {
-        return worn.containsKey(player);
-    }
-
     boolean isHat(ItemStack item) {
         if (item == null || item.isEmpty() || !item.hasItemMeta()) {
             return false;

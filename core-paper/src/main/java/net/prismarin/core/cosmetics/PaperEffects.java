@@ -108,14 +108,6 @@ final class PaperEffects {
                 : BuiltInEffects.duration(look.kind(), look.duration());
     }
 
-    int running() {
-        return scheduler.running();
-    }
-
-    boolean known(String kind) {
-        return kind(kind) != null;
-    }
-
     Subscription register(String id, CosmeticEffectKind kind) {
         String key = id == null ? "" : id.strip().toLowerCase(Locale.ROOT);
         if (!CosmeticParticles.KEY.matcher(key).matches()) {

@@ -108,10 +108,6 @@ final class EffectRun implements EffectScheduler.Run, CosmeticEffectFrame {
         entities.clear();
     }
 
-    long id() {
-        return id;
-    }
-
     CosmeticEffectKind kind() {
         return kind;
     }
