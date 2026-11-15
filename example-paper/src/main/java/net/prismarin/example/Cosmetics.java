@@ -2,7 +2,6 @@ package net.prismarin.example;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.logging.Logger;
 import net.prismarin.api.Prismarin;
 import net.prismarin.api.cosmetics.Cosmetic;
@@ -10,13 +9,10 @@ import net.prismarin.api.cosmetics.CosmeticFrame;
 import net.prismarin.api.cosmetics.CosmeticParticles;
 import net.prismarin.api.cosmetics.CosmeticPoint;
 import net.prismarin.api.cosmetics.CosmeticPurchaseEvent;
-import net.prismarin.api.cosmetics.CosmeticService;
 import net.prismarin.api.cosmetics.CosmeticSlot;
-import net.prismarin.api.cosmetics.CosmeticSpot;
 import net.prismarin.api.cosmetics.CosmeticTag;
 import net.prismarin.api.cosmetics.CosmeticUnlockedEvent;
 import net.prismarin.api.event.Subscription;
-import org.bukkit.Location;
 import org.bukkit.entity.Player;
 
 final class Cosmetics {
@@ -88,13 +84,6 @@ final class Cosmetics {
     boolean celebrate(Player winner) {
         return prismarin.cosmetics().map(cosmetics -> cosmetics.playEffect(winner.getUniqueId(),
                 CosmeticSlot.WIN_EFFECT)).orElse(false);
-    }
-
-    boolean knockedOut(Player killer, Location where) {
-        Optional<CosmeticService> cosmetics = prismarin.cosmetics();
-        return cosmetics.isPresent() && cosmetics.get().playEffect(killer.getUniqueId(), CosmeticSlot.KILL_EFFECT,
-                CosmeticSpot.of(where.getWorld().getName(), where.getX(), where.getY(), where.getZ(),
-                        where.getYaw()));
     }
 
     static List<CosmeticPoint> star(CosmeticFrame frame) {

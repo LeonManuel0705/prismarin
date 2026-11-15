@@ -24,6 +24,7 @@ import net.prismarin.lobby.api.LobbyNpc;
 import net.prismarin.lobby.api.LobbyNpcClick;
 import net.prismarin.lobby.util.ConfigText;
 import net.prismarin.shared.config.CoreConfig;
+import net.prismarin.shared.text.Numbers;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabExecutor;
@@ -200,7 +201,7 @@ public final class LobbyNpcCommand implements TabExecutor {
         Locale target = language(sender);
         List<Component> lines = new ArrayList<>();
         lines.add(locale.render("lobby.npc.list-header", target,
-                Placeholder.unparsed("count", Integer.toString(all.size()))));
+                Placeholder.unparsed("count", Numbers.format(all.size(), target))));
         for (LobbyNpc npc : all) {
             LobbyNpc.Position position = npc.position();
             Component group = npc.hasGroup() ? groupName(npc.group()) : locale.render("lobby.npc.no-group", target);
@@ -226,10 +227,12 @@ public final class LobbyNpcCommand implements TabExecutor {
                 send(sender, "lobby.npc.file-broken", Placeholder.unparsed("error", fresh.problem()));
                 return;
             }
-            send(sender, "lobby.npc.reloaded", Placeholder.unparsed("count", Integer.toString(fresh.npcs().size())));
+            Locale target = language(sender);
+            send(sender, "lobby.npc.reloaded", Placeholder.unparsed("count",
+                    Numbers.format(fresh.npcs().size(), target)));
             if (!fresh.warnings().isEmpty()) {
                 send(sender, "lobby.npc.reload-warnings",
-                        Placeholder.unparsed("count", Integer.toString(fresh.warnings().size())));
+                        Placeholder.unparsed("count", Numbers.format(fresh.warnings().size(), target)));
             }
         }));
     }

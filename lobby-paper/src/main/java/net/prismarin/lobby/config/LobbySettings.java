@@ -517,7 +517,7 @@ public record LobbySettings(Map<String, Boolean> features, List<String> worlds, 
                 "Spreads joining players over the world lobbies below instead of always using the first one."));
         comments.put("worlds", List.of(
                 "Worlds where protection, hotbar items, double jump and void teleport apply.",
-                "The worlds of the lobbies below and every world with a /setspawn spawn are always included."));
+                "The worlds of the enabled lobbies below and every world with a /setspawn spawn are always included."));
         comments.put("lobbies", List.of("Several lobbies on this server, one world each."));
         comments.put("lobbies.distribution", List.of(
                 "How joining players are spread: least-players, fill-first or random.",

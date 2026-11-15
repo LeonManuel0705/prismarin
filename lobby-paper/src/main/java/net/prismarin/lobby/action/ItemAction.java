@@ -110,7 +110,7 @@ public record ItemAction(Type type, String argument) {
         String menu = MENU_ALIASES.get(argument.toLowerCase(Locale.ROOT));
         if (menu == null) {
             throw new IllegalArgumentException("unknown menu '" + argument
-                    + "', use navigator, lobbies, profile, languages, friends, party or nick");
+                    + "', use navigator, lobbies, profile, languages, friends, party, clan or nick");
         }
         return menu;
     }
