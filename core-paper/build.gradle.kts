@@ -1,6 +1,6 @@
 plugins {
     id("prismarin.java")
-    id("com.gradleup.shadow") version "9.4.3"
+    alias(libs.plugins.shadow)
 }
 
 val includedProjects: Configuration by configurations.creating {

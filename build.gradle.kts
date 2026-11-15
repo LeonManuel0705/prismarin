@@ -1,6 +1,3 @@
-group = "net.prismarin"
-version = "1.1.0"
-
 tasks.register<Copy>("dist") {
     group = "distribution"
     description = "Collects the deployable plugin jars into the dist directory."
