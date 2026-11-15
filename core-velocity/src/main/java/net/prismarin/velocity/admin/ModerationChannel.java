@@ -172,10 +172,6 @@ public final class ModerationChannel {
         this.operators = operators;
     }
 
-    public void sendMute(Player player, long until, String reason) {
-        sendMute(player, until, reason, "", "");
-    }
-
     public void sendMute(Player player, long until, String reason, String id, String appeal) {
         JsonObject message = new JsonObject();
         message.addProperty("type", "mute");

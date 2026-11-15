@@ -229,11 +229,6 @@ public final class SocialContext {
         return announced.contains(player);
     }
 
-    public boolean publiclyOnline(Player player) {
-        return player.isActive() && announced.contains(player.getUniqueId())
-                && !vanish.vanished(player.getUniqueId());
-    }
-
     public boolean visibleTo(CommandSource viewer, Player target) {
         if (viewer instanceof Player self && self.getUniqueId().equals(target.getUniqueId())) {
             return true;

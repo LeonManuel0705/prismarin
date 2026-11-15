@@ -1,14 +1,14 @@
-# Modul `:core-velocity` — PrismarinCore (Velocity)
+# Modul `:core-velocity`: PrismarinCore (Velocity)
 
 ## Anforderungen
 
 - Proxy-seitiger Kern: gebrandetes MOTD, Wartungsmodus mit Bypass, `/hub`-Navigation, `/sendall`, Lobby-Fallback bei Server-Kicks.
-- Nutzt dieselben `:shared`-Bausteine wie Paper (ConfigLoader, YamlLocaleService, MessageBusFactory), aber ohne Profil-Storage — der Proxy hält keine Spielerdaten.
+- Nutzt dieselben `:shared`-Bausteine wie Paper (`CoreServices` mit ConfigLoader, Storage, YamlLocaleService und MessageBusFactory): Profile, Strafen, Reports, Clans und alle Dokumente liegen im selben Speicher wie auf den Backends.
 - Konfigurationsänderungen zur Laufzeit (`/maintenance`) werden asynchron persistiert, Lesen ist immer lock-frei über ein `volatile`-Snapshot-Record.
 
 ## Architektur
 
-Ein `@Plugin(id = "prismarin-core")` mit Velocity-Annotation-Processing; kein Guice-Modul, die Objektgraph-Verdrahtung passiert von Hand in `onProxyInitialize`. Das Jar ist ein Shadow-Jar (`prismarin-velocity.jar`): `:api`, `:shared` und alle Runtime-Bibliotheken werden nach `net.prismarin.libs.*` relociert (configurate, geantyref, kyori-option, snakeyaml, lettuce, netty, reactor, reactivestreams, mongodb, bson, HikariCP, MariaDB-Treiber); `org.sqlite` bleibt unrelociert, weil die JNI-Namen der nativen Bibliothek daran hängen. Service-Dateien werden mit `mergeServiceFiles()` zusammengeführt. Seit 0.3.0 liegt das Admin-System hier (`velocity.admin`): Team-Chat, Strafen, Reports, Wartung pro Server, Alerts, Vanish-Abgleich über den Kanal `prismarin:moderation`. Executor ist ein Virtual-Thread-Pool, MessageBus kommt aus `MessageBusFactory` (Redis oder lokal je `config.yml`).
+Ein `@Plugin(id = "prismarin-core")` mit Velocity-Annotation-Processing; kein Guice-Modul, die Objektgraph-Verdrahtung passiert von Hand in `onProxyInitialize`. Das Jar ist ein Shadow-Jar (`prismarin-velocity.jar`): `:api`, `:shared` und die gebündelten Bibliotheken werden nach `net.prismarin.libs.*` relociert (configurate, geantyref, kyori-option, snakeyaml, HikariCP, MariaDB-Treiber, jar-relocator, ASM, bStats). Die Treiber für SQLite und MongoDB und der Redis-Client stecken nicht im Jar, sie werden beim Start geladen (siehe [Drivers loaded on demand](#drivers-loaded-on-demand)); `org.sqlite` bleibt unrelociert, weil die JNI-Namen der nativen Bibliothek daran hängen. Service-Dateien werden mit `mergeServiceFiles()` zusammengeführt. Seit 0.3.0 liegt das Admin-System hier (`velocity.admin`): Team-Chat, Strafen, Reports, Wartung pro Server, Alerts, Vanish-Abgleich über den Kanal `prismarin:moderation`. Executor ist ein Virtual-Thread-Pool, MessageBus kommt aus `MessageBusFactory` (Redis oder lokal je `config.yml`).
 
 ## Klassenstruktur
 
@@ -17,9 +17,9 @@ net.prismarin.velocity
 ├── PrismarinVelocityPlugin   Lifecycle: Config/Locale-Seeding, Listener- und Command-Registrierung,
 │                             MessageBus-Aufbau, Shutdown-Cleanup
 ├── command
-│   ├── HubCommand            /hub, /lobby — verbindet zur konfigurierten Lobby
-│   ├── MaintenanceCommand    /maintenance on|off|status mit Tab-Vervollständigung
-│   └── SendAllCommand        /sendall <server> — schickt alle Spieler auf einen Server
+│   ├── HubCommand            /hub, /lobby: verbindet zur konfigurierten Lobby
+│   ├── MaintenanceCommand    /maintenance on|off|status und server|group <Name> on|off
+│   └── SendAllCommand        /sendall <server>: schickt alle Spieler auf einen Server
 ├── config
 │   ├── ProxyConfig           immutables Record + withMaintenance(...)
 │   ├── ProxyConfigCodec      Defaults, load/save von proxy.yml
@@ -39,9 +39,9 @@ net.prismarin.velocity
 | Listener | Events |
 | --- | --- |
 | `PrismarinVelocityPlugin` | `ProxyInitializeEvent`, `ProxyShutdownEvent` |
-| `PingListener` | `ProxyPingEvent` — MOTD aus `ProxyConfig`, im Wartungsmodus Version `Wartung` mit Protokoll `-1` |
-| `MaintenanceLoginListener` | `LoginEvent` — Deny mit `maintenance.kick`, außer `prismarin.maintenance.bypass` |
-| `LobbyRedirectListener` | `KickedFromServerEvent` — Redirect zur Lobby mit `kick.redirected(-reason)`, außer der Kick kam von der Lobby selbst oder während eines Connects |
+| `PingListener` | `ProxyPingEvent`: MOTD aus `ProxyConfig`, im Wartungsmodus Version `Wartung` mit Protokoll `-1` |
+| `MaintenanceLoginListener` | `LoginEvent`: Deny mit `maintenance.kick`, außer `prismarin.maintenance.bypass` |
+| `LobbyRedirectListener` | `KickedFromServerEvent`: Redirect zur Lobby mit `kick.redirected(-reason)`, außer der Kick kam von der Lobby selbst oder während eines Connects |
 
 ## Commands
 
@@ -50,6 +50,7 @@ net.prismarin.velocity
 | `/hub` (Alias `/lobby`) | Verbindet den Spieler mit dem `lobby-server` | keine |
 | `/sendall <server>` | Schickt alle Spieler (außer bereits dort) auf den Zielserver | `prismarin.admin.sendall` |
 | `/maintenance on\|off\|status` | Wartungsmodus schalten/abfragen, persistiert nach `proxy.yml` | `prismarin.admin.maintenance` |
+| `/maintenance server\|group <name> on\|off` | Wartung für einen Server oder eine Gruppe, nur mit `modules.server-maintenance` | `prismarin.admin.maintenance` |
 
 ## Permissions
 
@@ -80,33 +81,32 @@ Files land in `plugins/prismarin-core/libraries/`. A file whose checksum does no
 
 ## Konfiguration
 
-- `config.yml` (Seed aus dem Jar): dieselben `CoreConfig`-Keys wie Paper, Default `server-id: proxy`, `storage.mode: LOCAL`, Redis aus. Der Storage-Teil wird auf dem Proxy nicht genutzt, nur `server-id`, `redis.*` und `locale.default`.
+- `config.yml` (Seed aus dem Jar): dieselben `CoreConfig`-Keys wie Paper, Default `server-id: proxy`, `storage.mode: LOCAL`, Redis aus. Der Storage-Teil gilt auch für den Proxy, er sollte auf denselben Speicher zeigen wie die Backends.
 - `proxy.yml` (`ProxyConfigCodec`):
 
 | Key | Default | Bedeutung |
 | --- | --- | --- |
-| `motd.line1` | Brand-Gradient `PRISMARIN` | MOTD Zeile 1 (MiniMessage) |
-| `motd.line2` | `Lobby · Creative · Minigame — 1.8 bis 1.21` | MOTD Zeile 2 |
+| `motd.line1` | `%brand%` | MOTD Zeile 1 (MiniMessage) |
+| `motd.line2` | `<gray>Lobby, Spiele und mehr</gray>` | MOTD Zeile 2 |
 | `maintenance.enabled` | `false` | Wartungsmodus |
 | `maintenance.motd.line1/line2` | Brand + Wartungstext | MOTD im Wartungsmodus |
 | `maintenance.version-name` | `Wartung` | Angezeigter Versionsname (Protokoll -1) |
 | `max-players` | `200` | Angezeigtes Spielerlimit im Ping |
 | `lobby-server` | `lobby` | Ziel für `/hub` und Kick-Redirects |
 
-- `locale/messages_de.yml` / `locale/messages_en.yml`: 24 Keys, identische Struktur; werden beim Start ins Datenverzeichnis geseedet.
+- `messages_de.yml` / `messages_en.yml`: identische Key-Sets, werden beim Start ins Datenverzeichnis geseedet.
 
 ## Tests
 
 - `ProxyConfigCodecTest` (3): Defaults, Roundtrip load/save, Teil-Konfiguration.
 - `ProxyConfigStoreTest` (2): Snapshot-Semantik, Maintenance-Toggle mit Persistenz.
-- `ProxyMessagesTest` (4): Locale-Auflösung (effective locale, Fallback, Konsole), Rendering.
+- `ProxyMessagesTest` (5): Locale-Auflösung (effective locale, Fallback, Konsole), Rendering.
 - `MotdBuilderTest` (3): Normal-/Wartungs-MOTD, Zeilenaufbau.
 
 ## Erweiterungspunkte
 
 - Neue Proxy-Commands/-Listener werden in `onProxyInitialize` registriert und bekommen `ProxyConfigStore`/`ProxyMessages` per Konstruktor.
-- `ProxyConfig` wächst als Record plus `ProxyConfigCodec`-Key — `withX`-Kopiermethoden für weitere Laufzeit-Schalter ergänzen.
-- Der bereits verdrahtete `MessageBus` ist der Ankerpunkt für Phase 1 (Cross-Server-Chat, Party-Moves, JoinMe): Proxy publiziert/abonniert dieselben Channels wie die Paper-Server.
+- `ProxyConfig` wächst als Record plus `ProxyConfigCodec`-Key, für weitere Laufzeit-Schalter `withX`-Kopiermethoden ergänzen.
 
 ## Strafen
 
@@ -125,7 +125,7 @@ Files land in `plugins/prismarin-core/libraries/`. A file whose checksum does no
 | `/history <spieler> [seite]` | Akte mit Status (aktiv, abgelaufen, aufgehoben, ersetzt) | `prismarin.staff.history` |
 | `/check <spieler>` | aktive Strafen, Zähler, Verstöße pro Vorlage mit nächster Stufe, offene Reports | `prismarin.staff.check` oder `.history` |
 
-Ein Grund, der mit einer Vorlagen-ID beginnt, wendet die Vorlage an; der Rest wird zur Notiz. Wer nur `prismarin.staff.punish` hat, kann ausschließlich Vorlagen nutzen. Weitere Rechte: `prismarin.punish.exempt` (von Spielern nicht bestrafbar), `prismarin.punish.ipban.bypass` (Login trotz IP-Ban der eigenen Adresse), pro Vorlage optional ein eigenes Recht. Eine kürzere Strafe ersetzt keine längere derselben Art, dafür zuerst aufheben.
+Ein Grund, der mit einer Vorlagen-ID beginnt, wendet die Vorlage an; der Rest wird zur Notiz. Wer nur `prismarin.staff.punish` hat, kann ausschließlich Vorlagen nutzen. Ohne `prismarin.staff.punish` wendet ein Befehl die Vorlage nur an, wenn das Recht für ihre nächste Stufe da ist: Wer nur `prismarin.staff.mute` hat, bannt auch über `/mute <spieler> hacking` nicht. Weitere Rechte: `prismarin.punish.exempt` (von Spielern nicht bestrafbar), `prismarin.punish.ipban.bypass` (Login trotz IP-Ban der eigenen Adresse), pro Vorlage optional ein eigenes Recht. Eine kürzere Strafe ersetzt keine längere derselben Art, dafür zuerst aufheben.
 
 `punishments.yml` (Kommentare über `YamlComments`):
 
@@ -598,6 +598,19 @@ The queue lives in the proxy's storage, so offline rewards work with every stora
 | `queue.keep-days` | `30` | queued votes older than this are dropped, `0` keeps them |
 
 Rewards use the same format as `daily-rewards.yml` (see [`core-paper.md`](core-paper.md#daily-rewards)); commands run on the console of the backend that hands the reward out, with `%service%` for the vote site. Texts under `vote.*` in the proxy's message files.
+
+### Network calls
+
+| Action | Body | Answer |
+| --- | --- | --- |
+| `vote-sites` | `{}` | `sites` |
+| `vote-cast` | `player` or `name`, `service` | `vote` |
+| `vote-stats` | `player` | `stats` (`VoteStats`) |
+| `vote-pending` | `player` | `votes` |
+| `vote-claim` | `player`, `name`, `limit` (1 to 10) | `votes`, removed from the queue |
+
+Without the module the calls fail with "votes are off on the proxy". Classes: `vote/VoteModule`, `ProxyVoteService`, `VoteSettings`, `VoteCommand`, `VotifierListener`; shared `VoteLedger`, `VoteRules`, `RemoteVotes`. Tests: `VoteSettingsTest`, `ProxyVoteServiceTest`, `VoteMessagesTest`, shared `VoteLedgerTest`, `VoteRulesTest`, `RemoteVotesTest`.
+
 ## Server queue
 
 Module `queue` in `config.yml` (on by default). Instead of an error, a player who wants onto a full server or group waits in a queue on the proxy and is sent as soon as there is room. The proxy is the only place that sees every server, so the queue lives there; backends reach it through the network calls below.
@@ -705,13 +718,6 @@ The queue is per proxy. Every proxy keeps its own queues in memory and only queu
 
 | Action | Body | Answer |
 | --- | --- | --- |
-| `vote-sites` | `{}` | `sites` |
-| `vote-cast` | `player` or `name`, `service` | `vote` |
-| `vote-stats` | `player` | `stats` (`VoteStats`) |
-| `vote-pending` | `player` | `votes` |
-| `vote-claim` | `player`, `name`, `limit` (1 to 10) | `votes`, removed from the queue |
-
-Without the module the calls fail with "votes are off on the proxy". Classes: `vote/VoteModule`, `ProxyVoteService`, `VoteSettings`, `VoteCommand`, `VotifierListener`; shared `VoteLedger`, `VoteRules`, `RemoteVotes`. Tests: `VoteSettingsTest`, `ProxyVoteServiceTest`, `VoteMessagesTest`, shared `VoteLedgerTest`, `VoteRulesTest`, `RemoteVotesTest`.
 | `queue-join` | `player`, `target` (`group:<name>` or `server:<name>`) | `status`, `server`, `position` |
 | `queue-leave` | `player`, optional `target` | `left` |
 | `queue-positions` | `player` | `positions` |
@@ -722,7 +728,7 @@ With the module off every call fails with "the queue is off on the proxy"; `Queu
 
 ### Classes and tests
 
-`QueueModule` (wiring, commands, reload part), `QueueManager` (events, sending, API), `QueueBook` (queues, order, party units, grace, pause, flights and the slot planner, no Velocity types), `Occupancy` (slots, capacity, game state, player counts), `QueueRules`, `QueueSettings`, `QueueDisplay`, `QueueCommands`. Tests: `QueueBookTest` (26: priority and ties, party units with and without holding, server choice, max players and reservations, shared servers, grace and expiry, pause, server switch, one or several queues, party pruning, retries and failures, staff push, clear), `OccupancyTest` (6), `QueueSettingsTest` (8), `QueueCommandsTest` (5), `QueueMessagesTest` (4); in `:shared` `QueueCallsTest`, `QueueEventsTest`, `QueueingConnectorTest`, in `:api` `QueueTargetTest`.
+`QueueModule` (wiring, commands, reload part), `QueueManager` (events, sending, API), `QueueBook` (queues, order, party units, grace, pause, flights and the slot planner, no Velocity types), `Occupancy` (slots, capacity, game state, player counts), `QueueRules`, `QueueSettings`, `QueueDisplay`, `QueueCommands`. Tests: `QueueBookTest` (26: priority and ties, party units with and without holding, server choice, max players and reservations, shared servers, grace and expiry, pause, server switch, one or several queues, party pruning, retries and failures, staff push, clear), `OccupancyTest` (6), `QueueSettingsTest` (8), `QueueCommandsTest` (5), `QueueMessagesTest` (4), `QueueNamesTest` (2: party members see the nick of their leader); in `:shared` `QueueCallsTest`, `QueueEventsTest`, `QueueingConnectorTest`, in `:api` `QueueTargetTest`.
 
 ## JoinMe
 

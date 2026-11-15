@@ -251,10 +251,6 @@ public final class QueueBook {
         return paused.contains(target);
     }
 
-    public synchronized Set<QueueTarget> pausedTargets() {
-        return Set.copyOf(paused);
-    }
-
     public synchronized List<Removal> clear(QueueTarget target, QueueLeftEvent.Reason reason) {
         TreeSet<Entry> queue = queues.remove(target);
         if (queue == null) {

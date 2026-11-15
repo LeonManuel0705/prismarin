@@ -181,14 +181,6 @@ public final class ClanManager {
         return Optional.ofNullable(state).map(State::snapshot);
     }
 
-    public synchronized boolean nameTaken(String name) {
-        return byName.containsKey(key(name));
-    }
-
-    public synchronized boolean tagTaken(String tag) {
-        return byTag.containsKey(key(tag));
-    }
-
     public synchronized List<Clan> all() {
         List<Clan> all = new ArrayList<>();
         clans.values().forEach(state -> all.add(state.snapshot()));
