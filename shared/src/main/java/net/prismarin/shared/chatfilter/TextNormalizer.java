@@ -30,8 +30,8 @@ public final class TextNormalizer {
     }
 
     public static String fold(String text) {
-        String lower = text.toLowerCase(Locale.ROOT).replace("\u00DF", "ss");
-        String decomposed = Normalizer.normalize(lower, Normalizer.Form.NFKD);
+        String decomposed = Normalizer.normalize(text, Normalizer.Form.NFKD).toLowerCase(Locale.ROOT)
+                .replace("\u00DF", "ss");
         StringBuilder out = new StringBuilder(decomposed.length());
         for (int index = 0; index < decomposed.length(); index++) {
             char c = decomposed.charAt(index);

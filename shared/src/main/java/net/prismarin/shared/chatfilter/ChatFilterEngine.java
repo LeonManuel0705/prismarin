@@ -24,7 +24,9 @@ import net.prismarin.shared.chatfilter.ChatFilterSettings.RulePolicy;
 public final class ChatFilterEngine {
 
     private static final Logger LOGGER = Logger.getLogger(ChatFilterEngine.class.getName());
-    private static final int MAX_LENGTH = 1_024;
+    private static final int WINDOW = 1_024;
+    private static final int MIN_OVERLAP = 256;
+    private static final int MAX_OVERLAP = 512;
     private static final long IDLE_MILLIS = 3_600_000L;
     private static final int CLEANUP_SIZE = 2_000;
 
@@ -114,47 +116,6 @@ public final class ChatFilterEngine {
         if (original.isBlank()) {
             return ChatFilterResult.untouched(original);
         }
-        if (original.length() <= MAX_LENGTH) {
-            return evaluatePart(message, bypassed, stateful);
-        }
-        List<ChatFilterMatch> matches = new ArrayList<>();
-        StringBuilder text = new StringBuilder(original.length());
-        boolean first = true;
-        for (String part : parts(original)) {
-            ChatFilterResult result = evaluatePart(message.withText(part), bypassed, stateful && first);
-            first = false;
-            matches.addAll(result.matches());
-            if (result.blocked()) {
-                return new ChatFilterResult(original, original, true, matches);
-            }
-            text.append(result.text());
-        }
-        return new ChatFilterResult(original, text.toString(), false, matches);
-    }
-
-    static List<String> parts(String text) {
-        List<String> parts = new ArrayList<>();
-        int start = 0;
-        while (text.length() - start > MAX_LENGTH) {
-            int end = start + MAX_LENGTH;
-            int cut = end;
-            while (cut > start + MAX_LENGTH / 2 && !Character.isWhitespace(text.charAt(cut - 1))) {
-                cut--;
-            }
-            if (cut > start + MAX_LENGTH / 2) {
-                end = cut;
-            } else if (Character.isHighSurrogate(text.charAt(end - 1))) {
-                end--;
-            }
-            parts.add(text.substring(start, end));
-            start = end;
-        }
-        parts.add(text.substring(start));
-        return parts;
-    }
-
-    private ChatFilterResult evaluatePart(ChatMessage message, Predicate<String> bypassed, boolean stateful) {
-        String original = message.text();
         String channel = message.channel();
         long now = clock.millis();
         Pass pass = new Pass(original);
@@ -181,14 +142,17 @@ public final class ChatFilterEngine {
             }
         }
         if (active(settings.words().policy(), ChatFilterSettings.WORDS, channel, bypassed) && !words.empty()) {
-            List<Span> found = words.find(pass.text);
+            List<Span> found = words.find(pass.text, windowsOf(pass.text));
             if (!found.isEmpty()) {
                 pass.add(settings.words().policy().apply(ChatFilterMatch.replace(ChatFilterSettings.WORDS,
                         Span.merge(found).getFirst().detail(), replaced(pass.text, found))));
             }
         }
         if (active(settings.links().policy(), ChatFilterSettings.LINKS, channel, bypassed)) {
-            List<Span> found = links.find(pass.text);
+            List<Span> found = new ArrayList<>();
+            for (int[] window : windowsOf(pass.text)) {
+                found.addAll(shifted(links.find(pass.text.substring(window[0], window[1])), window[0]));
+            }
             if (!found.isEmpty()) {
                 pass.add(settings.links().policy().apply(ChatFilterMatch.replace(ChatFilterSettings.LINKS,
                         found.getFirst().detail(), replaced(pass.text, found))));
@@ -214,6 +178,61 @@ public final class ChatFilterEngine {
             state.remember(simplified, now, settings.repeat().history());
         }
         return pass.result(original);
+    }
+
+    static List<int[]> windowsOf(String text) {
+        return text.length() <= WINDOW ? List.of(new int[] {0, text.length()}) : windows(text);
+    }
+
+    private static List<Span> shifted(List<Span> spans, int offset) {
+        List<Span> shifted = new ArrayList<>(spans.size());
+        for (Span span : spans) {
+            shifted.add(new Span(span.start() + offset, span.end() + offset, span.detail()));
+        }
+        return shifted;
+    }
+
+    static List<int[]> windows(String text) {
+        List<int[]> windows = new ArrayList<>();
+        int start = 0;
+        while (true) {
+            int end = Math.min(text.length(), start + WINDOW);
+            if (end < text.length()) {
+                int cut = end;
+                while (cut > end - MIN_OVERLAP && !Character.isWhitespace(text.charAt(cut))) {
+                    cut--;
+                }
+                if (cut > end - MIN_OVERLAP) {
+                    end = cut;
+                } else if (Character.isHighSurrogate(text.charAt(end - 1))) {
+                    end--;
+                }
+            }
+            windows.add(new int[] {start, end});
+            if (end >= text.length()) {
+                return windows;
+            }
+            int next = end - MAX_OVERLAP;
+            int word = -1;
+            int space = -1;
+            for (int index = next; index < end - MIN_OVERLAP; index++) {
+                boolean white = Character.isWhitespace(text.charAt(index));
+                if (white && space < 0) {
+                    space = index;
+                }
+                if (!white && Character.isWhitespace(text.charAt(index - 1))) {
+                    word = index;
+                    break;
+                }
+            }
+            if (word >= 0) {
+                start = word;
+            } else if (space >= 0) {
+                start = space;
+            } else {
+                start = Character.isLowSurrogate(text.charAt(next)) ? next - 1 : next;
+            }
+        }
     }
 
     private Optional<ChatFilterMatch> custom(ChatFilterRule rule, ChatMessage message) {

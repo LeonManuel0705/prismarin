@@ -129,6 +129,25 @@ class JumpPadsFileTest {
     }
 
     @Test
+    void aPadWithAMistypedYawIsSkippedAndKeptAsWritten() throws IOException {
+        Path file = directory.resolve(JumpPadsFile.FILE_NAME);
+        Files.writeString(file, """
+                pads:
+                  typo:
+                    world: lobby
+                    x: 4
+                    y: 65
+                    z: 1
+                    yaw: "90,5"
+                """, StandardCharsets.UTF_8);
+
+        JumpPadsFile pads = JumpPadsFile.load(file);
+
+        assertTrue(pads.pad("typo").isEmpty());
+        assertTrue(Files.readString(file, StandardCharsets.UTF_8).contains("90,5"));
+    }
+
+    @Test
     void aSkippedPadIsWrittenBackAsItWas() throws IOException {
         Path file = directory.resolve(JumpPadsFile.FILE_NAME);
         Files.writeString(file, """

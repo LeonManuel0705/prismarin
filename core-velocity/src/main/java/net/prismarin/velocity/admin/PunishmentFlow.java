@@ -739,7 +739,7 @@ public final class PunishmentFlow {
         return context.messages().locale().raw(KEY + "step", context.messages().localeOf(viewer))
                 .replace("%type%", typeName(viewer, kind))
                 .replace("%duration%", step.permanent() ? raw(viewer, "permanent")
-                        : duration(viewer, step.duration().toMillis()));
+                        : duration(viewer, Durations.millis(step.duration())));
     }
 
     String typeName(CommandSource viewer, PunishmentKind kind) {

@@ -2,6 +2,7 @@ package net.prismarin.velocity.admin;
 
 import java.util.List;
 import net.prismarin.api.moderation.Punishment;
+import net.prismarin.shared.moderation.Durations;
 
 public final class Escalation {
 
@@ -26,7 +27,8 @@ public final class Escalation {
 
     public static int previousOffences(PunishmentTemplate template, List<Punishment> history, long now,
                                        boolean countLifted) {
-        long since = template.forgetAfter() == null ? Long.MIN_VALUE : now - template.forgetAfter().toMillis();
+        long forget = template.forgetAfter() == null ? Long.MAX_VALUE : Durations.millis(template.forgetAfter());
+        long since = forget >= now ? Long.MIN_VALUE : now - forget;
         return (int) history.stream()
                 .filter(entry -> entry.template().equalsIgnoreCase(template.id()))
                 .filter(entry -> countLifted || !entry.lifted())

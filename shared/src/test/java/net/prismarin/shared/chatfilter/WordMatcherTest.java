@@ -51,6 +51,16 @@ class WordMatcherTest {
     }
 
     @Test
+    void doubledLettersStillNeedTwoAndRepeatsStillCount() {
+        WordMatcher matcher = matcher(List.of("*missgeburt"));
+        assertTrue(hit(matcher, "du missgeburt"));
+        assertTrue(hit(matcher, "du mmiiisssssgeeeburrrt"));
+        assertTrue(hit(matcher, "duMissgeburt"));
+        assertFalse(hit(matcher, "du misgeburt"));
+        assertFalse(hit(matcher, "missgeburten"));
+    }
+
+    @Test
     void wholeWordsLeaveScunthorpeAlone() {
         WordMatcher matcher = matcher(List.of("cunt", "ass", "hell", "tit"));
         assertFalse(hit(matcher, "I live in Scunthorpe"));

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 import org.spongepowered.configurate.ConfigurationNode;
 import org.spongepowered.configurate.serialize.Scalars;
 
@@ -45,6 +46,22 @@ public final class KeptNumbers {
             return fallback;
         }
         return value;
+    }
+
+    public static double decimalOrNaN(ConfigurationNode node, double fallback) {
+        if (!written(node)) {
+            return fallback;
+        }
+        Double value = Scalars.DOUBLE.tryDeserialize(node.rawScalar());
+        return value == null || !Double.isFinite(value) ? Double.NaN : value;
+    }
+
+    public static OptionalInt wholeOrEmpty(ConfigurationNode node, int fallback) {
+        if (!written(node)) {
+            return OptionalInt.of(fallback);
+        }
+        Integer value = Scalars.INTEGER.tryDeserialize(node.rawScalar());
+        return value == null ? OptionalInt.empty() : OptionalInt.of(value);
     }
 
     public synchronized void forget(Object... path) {

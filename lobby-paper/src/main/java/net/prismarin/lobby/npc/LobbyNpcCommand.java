@@ -111,7 +111,7 @@ public final class LobbyNpcCommand implements TabExecutor {
         if (!writable(sender)) {
             return;
         }
-        if (npcs.npc(create.id()).isPresent()) {
+        if (npcs.npc(create.id()).isPresent() || npcs.file().taken(create.id())) {
             send(sender, "lobby.npc.exists", Placeholder.unparsed("id", create.id()));
             return;
         }

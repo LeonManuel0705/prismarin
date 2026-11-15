@@ -448,8 +448,13 @@ public final class ParkourFile {
             problems.add(path + " lies outside of the world");
             return Optional.empty();
         }
-        float yaw = (float) node.node("yaw").getDouble(0.0);
-        return Optional.of(new ParkourPoint((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z), yaw));
+        double yaw = KeptNumbers.decimalOrNaN(node.node("yaw"), 0.0);
+        if (Double.isNaN(yaw)) {
+            problems.add(path + ".yaw must be a number");
+            return Optional.empty();
+        }
+        return Optional.of(new ParkourPoint((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z),
+                (float) yaw));
     }
 
     private static double number(ConfigurationNode node) {

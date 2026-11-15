@@ -662,7 +662,7 @@ Written with comments on the first start, missing keys are added on every start.
 | `<rule>.escalation.template` | `chat` for `words`, `spam` otherwise | template from `punishments.yml`, empty for none |
 | `<rule>.escalation.report`, `.report-reason` | `true` for `words` (`chat`) and `links` (`spam`) | automatic report with the counted messages as chat evidence |
 | `words.list` | 29 common German and English insults and slurs | a plain entry matches whole words only, `word*` words that start with it, `*word` words that end with it, `*word*` any word containing it; entries with spaces match words in a row |
-| `words.patterns` | `[]` | regular expressions on the original text, without case |
+| `words.patterns` | `[]` | regular expressions on the original text, without case; `^`, `$` and `\b` see the real start and end of the text; a pattern is stopped for the rest of a text and named once in the log when it runs longer than 50 ms on it, and a lookaround that reads further than 512 characters past a part of a long text only skips that part; on long texts such as books every `.*` costs time for each part, so keep patterns short and anchored to words; from the 17th combining mark in a row patterns see U+20DD, so count marks with `\p{M}` |
 | `words.allowed` | `[]` | words that never count |
 | `caps.percent`, `caps.min-letters` | `70`, `8` | share of capitals; shorter messages such as OK, GG or LOL are never checked |
 | `links.block-ips` | `true` | IPv4 addresses with or without port |

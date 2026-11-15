@@ -212,6 +212,112 @@ class NpcsFileTest {
     }
 
     @Test
+    void anNpcWithAMistypedYawOrPitchIsSkippedAndKeptAsWritten() throws IOException {
+        for (String field : List.of("yaw", "pitch")) {
+            Path file = directory.resolve(NpcsFile.FILE_NAME);
+            Files.writeString(file, """
+                    npcs:
+                      arena:
+                        world: lobby
+                        x: 12
+                        y: 64
+                        z: 3
+                        %s: "90,5"
+                    """.formatted(field), StandardCharsets.UTF_8);
+
+            NpcsFile npcs = NpcsFile.load(file);
+
+            assertTrue(npcs.npc("arena").isEmpty(), field);
+            assertTrue(npcs.taken("ARENA"), field);
+            assertTrue(npcs.warnings().stream().anyMatch(warning -> warning.startsWith("npcs.arena")),
+                    npcs.warnings().toString());
+            assertTrue(Files.readString(file, StandardCharsets.UTF_8).contains("90,5"), field);
+        }
+    }
+
+    @Test
+    void twoValidNpcsWithTheSameIdInOtherLettersStayInTheFileAcrossRestarts() throws IOException {
+        Path file = directory.resolve(NpcsFile.FILE_NAME);
+        Files.writeString(file, """
+                npcs:
+                  Arena:
+                    world: lobby
+                    x: 12
+                    y: 64
+                    z: 3
+                    name: marker-one
+                  arena:
+                    world: lobby
+                    x: 1
+                    y: 64
+                    z: 1
+                    name: marker-two
+                """, StandardCharsets.UTF_8);
+
+        for (int start = 0; start < 3; start++) {
+            NpcsFile npcs = NpcsFile.load(file);
+            npcs.save();
+            assertTrue(npcs.npc("arena").isEmpty(), "start " + start);
+            String content = Files.readString(file, StandardCharsets.UTF_8);
+            assertTrue(content.contains("marker-one") && content.contains("marker-two"), content);
+            assertTrue(content.indexOf("marker-one") < content.indexOf("marker-two"), content);
+        }
+    }
+
+    @Test
+    void anIdWrittenOnceAsANumberAndOnceAsTextLeavesTheFileAlone() throws IOException {
+        Path file = directory.resolve(NpcsFile.FILE_NAME);
+        String written = """
+                npcs:
+                  1:
+                    world: lobby
+                    x: 12
+                    y: 64
+                    z: 3
+                  '1':
+                    world: lobby
+                    x: 1
+                    y: 64
+                    z: 1
+                """;
+        Files.writeString(file, written, StandardCharsets.UTF_8);
+
+        NpcsFile npcs = NpcsFile.load(file);
+
+        assertFalse(npcs.readable());
+        assertEquals(written, Files.readString(file, StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void npcsWhoseIdsDifferOnlyInCaseAreBothKeptAsWritten() throws IOException {
+        Path file = directory.resolve(NpcsFile.FILE_NAME);
+        Files.writeString(file, """
+                npcs:
+                  Arena:
+                    world: lobby
+                    x: 12
+                    y: 64
+                    z: 3
+                    name: first
+                  arena:
+                    world: lobby
+                    x: 1
+                    y: 64
+                    z: 1
+                    yaw: "90,5"
+                    name: second
+                """, StandardCharsets.UTF_8);
+
+        NpcsFile npcs = NpcsFile.load(file);
+        npcs.save();
+
+        assertTrue(npcs.npc("arena").isEmpty());
+        String content = Files.readString(file, StandardCharsets.UTF_8);
+        assertTrue(content.contains("first"), content);
+        assertTrue(content.contains("second"), content);
+    }
+
+    @Test
     void anNpcWhoseCoordinatesAreNoNumbersIsSkippedInsteadOfStandingAtZero() throws IOException {
         Path file = directory.resolve(NpcsFile.FILE_NAME);
         Files.writeString(file, """

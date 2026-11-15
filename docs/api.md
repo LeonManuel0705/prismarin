@@ -693,7 +693,7 @@ prismarin.events().subscribe(ChatFilteredEvent.class, event -> {
 
 | Call | What it does |
 |:---|:---|
-| `check(text)` | runs the content rules (`words`, `links`, `caps` and plugin rules) without player state and without side effects. For signs, books, item names, clan tags |
+| `check(text)` | runs the content rules (`words`, `links`, `caps` and plugin rules) without player state and without side effects. For signs, books, item names, clan tags. Long texts such as whole books are checked completely; call it off the main thread for them, crafted input can take a few hundred milliseconds |
 | `filter(message)` | everything PRISMARIN does with its own chat: every rule including `flood` and `repeat` (counted per player and channel), `ChatFilteredEvent`, the text for the writer, the staff alert, the audit log and the escalation on the proxy. Use it only for messages PRISMARIN does not filter itself, otherwise flood and repeat count twice |
 | `rules()` | ids of the active rules: `flood`, `repeat`, `words`, `links`, `caps`, then plugin rules |
 | `registerRule(rule)`, `unregisterRule(id)` | plugin rules run after the built-in ones and see the text after their replacements. Ids match `[a-z0-9][a-z0-9_-]{0,31}`, built-in ids are refused, a second rule with the same id replaces the first. Operators tune them in `chat-filter.yml` under `custom.<id>` (enabled, action, staff alert, audit, channels, escalation) |

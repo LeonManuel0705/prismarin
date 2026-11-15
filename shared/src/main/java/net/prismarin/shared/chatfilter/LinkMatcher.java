@@ -12,8 +12,8 @@ import java.util.regex.Pattern;
 public final class LinkMatcher {
 
     private static final Pattern OBFUSCATED_DOT = Pattern.compile(
-            "\\s*[(\\[{<]\\s*(?:\\.|dot|punkt)\\s*[)\\]}>]\\s*"
-                    + "|\\s+(?:dot|punkt)\\s+"
+            "(?:\\G|(?<!\\s))\\s*[(\\[{<]\\s*(?:\\.|dot|punkt)\\s*[)\\]}>]\\s*"
+                    + "|(?:\\G|(?<!\\s))\\s+(?:dot|punkt)\\s+"
                     + "|(?<=[a-z0-9])\\s+\\.\\s*(?=[a-z0-9])");
     private static final Pattern DOMAIN = Pattern.compile(
             "(?<![a-z0-9@._-])(https?://)?((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+([a-z]{2,24}))"

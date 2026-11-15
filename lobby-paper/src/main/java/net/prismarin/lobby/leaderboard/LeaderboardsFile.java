@@ -11,9 +11,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import net.prismarin.api.stats.StatKeys;
 import net.prismarin.api.stats.StatPeriod;
 import net.prismarin.lobby.util.KeptNumbers;
+import net.prismarin.lobby.util.YamlKeys;
 import net.prismarin.shared.config.YamlComments;
 import org.spongepowered.configurate.ConfigurateException;
 import org.spongepowered.configurate.ConfigurationNode;
@@ -107,6 +109,12 @@ public final class LeaderboardsFile {
             warnings.add(FILE_NAME + " could not be read and stays as it is until it is fixed: " + problem);
             root = loader(file).createNode();
         }
+        Optional<String> twice = problem.isEmpty() ? YamlKeys.twice(root.node("boards")) : Optional.empty();
+        if (twice.isPresent()) {
+            problem = "the id " + twice.get() + " stands twice, once as a number and once as text";
+            warnings.add(FILE_NAME + " could not be read and stays as it is until it is fixed: " + problem);
+            root = loader(file).createNode();
+        }
         KeptNumbers numbers = new KeptNumbers(warnings);
         ConfigurationNode settings = root.node("display");
         Display display = new Display(settings.node("billboard").getString(Display.DEFAULT.billboard()),
@@ -116,6 +124,7 @@ public final class LeaderboardsFile {
                 numbers.decimal(settings.node("scale"), Display.DEFAULT.scale()));
         Map<String, LeaderboardBoard> boards = new LinkedHashMap<>();
         Map<String, ConfigurationNode> skipped = new LinkedHashMap<>();
+        Map<String, Map.Entry<String, ConfigurationNode>> written = new LinkedHashMap<>();
         for (Map.Entry<Object, ? extends ConfigurationNode> entry : root.node("boards").childrenMap().entrySet()) {
             String id = entry.getKey().toString();
             ConfigurationNode node = entry.getValue();
@@ -132,18 +141,42 @@ public final class LeaderboardsFile {
             double x = coordinate(node.node("x"), 0.0);
             double y = coordinate(node.node("y"), 64.0);
             double z = coordinate(node.node("z"), 0.0);
-            if (Double.isNaN(x) || Double.isNaN(y) || Double.isNaN(z)) {
-                warnings.add("boards." + id + ": x, y and z must be numbers, the board is skipped and stays in "
-                        + FILE_NAME + " as it is");
+            double yaw = KeptNumbers.decimalOrNaN(node.node("yaw"), 0.0);
+            OptionalInt size = KeptNumbers.wholeOrEmpty(node.node("size"), LeaderboardBoard.DEFAULT_SIZE);
+            if (Double.isNaN(x) || Double.isNaN(y) || Double.isNaN(z) || Double.isNaN(yaw) || size.isEmpty()) {
+                warnings.add("boards." + id + ": x, y, z and yaw must be numbers and size a whole number, the board"
+                        + " is skipped and stays in " + FILE_NAME + " as it is");
                 skipped.put(id, original);
                 continue;
             }
-            LeaderboardBoard board = new LeaderboardBoard(id, stat, period.get(),
-                    node.node("size").getInt(LeaderboardBoard.DEFAULT_SIZE), world, x, y, z,
-                    (float) node.node("yaw").getDouble(0.0), node.node("title").getString(""),
-                    node.node("line").getString(""));
+            LeaderboardBoard board = new LeaderboardBoard(id, stat, period.get(), size.getAsInt(), world, x, y, z,
+                    (float) yaw, node.node("title").getString(""), node.node("line").getString(""));
+            if (boards.containsKey(board.id())) {
+                warnings.add("boards." + id + ": the id " + board.id() + " is used twice, the second one is skipped");
+                skipped.put(id, original);
+                continue;
+            }
             boards.put(board.id(), board);
+            written.put(board.id(), Map.entry(id, original));
         }
+        for (String key : List.copyOf(skipped.keySet())) {
+            if (key.equals(key.toLowerCase(Locale.ROOT)) && boards.containsKey(key)) {
+                boards.remove(key);
+                Map.Entry<String, ConfigurationNode> twin = written.get(key);
+                skipped.put(twin.getKey(), twin.getValue());
+                warnings.add("boards." + twin.getKey() + ": another board in the file has the same id in other"
+                        + " letters, both are skipped and stay in the file until one is renamed");
+            }
+        }
+        List<String> order = root.node("boards").childrenMap().keySet().stream().map(Object::toString).toList();
+        Map<String, ConfigurationNode> ordered = new LinkedHashMap<>();
+        for (String key : order) {
+            if (skipped.containsKey(key)) {
+                ordered.put(key, skipped.get(key));
+            }
+        }
+        skipped.clear();
+        skipped.putAll(ordered);
         int refresh = Math.clamp(numbers.whole(root.node("refresh-seconds"), DEFAULT_REFRESH_SECONDS), 5, 3_600);
         LeaderboardsFile loaded = new LeaderboardsFile(file, refresh, display, boards, skipped, numbers, warnings,
                 problem);
@@ -179,6 +212,15 @@ public final class LeaderboardsFile {
 
     public Optional<LeaderboardBoard> board(String id) {
         return id == null ? Optional.empty() : Optional.ofNullable(boards.get(id.toLowerCase(Locale.ROOT)));
+    }
+
+    public synchronized boolean taken(String id) {
+        if (id == null) {
+            return false;
+        }
+        String normalized = id.toLowerCase(Locale.ROOT);
+        return boards.containsKey(normalized) || skipped.keySet().stream()
+                .anyMatch(key -> key.toLowerCase(Locale.ROOT).equals(normalized));
     }
 
     public synchronized void put(LeaderboardBoard board) {

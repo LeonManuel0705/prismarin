@@ -118,7 +118,7 @@ public final class LeaderboardCommand implements TabExecutor {
         if (!writable(sender)) {
             return;
         }
-        if (displays.file().board(create.id()).isPresent()) {
+        if (displays.file().taken(create.id())) {
             send(sender, "lobby.leaderboard.exists", Placeholder.unparsed("id", create.id()));
             return;
         }

@@ -16,6 +16,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import net.prismarin.shared.moderation.Durations;
 
 public final class ApiJson {
 
@@ -112,7 +113,7 @@ public final class ApiJson {
 
         @Override
         public void write(JsonWriter out, Duration value) throws IOException {
-            out.value(value.toMillis());
+            out.value(Durations.millis(value));
         }
 
         @Override

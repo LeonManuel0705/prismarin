@@ -309,8 +309,13 @@ public final class JumpPadsFile {
             warnings.add(path + " lies outside of the world");
             return Optional.empty();
         }
+        double yaw = KeptNumbers.decimalOrNaN(node.node("yaw"), 0.0);
+        if (Double.isNaN(yaw)) {
+            warnings.add(path + ".yaw must be a number");
+            return Optional.empty();
+        }
         return Optional.of(new JumpPad(id, world, (int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z),
-                (float) node.node("yaw").getDouble(0.0), style(node, path, defaults, warnings)));
+                (float) yaw, style(node, path, defaults, warnings)));
     }
 
     private static JumpPadStyle style(ConfigurationNode node, String path, JumpPadStyle fallback,

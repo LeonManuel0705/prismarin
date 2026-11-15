@@ -304,7 +304,7 @@ Aliases `/leaderboards` and `/lb`. Ids match `[a-z0-9][a-z0-9-]{0,31}`. The play
 | `display.shadow`, `display.line-width`, `display.scale` | `true`, `250`, `1.0` | text shadow, wrap width in pixels, size |
 | `boards.<id>` | written by the command | `stat`, `period`, `size`, `world`, `x`, `y`, `z`, `yaw`, `title`, `line` |
 
-Broken boards, also boards whose `x`, `y` or `z` is no number, are skipped with a warning and stay in the file as they are. A setting that is no number, such as `refresh-seconds: 10s`, is logged and the default is used, while the file keeps what is written. A file that cannot be read is left alone, and the commands refuse to change boards until it is fixed and the server restarts. The file is saved off the main thread. Classes: `leaderboard/LeaderboardDisplays`, `LeaderboardsFile`, `LeaderboardBoard`, `LeaderboardArguments`, `LeaderboardCommand`. Tests: `LeaderboardsFileTest`, `LeaderboardArgumentsTest`.
+Broken boards, also boards whose `x`, `y`, `z` or `yaw` is no number or whose `size` is no whole number, are skipped with a warning and stay in the file as they are, and `/leaderboard create` refuses their id until they are fixed. A setting that is no number, such as `refresh-seconds: 10s`, is logged and the default is used, while the file keeps what is written. A file that cannot be read is left alone, and the commands refuse to change boards until it is fixed and the server restarts. The file is saved off the main thread. Classes: `leaderboard/LeaderboardDisplays`, `LeaderboardsFile`, `LeaderboardBoard`, `LeaderboardArguments`, `LeaderboardCommand`. Tests: `LeaderboardsFileTest`, `LeaderboardArgumentsTest`.
 
 ## NPCs
 
@@ -396,7 +396,7 @@ npcs:
         - "message: &7Two teams of four, protect your bed."
 ```
 
-A player name in `skin.player` without `value` is looked up after the next start or `/lobbynpc reload` and written into the file. Broken NPCs are skipped with a warning and stay in the file, as do actions that cannot be read. A setting that is no number, such as `refresh-seconds: 10s`, is logged and the default is used, while the file keeps what is written. While `npcs.yml` cannot be read at all, also after a `/lobbynpc reload`, its NPCs are not shown, nothing is written and the commands say so until the file is fixed and reloaded. The file is saved off the main thread.
+A player name in `skin.player` without `value` is looked up after the next start or `/lobbynpc reload` and written into the file. Broken NPCs, also NPCs whose `x`, `y`, `z`, `yaw` or `pitch` is no number, are skipped with a warning and stay in the file, as do actions that cannot be read, and `/lobbynpc create` refuses their id until they are fixed. A setting that is no number, such as `refresh-seconds: 10s`, is logged and the default is used, while the file keeps what is written. While `npcs.yml` cannot be read at all, also after a `/lobbynpc reload`, its NPCs are not shown, nothing is written and the commands say so until the file is fixed and reloaded. The file is saved off the main thread.
 
 ### Next to Citizens or FancyNpcs
 
@@ -499,7 +499,7 @@ With `hologram: true` (the default for new courses) a `TextDisplay` shows the co
 
 ### `parkour.yml`
 
-Written on the first start and by every command, saved off the main thread. A course with a mistake is skipped with a warning and stays in the file as it is. A setting that is no number, such as `timer-ticks` or an item `slot`, is logged and the default is used, while the file keeps what is written. A file that cannot be read is left alone, no course runs and the commands that change courses refuse until it is fixed and reloaded.
+Written on the first start and by every command, saved off the main thread. A course with a mistake, also a plate whose `yaw` is no number, is skipped with a warning and stays in the file as it is. A setting that is no number, such as `timer-ticks` or an item `slot`, is logged and the default is used, while the file keeps what is written. A file that cannot be read is left alone, no course runs and the commands that change courses refuse until it is fixed and reloaded.
 
 ```yaml
 timer-ticks: 4
@@ -672,7 +672,7 @@ pads:
 | `combinations.<id>` | `slime`, off | `enabled`, `plate` (a pressure plate material), `block` (the block under it), `power`, `height`, `sound`, `particle` |
 | `pads.<id>` | written by the command | `world`, `x`, `y`, `z` (the plate), `yaw` (launch direction), `power`, `height`, `sound`, `particle` |
 
-Mistakes are logged and replaced by the default; a `cooldown-millis` or `fall-protection-seconds` that is no number keeps what is written in the file, a pad without position stays in the file as it is and is skipped, an unreadable file is left alone until it is fixed and reloaded. Texts under `lobby.jump-pad.*`.
+Mistakes are logged and replaced by the default; a `cooldown-millis` or `fall-protection-seconds` that is no number keeps what is written in the file, a pad without position or with a `yaw` that is no number stays in the file as it is and is skipped, an unreadable file is left alone until it is fixed and reloaded. Texts under `lobby.jump-pad.*`.
 
 Classes: `jumppad/JumpPads` (listener, launch, fall protection), `JumpPadCommand`, and the pure `JumpPadsFile`, `JumpPad`, `JumpPadCombination`, `JumpPadStyle`, `JumpPadIndex`, `JumpPadMath` (direction from the yaw, speed limits), `JumpPadCooldowns`, `ParticleSpec`, `JumpPadArguments`. Tests: `JumpPadMathTest` (vector math, cooldown, fall protection, particles), `JumpPadsFileTest`, `JumpPadArgumentsTest`.
 

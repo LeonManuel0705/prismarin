@@ -3,6 +3,7 @@ package net.prismarin.velocity.admin;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.time.Duration;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -49,6 +50,15 @@ class EscalationTest {
         assertEquals(PunishmentKind.BAN, outcome.step().kind());
         history.add(entry("hacking", NOW - 3 * DAY, false, ""));
         assertEquals(2, Escalation.next(hacking, history, NOW, false).stepIndex());
+    }
+
+    @Test
+    void aForgetTimeTooLongForMillisecondsKeepsEveryOffence() {
+        PunishmentTemplate forever = new PunishmentTemplate("hacking", Map.of("en", "Hacking"), "", "",
+                List.of(new PunishmentTemplate.Step(PunishmentType.BAN, ChronoUnit.FOREVER.getDuration())),
+                ChronoUnit.FOREVER.getDuration());
+        List<Punishment> history = List.of(entry("hacking", NOW - 900 * DAY, false, ""));
+        assertEquals(1, Escalation.previousOffences(forever, history, NOW, false));
     }
 
     @Test

@@ -3,10 +3,12 @@ package net.prismarin.shared.chatfilter;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.BufferedReader;
 import java.io.StringReader;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -86,7 +88,7 @@ class ChatFilterEngineTest {
     }
 
     @Test
-    void longTextsKeepEveryCharacterWhenAPartIsSoftened() {
+    void longTextsKeepEveryCharacterWhenSoftened() {
         String text = "HELLO EVERYONE HOW ARE YOU ".repeat(60);
         ChatFilterResult result = engine("").check(text);
         assertEquals(text.length(), result.text().length());
@@ -94,14 +96,118 @@ class ChatFilterEngineTest {
     }
 
     @Test
-    void longTextsAreCutIntoPartsAtSpacesWithoutLosingAnything() {
-        String text = "word ".repeat(700);
-        List<String> parts = ChatFilterEngine.parts(text);
-        assertEquals(text, String.join("", parts));
-        assertTrue(parts.stream().allMatch(part -> part.length() <= 1_024));
-        assertTrue(parts.stream().limit(parts.size() - 1).allMatch(part -> part.endsWith(" ")));
-        String solid = "x".repeat(3_000);
-        assertEquals(solid, String.join("", ChatFilterEngine.parts(solid)));
+    void longRunsOfSpacesOrLettersAreCheckedQuickly() {
+        ChatFilterEngine engine = engine("");
+        String book = "Hi" + ("\n" + " ".repeat(1_024)).repeat(100);
+        String letters = "h".repeat(32_768);
+        String doubled = ("m".repeat(341) + "i" + "s".repeat(681) + "\n").repeat(100);
+        String singles = "a ".repeat(51_200);
+        String spaced = "h u r e n s o h n x ".repeat(5_000);
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
+            assertTrue(engine.check(book).clean());
+            engine.check(letters);
+            engine.check(doubled);
+            engine.check(singles);
+            assertTrue(engine.check(spaced).blocked());
+        });
+    }
+
+    @Test
+    void aSlowPatternOfTheOperatorIsStoppedInsteadOfHoldingTheThread() {
+        ChatFilterEngine engine = engine("words:\n  patterns:\n    - 'd.*i.*s.*c.*o.*r.*d\\.gg'\n");
+        String text = "discor".repeat(150);
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> engine.check(text));
+    }
+
+    @Test
+    void slowOrFarLookingPatternsCannotHoldTheThreadOnABook() {
+        ChatFilterEngine engine = engine("words:\n  patterns:\n    - 'd.*i.*s.*c.*o.*r.*d\\.gg'\n"
+                + "    - 'free(?=.*vbucks)'\n    - 'discord(?=(?:\\s|\\.)*gg)'\n");
+        String book = ("discor".repeat(14) + " " + "discor".repeat(42) + " ").repeat(300);
+        String free = "free ".repeat(20_480);
+        String spaces = "discord" + " ".repeat(100_000) + "gg";
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
+            engine.check(book);
+            engine.check(free);
+            engine.check(spaces);
+        });
+    }
+
+    @Test
+    void manyNormalPatternsAllRunOnABook() {
+        StringBuilder yaml = new StringBuilder("words:\n  patterns:\n");
+        for (int index = 0; index < 60; index++) {
+            yaml.append("    - '\\bspamword").append(index).append("\\b'\n");
+        }
+        ChatFilterEngine engine = engine(yaml.toString());
+        String book = "a quiet book page with some words ".repeat(3_000) + "spamword59";
+        assertFalse(engine.check(book).clean());
+    }
+
+    @Test
+    void combiningMarksCannotSwitchAPatternOffForTheRestOfABook() {
+        ChatFilterEngine engine = engine("words:\n  patterns:\n    - '\\bfreevbucks\\b'\n");
+        String page = "a" + "\u0301".repeat(3_000);
+        String text = page + "\n" + "a normal page of words ".repeat(900) + "freevbucks here";
+        assertFalse(engine.check(text).clean());
+    }
+
+    @Test
+    void anchorsOfOperatorPatternsOnlyMatchTheRealEndsOfALongText() {
+        ChatFilterEngine engine = engine("words:\n  patterns:\n    - 'discord$'\n    - '^sell'\n");
+        for (int filler = 700; filler <= 1_400; filler += 13) {
+            String text = "a ".repeat(filler) + "join our discord and sell nothing " + "b ".repeat(600);
+            assertTrue(engine.check(text).clean(), "filler " + filler);
+        }
+        assertFalse(engine.check("b ".repeat(800) + "join our discord").clean());
+    }
+
+    @Test
+    void wordsBeforeALongRunOfSpacesAreNeverCut() {
+        ChatFilterEngine engine = engine("");
+        for (int filler = 500; filler <= 1_500; filler += 11) {
+            String text = "a ".repeat(filler) + "Greetings from Scunthorpe" + " ".repeat(260) + "the end " + "c ".repeat(400);
+            assertFalse(engine.check(text).blocked(), "filler " + filler);
+        }
+    }
+
+    @Test
+    void windowsCoverTheTextOverlapAndStartAtWords() {
+        String text = "word and more words to fill a page ".repeat(120);
+        List<int[]> windows = ChatFilterEngine.windows(text);
+        assertEquals(0, windows.getFirst()[0]);
+        assertEquals(text.length(), windows.getLast()[1]);
+        for (int index = 0; index < windows.size(); index++) {
+            int[] window = windows.get(index);
+            assertTrue(window[1] - window[0] <= 1_024);
+            if (index > 0) {
+                int[] previous = windows.get(index - 1);
+                assertTrue(previous[1] - window[0] >= 256, "overlap " + (previous[1] - window[0]));
+                assertEquals(' ', text.charAt(window[0] - 1));
+            }
+        }
+    }
+
+    @Test
+    void phrasesSpacedWordsAndHiddenLinksAreFoundAtEveryPositionOfALongText() {
+        ChatFilterEngine engine = engine("");
+        for (String hit : List.of("kill yourself", "s p a s t", "coolserver dot de")) {
+            for (int filler = 990; filler <= 1_040; filler += 3) {
+                String text = "a".repeat(filler) + " " + hit + " and more words after it";
+                assertFalse(engine.check(text).clean(), hit + " after " + filler + " characters");
+            }
+        }
+    }
+
+    @Test
+    void styledCapitalLettersAreFoldedLikeNormalOnes() {
+        ChatFilterEngine engine = engine("");
+        for (String text : List.of("du \uD835\uDC07\uD835\uDC14\uD835\uDC11\uD835\uDC04\uD835\uDC0D"
+                + "\uD835\uDC12\uD835\uDC0E\uD835\uDC07\uD835\uDC0D", "\uD835\uDC0A\uD835\uDC18\uD835\uDC12",
+                "du \uD83C\uDD37\uD83C\uDD44\uD83C\uDD41\uD83C\uDD34\uD83C\uDD3D\uD83C\uDD42\uD83C\uDD3E"
+                        + "\uD83C\uDD37\uD83C\uDD3D")) {
+            assertTrue(engine.check(text).blocked(), text);
+        }
     }
 
     @Test

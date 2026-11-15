@@ -4,7 +4,9 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.IntPredicate;
+import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
@@ -12,6 +14,10 @@ import java.util.regex.PatternSyntaxException;
 public final class WordMatcher {
 
     private static final int MAX_JOINED = 24;
+    private static final long PATTERN_BUDGET_NANOS = 50_000_000L;
+    private static final Logger LOGGER = Logger.getLogger(WordMatcher.class.getName());
+    private static final Set<String> SLOW = ConcurrentHashMap.newKeySet();
+    private static final Set<String> FAR = ConcurrentHashMap.newKeySet();
 
     enum Kind {
         WORD,
@@ -23,10 +29,10 @@ public final class WordMatcher {
     record Token(int start, int end) {
     }
 
-    private record Entry(String source, Kind kind, Pattern pattern, int length) {
+    private record Entry(String source, Kind kind, Pattern pattern, int length, char first, char last) {
 
         boolean matches(String canonical) {
-            if (canonical.length() < length) {
+            if (canonical.length() < length || !possible(canonical)) {
                 return false;
             }
             Matcher matcher = pattern.matcher(canonical);
@@ -34,6 +40,14 @@ public final class WordMatcher {
                 case WORD -> matcher.matches();
                 case PREFIX -> matcher.lookingAt();
                 case SUFFIX, CONTAINS -> matcher.find();
+            };
+        }
+
+        private boolean possible(String canonical) {
+            return switch (kind) {
+                case WORD, PREFIX -> canonical.charAt(0) == first;
+                case SUFFIX -> canonical.charAt(canonical.length() - 1) == last;
+                case CONTAINS -> canonical.indexOf(first) >= 0;
             };
         }
     }
@@ -104,6 +118,61 @@ public final class WordMatcher {
     }
 
     public List<Span> find(String text) {
+        return find(text, List.of(new int[] {0, text.length()}));
+    }
+
+    public List<Span> find(String whole, List<int[]> windows) {
+        List<Span> found = new ArrayList<>();
+        for (int[] window : windows) {
+            tokens(whole, window[0], window[1], found);
+        }
+        if (!patterns.isEmpty()) {
+            String view = Budget.view(whole);
+            for (Pattern pattern : patterns) {
+                scan(view, windows, pattern, System.nanoTime() + PATTERN_BUDGET_NANOS, found);
+            }
+        }
+        return found;
+    }
+
+    private static void scan(String view, List<int[]> windows, Pattern pattern, long deadline, List<Span> found) {
+        Budget budget = new Budget(view, deadline);
+        try {
+            for (int[] window : windows) {
+                budget.limit(window[0] - Budget.MARGIN, window[1] + Budget.MARGIN);
+                Matcher matcher = pattern.matcher(budget);
+                matcher.region(window[0], window[1]).useTransparentBounds(true).useAnchoringBounds(false);
+                try {
+                    while (matcher.find()) {
+                        if (matcher.end() > matcher.start()) {
+                            found.add(new Span(matcher.start(), matcher.end(), pattern.pattern()));
+                        }
+                    }
+                } catch (Budget.OutOfReach e) {
+                    if (FAR.add(pattern.pattern())) {
+                        LOGGER.warning("chat-filter.yml: words.patterns '" + pattern.pattern() + "' looks further"
+                                + " than " + Budget.MARGIN + " characters around a part of a long text, it skips"
+                                + " the parts where it does. Keep lookarounds short.");
+                    }
+                }
+            }
+        } catch (Budget.Exceeded e) {
+            if (SLOW.add(pattern.pattern())) {
+                LOGGER.warning("chat-filter.yml: words.patterns '" + pattern.pattern() + "' needed more than "
+                        + PATTERN_BUDGET_NANOS / 1_000_000L + " ms on a text and was stopped for the rest of it."
+                        + " On long texts such as books every .* or \\w+ followed by more pattern costs time for"
+                        + " each part, so keep patterns short and anchored to words.");
+            }
+        } catch (StackOverflowError e) {
+            if (SLOW.add(pattern.pattern())) {
+                LOGGER.warning("chat-filter.yml: words.patterns '" + pattern.pattern() + "' ran too deep on a text"
+                        + " and was stopped for the rest of it. Avoid repeated groups such as (?:a|b)*.");
+            }
+        }
+    }
+
+    private void tokens(String whole, int from, int to, List<Span> found) {
+        String text = whole.substring(from, to);
         List<Span> spans = new ArrayList<>();
         List<Token> spaced = split(text, Character::isWhitespace);
         List<Token> parts = split(text, c -> Character.isWhitespace(c)
@@ -121,15 +190,89 @@ public final class WordMatcher {
         }
         joined(text, spaced, spans);
         phrases(text, parts, spans);
-        for (Pattern pattern : patterns) {
-            Matcher matcher = pattern.matcher(text);
-            while (matcher.find()) {
-                if (matcher.end() > matcher.start()) {
-                    spans.add(new Span(matcher.start(), matcher.end(), pattern.pattern()));
+        for (Span span : spans) {
+            found.add(new Span(span.start() + from, span.end() + from, span.detail()));
+        }
+    }
+
+    static final class Budget implements CharSequence {
+
+        static final int MARGIN = 512;
+        static final int MARKS = 16;
+
+        private final CharSequence text;
+        private final long deadline;
+        private int reads;
+        private int low;
+        private int high = Integer.MAX_VALUE;
+
+        Budget(CharSequence text, long deadline) {
+            this.text = text;
+            this.deadline = deadline;
+        }
+
+        @Override
+        public int length() {
+            return text.length();
+        }
+
+        void limit(int from, int to) {
+            low = from;
+            high = to;
+        }
+
+        static String view(String text) {
+            StringBuilder view = null;
+            int run = 0;
+            for (int index = 0; index < text.length(); index++) {
+                if (Character.getType(text.charAt(index)) != Character.NON_SPACING_MARK) {
+                    run = 0;
+                    continue;
+                }
+                if (++run > MARKS) {
+                    if (view == null) {
+                        view = new StringBuilder(text);
+                    }
+                    view.setCharAt(index, '\u20DD');
                 }
             }
+            return view == null ? text : view.toString();
         }
-        return spans;
+
+        @Override
+        public char charAt(int index) {
+            if (index < low || index >= high) {
+                throw new OutOfReach();
+            }
+            if ((++reads & 0x3FF) == 0 && System.nanoTime() > deadline) {
+                throw new Exceeded();
+            }
+            return text.charAt(index);
+        }
+
+        @Override
+        public CharSequence subSequence(int start, int end) {
+            return new Budget(text.subSequence(start, end), deadline);
+        }
+
+        @Override
+        public String toString() {
+            return text.toString();
+        }
+
+        static final class Exceeded extends RuntimeException {
+
+            Exceeded() {
+                super(null, null, false, false);
+            }
+        }
+
+        static final class OutOfReach extends RuntimeException {
+
+            OutOfReach() {
+                super(null, null, false, false);
+            }
+        }
     }
 
     private void single(String text, Token token, List<Span> spans) {
@@ -217,15 +360,28 @@ public final class WordMatcher {
     }
 
     private static Entry entry(String source, String canonical, Kind kind) {
-        return new Entry(source, kind, pattern(canonical, kind), canonical.length());
+        return new Entry(source, kind, pattern(canonical, kind), canonical.length(), canonical.charAt(0),
+                canonical.charAt(canonical.length() - 1));
     }
 
     static Pattern pattern(String canonical, Kind kind) {
         StringBuilder body = new StringBuilder();
-        canonical.codePoints().forEach(codePoint -> body.append(Character.isLetter(codePoint)
-                ? Character.toString(codePoint) : Pattern.quote(Character.toString(codePoint))).append('+'));
-        String regex = kind == Kind.SUFFIX ? "(?:" + body + ")$" : body.toString();
+        int[] codePoints = canonical.codePoints().toArray();
+        for (int index = 0; index < codePoints.length; index++) {
+            int count = 1;
+            while (index + 1 < codePoints.length && codePoints[index + 1] == codePoints[index]) {
+                count++;
+                index++;
+            }
+            body.append(literal(codePoints[index])).append(count == 1 ? "++" : "{" + count + ",}+");
+        }
+        String first = codePoints.length == 0 ? "" : "(?<!" + literal(codePoints[0]) + ")";
+        String regex = kind == Kind.SUFFIX ? first + "(?:" + body + ")$" : first + body;
         return Pattern.compile(regex);
+    }
+
+    private static String literal(int codePoint) {
+        return Character.isLetter(codePoint) ? Character.toString(codePoint) : Pattern.quote(Character.toString(codePoint));
     }
 
     private static String slice(String text, Token token) {

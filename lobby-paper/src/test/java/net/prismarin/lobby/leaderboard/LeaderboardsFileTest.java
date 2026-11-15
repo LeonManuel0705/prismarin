@@ -136,6 +136,120 @@ class LeaderboardsFileTest {
     }
 
     @Test
+    void aBoardWithAMistypedSizeOrYawIsSkippedAndKeptAsWritten() throws IOException {
+        for (String field : List.of("size: \"1O\"", "yaw: \"90,5\"")) {
+            Path file = directory.resolve(LeaderboardsFile.FILE_NAME);
+            Files.writeString(file, """
+                    boards:
+                      wins:
+                        stat: votes
+                        world: lobby
+                        x: 12
+                        y: 64
+                        z: 3
+                        %s
+                    """.formatted(field), StandardCharsets.UTF_8);
+
+            LeaderboardsFile boards = LeaderboardsFile.load(file);
+
+            assertTrue(boards.board("wins").isEmpty(), field);
+            assertTrue(boards.taken("wins"), field);
+            assertTrue(boards.warnings().stream().anyMatch(warning -> warning.startsWith("boards.wins")),
+                    boards.warnings().toString());
+            String content = Files.readString(file, StandardCharsets.UTF_8);
+            assertTrue(content.contains(field.substring(field.indexOf('"') + 1, field.lastIndexOf('"'))), content);
+        }
+    }
+
+    @Test
+    void twoValidBoardsWithTheSameIdInOtherLettersStayInTheFileAcrossRestarts() throws IOException {
+        Path file = directory.resolve(LeaderboardsFile.FILE_NAME);
+        Files.writeString(file, """
+                boards:
+                  Wins:
+                    stat: votes
+                    world: lobby
+                    x: 12
+                    y: 64
+                    z: 3
+                    title: marker-one
+                  wins:
+                    stat: votes
+                    world: lobby
+                    x: 1
+                    y: 64
+                    z: 1
+                    title: marker-two
+                """, StandardCharsets.UTF_8);
+
+        for (int start = 0; start < 3; start++) {
+            LeaderboardsFile boards = LeaderboardsFile.load(file);
+            boards.save();
+            assertTrue(boards.board("wins").isEmpty(), "start " + start);
+            String content = Files.readString(file, StandardCharsets.UTF_8);
+            assertTrue(content.contains("marker-one") && content.contains("marker-two"), content);
+            assertTrue(content.indexOf("marker-one") < content.indexOf("marker-two"), content);
+        }
+    }
+
+    @Test
+    void anIdWrittenOnceAsANumberAndOnceAsTextLeavesTheFileAlone() throws IOException {
+        Path file = directory.resolve(LeaderboardsFile.FILE_NAME);
+        String written = """
+                boards:
+                  1:
+                    stat: votes
+                    world: lobby
+                    x: 12
+                    y: 64
+                    z: 3
+                  '1':
+                    stat: votes
+                    world: lobby
+                    x: 1
+                    y: 64
+                    z: 1
+                """;
+        Files.writeString(file, written, StandardCharsets.UTF_8);
+
+        LeaderboardsFile boards = LeaderboardsFile.load(file);
+
+        assertFalse(boards.readable());
+        assertEquals(written, Files.readString(file, StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void boardsWhoseIdsDifferOnlyInCaseAreBothKeptAsWritten() throws IOException {
+        Path file = directory.resolve(LeaderboardsFile.FILE_NAME);
+        Files.writeString(file, """
+                boards:
+                  Wins:
+                    stat: votes
+                    world: lobby
+                    x: 12
+                    y: 64
+                    z: 3
+                    title: first
+                  wins:
+                    stat: votes
+                    world: lobby
+                    x: 1
+                    y: 64
+                    z: 1
+                    size: "1O"
+                    title: second
+                """, StandardCharsets.UTF_8);
+
+        LeaderboardsFile boards = LeaderboardsFile.load(file);
+        boards.save();
+
+        assertTrue(boards.board("wins").isEmpty());
+        String content = Files.readString(file, StandardCharsets.UTF_8);
+        assertTrue(content.contains("first"), content);
+        assertTrue(content.contains("second"), content);
+    }
+
+    @Test
     void aBoardWhoseCoordinatesAreNoNumbersIsSkippedInsteadOfStandingAtZero() throws IOException {
         Path file = directory.resolve(LeaderboardsFile.FILE_NAME);
         Files.writeString(file, """

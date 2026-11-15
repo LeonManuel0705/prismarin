@@ -17,6 +17,7 @@ import net.prismarin.lobby.api.LobbyNpc;
 import net.prismarin.lobby.api.LobbyNpcClick;
 import net.prismarin.lobby.leaderboard.LeaderboardsFile;
 import net.prismarin.lobby.util.KeptNumbers;
+import net.prismarin.lobby.util.YamlKeys;
 import net.prismarin.shared.config.YamlComments;
 import net.prismarin.shared.skin.SkinTextures;
 import org.spongepowered.configurate.ConfigurateException;
@@ -100,10 +101,17 @@ public final class NpcsFile {
             warnings.add(FILE_NAME + " could not be read and stays as it is until it is fixed: " + problem);
             root = loader.createNode();
         }
+        Optional<String> twice = problem.isEmpty() ? YamlKeys.twice(root.node("npcs")) : Optional.empty();
+        if (twice.isPresent()) {
+            problem = "the id " + twice.get() + " stands twice, once as a number and once as text";
+            warnings.add(FILE_NAME + " could not be read and stays as it is until it is fixed: " + problem);
+            root = loader.createNode();
+        }
         KeptNumbers numbers = new KeptNumbers(warnings);
         Settings settings = settings(root, numbers, warnings);
         Map<String, LobbyNpc> npcs = new LinkedHashMap<>();
         Map<String, ConfigurationNode> skipped = new LinkedHashMap<>();
+        Map<String, Map.Entry<String, ConfigurationNode>> written = new LinkedHashMap<>();
         for (Map.Entry<Object, ? extends ConfigurationNode> entry : root.node("npcs").childrenMap().entrySet()) {
             String id = entry.getKey().toString();
             ConfigurationNode original = entry.getValue().copy();
@@ -115,8 +123,27 @@ public final class NpcsFile {
                 skipped.put(id, original);
             } else {
                 npcs.put(npc.get().id(), npc.get());
+                written.put(npc.get().id(), Map.entry(id, original));
             }
         }
+        for (String key : List.copyOf(skipped.keySet())) {
+            if (key.equals(key.toLowerCase(Locale.ROOT)) && npcs.containsKey(key)) {
+                npcs.remove(key);
+                Map.Entry<String, ConfigurationNode> twin = written.get(key);
+                skipped.put(twin.getKey(), twin.getValue());
+                warnings.add("npcs." + twin.getKey() + ": another NPC in the file has the same id in other letters,"
+                        + " both are skipped and stay in the file until one is renamed");
+            }
+        }
+        List<String> order = root.node("npcs").childrenMap().keySet().stream().map(Object::toString).toList();
+        Map<String, ConfigurationNode> ordered = new LinkedHashMap<>();
+        for (String key : order) {
+            if (skipped.containsKey(key)) {
+                ordered.put(key, skipped.get(key));
+            }
+        }
+        skipped.clear();
+        skipped.putAll(ordered);
         NpcsFile loaded = new NpcsFile(file, settings, npcs, skipped, numbers, warnings, problem);
         if (loaded.readable()) {
             loaded.save();
@@ -146,6 +173,15 @@ public final class NpcsFile {
 
     public Optional<LobbyNpc> npc(String id) {
         return id == null ? Optional.empty() : Optional.ofNullable(npcs.get(id.toLowerCase(Locale.ROOT)));
+    }
+
+    public synchronized boolean taken(String id) {
+        if (id == null) {
+            return false;
+        }
+        String normalized = id.toLowerCase(Locale.ROOT);
+        return npcs.containsKey(normalized) || skipped.keySet().stream()
+                .anyMatch(key -> key.toLowerCase(Locale.ROOT).equals(normalized));
     }
 
     public synchronized void put(LobbyNpc npc) {
@@ -268,10 +304,16 @@ public final class NpcsFile {
             warnings.add(path + ".pose: '" + pose + "' is unknown, use standing, crouching, swimming, fall_flying "
                     + "or sleeping");
         }
+        double yaw = KeptNumbers.decimalOrNaN(node.node("yaw"), 0.0);
+        double pitch = KeptNumbers.decimalOrNaN(node.node("pitch"), 0.0);
+        if (Double.isNaN(yaw) || Double.isNaN(pitch)) {
+            warnings.add(path + ": yaw and pitch must be numbers; it is skipped and stays in the file");
+            return Optional.empty();
+        }
         try {
             LobbyNpc.Position position = new LobbyNpc.Position(world, node.node("x").getDouble(Double.NaN),
                     node.node("y").getDouble(Double.NaN), node.node("z").getDouble(Double.NaN),
-                    (float) node.node("yaw").getDouble(0.0), (float) node.node("pitch").getDouble(0.0));
+                    (float) yaw, (float) pitch);
             return Optional.of(new LobbyNpc(id, position, group, node.node("name").getString(""),
                     skin(node.node("skin"), path, warnings), entity, pose,
                     node.node("look-at-players").getBoolean(true), equipment(node.node("equipment"), path, warnings),
