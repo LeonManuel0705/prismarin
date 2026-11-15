@@ -122,6 +122,7 @@ public final class ParkourFile {
         for (Map.Entry<Object, ? extends ConfigurationNode> entry : root.node("courses").childrenMap().entrySet()) {
             String key = entry.getKey().toString();
             ConfigurationNode node = entry.getValue();
+            ConfigurationNode original = node.copy();
             Optional<ParkourCourse> course = course(key, node, warnings);
             if (course.isEmpty() || courses.containsKey(course.get().id())) {
                 if (course.isPresent()) {
@@ -129,11 +130,11 @@ public final class ParkourFile {
                 }
                 warnings.add("courses." + key + " is skipped until it is fixed, it stays in " + FILE_NAME
                         + " as it is");
-                skipped.put(key, node.copy());
+                skipped.put(key, original);
                 continue;
             }
             courses.put(course.get().id(), course.get());
-            ConfigurationNode reward = node.node("rewards");
+            ConfigurationNode reward = original.node("rewards");
             if (!reward.virtual()) {
                 rewards.put(course.get().id(), reward.copy());
             }

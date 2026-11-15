@@ -15,12 +15,12 @@ import net.prismarin.api.economy.Currency;
 import net.prismarin.api.locale.LocaleService;
 import net.prismarin.api.profile.PlayerProfile;
 import net.prismarin.api.profile.ProfileService;
+import net.prismarin.api.server.ServerDirectory;
 import net.prismarin.core.api.SidebarProvider;
 import net.prismarin.core.locale.PlayerLocales;
 import net.prismarin.core.rank.RankFormatProvider;
 import net.prismarin.core.scoreboard.AnimatedTitle;
 import net.prismarin.core.vanish.VanishService;
-import net.prismarin.lobby.LobbyPlugin;
 import net.prismarin.lobby.util.CurrencyDisplay;
 import net.prismarin.lobby.util.XpProgressBar;
 import net.prismarin.shared.config.CoreConfig;
@@ -34,7 +34,6 @@ public final class LobbySidebarProvider implements SidebarProvider {
     private static final int BAR_SEGMENTS = 8;
     private static final long BASE_XP_REQUIREMENT = 500L;
 
-    private final LobbyPlugin plugin;
     private final LocaleService locale;
     private final ProfileService profiles;
     private final RankFormatProvider ranks;
@@ -44,12 +43,13 @@ public final class LobbySidebarProvider implements SidebarProvider {
     private final CurrencyDisplay currencies;
     private final boolean levels;
     private final VanishService vanish;
+    private final ServerDirectory directory;
+    private final String serverId;
 
     @Inject
-    public LobbySidebarProvider(LobbyPlugin plugin, LocaleService locale, ProfileService profiles,
-                                RankFormatProvider ranks, MiniMessage miniMessage, Branding branding,
-                                CurrencyDisplay currencies, CoreConfig config, VanishService vanish) {
-        this.plugin = plugin;
+    public LobbySidebarProvider(LocaleService locale, ProfileService profiles, RankFormatProvider ranks,
+                                MiniMessage miniMessage, Branding branding, CurrencyDisplay currencies,
+                                CoreConfig config, VanishService vanish, ServerDirectory directory) {
         this.locale = locale;
         this.profiles = profiles;
         this.ranks = ranks;
@@ -59,6 +59,8 @@ public final class LobbySidebarProvider implements SidebarProvider {
         this.currencies = currencies;
         this.levels = config.systemEnabled(PrismarinSystems.LEVELS);
         this.vanish = vanish;
+        this.directory = directory;
+        this.serverId = config.serverId();
     }
 
     @Override
@@ -100,7 +102,10 @@ public final class LobbySidebarProvider implements SidebarProvider {
         lines.add(locale.render("lobby.sidebar.online", playerLocale, player.getUniqueId(),
                 Placeholder.unparsed("online", Numbers.format(vanish.visibleCount(null), playerLocale))));
         lines.add(Component.empty());
-        lines.add(locale.render("lobby.sidebar.footer", playerLocale, player.getUniqueId()));
+        lines.add(locale.render("lobby.sidebar.footer", playerLocale, player.getUniqueId(),
+                Placeholder.component("server", directory.byName(serverId)
+                        .map(server -> locale.format(server.displayName()))
+                        .orElseGet(() -> Component.text(serverId)))));
         return lines;
     }
 }

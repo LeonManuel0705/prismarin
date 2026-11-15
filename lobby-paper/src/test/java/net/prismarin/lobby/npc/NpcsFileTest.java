@@ -212,6 +212,29 @@ class NpcsFileTest {
     }
 
     @Test
+    void anNpcWhoseCoordinatesAreNoNumbersIsSkippedInsteadOfStandingAtZero() throws IOException {
+        Path file = directory.resolve(NpcsFile.FILE_NAME);
+        Files.writeString(file, """
+                npcs:
+                  arena:
+                    world: lobby
+                    x: "12,5"
+                    y: 64
+                    z: 3
+                """, StandardCharsets.UTF_8);
+
+        NpcsFile npcs = NpcsFile.load(file);
+
+        assertTrue(npcs.npc("arena").isEmpty());
+        assertTrue(npcs.warnings().stream().anyMatch(warning -> warning.startsWith("npcs.arena")),
+                npcs.warnings().toString());
+        String content = Files.readString(file, StandardCharsets.UTF_8);
+        assertTrue(content.contains("12,5"), content);
+        assertFalse(content.contains("NaN"), content);
+        assertFalse(content.contains("pose: ''"), content);
+    }
+
+    @Test
     void placingAnNpcReplacesASkippedEntryOfTheSameId() throws IOException {
         Path file = directory.resolve(NpcsFile.FILE_NAME);
         Files.writeString(file, """

@@ -51,5 +51,7 @@ public interface LobbyService {
         return Optional.empty();
     }
 
-    Optional<ParkourService> parkour();
+    default Optional<ParkourService> parkour() {
+        return Optional.empty();
+    }
 }

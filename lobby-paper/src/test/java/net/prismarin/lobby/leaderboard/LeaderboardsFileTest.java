@@ -119,6 +119,23 @@ class LeaderboardsFileTest {
     }
 
     @Test
+    void aSkippedBoardIsWrittenBackWithoutFilledInDefaults() throws IOException {
+        Path file = directory.resolve(LeaderboardsFile.FILE_NAME);
+        Files.writeString(file, """
+                boards:
+                  bad:
+                    stat: "no key"
+                """, StandardCharsets.UTF_8);
+
+        LeaderboardsFile.load(file);
+
+        String text = Files.readString(file, StandardCharsets.UTF_8);
+        assertTrue(text.contains("no key"), text);
+        assertFalse(text.contains("period:"), text);
+        assertFalse(text.contains("world:"), text);
+    }
+
+    @Test
     void backgroundsParseAsArgb() {
         assertEquals(Optional.of(0xFF112233), display("#112233").argb());
         assertEquals(Optional.of(0x40112233), display("#40112233").argb());

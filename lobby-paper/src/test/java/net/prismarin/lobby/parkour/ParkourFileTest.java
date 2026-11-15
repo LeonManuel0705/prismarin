@@ -166,6 +166,27 @@ class ParkourFileTest {
     }
 
     @Test
+    void aSkippedCourseIsWrittenBackAsItWas() throws IOException {
+        Path file = directory.resolve(ParkourFile.FILE_NAME);
+        Files.writeString(file, """
+                courses:
+                  typo:
+                    world: lobby
+                    start:
+                      x: "12,5"
+                      y: 64
+                      z: 0
+                """, StandardCharsets.UTF_8);
+
+        ParkourFile parkour = ParkourFile.load(file);
+
+        assertTrue(parkour.course("typo").isEmpty());
+        String text = Files.readString(file, StandardCharsets.UTF_8);
+        assertTrue(text.contains("12,5"), text);
+        assertFalse(text.contains("NaN"), text);
+    }
+
+    @Test
     void anUnreadableFileIsLeftAlone() throws IOException {
         Path file = directory.resolve(ParkourFile.FILE_NAME);
         String broken = "courses:\n  jungle: [unclosed\n";

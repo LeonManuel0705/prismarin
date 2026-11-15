@@ -113,13 +113,14 @@ public final class LeaderboardsFile {
         for (Map.Entry<Object, ? extends ConfigurationNode> entry : root.node("boards").childrenMap().entrySet()) {
             String id = entry.getKey().toString();
             ConfigurationNode node = entry.getValue();
+            ConfigurationNode original = node.copy();
             String stat = node.node("stat").getString("");
             String periodText = node.node("period").getString(StatPeriod.ALL_TIME.id());
             Optional<StatPeriod> period = StatPeriod.byId(periodText);
             String world = node.node("world").getString("");
             if (!LeaderboardBoard.validId(id) || !StatKeys.valid(stat) || period.isEmpty() || world.isBlank()) {
                 warnings.add("boards." + id + " needs a valid id, stat, period and world and is skipped");
-                skipped.put(id, node.copy());
+                skipped.put(id, original);
                 continue;
             }
             LeaderboardBoard board = new LeaderboardBoard(id, stat, period.get(),

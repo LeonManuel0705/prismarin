@@ -52,6 +52,7 @@ import net.prismarin.lobby.player.BuildModeService;
 import net.prismarin.lobby.player.LobbyPlayerSetup;
 import net.prismarin.lobby.util.CooldownTracker;
 import net.prismarin.lobby.world.LobbyWorlds;
+import net.prismarin.shared.network.NetworkCalls;
 import net.prismarin.shared.text.Numbers;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -347,8 +348,9 @@ public final class PaperParkour implements ParkourService {
             send(player, "lobby.parkour.not-running");
             return false;
         }
-        teleport(player, run.get().respawn());
-        back(player, run.get());
+        if (teleport(player, run.get().respawn())) {
+            back(player, run.get());
+        }
         return true;
     }
 
@@ -430,8 +432,9 @@ public final class PaperParkour implements ParkourService {
     }
 
     @Override
-    public boolean cancel(Player player) {
-        return cancel(player, ParkourCancelEvent.Reason.PLUGIN);
+    public boolean cancel(UUID player) {
+        Player online = player == null ? null : plugin.getServer().getPlayer(player);
+        return online != null && cancel(online, ParkourCancelEvent.Reason.PLUGIN);
     }
 
     @Override
@@ -540,8 +543,8 @@ public final class PaperParkour implements ParkourService {
             refusals.tryUse(uuid, tracker.now());
             return false;
         }
-        if (teleport) {
-            teleport(player, run.course().start().orElseThrow());
+        if (teleport && !teleport(player, run.course().start().orElseThrow())) {
+            return false;
         }
         run.restart(tracker.now());
         send(player, "lobby.parkour.restarted", Placeholder.component("course",
@@ -602,7 +605,7 @@ public final class PaperParkour implements ParkourService {
                 found.completionsBefore(), stats.recordTime(course.id())));
         boolean record = result.map(ParkourResult::courseRecord).orElse(false);
         if (record) {
-            stats.offer(course.id(), new LeaderboardEntry(1, uuid, name, time));
+            stats.offer(course.id(), new LeaderboardEntry(1, uuid, shownName(uuid, name), time));
         }
         boolean first = result.map(ParkourResult::firstCompletion).orElse(false);
         ParkourRewardLedger.Claim claim = finished.claim();
@@ -668,6 +671,15 @@ public final class PaperParkour implements ParkourService {
         }
         player.sendMessage(Component.join(JoinConfiguration.newlines(), lines));
         play(player, event.courseRecord() ? ParkourSettings.RECORD_SOUND : ParkourSettings.FINISH_SOUND);
+    }
+
+    private String shownName(UUID uuid, String realName) {
+        Player online = plugin.getServer().getPlayer(uuid);
+        if (online == null || vanish.vanished(online)) {
+            return realName;
+        }
+        String shown = players.displayName(NetworkCalls.NOBODY, uuid);
+        return shown.isBlank() ? realName : shown;
     }
 
     private void announce(Player runner, ParkourCourse course, long time) {
@@ -816,12 +828,16 @@ public final class PaperParkour implements ParkourService {
                 found.volume(), found.pitch()), Sound.Emitter.self()));
     }
 
-    private void teleport(Player player, ParkourPoint point) {
+    private boolean teleport(Player player, ParkourPoint point) {
         Location target = location(player.getWorld(), point);
         expected.put(player.getUniqueId(), target);
         player.setFallDistance(0.0f);
         player.setVelocity(new Vector());
-        player.teleport(target);
+        if (player.teleport(target)) {
+            return true;
+        }
+        expected.remove(player.getUniqueId());
+        return false;
     }
 
     private boolean eligible(Player player) {

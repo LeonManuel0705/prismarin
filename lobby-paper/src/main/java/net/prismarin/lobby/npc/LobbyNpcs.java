@@ -3,6 +3,7 @@ package net.prismarin.lobby.npc;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -145,7 +146,8 @@ public final class LobbyNpcs implements Listener {
     }
 
     public List<LobbyNpc> npcs() {
-        return active.values().stream().map(ActiveNpc::definition).toList();
+        return active.values().stream().sorted(Comparator.comparing(ActiveNpc::external))
+                .map(ActiveNpc::definition).toList();
     }
 
     public Optional<LobbyNpc> npc(String id) {
@@ -214,7 +216,7 @@ public final class LobbyNpcs implements Listener {
     public CompletableFuture<NpcsFile> reload() {
         Path target = path();
         return CompletableFuture.supplyAsync(() -> NpcsFile.load(target), executor).thenApplyAsync(fresh -> {
-            if (running && fresh.readable()) {
+            if (running) {
                 apply(fresh);
             }
             return fresh;

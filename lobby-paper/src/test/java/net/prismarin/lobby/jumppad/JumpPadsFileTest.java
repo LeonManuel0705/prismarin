@@ -129,6 +129,26 @@ class JumpPadsFileTest {
     }
 
     @Test
+    void aSkippedPadIsWrittenBackAsItWas() throws IOException {
+        Path file = directory.resolve(JumpPadsFile.FILE_NAME);
+        Files.writeString(file, """
+                pads:
+                  typo:
+                    world: lobby
+                    x: "4,5"
+                    y: 65
+                    z: 1
+                """, StandardCharsets.UTF_8);
+
+        JumpPadsFile pads = JumpPadsFile.load(file);
+
+        assertTrue(pads.pad("typo").isEmpty());
+        String text = Files.readString(file, StandardCharsets.UTF_8);
+        assertTrue(text.contains("4,5"), text);
+        assertFalse(text.contains("NaN"), text);
+    }
+
+    @Test
     void anUnreadableFileIsLeftAlone() throws IOException {
         Path file = directory.resolve(JumpPadsFile.FILE_NAME);
         String broken = "pads: {broken\n";

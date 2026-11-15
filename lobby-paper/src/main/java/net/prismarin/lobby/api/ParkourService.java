@@ -7,7 +7,6 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import net.prismarin.api.stats.LeaderboardEntry;
 import net.prismarin.api.stats.StatPeriod;
-import org.bukkit.entity.Player;
 
 public interface ParkourService {
 
@@ -21,7 +20,7 @@ public interface ParkourService {
         return run(player).isPresent();
     }
 
-    boolean cancel(Player player);
+    boolean cancel(UUID player);
 
     CompletableFuture<OptionalLong> bestTime(UUID player, String course);
 

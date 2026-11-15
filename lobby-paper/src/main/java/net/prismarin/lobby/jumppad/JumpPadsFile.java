@@ -119,11 +119,12 @@ public final class JumpPadsFile {
         for (Map.Entry<Object, ? extends ConfigurationNode> entry : root.node(COMBINATIONS).childrenMap()
                 .entrySet()) {
             String key = entry.getKey().toString();
+            ConfigurationNode original = entry.getValue().copy();
             Optional<JumpPadCombination> combination = combination(key, entry.getValue(), defaults, warnings);
             if (combination.isEmpty()) {
                 warnings.add("combinations." + key + " is skipped until it is fixed, it stays in " + FILE_NAME
                         + " as it is");
-                skipped.put(new Kept(COMBINATIONS, key), entry.getValue().copy());
+                skipped.put(new Kept(COMBINATIONS, key), original);
                 continue;
             }
             combinations.add(combination.get());
@@ -131,13 +132,14 @@ public final class JumpPadsFile {
         Map<String, JumpPad> pads = new LinkedHashMap<>();
         for (Map.Entry<Object, ? extends ConfigurationNode> entry : root.node(PADS).childrenMap().entrySet()) {
             String key = entry.getKey().toString();
+            ConfigurationNode original = entry.getValue().copy();
             Optional<JumpPad> pad = pad(key, entry.getValue(), defaults, warnings);
             if (pad.isEmpty() || pads.containsKey(pad.get().id())) {
                 if (pad.isPresent()) {
                     warnings.add("pads." + key + " uses the id " + pad.get().id() + " a second time");
                 }
                 warnings.add("pads." + key + " is skipped until it is fixed, it stays in " + FILE_NAME + " as it is");
-                skipped.put(new Kept(PADS, key), entry.getValue().copy());
+                skipped.put(new Kept(PADS, key), original);
                 continue;
             }
             pads.put(pad.get().id(), pad.get());

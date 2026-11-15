@@ -430,7 +430,7 @@ lobby:
     level: "<gray>Level</gray> <color:#22D3EE>%level%</color>"
     progress: " %bar% <dark_gray>%xp%/%max%</dark_gray>"
     online: "<gray>Online:</gray> <color:#22D3EE>%online%</color>"
-    footer: "<color:#22D3EE>prismarin.net</color>"
+    footer: "<color:#22D3EE>%server%</color>"
   silent:
     "on": "<color:#C084FC>● Stille Lobby an</color> <dark_gray>·</dark_gray> <gray>du siehst niemanden und niemand sieht dich</gray>"
     "off": "<color:#2DD4BF>● Stille Lobby aus</color> <dark_gray>·</dark_gray> <gray>alle sind wieder da</gray>"

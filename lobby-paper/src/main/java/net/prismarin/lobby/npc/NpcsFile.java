@@ -102,12 +102,13 @@ public final class NpcsFile {
         Map<String, ConfigurationNode> skipped = new LinkedHashMap<>();
         for (Map.Entry<Object, ? extends ConfigurationNode> entry : root.node("npcs").childrenMap().entrySet()) {
             String id = entry.getKey().toString();
+            ConfigurationNode original = entry.getValue().copy();
             Optional<LobbyNpc> npc = npc(id, entry.getValue(), warnings);
             if (npc.isEmpty()) {
-                skipped.put(id, entry.getValue().copy());
+                skipped.put(id, original);
             } else if (npcs.containsKey(npc.get().id())) {
                 warnings.add("npcs." + id + ": the id " + npc.get().id() + " is used twice, the second one is skipped");
-                skipped.put(id, entry.getValue().copy());
+                skipped.put(id, original);
             } else {
                 npcs.put(npc.get().id(), npc.get());
             }
@@ -164,13 +165,13 @@ public final class NpcsFile {
         if (!readable()) {
             throw new IllegalStateException(FILE_NAME + " could not be read: " + problem);
         }
-        Map<String, LobbyNpc> current;
-        Map<String, ConfigurationNode> broken;
-        synchronized (this) {
-            current = npcs;
-            broken = new LinkedHashMap<>(skipped);
-        }
         synchronized (IO) {
+            Map<String, LobbyNpc> current;
+            Map<String, ConfigurationNode> broken;
+            synchronized (this) {
+                current = npcs;
+                broken = new LinkedHashMap<>(skipped);
+            }
             store(current, broken);
         }
     }
@@ -263,9 +264,9 @@ public final class NpcsFile {
                     + "or sleeping");
         }
         try {
-            LobbyNpc.Position position = new LobbyNpc.Position(world, node.node("x").getDouble(),
-                    node.node("y").getDouble(), node.node("z").getDouble(), (float) node.node("yaw").getDouble(0.0),
-                    (float) node.node("pitch").getDouble(0.0));
+            LobbyNpc.Position position = new LobbyNpc.Position(world, node.node("x").getDouble(Double.NaN),
+                    node.node("y").getDouble(Double.NaN), node.node("z").getDouble(Double.NaN),
+                    (float) node.node("yaw").getDouble(0.0), (float) node.node("pitch").getDouble(0.0));
             return Optional.of(new LobbyNpc(id, position, group, node.node("name").getString(""),
                     skin(node.node("skin"), path, warnings), entity, pose,
                     node.node("look-at-players").getBoolean(true), equipment(node.node("equipment"), path, warnings),
