@@ -45,12 +45,12 @@ public final class YamlComments {
         int start = 0;
         if (!header.isEmpty()) {
             List<String> headerLines = header.stream().map(line -> line.isEmpty() ? "#" : COMMENT + line).toList();
-            if (!startsWith(lines, headerLines)) {
-                out.addAll(headerLines);
-                out.add("");
-            } else {
-                out.addAll(headerLines);
+            out.addAll(headerLines);
+            if (startsWith(lines, headerLines)) {
                 start = headerLines.size();
+            } else {
+                out.add("");
+                start = outdatedHeaderEnd(lines, headerLines.getFirst());
             }
         }
         Deque<Entry> stack = new ArrayDeque<>();
@@ -107,6 +107,20 @@ public final class YamlComments {
             return null;
         }
         return trimmed.substring(0, colon);
+    }
+
+    private static int outdatedHeaderEnd(List<String> lines, String first) {
+        if (lines.isEmpty() || !lines.getFirst().equals(first)) {
+            return 0;
+        }
+        int end = 0;
+        while (end < lines.size() && lines.get(end).strip().startsWith("#")) {
+            end++;
+        }
+        while (end < lines.size() && lines.get(end).isBlank()) {
+            end++;
+        }
+        return end;
     }
 
     private static void dropOutdated(List<String> out, List<String> block, int indent) {

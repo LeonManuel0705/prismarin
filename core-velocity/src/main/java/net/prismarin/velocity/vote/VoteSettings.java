@@ -50,6 +50,8 @@ public record VoteSettings(List<VoteSite> sites, boolean votifier, boolean broad
             "A reward has currencies (any currency of economy.currencies), xp, levels, commands (run by the",
             "console of the server that hands it out, %player%, %uuid%, %streak% and %service% are replaced),",
             "message (a text, a message key or one text per language) and custom (plugin rewards).",
+            "%player% is the real name, also while the player is nicked. Vanilla commands such as give also",
+            "take %uuid%, which finds the player under a nick too.",
             ""), YamlComments.TEXT_HELP.stream()).toList();
 
     private static final Map<String, List<String>> COMMENTS = Map.ofEntries(

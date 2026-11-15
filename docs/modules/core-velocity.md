@@ -109,10 +109,10 @@ Module `network-alerts`. Every `alerts.interval-seconds` of `admin.yml` (`15`, a
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `motd.line1` | `%brand%` | first MOTD line (MiniMessage) |
-| `motd.line2` | `<gray>Lobby, Spiele und mehr</gray>` | second MOTD line |
+| `motd.line2` | `<gray>Lobby, games and more</gray>` | second MOTD line |
 | `maintenance.enabled` | `false` | network maintenance |
 | `maintenance.motd.line1`, `.line2` | brand and a maintenance text | MOTD during maintenance |
-| `maintenance.version-name` | `Wartung` | version name in the server list during maintenance (protocol -1) |
+| `maintenance.version-name` | `Maintenance` | version name in the server list during maintenance (protocol -1) |
 | `max-players` | `200` | player limit shown in the server list |
 | `lobby-server` | `lobby` | target of `/hub` and of kick redirects when no lobby of the group `lobby` is free |
 

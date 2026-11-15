@@ -2,7 +2,6 @@ language:
   head: "5e7899b4806858697e283f084d9173fe487886453774626b24bd8cfecc77b3f"
   name: "Deutsch"
   icon: "YELLOW_BANNER"
-prefix: "%brand_prefix%"
 general:
   player-not-found: "%brand_prefix%Der Spieler <color:#22D3EE>%player%</color> wurde nicht gefunden.</gray>"
   profile-not-loaded: "%error_prefix%Dein Profil ist noch nicht geladen. Versuche es gleich erneut.</gray>"
@@ -46,7 +45,6 @@ economy:
   balance-entry: " <dark_gray>»</dark_gray> %currency%<gray>:</gray> <color:#FBBF24>%amount%</color>"
   deposit-success: "%success_prefix%Dir wurden <color:#FBBF24>%amount%</color> %currency% <gray>gutgeschrieben. Neuer Stand: <color:#FBBF24>%balance%</color></gray>"
   withdraw-success: "%success_prefix%Es wurden <color:#FBBF24>%amount%</color> %currency% <gray>abgebucht. Neuer Stand: <color:#FBBF24>%balance%</color></gray>"
-  insufficient-funds: "%error_prefix%Nicht genug %currency%<gray>. Dir fehlen <color:#FBBF24>%missing%</color>.</gray>"
   transaction-failed: "%error_prefix%Die Transaktion konnte nicht ausgeführt werden.</gray>"
   usage: "%brand_prefix%Verwendung: <color:#22D3EE>/economy give|take|set \\<Spieler> \\<Währung> \\<Betrag></color></gray>"
   invalid-currency: "%error_prefix%Unbekannte Währung. Verfügbar: <color:#FBBF24>%currencies%</color><gray>.</gray>"

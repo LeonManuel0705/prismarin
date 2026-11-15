@@ -72,7 +72,7 @@ public final class ProxyPlatform {
                     .repeat(Duration.ofHours(settings.updateIntervalHours()))
                     .schedule();
         }
-        if (settings.metrics() && PLUGIN_ID > 0 && metricsFactory != null) {
+        if (settings.metrics() && metricsFactory != null) {
             Metrics metrics = metricsFactory.make(plugin, PLUGIN_ID);
             metrics.addCustomChart(new SimplePie("storage_mode", () -> config.storageMode().name()));
             metrics.addCustomChart(new SimplePie("redis", () -> config.redisEnabled() ? "on" : "off"));

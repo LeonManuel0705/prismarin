@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
+import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -33,6 +34,22 @@ class DurationsTest {
         assertTrue(Durations.parse("1000000000y").isEmpty());
         assertTrue(Durations.parse("9223372036854775807s9223372036854775807s").isEmpty());
         assertEquals(Optional.of(Duration.ofDays(36_500)), Durations.parse("100y"));
+    }
+
+    @Test
+    void durationsLongerThanAThousandYearsAreRejected() {
+        assertEquals(Optional.of(Duration.ofDays(365_000)), Durations.parse("1000y"));
+        assertTrue(Durations.parse("1001y").isEmpty());
+        assertTrue(Durations.parse("292471200y").isEmpty());
+    }
+
+    @Test
+    void anExpiryNeverOverflowsPastTheLargestTime() {
+        long now = 1_800_000_000_000L;
+        assertEquals(now + 60_000L, Durations.after(now, Duration.ofMinutes(1)));
+        assertEquals(Long.MAX_VALUE, Durations.after(now, ChronoUnit.FOREVER.getDuration()));
+        assertEquals(Long.MAX_VALUE, Durations.after(now, Duration.ofMillis(Long.MAX_VALUE - 1L)));
+        assertEquals(now, Durations.after(now, Duration.ofMinutes(-5)));
     }
 
     @Test

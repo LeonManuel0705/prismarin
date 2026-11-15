@@ -22,9 +22,9 @@ class ProxyConfigCodecTest {
         assertFalse(config.maintenance());
         assertEquals("lobby", config.lobbyServer());
         assertEquals(200, config.maxPlayers());
-        assertEquals("Wartung", config.maintenanceVersionName());
+        assertEquals("Maintenance", config.maintenanceVersionName());
         assertTrue(config.motdLine1().contains("%brand%"));
-        assertTrue(config.motdLine2().contains("Lobby, Spiele"));
+        assertTrue(config.motdLine2().contains("Lobby, games"));
     }
 
     @Test

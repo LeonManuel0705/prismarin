@@ -28,6 +28,7 @@ import net.prismarin.api.moderation.Punishment;
 import net.prismarin.api.moderation.PunishmentRequest;
 import net.prismarin.api.moderation.PunishmentType;
 import net.prismarin.shared.admin.Report;
+import net.prismarin.shared.moderation.Durations;
 import net.prismarin.shared.text.LegacyColors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -307,7 +308,7 @@ public final class PunishmentFlow {
         if (active.permanent()) {
             return true;
         }
-        return active.expiresAt() > System.currentTimeMillis() + request.duration().toMillis();
+        return active.expiresAt() > Durations.after(System.currentTimeMillis(), request.duration());
     }
 
     private void issued(CommandSource source, Subject subject, Punishment punishment, Escalation.Outcome outcome,

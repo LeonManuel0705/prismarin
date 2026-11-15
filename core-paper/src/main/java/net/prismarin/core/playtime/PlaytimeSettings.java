@@ -59,6 +59,8 @@ public record PlaytimeSettings(int intervalSeconds, int afkMinutes, boolean coun
             "economy.currencies), xp, levels, commands (run by the console, %player%, %uuid% and %hours% are",
             "replaced), message (a text, a message key or one text per language) and custom (rewards other",
             "plugins register through the API).",
+            "%player% is the real name, also while the player is nicked. Vanilla commands such as give also",
+            "take %uuid%, which finds the player under a nick too.",
             ""), YamlComments.TEXT_HELP.stream()).toList();
 
     private static final Map<String, List<String>> COMMENTS = Map.ofEntries(

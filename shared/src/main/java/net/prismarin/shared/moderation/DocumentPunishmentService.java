@@ -56,7 +56,7 @@ public final class DocumentPunishmentService implements PunishmentService {
                         .filter(existing -> existing.type() == type && existing.inForce(now))
                         .forEach(existing -> store(existing.replace(request.actor(), now, id)));
             }
-            long expires = type.lasting() && request.duration() != null ? now + request.duration().toMillis() : 0L;
+            long expires = type.lasting() && request.duration() != null ? Durations.after(now, request.duration()) : 0L;
             Punishment punishment = new Punishment(id, request.target(), request.targetName(), type, request.reason(),
                     request.actor(), now, expires, type.lasting(), "", 0L, request.template(), request.note(),
                     type == PunishmentType.BAN ? request.addressHash() : "", "", "");

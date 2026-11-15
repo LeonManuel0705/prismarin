@@ -140,7 +140,8 @@ public record CosmeticSettings(List<String> activeGroups, boolean equipAfterPurc
     private static final String TAG_GOLD = "#FBBF24";
 
     private static final List<String> HEADER = Stream.concat(Stream.of(
-            "Cosmetics: particle trails and auras, hats, arrow trails, kill effects, win effects and tags.",
+            "Cosmetics: particle trails and auras, hats, arrow trails, kill effects and win effects.",
+            "Tags, the titles next to the name, are cosmetics as well.",
             "Players open the menu with /cosmetics or the cosmetics item in the lobby hotbar and buy with the",
             "currencies of economy.currencies. Ownership and what is equipped are stored per player in the",
             "network storage, so with MONGO or MYSQL they count on every server.",
@@ -214,7 +215,8 @@ public record CosmeticSettings(List<String> activeGroups, boolean equipAfterPurc
                     "/cosmetics play or the API, because there is no common win event. tag shows a title next to",
                     "the name, on every server by default.")),
             Map.entry("cosmetics", List.of(
-                    "category: trail, aura, hat, projectile-trail, kill-effect, win-effect, tag or a plugin slot.",
+                    "category: trail, aura, hat, projectile-trail, kill-effect, win-effect or a slot of a plugin.",
+                    "Tags use the category tag.",
                     "name and description: a text, a message key or one text per language.",
                     "price and currency: bought in the menu. Without a price a cosmetic comes from permission,",
                     "rewards (custom: {cosmetic: <id>} in daily-rewards.yml or votes.yml), /cosmetics give",

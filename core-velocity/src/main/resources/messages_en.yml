@@ -1,4 +1,3 @@
-prefix: "%brand_prefix%"
 general:
   players-only: "%error_prefix%This command can only be used by players.</gray>"
   no-permission: "%error_prefix%You do not have permission to do that.</gray>"

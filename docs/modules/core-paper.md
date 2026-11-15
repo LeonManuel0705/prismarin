@@ -917,7 +917,7 @@ On join the status is loaded; with `reminder.on-join` a player with an open rewa
 | `default` | 50 coins | reward for days without an entry |
 | `milestones.<n>` | 30: 25 gems, a message and the `streak-flame` trail, 100: 100 gems | extra reward when the streak reaches exactly `n`, on top of the day |
 
-A reward is `currencies` (any id of `economy.currencies`, unknown ones are logged), `xp`, `levels`, `commands` (run by the console on the main thread, `%player%`, `%uuid%`, `%streak%`, `%day%`, `%source%` replaced, a leading `/` is dropped), `message` or `messages` (a text, a message key or one text per language, the same placeholders) and `custom` (ids registered through `RewardApi.handlers()`).
+A reward is `currencies` (any id of `economy.currencies`, unknown ones are logged), `xp`, `levels`, `commands` (run by the console on the main thread, `%player%`, `%uuid%`, `%streak%`, `%day%`, `%source%` replaced, a leading `/` is dropped), `message` or `messages` (a text, a message key or one text per language, the same placeholders) and `custom` (ids registered through `RewardApi.handlers()`). `%player%` is the real name, also while the player is nicked; a nicked player is online under the nick, so a vanilla command such as `give %player% diamond` does not find them, while `give %uuid% diamond` does.
 
 ### Claims, streaks and double claims
 

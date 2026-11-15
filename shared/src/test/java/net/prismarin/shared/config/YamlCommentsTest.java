@@ -52,6 +52,34 @@ class YamlCommentsTest {
     }
 
     @Test
+    void replacesAnOlderHeaderThatStartsWithTheSameLine() {
+        List<String> lines = List.of(
+                "# Title",
+                "# old second line",
+                "#",
+                "# old note",
+                "",
+                "server-id: lobby");
+        List<String> header = List.of("Title", "new second line", "", "new note");
+        List<String> annotated = YamlComments.annotate(lines, header, Map.of());
+        assertEquals(List.of(
+                "# Title",
+                "# new second line",
+                "#",
+                "# new note",
+                "",
+                "server-id: lobby"), annotated);
+        assertEquals(annotated, YamlComments.annotate(annotated, header, Map.of()));
+    }
+
+    @Test
+    void keepsCommentsOfTheOwnerAboveANewHeader() {
+        List<String> lines = List.of("# my own note", "", "server-id: lobby");
+        assertEquals(List.of("# Title", "", "# my own note", "", "server-id: lobby"),
+                YamlComments.annotate(lines, List.of("Title"), Map.of()));
+    }
+
+    @Test
     void handlesQuotedKeysAndIgnoresValuesWithColons() {
         List<String> lines = List.of("servers:", "  \"bw-1\":", "    motd: \"Hello: world\"");
         List<String> annotated = YamlComments.annotate(lines, List.of(), Map.of("servers.bw-1.motd", List.of("Text")));

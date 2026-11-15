@@ -56,7 +56,7 @@ The pictures recreate the in-game views with PRISMARIN's default English texts.
 
 ### Stats, leaderboards and rewards
 
-* Network wide stats with weekly and monthly periods, `/stats [player] [game]` grouped by game
+* Network wide stats with weekly and monthly periods, `/stats [player] [game] [page]` grouped by game
 * Floating leaderboards in the lobby, placed with `/leaderboard create`
 * Stats of other plugins show up too: through the API, as a pull source for plugins with their own database, or from a PlaceholderAPI placeholder set in `stats.yml`
 * `/daily` with a login streak, rewards per day and milestones in any currency

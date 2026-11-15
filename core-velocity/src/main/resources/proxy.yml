@@ -1,11 +1,11 @@
 motd:
   line1: "%brand%"
-  line2: "<gray>Lobby, Spiele und mehr</gray>"
+  line2: "<gray>Lobby, games and more</gray>"
 maintenance:
   enabled: false
   motd:
-    line1: "%brand% <dark_gray>·</dark_gray> <color:#FBBF24><b>Wartung</b></color>"
-    line2: "<gray>Wir schrauben gerade am Netzwerk und sind bald zurück.</gray>"
-  version-name: "Wartung"
+    line1: "%brand% <dark_gray>·</dark_gray> <color:#FBBF24><b>Maintenance</b></color>"
+    line2: "<gray>We are working on the network and will be back soon.</gray>"
+  version-name: "Maintenance"
 max-players: 200
 lobby-server: "lobby"

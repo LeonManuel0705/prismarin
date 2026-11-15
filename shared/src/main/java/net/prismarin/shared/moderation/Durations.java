@@ -8,6 +8,8 @@ import java.util.regex.Pattern;
 
 public final class Durations {
 
+    public static final Duration MAXIMUM = Duration.ofDays(365L * 1000L);
+
     private static final Pattern PART = Pattern.compile("(\\d+)([smhdwy])");
 
     private Durations() {
@@ -38,10 +40,24 @@ public final class Durations {
                 });
                 end = matcher.end();
             }
-            return end == lower.length() && total.toMillis() > 0L ? Optional.of(total) : Optional.empty();
+            return end == lower.length() && total.toMillis() > 0L && total.compareTo(MAXIMUM) <= 0
+                    ? Optional.of(total) : Optional.empty();
         } catch (NumberFormatException | ArithmeticException e) {
             return Optional.empty();
         }
+    }
+
+    public static long after(long start, Duration duration) {
+        long millis;
+        try {
+            millis = duration.toMillis();
+        } catch (ArithmeticException e) {
+            return duration.isNegative() ? start : Long.MAX_VALUE;
+        }
+        if (millis <= 0L) {
+            return start;
+        }
+        return millis > Long.MAX_VALUE - start ? Long.MAX_VALUE : start + millis;
     }
 
     public static String format(long millis) {

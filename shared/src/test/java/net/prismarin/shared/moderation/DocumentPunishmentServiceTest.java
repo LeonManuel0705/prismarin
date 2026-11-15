@@ -10,6 +10,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -67,6 +68,15 @@ class DocumentPunishmentServiceTest {
         assertTrue(service.active(player, PunishmentType.BAN).join().isPresent());
         now.addAndGet(Duration.ofHours(2).toMillis());
         assertTrue(service.active(player, PunishmentType.BAN).join().isEmpty());
+    }
+
+    @Test
+    void aHugeDurationFromAPluginNeverWrapsAroundIntoAnExpiredBan() {
+        Punishment ban = service.punish(player, "Steve", PunishmentType.BAN, "Hacking", "Leon",
+                ChronoUnit.FOREVER.getDuration()).join();
+        assertEquals(Long.MAX_VALUE, ban.expiresAt());
+        now.addAndGet(Duration.ofDays(36_500).toMillis());
+        assertTrue(service.active(player, PunishmentType.BAN).join().isPresent());
     }
 
     @Test
