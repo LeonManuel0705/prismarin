@@ -9,7 +9,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -55,5 +57,20 @@ class JsonFileDocumentStoreTest extends DocumentStoreContract {
         String id = "ä".repeat(128);
         store.save("names", id, "{\"a\":1}");
         assertEquals(Optional.of("{\"a\":1}"), store.find("names", id));
+    }
+
+    @Test
+    void longIdsAreListedWithTheirIdAndDeletedCompletely() throws IOException {
+        String id = "ä".repeat(128);
+        store.save("names", id, "{\"a\":1}");
+        store.save("names", id, "{\"a\":2}");
+        store.save("names", "short", "{\"a\":3}");
+
+        assertEquals(Map.of(id, "{\"a\":2}", "short", "{\"a\":3}"), store.entries("names"));
+        assertTrue(store.delete("names", id));
+        assertEquals(Map.of("short", "{\"a\":3}"), store.entries("names"));
+        try (Stream<Path> files = Files.list(directory.resolve("documents").resolve("names"))) {
+            assertEquals(1L, files.count());
+        }
     }
 }

@@ -2,9 +2,11 @@ package net.prismarin.api.profile;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.UUID;
 import net.prismarin.api.economy.Currency;
+import net.prismarin.api.level.LevelProgress;
 import org.junit.jupiter.api.Test;
 
 class PlayerProfileTest {
@@ -45,6 +47,18 @@ class PlayerProfileTest {
         profile.addXp(1500L);
         assertEquals(2, profile.getLevel());
         assertEquals(250L, profile.getXp());
+    }
+
+    @Test
+    void hugeXpNeitherOverflowsNorPassesTheLevelCap() {
+        PlayerProfile profile = freshProfile();
+        profile.addXp(100L);
+        profile.addXp(Long.MAX_VALUE);
+        assertEquals(LevelProgress.MAX_LEVEL, profile.getLevel());
+        assertTrue(profile.getXp() > 0L);
+        profile.addXp(Long.MAX_VALUE);
+        assertEquals(LevelProgress.MAX_LEVEL, profile.getLevel());
+        assertEquals(Long.MAX_VALUE, profile.getXp());
     }
 
     @Test

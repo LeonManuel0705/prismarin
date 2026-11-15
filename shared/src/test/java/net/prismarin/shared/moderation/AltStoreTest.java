@@ -11,11 +11,14 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import net.prismarin.api.moderation.AltAccount;
 import net.prismarin.api.moderation.PunishmentType;
 import net.prismarin.shared.event.SimpleEventBus;
+import net.prismarin.shared.storage.DocumentStore;
+import net.prismarin.shared.storage.ForwardingDocumentStore;
 import net.prismarin.shared.storage.JsonFileDocumentStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -118,6 +121,26 @@ class AltStoreTest {
         assertEquals(3, store.prune());
         assertTrue(documents.findAll(AltStore.ACCOUNTS).isEmpty());
         assertTrue(documents.findAll(AltStore.ADDRESSES).isEmpty());
+    }
+
+    @Test
+    void pruneKeepsALoginRecordedAfterTheDocumentsWereListed() {
+        AltStore writer = store(10, 10, 30 * DAY);
+        writer.record(main, "Steve", HOME);
+        now.addAndGet(31 * DAY);
+        Map<String, String> accounts = documents.entries(AltStore.ACCOUNTS);
+        Map<String, String> addresses = documents.entries(AltStore.ADDRESSES);
+        writer.record(main, "Steve", HOME);
+        DocumentStore listedEarlier = new ForwardingDocumentStore(documents) {
+            @Override
+            public Map<String, String> entries(String collection) {
+                return collection.equals(AltStore.ACCOUNTS) ? accounts : addresses;
+            }
+        };
+
+        assertEquals(0, new AltStore(listedEarlier, clock, 10, 10, 30 * DAY).prune());
+        assertTrue(documents.find(AltStore.ACCOUNTS, main.toString()).isPresent());
+        assertTrue(documents.find(AltStore.ADDRESSES, HOME).isPresent());
     }
 
     @Test

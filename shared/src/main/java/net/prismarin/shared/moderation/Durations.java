@@ -22,22 +22,26 @@ public final class Durations {
         Matcher matcher = PART.matcher(lower);
         Duration total = Duration.ZERO;
         int end = 0;
-        while (matcher.find()) {
-            if (matcher.start() != end) {
-                return Optional.empty();
+        try {
+            while (matcher.find()) {
+                if (matcher.start() != end) {
+                    return Optional.empty();
+                }
+                long amount = Long.parseLong(matcher.group(1));
+                total = total.plus(switch (matcher.group(2)) {
+                    case "s" -> Duration.ofSeconds(amount);
+                    case "m" -> Duration.ofMinutes(amount);
+                    case "h" -> Duration.ofHours(amount);
+                    case "d" -> Duration.ofDays(amount);
+                    case "w" -> Duration.ofDays(Math.multiplyExact(amount, 7L));
+                    default -> Duration.ofDays(Math.multiplyExact(amount, 365L));
+                });
+                end = matcher.end();
             }
-            long amount = Long.parseLong(matcher.group(1));
-            total = total.plus(switch (matcher.group(2)) {
-                case "s" -> Duration.ofSeconds(amount);
-                case "m" -> Duration.ofMinutes(amount);
-                case "h" -> Duration.ofHours(amount);
-                case "d" -> Duration.ofDays(amount);
-                case "w" -> Duration.ofDays(amount * 7L);
-                default -> Duration.ofDays(amount * 365L);
-            });
-            end = matcher.end();
+            return end == lower.length() && total.toMillis() > 0L ? Optional.of(total) : Optional.empty();
+        } catch (NumberFormatException | ArithmeticException e) {
+            return Optional.empty();
         }
-        return end == lower.length() && !total.isZero() ? Optional.of(total) : Optional.empty();
     }
 
     public static String format(long millis) {

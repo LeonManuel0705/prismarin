@@ -2,11 +2,13 @@ package net.prismarin.api.moderation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.UUID;
+import net.prismarin.api.event.Cancellable;
 import org.junit.jupiter.api.Test;
 
 class ChatFilterModelTest {
@@ -68,8 +70,10 @@ class ChatFilterModelTest {
     void filteredEventsCanBeCancelled() {
         ChatFilteredEvent event = new ChatFilteredEvent(ChatMessage.text("x"), ChatFilterResult.untouched("x"), null);
         assertFalse(event.cancelled());
+        assertInstanceOf(Cancellable.class, event);
         event.setCancelled(true);
         assertTrue(event.cancelled());
+        assertTrue(event.isCancelled());
         assertEquals("", event.server());
     }
 

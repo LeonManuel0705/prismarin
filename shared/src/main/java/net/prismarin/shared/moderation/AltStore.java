@@ -168,7 +168,7 @@ public final class AltStore {
         int removed = 0;
         for (Map.Entry<String, String> entry : documents.entries(ACCOUNTS).entrySet()) {
             synchronized (lock(ACCOUNTS + entry.getKey())) {
-                Optional<Account> account = parse(entry.getValue(), Account.class);
+                Optional<Account> account = account(entry.getKey());
                 if (account.isEmpty()) {
                     continue;
                 }
@@ -185,7 +185,7 @@ public final class AltStore {
         }
         for (Map.Entry<String, String> entry : documents.entries(ADDRESSES).entrySet()) {
             synchronized (lock(ADDRESSES + entry.getKey())) {
-                Optional<Address> address = parse(entry.getValue(), Address.class);
+                Optional<Address> address = address(entry.getKey());
                 if (address.isEmpty()) {
                     continue;
                 }

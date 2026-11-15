@@ -27,6 +27,15 @@ class DurationsTest {
     }
 
     @Test
+    void numbersTooLargeForADurationAreRejectedInsteadOfThrown() {
+        assertTrue(Durations.parse("99999999999999999999d").isEmpty());
+        assertTrue(Durations.parse("9999999999999999y").isEmpty());
+        assertTrue(Durations.parse("1000000000y").isEmpty());
+        assertTrue(Durations.parse("9223372036854775807s9223372036854775807s").isEmpty());
+        assertEquals(Optional.of(Duration.ofDays(36_500)), Durations.parse("100y"));
+    }
+
+    @Test
     void formatsRemainingTime() {
         assertEquals("2d 3h", Durations.format(Duration.ofDays(2).plusHours(3).toMillis()));
         assertEquals("1h 5m", Durations.format(Duration.ofMinutes(65).toMillis()));

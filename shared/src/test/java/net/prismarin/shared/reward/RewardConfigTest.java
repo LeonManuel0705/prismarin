@@ -98,6 +98,17 @@ class RewardConfigTest {
     }
 
     @Test
+    void writtenRewardsKeepEveryMessage() throws IOException {
+        Reward reward = Reward.message(NoticeText.of("Thanks")).plus(Reward.message(NoticeText.of("Have fun")
+                .and("de", "Viel Spaß")));
+        ConfigurationNode node = yaml("{}");
+
+        RewardConfig.write(node, reward);
+
+        assertEquals(reward, RewardConfig.read(node, "reward", new ArrayList<>()));
+    }
+
+    @Test
     void anEmptySectionIsNoReward() throws IOException {
         assertTrue(RewardConfig.read(yaml("{}").node("missing"), "x", new ArrayList<>()).isEmpty());
     }

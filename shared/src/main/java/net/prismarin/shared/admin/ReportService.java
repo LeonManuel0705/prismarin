@@ -94,10 +94,9 @@ public final class ReportService {
                     store(merged);
                     return new Submission(merged, Outcome.MERGED);
                 }
-                Report report = new Report(Integer.toString(ThreadLocalRandom.current().nextInt(10_000, 99_999)),
-                        draft.reporter(), draft.reporterName(), draft.target(), draft.targetName(), draft.reason(),
-                        draft.server(), now, true, "", 0L, draft.chat(), List.of(), "", draft.context(), "",
-                        draft.shownName(), 0L);
+                Report report = new Report(freeId(), draft.reporter(), draft.reporterName(), draft.target(),
+                        draft.targetName(), draft.reason(), draft.server(), now, true, "", 0L, draft.chat(), List.of(),
+                        "", draft.context(), "", draft.shownName(), 0L);
                 store(report);
                 return new Submission(report, Outcome.NEW);
             }
@@ -268,6 +267,19 @@ public final class ReportService {
 
     private void store(Report report) {
         documents.save(COLLECTION, report.id(), gson.toJson(report));
+    }
+
+    private String freeId() {
+        int bound = 100_000;
+        for (int attempt = 1; ; attempt++) {
+            String id = Integer.toString(ThreadLocalRandom.current().nextInt(10_000, bound));
+            if (documents.find(COLLECTION, id).isEmpty()) {
+                return id;
+            }
+            if (attempt % 20 == 0 && bound < 1_000_000_000) {
+                bound *= 10;
+            }
+        }
     }
 
     private record Feedback(int count) {

@@ -1,9 +1,10 @@
 package net.prismarin.api.moderation;
 
 import java.util.Objects;
+import net.prismarin.api.event.Cancellable;
 import net.prismarin.api.event.PrismarinEvent;
 
-public final class ChatFilteredEvent implements PrismarinEvent {
+public final class ChatFilteredEvent implements PrismarinEvent, Cancellable {
 
     private final ChatMessage message;
     private final ChatFilterResult result;
@@ -32,6 +33,12 @@ public final class ChatFilteredEvent implements PrismarinEvent {
         return cancelled;
     }
 
+    @Override
+    public boolean isCancelled() {
+        return cancelled;
+    }
+
+    @Override
     public void setCancelled(boolean cancelled) {
         this.cancelled = cancelled;
     }

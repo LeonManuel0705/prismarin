@@ -70,6 +70,15 @@ class ChatFilterEngineTest {
     }
 
     @Test
+    void longTextsWithoutHitsComeBackWhole() {
+        String text = "a quiet book page ".repeat(100);
+        ChatFilterResult result = engine("").check(text);
+        assertTrue(result.clean());
+        assertFalse(result.changed());
+        assertEquals(text, result.text());
+    }
+
+    @Test
     void insultsAreBlockedByDefault() {
         ChatFilterResult result = say(engine(""), "du Hurensohn");
         assertTrue(result.blocked());

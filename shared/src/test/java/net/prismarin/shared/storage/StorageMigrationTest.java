@@ -70,4 +70,19 @@ class StorageMigrationTest {
                     sqlite.documents().find(PluginCollections.physical("bedwars", "maps"), "m1"));
         }
     }
+
+    @Test
+    void documentsWithLongIdsMoveToo() {
+        String collection = PluginCollections.physical("bedwars", "maps");
+        String id = "map-" + "x".repeat(124);
+        try (ProfileStorage json = ProfileStorage.create(config(CoreConfig.StorageMode.LOCAL), directory);
+             ProfileStorage sqlite = ProfileStorage.create(config(CoreConfig.StorageMode.SQLITE), directory)) {
+            json.documents().save(collection, id, "{\"name\":\"Castle\"}");
+
+            StorageMigration.Result result = StorageMigration.run(json, sqlite);
+
+            assertEquals(1, result.documents());
+            assertEquals(Optional.of("{\"name\":\"Castle\"}"), sqlite.documents().find(collection, id));
+        }
+    }
 }

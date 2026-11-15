@@ -206,6 +206,7 @@ public final class ChatFilterEngine {
         private final List<ChatFilterMatch> matches = new ArrayList<>();
         private String text;
         private boolean blocked;
+        private boolean replaced;
 
         private Pass(String text) {
             this.text = text;
@@ -217,11 +218,12 @@ public final class ChatFilterEngine {
                 blocked = true;
             } else if (match.action() == ChatFilterAction.REPLACE && !match.text().isEmpty()) {
                 text = match.text();
+                replaced = true;
             }
         }
 
         ChatFilterResult result(String original) {
-            return new ChatFilterResult(original, blocked ? original : text, blocked, matches);
+            return new ChatFilterResult(original, blocked || !replaced ? original : text, blocked, matches);
         }
     }
 }

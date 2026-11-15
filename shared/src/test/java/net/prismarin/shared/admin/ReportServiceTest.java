@@ -9,9 +9,14 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
+import net.prismarin.shared.storage.DocumentStore;
+import net.prismarin.shared.storage.ForwardingDocumentStore;
 import net.prismarin.shared.storage.JsonFileDocumentStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -152,6 +157,29 @@ class ReportServiceTest {
         ReportService.Claim over = reports.claim(first.id(), "Mia", 600_000L, false).join().orElseThrow();
         assertEquals("", over.previous());
         assertEquals("Mia", reports.claim(first.id(), "Leon", 600_000L, true).join().orElseThrow().previous());
+    }
+
+    @Test
+    void newReportsNeverTakeTheIdOfAStoredOne() {
+        JsonFileDocumentStore stored = new JsonFileDocumentStore(directory);
+        Set<String> taken = new HashSet<>();
+        DocumentStore documents = new ForwardingDocumentStore(stored) {
+            @Override
+            public Optional<String> find(String collection, String id) {
+                if (collection.equals(ReportService.COLLECTION)
+                        && (taken.contains(id) || taken.size() < 3 && taken.add(id))) {
+                    return Optional.of("{\"id\":\"" + id + "\"}");
+                }
+                return super.find(collection, id);
+            }
+        };
+        ReportService reports = new ReportService(documents, Runnable::run, Clock.systemUTC());
+
+        Report report = reports.file(UUID.randomUUID(), "Alex", UUID.randomUUID(), "Steve", "Hacking", "bw-1").join();
+
+        assertEquals(3, taken.size());
+        assertFalse(taken.contains(report.id()));
+        assertEquals(1, stored.findAll(ReportService.COLLECTION).size());
     }
 
     private static Clock fixed(AtomicLong now) {

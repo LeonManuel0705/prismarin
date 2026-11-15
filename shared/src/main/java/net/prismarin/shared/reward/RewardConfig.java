@@ -106,6 +106,10 @@ public final class RewardConfig {
         }
         if (reward.messages().size() == 1) {
             writeText(node.node("message"), reward.messages().getFirst());
+        } else {
+            for (NoticeText message : reward.messages()) {
+                writeText(node.node("messages").appendListNode(), message);
+            }
         }
         for (Map.Entry<String, String> entry : reward.custom().entrySet()) {
             node.node("custom", entry.getKey()).set(entry.getValue());

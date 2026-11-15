@@ -160,8 +160,8 @@ public final class PlayerProfile {
         LevelProgress after;
         synchronized (this) {
             before = progress();
-            xp += amount;
-            while (xp >= LevelProgress.requirement(level)) {
+            xp = xp > Long.MAX_VALUE - amount ? Long.MAX_VALUE : xp + amount;
+            while (level < LevelProgress.MAX_LEVEL && xp >= LevelProgress.requirement(level)) {
                 xp -= LevelProgress.requirement(level);
                 level++;
             }

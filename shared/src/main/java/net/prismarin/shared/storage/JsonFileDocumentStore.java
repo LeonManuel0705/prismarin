@@ -25,6 +25,8 @@ public final class JsonFileDocumentStore implements DocumentStore {
 
     private static final Pattern COLLECTION = Pattern.compile("[a-z0-9_-]{1,64}");
     private static final String SUFFIX = ".json";
+    private static final String ID_SUFFIX = ".id";
+    private static final String HASHED = "h";
     private static final int MAX_HEX_NAME = 200;
 
     private final Path directory;
@@ -38,9 +40,10 @@ public final class JsonFileDocumentStore implements DocumentStore {
         Path file = fileFor(collection, id);
         try {
             Files.createDirectories(file.getParent());
-            Path temp = file.resolveSibling(file.getFileName() + ".tmp");
-            Files.writeString(temp, json, StandardCharsets.UTF_8);
-            Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            if (hashed(file) && Files.notExists(idFile(file))) {
+                write(idFile(file), id);
+            }
+            write(file, json);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -85,8 +88,10 @@ public final class JsonFileDocumentStore implements DocumentStore {
                     .forEach(file -> {
                         String name = file.getFileName().toString();
                         String stem = name.substring(0, name.length() - SUFFIX.length());
-                        if (!stem.startsWith("h")) {
+                        if (!hashed(file)) {
                             entries.put(new String(HexFormat.of().parseHex(stem), StandardCharsets.UTF_8), read(file));
+                        } else if (Files.exists(idFile(file))) {
+                            entries.put(read(idFile(file)), read(file));
                         }
                     });
             return entries;
@@ -102,8 +107,13 @@ public final class JsonFileDocumentStore implements DocumentStore {
 
     @Override
     public synchronized boolean delete(String collection, String id) {
+        Path file = fileFor(collection, id);
         try {
-            return Files.deleteIfExists(fileFor(collection, id));
+            boolean deleted = Files.deleteIfExists(file);
+            if (hashed(file)) {
+                Files.deleteIfExists(idFile(file));
+            }
+            return deleted;
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -163,7 +173,22 @@ public final class JsonFileDocumentStore implements DocumentStore {
             throw new IllegalArgumentException("invalid document id");
         }
         String hex = HexFormat.of().formatHex(id.getBytes(StandardCharsets.UTF_8));
-        return folderFor(collection).resolve((hex.length() > MAX_HEX_NAME ? "h" + sha256(id) : hex) + SUFFIX);
+        return folderFor(collection).resolve((hex.length() > MAX_HEX_NAME ? HASHED + sha256(id) : hex) + SUFFIX);
+    }
+
+    private static boolean hashed(Path file) {
+        return file.getFileName().toString().startsWith(HASHED);
+    }
+
+    private static Path idFile(Path file) {
+        String name = file.getFileName().toString();
+        return file.resolveSibling(name.substring(0, name.length() - SUFFIX.length()) + ID_SUFFIX);
+    }
+
+    private static void write(Path file, String content) throws IOException {
+        Path temp = file.resolveSibling(file.getFileName() + ".tmp");
+        Files.writeString(temp, content, StandardCharsets.UTF_8);
+        Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
     }
 
     private static String sha256(String id) {
