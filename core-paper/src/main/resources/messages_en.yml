@@ -161,6 +161,10 @@ lobby:
       lore: "<gray>Your clan, its members and invites.</gray>"
       member: "%tag% <dark_gray>·</dark_gray> %role%"
       click: "<color:#22D3EE>» Click to open</color>"
+    settings:
+      name: "<color:#22D3EE>◆ Settings</color>"
+      lore: "<gray>Chat, announcements and who may contact you.</gray>"
+      click: "<color:#22D3EE>» Click to open</color>"
   selector:
     title: "<gradient:#22D3EE:#2DD4BF><b>Lobbies</b></gradient>"
     players: "<gray>%players% players</gray>"
@@ -643,6 +647,35 @@ mentions:
   disabled: "%success_prefix%Mentions are <color:#22D3EE>off</color>. When someone writes your name, you no longer get a sound or a notice.</gray>"
   failed: "%error_prefix%The setting could not be saved, please try again in a moment.</gray>"
   usage: "%brand_prefix%Usage: <color:#22D3EE>/mentions [on|off]</color></gray>"
+settings:
+  menu:
+    title: "<gradient:#22D3EE:#2DD4BF><b>Settings</b></gradient>"
+    info:
+      name: "<color:#22D3EE>◆ Your settings</color>"
+      lore: "<gray>Click to switch forward, right click to switch back.</gray>"
+      page: "<dark_gray>Page %page% of %pages%</dark_gray>"
+    empty:
+      name: "<gray>Nothing to set</gray>"
+      lore: "<gray>There are no settings for you on this server right now.</gray>"
+    selected: "<white>● %value%</white>"
+    option: "<dark_gray>○</dark_gray> <gray>%value%</gray>"
+    click: "<color:#22D3EE>» Click for</color> %value%"
+    click-back: "<dark_gray>» Right click for</dark_gray> %value%"
+    failed: "%error_prefix%The setting could not be saved, please try again in a moment.</gray>"
+  group:
+    social: "<color:#2DD4BF>◆ Friends and contacts</color>"
+    chat: "<color:#22D3EE>◆ Chat</color>"
+    game: "<color:#FBBF24>◆ Game</color>"
+  value:
+    "on": "<color:#2DD4BF>on</color>"
+    "off": "<red>off</red>"
+  entry:
+    mentions:
+      name: "<color:#22D3EE>◆ Mentions</color>"
+      lore: "<gray>A sound and a notice when someone writes your name in chat.</gray>"
+    announcements:
+      name: "<color:#22D3EE>◆ Automatic announcements</color>"
+      lore: "<gray>The notices the network sends to everyone now and then.</gray>"
 admin:
   info-header: "%brand_prefix%PRISMARIN <white>%version%</white> on <color:#22D3EE>%server%</color></gray>"
   info-storage: " <gray>Storage</gray> <white>%storage%</white> <dark_gray>·</dark_gray> <gray>Bus</gray> <white>%bus%</white>"
@@ -837,8 +870,7 @@ friends:
       click: "<red>» Click to take back</red>"
     settings:
       name: "<color:#22D3EE>◆ Settings</color>"
-      lore: "<gray>Choose who may contact you.</gray>"
-      title: "<gradient:#2DD4BF:#22D3EE><b>Settings</b></gradient>"
+      lore: "<gray>Who may contact you and what reaches you in chat.</gray>"
     setting:
       requests: "<color:#22D3EE>◆ Friend requests</color>"
       notifications: "<color:#22D3EE>◆ Online and offline notices</color>"

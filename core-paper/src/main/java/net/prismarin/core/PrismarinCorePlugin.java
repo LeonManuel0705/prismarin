@@ -71,6 +71,9 @@ import net.prismarin.core.reward.DailyCommand;
 import net.prismarin.core.reward.PaperDailyRewards;
 import net.prismarin.core.reward.VoteRewards;
 import net.prismarin.core.scoreboard.SidebarManager;
+import net.prismarin.core.settings.CoreSettings;
+import net.prismarin.core.settings.PaperPlayerSettings;
+import net.prismarin.core.settings.SettingsCommand;
 import net.prismarin.core.social.BackendSocial;
 import net.prismarin.core.social.ClanMirror;
 import net.prismarin.core.social.ClanTags;
@@ -252,6 +255,13 @@ public final class PrismarinCorePlugin extends JavaPlugin {
         } else {
             removeCommand("playtime");
         }
+        PaperPlayerSettings settings = injector.getInstance(PaperPlayerSettings.class);
+        settings.start();
+        if (modules.enabled(CoreModules.SETTINGS)) {
+            registerCommand("settings", injector.getInstance(SettingsCommand.class));
+        } else {
+            removeCommand("settings");
+        }
         if (modules.enabled(CoreModules.DAILY_REWARDS)) {
             dailyRewards = injector.getInstance(PaperDailyRewards.class);
             dailyRewards.start();
@@ -286,6 +296,7 @@ public final class PrismarinCorePlugin extends JavaPlugin {
         if (nickManager != null) {
             getServer().getServicesManager().register(NickService.class, nickManager, this, ServicePriority.Normal);
         }
+        injector.getInstance(CoreSettings.class).register();
         injector.getInstance(BackendSocial.class).register();
         registerClanTags();
         injector.getInstance(BackendApis.class).register(nickManager);
@@ -331,6 +342,7 @@ public final class PrismarinCorePlugin extends JavaPlugin {
         if (playtime != null) {
             PlatformApi.reloads().ifPresent(reloads -> reloads.register("playtime", playtime::reload));
         }
+        PlatformApi.reloads().ifPresent(reloads -> reloads.register("settings", settings::reload));
         CoreConfigComments.apply(getDataFolder().toPath().resolve("config.yml"));
         getLogger().info("Enabled as '" + config.serverId() + "' with systems " + prismarin.enabledSystems().stream()
                 .sorted().toList() + " and modules " + modules.enabledModules());
@@ -358,6 +370,9 @@ public final class PrismarinCorePlugin extends JavaPlugin {
             cosmetics = null;
         }
         getServer().getServicesManager().unregisterAll(this);
+        if (injector != null) {
+            injector.getInstance(CoreSettings.class).unregister();
+        }
         SocialApi.unregister();
         PaperApis.unregister();
         if (injector != null) {

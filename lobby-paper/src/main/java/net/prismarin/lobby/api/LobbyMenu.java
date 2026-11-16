@@ -8,6 +8,7 @@ public enum LobbyMenu {
     FRIENDS("friends"),
     PARTY("party"),
     CLAN("clan"),
+    SETTINGS("settings"),
     NICK_TOOL("nick");
 
     private final String id;

@@ -161,6 +161,10 @@ lobby:
       lore: "<gray>Dein Clan, seine Mitglieder und Einladungen.</gray>"
       member: "%tag% <dark_gray>·</dark_gray> %role%"
       click: "<color:#22D3EE>» Klicken zum Öffnen</color>"
+    settings:
+      name: "<color:#22D3EE>◆ Einstellungen</color>"
+      lore: "<gray>Chat, Ankündigungen und wer dich erreichen darf.</gray>"
+      click: "<color:#22D3EE>» Klicken zum Öffnen</color>"
   selector:
     title: "<gradient:#22D3EE:#2DD4BF><b>Lobbys</b></gradient>"
     players: "<gray>%players% Spieler</gray>"
@@ -643,6 +647,35 @@ mentions:
   disabled: "%success_prefix%Erwähnungen sind <color:#22D3EE>aus</color>. Schreibt jemand deinen Namen, bekommst du keinen Ton und keinen Hinweis mehr.</gray>"
   failed: "%error_prefix%Die Einstellung konnte nicht gespeichert werden, bitte versuche es gleich noch einmal.</gray>"
   usage: "%brand_prefix%Verwendung: <color:#22D3EE>/mentions [on|off]</color></gray>"
+settings:
+  menu:
+    title: "<gradient:#22D3EE:#2DD4BF><b>Einstellungen</b></gradient>"
+    info:
+      name: "<color:#22D3EE>◆ Deine Einstellungen</color>"
+      lore: "<gray>Klick schaltet weiter, Rechtsklick zurück.</gray>"
+      page: "<dark_gray>Seite %page% von %pages%</dark_gray>"
+    empty:
+      name: "<gray>Nichts einzustellen</gray>"
+      lore: "<gray>Auf diesem Server gibt es gerade keine Einstellungen für dich.</gray>"
+    selected: "<white>● %value%</white>"
+    option: "<dark_gray>○</dark_gray> <gray>%value%</gray>"
+    click: "<color:#22D3EE>» Klicken für</color> %value%"
+    click-back: "<dark_gray>» Rechtsklick für</dark_gray> %value%"
+    failed: "%error_prefix%Die Einstellung konnte nicht gespeichert werden, bitte versuche es gleich noch einmal.</gray>"
+  group:
+    social: "<color:#2DD4BF>◆ Freunde und Kontakte</color>"
+    chat: "<color:#22D3EE>◆ Chat</color>"
+    game: "<color:#FBBF24>◆ Spiel</color>"
+  value:
+    "on": "<color:#2DD4BF>an</color>"
+    "off": "<red>aus</red>"
+  entry:
+    mentions:
+      name: "<color:#22D3EE>◆ Erwähnungen</color>"
+      lore: "<gray>Ein Ton und ein Hinweis, wenn jemand deinen Namen in den Chat schreibt.</gray>"
+    announcements:
+      name: "<color:#22D3EE>◆ Automatische Ankündigungen</color>"
+      lore: "<gray>Die Hinweise, die das Netzwerk regelmäßig an alle schickt.</gray>"
 admin:
   info-header: "%brand_prefix%PRISMARIN <white>%version%</white> auf <color:#22D3EE>%server%</color></gray>"
   info-storage: " <gray>Speicher</gray> <white>%storage%</white> <dark_gray>·</dark_gray> <gray>Bus</gray> <white>%bus%</white>"
@@ -837,8 +870,7 @@ friends:
       click: "<red>» Klicken zum Zurückziehen</red>"
     settings:
       name: "<color:#22D3EE>◆ Einstellungen</color>"
-      lore: "<gray>Lege fest, wer dich erreichen darf.</gray>"
-      title: "<gradient:#2DD4BF:#22D3EE><b>Einstellungen</b></gradient>"
+      lore: "<gray>Wer dich erreichen darf und was du im Chat bekommst.</gray>"
     setting:
       requests: "<color:#22D3EE>◆ Freundschaftsanfragen</color>"
       notifications: "<color:#22D3EE>◆ Online und offline Hinweise</color>"

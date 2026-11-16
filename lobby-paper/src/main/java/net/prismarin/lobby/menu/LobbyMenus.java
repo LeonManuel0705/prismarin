@@ -22,6 +22,8 @@ import net.prismarin.api.server.NetworkServer;
 import net.prismarin.api.server.ServerDirectory;
 import net.prismarin.api.server.ServerGroup;
 import net.prismarin.api.server.ServerStatus;
+import net.prismarin.core.CoreModules;
+import net.prismarin.core.ModuleState;
 import net.prismarin.core.gui.ItemBuilder;
 import net.prismarin.core.gui.Menu;
 import net.prismarin.core.gui.MenuButton;
@@ -29,6 +31,7 @@ import net.prismarin.core.gui.MenuService;
 import net.prismarin.core.locale.PlayerLocales;
 import net.prismarin.core.network.GameStateNames;
 import net.prismarin.core.rank.RankFormatProvider;
+import net.prismarin.core.settings.SettingsMenu;
 import net.prismarin.lobby.action.ItemAction;
 import net.prismarin.lobby.config.LobbySettings;
 import net.prismarin.lobby.config.ProfileLayout;
@@ -75,6 +78,8 @@ public final class LobbyMenus {
     private final NickToolMenu nickTool;
     private final LobbyExtensions extensions;
     private final QueueBoard queues;
+    private final SettingsMenu settingsMenu;
+    private final ModuleState modules;
 
     @Inject
     public LobbyMenus(MenuService menuService, LocaleService locale, ProfileService profiles,
@@ -82,7 +87,10 @@ public final class LobbyMenus {
                       Branding branding, CurrencyDisplay currencies, NetworkStatusService status,
                       LobbySettings settings, RankFormatProvider ranks, LobbyDirectory lobbies, LobbyTravel travel,
                       MenuKit kit, LobbySelectorMenu selector, LanguageMenu languages, SocialMenus social,
-                      NickToolMenu nickTool, LobbyExtensions extensions, QueueBoard queues) {
+                      NickToolMenu nickTool, LobbyExtensions extensions, QueueBoard queues,
+                      SettingsMenu settingsMenu, ModuleState modules) {
+        this.settingsMenu = settingsMenu;
+        this.modules = modules;
         this.extensions = extensions;
         this.queues = queues;
         this.social = social;
@@ -135,12 +143,22 @@ public final class LobbyMenus {
             case ItemAction.MENU_FRIENDS -> social.openFriends(player, 0);
             case ItemAction.MENU_PARTY -> social.openParty(player);
             case ItemAction.MENU_CLAN -> social.openClan(player);
+            case ItemAction.MENU_SETTINGS -> {
+                if (!modules.enabled(CoreModules.SETTINGS)) {
+                    return false;
+                }
+                openSettings(player);
+            }
             case ItemAction.MENU_NICK -> nickTool.open(player);
             default -> {
                 return false;
             }
         }
         return true;
+    }
+
+    public void openSettings(Player player) {
+        settingsMenu.open(player, settings.enabled(LobbySettings.PROFILE_MENU) ? this::openProfile : null);
     }
 
     public void openLobbies(Player player) {
@@ -244,7 +262,17 @@ public final class LobbyMenus {
             case LANGUAGE -> languages.languages().size() < 2 ? List.of() : List.of(languageButton(player,
                     playerLocale));
             case FRIENDS, PARTY, CLAN -> social.profileEntry(player, playerLocale, kind);
+            case SETTINGS -> modules.enabled(CoreModules.SETTINGS) && settingsMenu.available(player)
+                    ? List.of(settingsButton(playerLocale)) : List.of();
         };
+    }
+
+    private MenuButton settingsButton(Locale playerLocale) {
+        return new MenuButton(ItemBuilder.of(Material.COMPARATOR)
+                .name(locale.render("lobby.profile.settings.name", playerLocale))
+                .lore(locale.render("lobby.profile.settings.lore", playerLocale),
+                        locale.render("lobby.profile.settings.click", playerLocale))
+                .build(), context -> settingsMenu.open(context.player(), this::openProfile));
     }
 
     private MenuButton serverButton(Locale playerLocale, NetworkServer server) {

@@ -30,7 +30,8 @@ class SocialEntriesSettingsTest {
         assertTrue(settings.enabled(LobbySettings.SILENT_LOBBY));
         assertEquals(List.of(new ProfileLayout.Entry(ProfileLayout.Entry.Kind.FRIENDS, -1),
                 new ProfileLayout.Entry(ProfileLayout.Entry.Kind.PARTY, -1),
-                new ProfileLayout.Entry(ProfileLayout.Entry.Kind.CLAN, -1)), settings.profile().social());
+                new ProfileLayout.Entry(ProfileLayout.Entry.Kind.CLAN, -1),
+                new ProfileLayout.Entry(ProfileLayout.Entry.Kind.SETTINGS, -1)), settings.profile().menus());
         assertEquals(List.of(), settings.warnings());
     }
 
@@ -46,12 +47,13 @@ class SocialEntriesSettingsTest {
                 """);
         LobbySettings settings = LobbySettings.load(file);
         assertEquals(List.of(ProfileLayout.Entry.Kind.FRIENDS, ProfileLayout.Entry.Kind.PARTY,
-                        ProfileLayout.Entry.Kind.CLAN),
-                settings.profile().social().stream().map(ProfileLayout.Entry::kind).toList());
+                        ProfileLayout.Entry.Kind.CLAN, ProfileLayout.Entry.Kind.SETTINGS),
+                settings.profile().menus().stream().map(ProfileLayout.Entry::kind).toList());
         String text = Files.readString(file);
         assertTrue(text.contains("friends: auto"));
         assertTrue(text.contains("party: auto"));
         assertTrue(text.contains("clan: auto"));
+        assertTrue(text.contains("settings: auto"));
         LobbySettings.load(file);
         assertEquals(text, Files.readString(file));
     }
@@ -72,10 +74,12 @@ class SocialEntriesSettingsTest {
                     entries:
                       friends: 12
                       party: off
+                      settings: 30
                 """);
         LobbySettings settings = LobbySettings.load(file);
         assertEquals(List.of(new ProfileLayout.Entry(ProfileLayout.Entry.Kind.FRIENDS, 12),
-                new ProfileLayout.Entry(ProfileLayout.Entry.Kind.CLAN, -1)), settings.profile().social());
+                new ProfileLayout.Entry(ProfileLayout.Entry.Kind.SETTINGS, 30),
+                new ProfileLayout.Entry(ProfileLayout.Entry.Kind.CLAN, -1)), settings.profile().menus());
         assertEquals(List.of(new ProfileLayout.Entry(ProfileLayout.Entry.Kind.FRIENDS, 12),
                         new ProfileLayout.Entry(ProfileLayout.Entry.Kind.CLAN, -1)),
                 settings.profile().allEntries().stream()

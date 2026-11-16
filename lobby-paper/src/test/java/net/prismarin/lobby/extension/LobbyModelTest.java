@@ -48,6 +48,6 @@ class LobbyModelTest {
 
         assertEquals(Set.of(ItemAction.MENU_NAVIGATOR, ItemAction.MENU_PROFILE, ItemAction.MENU_LOBBIES,
                 ItemAction.MENU_LANGUAGES, ItemAction.MENU_FRIENDS, ItemAction.MENU_PARTY, ItemAction.MENU_CLAN,
-                ItemAction.MENU_NICK), ids);
+                ItemAction.MENU_SETTINGS, ItemAction.MENU_NICK), ids);
     }
 }

@@ -31,6 +31,10 @@ public final class ArrivalTracker implements Listener {
         origins.put(player, from == null ? "" : from);
     }
 
+    public boolean throughProxy(UUID player) {
+        return origins.containsKey(player);
+    }
+
     public Optional<String> previousServer(Player player) {
         return Optional.ofNullable(origins.get(player.getUniqueId())).filter(from -> !from.isEmpty());
     }

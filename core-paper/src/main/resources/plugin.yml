@@ -57,6 +57,10 @@ commands:
     description: Turns chat mentions of your name on or off.
     usage: /mentions [on|off]
     permission: prismarin.command.mentions
+  settings:
+    description: Opens your settings for chat, announcements, friends and more.
+    aliases: [options]
+    permission: prismarin.command.settings
   tpall:
     description: Teleports every visible player to you.
     permission: prismarin.essentials.tpall
@@ -199,6 +203,8 @@ permissions:
   prismarin.chatfilter.bypass:
     default: op
   prismarin.command.mentions:
+    default: true
+  prismarin.command.settings:
     default: true
   prismarin.mentions.everyone:
     default: op

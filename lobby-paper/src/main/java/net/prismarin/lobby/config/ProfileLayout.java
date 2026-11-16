@@ -12,7 +12,7 @@ import java.util.Optional;
 import java.util.Set;
 
 public record ProfileLayout(List<Line> head, int rows, int headSlot, int entryRow, int actionRow, int backSlot,
-                            int closeSlot, List<Entry> entries, LanguageClick languageClick, List<Entry> social) {
+                            int closeSlot, List<Entry> entries, LanguageClick languageClick, List<Entry> menus) {
 
     public static final String AUTO = "auto";
     public static final String OFF = "off";
@@ -24,18 +24,18 @@ public record ProfileLayout(List<Line> head, int rows, int headSlot, int entryRo
                     new Entry(Entry.Kind.RANK, -1), new Entry(Entry.Kind.LANGUAGE, -1)),
             LanguageClick.MENU,
             List.of(new Entry(Entry.Kind.FRIENDS, -1), new Entry(Entry.Kind.PARTY, -1),
-                    new Entry(Entry.Kind.CLAN, -1)));
+                    new Entry(Entry.Kind.CLAN, -1), new Entry(Entry.Kind.SETTINGS, -1)));
 
     public ProfileLayout {
         head = List.copyOf(head);
         entries = List.copyOf(entries);
-        social = List.copyOf(social);
+        menus = List.copyOf(menus);
         Objects.requireNonNull(languageClick, "languageClick");
     }
 
     public List<Entry> allEntries() {
         List<Entry> all = new ArrayList<>(entries);
-        all.addAll(social);
+        all.addAll(menus);
         return List.copyOf(all);
     }
 
@@ -48,7 +48,7 @@ public record ProfileLayout(List<Line> head, int rows, int headSlot, int entryRo
     }
 
     public static boolean actionEntry(Entry.Kind kind) {
-        return kind == Entry.Kind.LANGUAGE || kind.social();
+        return kind == Entry.Kind.LANGUAGE || kind.menu();
     }
 
     public enum LanguageClick {
@@ -123,10 +123,15 @@ public record ProfileLayout(List<Line> head, int rows, int headSlot, int entryRo
             LANGUAGE,
             FRIENDS,
             PARTY,
-            CLAN;
+            CLAN,
+            SETTINGS;
 
             public boolean social() {
                 return this == FRIENDS || this == PARTY || this == CLAN;
+            }
+
+            public boolean menu() {
+                return social() || this == SETTINGS;
             }
 
             public String id() {
@@ -203,6 +208,7 @@ public record ProfileLayout(List<Line> head, int rows, int headSlot, int entryRo
         entries.put("friends", AUTO);
         entries.put("party", AUTO);
         entries.put("clan", AUTO);
+        entries.put("settings", AUTO);
         return Collections.unmodifiableMap(entries);
     }
 }

@@ -211,7 +211,7 @@ public record LobbySettings(Map<String, Boolean> features, List<String> worlds, 
             changed = true;
         } else {
             for (ProfileLayout.Entry.Kind kind : ProfileLayout.Entry.Kind.values()) {
-                if (kind.social()) {
+                if (kind.menu()) {
                     changed |= fill(entries.node(kind.id()), ProfileLayout.AUTO);
                 }
             }
@@ -421,21 +421,21 @@ public record LobbySettings(Map<String, Boolean> features, List<String> worlds, 
             return ProfileLayout.LanguageClick.MENU;
         });
         List<ProfileLayout.Entry> entries = new ArrayList<>();
-        List<ProfileLayout.Entry> social = new ArrayList<>();
+        List<ProfileLayout.Entry> menus = new ArrayList<>();
         ConfigurationNode entriesNode = menu.node("entries");
         if (entriesNode.virtual()) {
             entries.addAll(defaults.entries());
-            social.addAll(defaults.social());
+            menus.addAll(defaults.menus());
         } else {
             for (Map.Entry<Object, ? extends ConfigurationNode> entry : entriesNode.childrenMap().entrySet()) {
                 String key = entry.getKey().toString();
                 Optional<ProfileLayout.Entry.Kind> kind = ProfileLayout.Entry.Kind.byId(key);
                 if (kind.isEmpty()) {
                     warnings.add("profile.menu.entries." + key + ": unknown entry, use currencies, level, rank, "
-                            + "language, friends, party or clan");
+                            + "language, friends, party, clan or settings");
                     continue;
                 }
-                List<ProfileLayout.Entry> target = kind.get().social() ? social : entries;
+                List<ProfileLayout.Entry> target = kind.get().menu() ? menus : entries;
                 try {
                     ProfileLayout.placement(entry.getValue().getString(), size)
                             .ifPresent(slot -> target.add(new ProfileLayout.Entry(kind.get(), slot)));
@@ -445,7 +445,7 @@ public record LobbySettings(Map<String, Boolean> features, List<String> worlds, 
             }
         }
         return new ProfileLayout(head, rows, headSlot, entryRow, actionRow, backSlot, closeSlot, entries,
-                languageClick, social);
+                languageClick, menus);
     }
 
     private static int slot(ConfigurationNode menu, String key, int fallback, int size, List<String> warnings) {
@@ -568,7 +568,7 @@ public record LobbySettings(Map<String, Boolean> features, List<String> worlds, 
                 "Your own hotbar items. Actions run per click: right-click, left-click, shift-right-click and",
                 "shift-left-click. Shift clicks fall back to the plain click, a plain list means right click.",
                 "Actions: 'player: <command>', 'console: <command>', 'message: <text>', 'actionbar: <text>',",
-                "'menu: navigator|lobbies|profile|languages|friends|party|clan|nick', 'server: <name>',",
+                "'menu: navigator|lobbies|profile|languages|friends|party|clan|settings|nick', 'server: <name>',",
                 "'group: <group>',",
                 "'lobby: <lobby id>' and 'sound: <key> [volume] [pitch]'.",
                 "%player% works in commands and texts, PlaceholderAPI placeholders too when it is installed.",
@@ -586,14 +586,17 @@ public record LobbySettings(Map<String, Boolean> features, List<String> worlds, 
         comments.put("profile.menu", List.of("Layout of the profile menu. Slots count from 0 (top left), -1 hides."));
         comments.put("profile.menu.entry-row", List.of("Row of currencies, level and rank (0 is the top row)."));
         comments.put("profile.menu.action-row", List.of(
-                "Row of language, friends, party and clan. Use the same number as entry-row for one shared row."));
+                "Row of language, friends, party, clan and settings. Use the same number as entry-row for one",
+                "shared row."));
         comments.put("profile.menu.language-click", List.of(
                 "menu (or auto) opens a list of every language with flag heads, toggle switches directly",
                 "between two languages."));
         comments.put("profile.menu.entries", List.of(
                 "auto centers the entry in its row, a number pins it to that slot, off hides it.",
                 "currencies takes one slot per currency. language needs at least two languages.",
-                "friends, party and clan show up when the PRISMARIN proxy has the friends, party or clans module on."));
+                "friends, party and clan show up when the PRISMARIN proxy has the friends, party or clans module on.",
+                "settings opens the menu of /settings while modules.settings of PrismarinCore is on and there is",
+                "something to set."));
         return Map.copyOf(comments);
     }
 }

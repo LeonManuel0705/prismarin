@@ -16,6 +16,7 @@ public record ItemAction(Type type, String argument) {
     public static final String MENU_PARTY = "party";
     public static final String MENU_CLAN = "clan";
     public static final String MENU_NICK = "nick";
+    public static final String MENU_SETTINGS = "settings";
 
     private static final Map<String, String> MENU_ALIASES = Map.ofEntries(
             Map.entry(MENU_NAVIGATOR, MENU_NAVIGATOR),
@@ -31,6 +32,8 @@ public record ItemAction(Type type, String argument) {
             Map.entry(MENU_PARTY, MENU_PARTY),
             Map.entry(MENU_CLAN, MENU_CLAN),
             Map.entry("clans", MENU_CLAN),
+            Map.entry(MENU_SETTINGS, MENU_SETTINGS),
+            Map.entry("options", MENU_SETTINGS),
             Map.entry(MENU_NICK, MENU_NICK),
             Map.entry("nick-tool", MENU_NICK));
 
@@ -110,7 +113,7 @@ public record ItemAction(Type type, String argument) {
         String menu = MENU_ALIASES.get(argument.toLowerCase(Locale.ROOT));
         if (menu == null) {
             throw new IllegalArgumentException("unknown menu '" + argument
-                    + "', use navigator, lobbies, profile, languages, friends, party, clan or nick");
+                    + "', use navigator, lobbies, profile, languages, friends, party, clan, settings or nick");
         }
         return menu;
     }

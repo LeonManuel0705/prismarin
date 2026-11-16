@@ -19,11 +19,13 @@ The Shadow plugin builds the jar from the `includedProjects` configuration: `:ap
 net.prismarin.core
 ├── PrismarinCorePlugin        lifecycle, command registration, saving the profiles on shutdown
 ├── CoreApi                    static service locator (the only one allowed), sidebar(), tablist(), chat(), menus(),
-│                              menuStyle()
+│                              menuStyle(), settings()
 ├── PaperApis                  registers vanish, staff mode, levels, sidebar, tab list, chat, chat filter, mentions,
-│                              stats, daily rewards, playtime and menus as API
+│                              stats, daily rewards, playtime, menus and player settings as API
 ├── api                        stable Paper API: SidebarService/SidebarProvider, TablistService/TablistContributor,
-│                              ChatService/ChatDecorator
+│                              ChatService/ChatDecorator; api.settings: PlayerSettingsService, PlayerSetting,
+│                              SettingGroup, SettingStore, SettingText, SettingLabel, SettingIcon,
+│                              PlayerSettingChangedEvent, SettingUnavailableException
 ├── CoreModule                 Guice bindings: CoreConfig, CoreServices, ModuleState, MenuSettings, LocaleService,
 │                              ProfileRepository, ProfileService, EconomyService, MessageBus, EventBus,
 │                              ServerDirectory, MiniMessage, ExecutorService (virtual threads),
@@ -67,7 +69,7 @@ net.prismarin.core
     └── PeriodicSaveTask       saves every online profile every 5 minutes, off the main thread
 ```
 
-`YamlServerDirectory` in `:shared` reads `servers.yml`, `ProfileStorage` in `:shared/storage` picks the storage. The other packages (`nick`, `vanish`, `staff`, `essentials`, `mention`, `chatfilter`, `moderation`, `network`, `player`, `remote` and the modules) are described in the sections below.
+`YamlServerDirectory` in `:shared` reads `servers.yml`, `ProfileStorage` in `:shared/storage` picks the storage. The other packages (`nick`, `vanish`, `staff`, `essentials`, `mention`, `settings`, `chatfilter`, `moderation`, `network`, `player`, `remote` and the modules) are described in the sections below.
 
 ## Events
 
@@ -133,6 +135,7 @@ Commands of the core. The modules (essentials, mentions, stats, cosmetics and th
 
 - `config.yml`: every `CoreConfig` key (see `docs/modules/shared.md`), plus `menu.click-sound` (`minecraft:ui.button.click`), `menu.click-volume` (`0.6`), `menu.click-pitch` (`1.2`), `game-state.*` (the game state from a placeholder, the MOTD), `rank-display.*` (see [How the rank appears](#how-the-rank-appears)), `vanish.*`, `staff-mode.nick` and `.vanish`, and `essentials.*`. Every section is commented in the file.
 - `servers.yml`: `servers.<name>.display-name` (MiniMessage or `&` codes), `.host`, `.port`, `.group`, `.icon` and any further key as a property; optionally `groups.<group>` with an own name and icon. Older files with `.category` (`LOBBY`, `GAME`, `BUILD`) are read as the groups `lobby`, `game` and `build`. Default seed: `lobby` (25566, group `lobby`), `creative` (25567, `build`), `minigame` (25568, `game`).
+- `settings.yml`: sound, group order and hidden entries of the settings menu, see [Player settings](#player-settings).
 - `messages_de.yml` and `messages_en.yml`: complete language files with the same keys, including every `lobby.*` key, because the lobby reads its texts through the `LocaleService` of the core.
 
 ## Tests
@@ -156,6 +159,7 @@ Classes bound to Bukkit (listeners, managers) are kept thin on purpose and are n
 - **`SidebarProvider`**: any number of plugins register providers with a priority (`SidebarService.register`); for each player the highest one that applies wins and the core renders it (see [Plugin APIs on Paper](#plugin-apis-on-paper)).
 - **`TablistContributor` and `ChatDecorator`**: lines and name decorations in the tab list and in chat, without replacing the core.
 - **Rank sources**: `PlayerService.ranks().register(...)` supplies the rank instead of LuckPerms (see [Extension point: rank sources](#extension-point-rank-sources)).
+- **Player settings**: `PlayerSettingsService.register` adds a setting with its options, texts, visibility and store to `/settings` (see [Player settings](#player-settings)).
 - **Menu framework**: subclass or compose `Menu` and `PagedMenu`; `MenuService.open` does the thread hop and the click handling, `MenuStyle` gives the common look.
 - **`MessageBus`**: can be injected for cross server features of your own; channel names are free.
 
@@ -187,7 +191,7 @@ The vanilla `/clear` stays untouched, so command blocks and data packs keep work
 
 ## Plugin APIs on Paper
 
-Everything PRISMARIN shows or switches on a backend can be used by other plugins without replacing it. Plugins declare `depend: [PrismarinCore]` (or `softdepend` and check `PrismarinProvider.isAvailable()` / `CoreApi.isAvailable()`). The packages `net.prismarin.api.*`, `net.prismarin.core.api` and `net.prismarin.core.gui` are the stable API; all other `net.prismarin.core.*` packages are internal and may change.
+Everything PRISMARIN shows or switches on a backend can be used by other plugins without replacing it. Plugins declare `depend: [PrismarinCore]` (or `softdepend` and check `PrismarinProvider.isAvailable()` / `CoreApi.isAvailable()`). The packages `net.prismarin.api.*`, `net.prismarin.core.api` (with `net.prismarin.core.api.settings`) and `net.prismarin.core.gui` are the stable API; all other `net.prismarin.core.*` packages are internal and may change.
 
 | Feature | Type | Entry point | Empty or missing when |
 | --- | --- | --- | --- |
@@ -199,6 +203,7 @@ Everything PRISMARIN shows or switches on a backend can be used by other plugins
 | Chat line | `net.prismarin.core.api.ChatService` | `CoreApi.get().chat()` | module `chat` is off |
 | Chat mentions | `net.prismarin.api.mention.MentionService` | `PrismarinProvider.get().mentions()` | module `mentions` is off |
 | Menus | `net.prismarin.core.gui.MenuService`, `MenuStyle` | `CoreApi.get().menus()`, `CoreApi.get().menuStyle()` | never |
+| Player settings | `net.prismarin.core.api.settings.PlayerSettingsService` | `CoreApi.get().settings()` (see [Player settings](#player-settings)) | never |
 | Lobby | `net.prismarin.lobby.api.LobbyService` | `LobbyApi.service()` (see `lobby.md`) | PrismarinLobby is not installed |
 
 Every type is also registered in the Bukkit `ServicesManager` while it is available, for example `Bukkit.getServicesManager().load(SidebarService.class)`. Registrations return a `Subscription`; call `unsubscribe()` in `onDisable`. A provider, contributor or decorator that throws is skipped and logged once, it never breaks the PRISMARIN output. Without registrations everything looks and behaves exactly as before.
@@ -751,13 +756,109 @@ Written with comments on the first start, missing keys are added on every start,
 | `prismarin.command.mentions` | `true` | `/mentions` |
 | `prismarin.mentions.everyone` | `op` | `@everyone` pings |
 
-With the module off `/mentions` is removed, it neither runs nor shows up in suggestions. Players with mentions off get no highlight, sound or action bar; they can still mention others. Texts under `mentions` in `messages_de.yml` and `messages_en.yml`: `actionbar` and `actionbar-everyone` with `%player%` (the writer's name as everyone sees it), `enabled`, `disabled`, `failed`, `usage`. An empty action bar text sends nothing.
+The settings menu (`/settings`) switches the same profile setting through the setting `mentions`, see [Player settings](#player-settings). With the module off `/mentions` is removed, it neither runs nor shows up in suggestions, and the menu has no mentions entry. Players with mentions off get no highlight, sound or action bar; they can still mention others. Texts under `mentions` in `messages_de.yml` and `messages_en.yml`: `actionbar` and `actionbar-everyone` with `%player%` (the writer's name as everyone sees it), `enabled`, `disabled`, `failed`, `usage`. An empty action bar text sends nothing.
 
 ### API
 
 `MentionPreferences` is the `MentionService` behind `Prismarin.mentions()` and in the `ServicesManager` while the module is on (see [`api.md`](../api.md#chat-mentions)). `MentionEvent` is fired on the local `EventBus` on the thread of the chat event (the async chat thread for everything players type), once per mentioned player and message, before any effect.
 
 Classes: `mention/PaperMentions` (listener, effects, decorator), `MentionPreferences`, `MentionCommand`, `MentionSettings`; pure and tested: `MentionMatcher` (`MentionMatcherTest`), `MentionCooldowns` (`MentionCooldownsTest`), `MentionHighlighter` (`MentionHighlighterTest`), `MentionSettingsTest`, `MentionPreferencesTest`, and `MentionMessagesTest` for both languages and `plugin.yml`.
+
+## Player settings
+
+Module `settings` in `config.yml`, on by default. `/settings` (alias `/options`) opens one menu with every choice a player makes for himself: the personal settings of the proxy's friends module, chat mentions, the automatic announcements and every setting another plugin registers. The same menu opens from the settings button of the friends and party menus in the lobby and from the lobby profile entry `settings`. With the module off `/settings` is removed and the lobby entry is hidden; the friends and party buttons and `PlayerSettingsService.open` still open the menu.
+
+### The menu
+
+- Every group starts a new row with its header item in the first column, the settings follow centred in the seven columns after it. A group with more than seven settings takes more rows, spread evenly. Built in groups: `social` (friends and contacts), `chat`, `game`; plugins add their own. `group-order` in `settings.yml` decides the order, groups it leaves out follow by their `order()`.
+- At most four rows of settings fit, the menu grows from three to six rows. With more, arrows in the last row turn the pages, and a group that does not fit on the current page starts on the next one. The info item at the top shows the page.
+- Each setting shows its options in the lore, the chosen one marked. A click switches to the next option, a right click to the one before (the hint for it only shows with three or more options). After the change the menu redraws and plays `sound` from `settings.yml`.
+- The `social` group holds what the proxy reports for the player (`requests`, `notifications`, `jump`, `party-invites`, `messages`, `clan-invites`), only when the proxy has the friends module with personal settings (`friends.sub-commands.settings`) on and at least one of friends, party, messages or clans runs. A click sends the change to the proxy, which also confirms it in chat as before.
+- `mentions` (module `mentions`, permission `prismarin.command.mentions`) and `announcements` sit in `chat`. `announcements` only shows behind a PRISMARIN proxy that runs the announcements module and lets this player switch them (`toggle.enabled` and `toggle.permission` in the proxy's `announcements.yml`); a click goes to the proxy as `announcement-choose`, the proxy stores it and tells the server, exactly as `/announcements toggle` does.
+- A setting is left out when its permission or module is missing, when its condition says no, when `hidden` lists it, when it has no option for the player or when its value cannot be read within three seconds. Nothing to show at all gives a small menu with a note.
+
+The menu waits for the proxy (one round trip for the social settings and one for the announcement choice, both in parallel) before it opens. Without a PRISMARIN proxy in front of the server, which the core sees from the missing `arrival` message, it does not wait.
+
+### `settings.yml`
+
+Written with comments on the first start, missing keys are added on every start, mistakes are logged and replaced. A file that is no valid YAML stays as it is and the defaults apply. `/prismarin reload` reads it again (part `settings`).
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `sound.key`, `sound.volume`, `sound.pitch` | `minecraft:block.note_block.pling`, `0.5`, `1.6` | played after a change; an empty key or `sound: false` plays nothing |
+| `group-order` | `[social, chat, game]` | order of the groups, unknown names are ignored, groups left out follow in their own order |
+| `hidden` | `[]` | setting keys left out of the menu, for example `mentions` or `announcements`; settings of the proxy as `social.<key>`, for example `social.jump`. A hidden setting keeps its stored value |
+
+### Command, permission and texts
+
+| Command | Effect | Permission |
+| --- | --- | --- |
+| `/settings` (`/options`) | opens the settings menu | `prismarin.command.settings` (`true`) |
+
+Texts under `settings` in `messages_de.yml` and `messages_en.yml`: `menu.title`, `menu.info.name`, `menu.info.lore`, `menu.info.page` (`%page%`, `%pages%`), `menu.empty.name`, `menu.empty.lore`, `menu.selected`, `menu.option` and `menu.click`, `menu.click-back` (each with `%value%`), `menu.failed`, `group.<group>`, `value.on`, `value.off` and `entry.<setting>.name` and `.lore` for every setting. The social settings use the existing `friends.menu.setting.<key>` and `friends.value.<value>`, a proxy that does not answer shows `friends.menu.unavailable`.
+
+### API
+
+`PlayerSettingsService` in `net.prismarin.core.api.settings` is behind `CoreApi.get().settings()` and in the `ServicesManager`, whether the module is on or not.
+
+```java
+PlayerSettingsService settings = CoreApi.get().settings();
+Subscription hints = settings.register(PlayerSetting.builder("arena-hints")
+        .group(PlayerSettingsService.GROUP_GAME)
+        .icon(SettingIcon.of(Material.LANTERN, Map.of(PlayerSetting.OFF, Material.GRAY_DYE)))
+        .options(PlayerSetting.ON_OFF)
+        .defaultOption(PlayerSetting.ON)
+        .name(SettingText.of(Component.text("Arena hints", NamedTextColor.AQUA)))
+        .build());
+Subscription reminder = settings.register(PlayerSetting.builder("arena-reminder")
+        .group(PlayerSettingsService.GROUP_GAME)
+        .order(10)
+        .icon(Material.CLOCK)
+        .options(player -> Stream.concat(Stream.of(PlayerSetting.OFF),
+                config.reminderMinutes().stream().map(String::valueOf)).toList())
+        .defaultOption(PlayerSetting.OFF)
+        .label((viewer, locale, option, texts) -> option.equals(PlayerSetting.OFF)
+                ? texts.render("settings.value.off", locale)
+                : Component.text(durations.format(Long.parseLong(option), locale)))
+        .name(SettingText.of((viewer, locale) -> arenaTexts.render("reminder", locale)))
+        .build());
+settings.open(player, back -> lobby.open(back, LobbyMenu.PROFILE));
+prismarin.events().subscribe(PlayerSettingChangedEvent.class, event -> {
+    if (event.key().equals("arena-reminder")) {
+        reminders.plan(event.player(), event.value());
+    }
+});
+```
+
+| Method | Meaning |
+| --- | --- |
+| `register(setting)`, `registerGroup(group)` | adds a setting or a group, `unsubscribe()` removes it again; a key that is already taken throws `IllegalArgumentException` |
+| `setting(key)`, `settings()`, `groups()` | what is registered, sorted by `order()`, then by registration |
+| `visible(player, key)` | whether the menu would offer the setting to the player: permission, module, condition and `hidden` |
+| `value(player, key)` | the current option, the default while nothing is stored or the stored value is no option any more |
+| `set(player, key, option)`, `cycle(player, key)` | stores an option of the player's list, or the next one; they do not look at the visibility. Call them on the main thread, the answer is the stored option |
+| `open(player)`, `open(player, back)` | opens the menu, with a back button that runs `back` |
+
+`PlayerSetting.builder(key)` (key like a profile setting, `[a-z0-9][a-z0-9._-]{0,63}`):
+
+| Builder method | Default | Meaning |
+| --- | --- | --- |
+| `group(key)`, `order(n)` | `game`, `0` | where it shows; a group that is not registered falls back to `game` |
+| `icon(material)`, `icon(SettingIcon)` | `COMPARATOR` | `SettingIcon.of(material, Map.of(option, material))` changes the icon per option, a `SettingIcon` may return any item |
+| `options(...)` | `on`, `off` | a fixed list or `options(player -> list)`, computed every time the menu opens; options match `[a-z0-9][a-z0-9._-]{0,31}`, invalid ones and doubles of a computed list are dropped |
+| `defaultOption(option)`, `defaultOption(player -> option)` | the first option | used while nothing is stored; one that is not in the list means the first option |
+| `label(SettingLabel)` | `SettingLabel.keys("settings.value.")` | the text of an option; `keys(prefix)` renders `prefix + option` and shows the option itself when the key is missing, `SettingLabel.of((locale, option) -> component)` or the full interface compute it per player and language |
+| `name(key)`, `name(SettingText)` | `settings.entry.<key>.name` | the item name |
+| `description(keys...)`, `description(text, more...)` | `settings.entry.<key>.lore` when it exists | lore lines above the options, `description()` for none |
+| `permission(permission)`, `module(module)`, `visibleWhen(player -> boolean)` | none | when the menu offers it; `module` is a module of PrismarinCore's `config.yml` |
+| `profileKey(key)` | the setting key | profile setting the value lives in; the default option removes it |
+| `store(SettingStore)` | the profile | `load(player)` and `save(player, option)` for values that live elsewhere, for example in `MentionService` or on the proxy; `SettingStore.of(read, write)` for a synchronous read |
+
+`SettingText` (`key`, `optionalKey`, `of(component)`, `of((player, locale) -> component)`) and `SettingLabel` let plugins bring their own texts, since they cannot add keys to PRISMARIN's language files. A store that cannot answer completes with `SettingUnavailableException`; the menu then leaves the setting out without a warning. Other failures of a plugin's lambdas or store are logged once per setting and never break the menu. `SettingGroup(key, order, icon, name)` or `SettingGroup.of(key, order, icon)` with the text `settings.group.<key>` adds a group.
+
+`PlayerSettingChangedEvent(player, key, previous, value, source)` fires on the local `EventBus` on the main thread after the new value is stored, with `source` `MENU` or `API`, only when the value really changed. The proxy's social settings fire no such event, `/mentions` and `/announcements toggle` neither.
+
+Classes: `settings/PaperPlayerSettings` (service, profile store, event), `SettingsMenu`, `SettingsCommand`, `CoreSettings` (mentions and announcements), `SettingsFile`; pure and tested: `KeyedRegistry` (`KeyedRegistryTest`), `SettingValues` (`SettingValuesTest`, cycling, defaults, computed lists), `SettingRules` (`SettingRulesTest`, visibility and group order), `ProfileSettingMapping` (`ProfileSettingMappingTest`), `SettingsLayout` (`SettingsLayoutTest`), `SettingsFileTest` and `SettingsMessagesTest` for both languages and `plugin.yml`. The proxy side of the announcement choice is `AnnouncementCalls` in `:shared` (`AnnouncementCallsTest`).
 
 ## Stats and leaderboards
 

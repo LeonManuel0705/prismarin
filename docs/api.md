@@ -64,6 +64,8 @@ NotificationService notifications = Bukkit.getServicesManager().load(Notificatio
 
 Paper modules on PrismarinCore's child injector can also `@Inject` `PlayerService`, `ProfileService`, `EconomyService`, `EventBus` and the other bound services (see [`conventions.md`](conventions.md)).
 
+What only exists on Paper lives in `net.prismarin.core.api` and `net.prismarin.core.gui` of PrismarinCore and is reached through `CoreApi.get()`: the sidebar, the tab list, the chat line, menus and the player settings of `/settings` (`CoreApi.get().settings()`, a `PlayerSettingsService` where plugins register their own settings and listen to `PlayerSettingChangedEvent`). See [`core-paper.md`](modules/core-paper.md#plugin-apis-on-paper) and [Player settings](modules/core-paper.md#player-settings).
+
 ### Velocity
 
 ```java
@@ -902,7 +904,7 @@ prismarin.events().subscribe(AnnouncementSendEvent.class, event -> {
 });
 ```
 
-Announcements live on the proxy (`modules.announcements`, file `announcements.yml`): every `interval-seconds` the next one goes to every player it is meant for, each in his own language. On Paper `announcements()` is empty.
+Announcements live on the proxy (`modules.announcements`, file `announcements.yml`): every `interval-seconds` the next one goes to every player it is meant for, each in his own language. On Paper `announcements()` is empty; the settings menu of a backend (`/settings`) still shows and switches the choice of its player, because it asks the player's proxy with the calls `announcement-choice` and `announcement-choose` (see [`core-paper.md`](modules/core-paper.md#player-settings)). The proxy answers them only for players online on it and only while `toggle.enabled` is true and the player has `toggle.permission`, and stores the change like `setHidden`.
 
 | Call | What it does |
 |:---|:---|

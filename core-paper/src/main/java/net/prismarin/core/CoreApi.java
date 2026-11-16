@@ -5,10 +5,12 @@ import java.util.Optional;
 import net.prismarin.core.api.ChatService;
 import net.prismarin.core.api.SidebarService;
 import net.prismarin.core.api.TablistService;
+import net.prismarin.core.api.settings.PlayerSettingsService;
 import net.prismarin.core.chat.ChatDecorations;
 import net.prismarin.core.gui.MenuService;
 import net.prismarin.core.gui.MenuStyle;
 import net.prismarin.core.scoreboard.SidebarManager;
+import net.prismarin.core.settings.PaperPlayerSettings;
 import net.prismarin.core.tablist.TablistManager;
 
 public final class CoreApi {
@@ -51,6 +53,10 @@ public final class CoreApi {
 
     public Optional<ChatService> chat() {
         return enabled(CoreModules.CHAT) ? Optional.of(service(ChatDecorations.class)) : Optional.empty();
+    }
+
+    public PlayerSettingsService settings() {
+        return service(PaperPlayerSettings.class);
     }
 
     public MenuService menus() {

@@ -190,7 +190,7 @@ lobby.open(player, LobbyMenu.PROFILE);
 
 - Navigator entries follow the servers and groups of `servers.yml`, lobby selector entries follow the lobbies, profile entries join the action row of the profile menu. All are placed automatically and sorted by `order()` (default 0), then by registration.
 - `visible(viewer)` hides an entry per player, `icon` is called every time the menu opens. The `ClickContext` gives the player, the menu and the `MenuService` (close it with `context.menus().close(player)`).
-- `open(player, menu)` opens `NAVIGATOR`, `PROFILE`, `LOBBY_SELECTOR`, `LANGUAGES`, `FRIENDS`, `PARTY`, `CLAN` or `NICK_TOOL`. It returns `false` when the navigator, the profile menu or the lobby selector is switched off, and for `LANGUAGES` while there are fewer than two languages.
+- `open(player, menu)` opens `NAVIGATOR`, `PROFILE`, `LOBBY_SELECTOR`, `LANGUAGES`, `FRIENDS`, `PARTY`, `CLAN`, `SETTINGS` or `NICK_TOOL`. It returns `false` when the navigator, the profile menu or the lobby selector is switched off, for `SETTINGS` while `modules.settings` of PrismarinCore is off, and for `LANGUAGES` while there are fewer than two languages.
 
 ### Clans in the lobby
 
@@ -200,6 +200,7 @@ lobby.open(player, LobbyMenu.PROFILE);
 - The clan menu shows the clan with members sorted by role (heads, server, role marker), invited players and the buttons for clan settings, leaving and disbanding (with a confirmation). A member click offers promote, demote, hand over the lead, add as friend and kick, only what the proxy allows for the viewer. Without a clan it lists open invites (left click joins, right click declines) and how to found one.
 - `clan` is a new line kind for `profile.head`: the head item then shows the clan tag and name. It is not in the default list.
 - The friends menu shows the clan of each friend in the tooltip, the party menu the clan of each member (`clans.show-in` in the proxy's `social.yml`).
+- The settings buttons of the friends and the party menu open the settings menu of PrismarinCore (`/settings`, see [`core-paper.md`](core-paper.md#player-settings)) with a back button to the menu they came from. It shows the personal settings of the proxy next to mentions, announcements and the settings of other plugins; the old menu with only the personal settings is gone, and with it the text `friends.menu.settings.title`.
 - Buttons of switched off commands are gone: requests, jump, personal settings in the friends menu, party settings, warp, disband and member actions in the party menu, settings and disband in the clan menu.
 
 ### Worlds, spawns and lobbies
@@ -675,6 +676,10 @@ pads:
 Mistakes are logged and replaced by the default; a `cooldown-millis` or `fall-protection-seconds` that is no number keeps what is written in the file, a pad without position or with a `yaw` that is no number stays in the file as it is and is skipped, an unreadable file is left alone until it is fixed and reloaded. Texts under `lobby.jump-pad.*`.
 
 Classes: `jumppad/JumpPads` (listener, launch, fall protection), `JumpPadCommand`, and the pure `JumpPadsFile`, `JumpPad`, `JumpPadCombination`, `JumpPadStyle`, `JumpPadIndex`, `JumpPadMath` (direction from the yaw, speed limits), `JumpPadCooldowns`, `ParticleSpec`, `JumpPadArguments`. Tests: `JumpPadMathTest` (vector math, cooldown, fall protection, particles), `JumpPadsFileTest`, `JumpPadArgumentsTest`.
+
+## Settings in the profile menu
+
+`profile.menu.entries.settings` is `auto` by default and puts a comparator at the end of the action row, after friends, party and clan; a number pins it, `off` hides it, existing configs get the key added once. It shows while PrismarinCore runs `modules.settings` and the player has something to set (a registered setting he may see, or the personal settings of the proxy), and opens the menu of `/settings` with a back button to the profile. Custom items open it with `menu: settings` (or `menu: options`), `LobbyService.open(player, LobbyMenu.SETTINGS)` from code; both have the back button while the profile menu is on. Texts `lobby.profile.settings.name`, `.lore` and `.click` in the PrismarinCore message files.
 
 ## Profile entries for stats and daily rewards
 

@@ -27,6 +27,7 @@ import net.prismarin.core.gui.Menu;
 import net.prismarin.core.gui.MenuButton;
 import net.prismarin.core.gui.MenuService;
 import net.prismarin.core.locale.PlayerLocales;
+import net.prismarin.core.settings.SettingsMenu;
 import net.prismarin.core.social.BackendClanService;
 import net.prismarin.core.social.SocialClient;
 import net.prismarin.core.social.SocialView;
@@ -69,11 +70,12 @@ public final class SocialMenus {
     private final ServerDirectory directory;
     private final Provider<LobbyMenus> lobbyMenus;
     private final BackendClanService clanService;
+    private final SettingsMenu settingsMenu;
 
     @Inject
     public SocialMenus(LobbyPlugin plugin, MenuService menus, LocaleService locale, ProfileService profiles,
                        MenuKit kit, SocialClient client, ServerDirectory directory, Provider<LobbyMenus> lobbyMenus,
-                       BackendClanService clanService) {
+                       BackendClanService clanService, SettingsMenu settingsMenu) {
         this.plugin = plugin;
         this.menus = menus;
         this.locale = locale;
@@ -83,6 +85,7 @@ public final class SocialMenus {
         this.directory = directory;
         this.lobbyMenus = lobbyMenus;
         this.clanService = clanService;
+        this.settingsMenu = settingsMenu;
     }
 
     public List<MenuButton> profileEntry(Player player, Locale target, ProfileLayout.Entry.Kind kind) {
@@ -427,10 +430,6 @@ public final class SocialMenus {
 
     public void openRequests(Player player) {
         call(player, client.view(player, SocialClient.VIEW_REQUESTS, 0), view -> renderRequests(player, view));
-    }
-
-    public void openSettings(Player player, Consumer<Player> back) {
-        call(player, client.view(player, SocialClient.VIEW_SETTINGS, 0), view -> renderSettings(player, view, back));
     }
 
     public void openPartySettings(Player player) {
@@ -1006,57 +1005,7 @@ public final class SocialMenus {
         return new MenuButton(ItemBuilder.of(Material.COMPARATOR)
                 .name(locale.render("friends.menu.settings.name", target))
                 .lore(locale.render("friends.menu.settings.lore", target))
-                .build(), context -> openSettings(context.player(), back));
-    }
-
-    private void renderSettings(Player player, SocialView view, Consumer<Player> back) {
-        Locale target = locale(player);
-        List<SocialView.Setting> settings = view.settings().subList(0, Math.min(9, view.settings().size()));
-        Menu menu = new Menu(locale.render("friends.menu.settings.title", target), SMALL_ROWS);
-        kit.fill(menu);
-        if (!settings.isEmpty()) {
-            List<Integer> slots = MenuLayout.centeredRowSlots(1, settings.size());
-            for (int i = 0; i < settings.size(); i++) {
-                SocialView.Setting setting = settings.get(i);
-                List<Component> lore = new ArrayList<>();
-                for (String option : setting.options()) {
-                    lore.add(locale.render(option.equals(setting.value()) ? "friends.menu.setting.selected"
-                            : "friends.menu.setting.option", target,
-                            Placeholder.component("value", locale.render("friends.value." + option, target))));
-                }
-                lore.add(Component.empty());
-                lore.add(locale.render("friends.menu.setting.click", target,
-                        Placeholder.component("value", locale.render("friends.value." + setting.next(), target))));
-                ItemStack icon = ItemBuilder.of(settingIcon(setting.key(), setting.value()))
-                        .name(locale.render("friends.menu.setting." + setting.key(), target))
-                        .lore(lore)
-                        .build();
-                menu.button(slots.get(i), new MenuButton(icon, context -> call(context.player(),
-                        client.setting(context.player(), setting.key(), setting.next()),
-                        next -> {
-                            context.player().playSound(SUCCESS, Sound.Emitter.self());
-                            renderSettings(context.player(), next, back);
-                        })));
-            }
-        }
-        menu.button(SMALL_BACK, kit.back(target, back));
-        menu.button(SMALL_CLOSE, kit.close(target));
-        menus.open(player, menu);
-    }
-
-    private static Material settingIcon(String key, String value) {
-        if ("off".equals(value) || "nobody".equals(value)) {
-            return Material.GRAY_DYE;
-        }
-        return switch (key) {
-            case "requests" -> Material.WRITABLE_BOOK;
-            case "notifications" -> Material.BELL;
-            case "jump" -> Material.ENDER_PEARL;
-            case "party-invites" -> Material.CAKE;
-            case "messages" -> Material.PAPER;
-            case "clan-invites" -> Material.WHITE_BANNER;
-            default -> Material.COMPARATOR;
-        };
+                .build(), context -> settingsMenu.open(context.player(), back));
     }
 
     private void act(Player player, String action, UUID target, String view, int page, Consumer<SocialView> render) {

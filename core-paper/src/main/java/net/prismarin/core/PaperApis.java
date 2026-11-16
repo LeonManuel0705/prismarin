@@ -22,6 +22,7 @@ import net.prismarin.api.vanish.VanishService;
 import net.prismarin.core.api.ChatService;
 import net.prismarin.core.api.SidebarService;
 import net.prismarin.core.api.TablistService;
+import net.prismarin.core.api.settings.PlayerSettingsService;
 import net.prismarin.core.chat.ChatDecorations;
 import net.prismarin.core.chatfilter.PaperChatFilter;
 import net.prismarin.core.gui.MenuService;
@@ -31,6 +32,7 @@ import net.prismarin.core.mention.MentionPreferences;
 import net.prismarin.core.playtime.PaperPlaytime;
 import net.prismarin.core.reward.PaperDailyRewards;
 import net.prismarin.core.scoreboard.SidebarManager;
+import net.prismarin.core.settings.PaperPlayerSettings;
 import net.prismarin.core.staff.PaperStaffModeService;
 import net.prismarin.core.stats.PaperStats;
 import net.prismarin.core.tablist.TablistManager;
@@ -56,6 +58,7 @@ public final class PaperApis {
     private final Provider<PaperDailyRewards> daily;
     private final Provider<MentionPreferences> mentions;
     private final Provider<PaperPlaytime> playtime;
+    private final PaperPlayerSettings settings;
 
     @Inject
     public PaperApis(PrismarinCorePlugin plugin, ModuleState modules, PaperLevels levels,
@@ -64,7 +67,7 @@ public final class PaperApis {
                      Provider<ChatDecorations> chat, Provider<PaperChatFilter> chatFilter, MenuService menus,
                      MenuStyle menuStyle, Provider<PaperStats> stats, Provider<PaperDailyRewards> daily,
                      Provider<MentionPreferences> mentions,
-                     Provider<PaperPlaytime> playtime) {
+                     Provider<PaperPlaytime> playtime, PaperPlayerSettings settings) {
         this.plugin = plugin;
         this.modules = modules;
         this.levels = levels;
@@ -80,6 +83,7 @@ public final class PaperApis {
         this.daily = daily;
         this.mentions = mentions;
         this.playtime = playtime;
+        this.settings = settings;
     }
 
     public void register() {
@@ -133,6 +137,7 @@ public final class PaperApis {
             PlaytimeApi.register(service);
             services.register(PlaytimeService.class, service, plugin, ServicePriority.Normal);
         }
+        services.register(PlayerSettingsService.class, settings, plugin, ServicePriority.Normal);
         services.register(MenuService.class, menus, plugin, ServicePriority.Normal);
         services.register(MenuStyle.class, menuStyle, plugin, ServicePriority.Normal);
     }
