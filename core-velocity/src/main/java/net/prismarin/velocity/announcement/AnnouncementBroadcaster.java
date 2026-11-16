@@ -31,7 +31,7 @@ import net.prismarin.velocity.locale.ProxyMessages;
 final class AnnouncementBroadcaster {
 
     private static final Pattern LINE_BREAK = Pattern.compile("\\r?\\n|<newline>|<br>", Pattern.CASE_INSENSITIVE);
-    private static final String NOBODY = "-";
+    private static final String NO_VALUE = "announcements.no-value";
     private static final Set<String> BUILT_IN = Set.of("player", "server", "server_display", "online");
     private static final TagResolver RESERVED = TagResolver.resolver(TagResolver.standard(),
             BrandingTags.resolver(Branding.DEFAULT));
@@ -57,7 +57,7 @@ final class AnnouncementBroadcaster {
         for (Player player : recipients) {
             Locale locale = messages.localeOf(player);
             String text = announcement.text(locale, messages.fallback());
-            TagResolver[] resolvers = resolvers(player.getUsername(), server(player), locale, extra, online);
+            TagResolver[] resolvers = resolvers(player.getUsername(), server(player, locale), locale, extra, online);
             switch (announcement.display()) {
                 case CHAT -> player.sendMessage(format(text, resolvers));
                 case ACTION_BAR -> player.sendActionBar(format(oneLine(text), resolvers));
@@ -73,8 +73,8 @@ final class AnnouncementBroadcaster {
 
     Component preview(CommandSource source, Announcement announcement, int online) {
         Locale locale = messages.localeOf(source);
-        String player = source instanceof Player viewer ? viewer.getUsername() : NOBODY;
-        String server = source instanceof Player viewer ? server(viewer) : NOBODY;
+        String player = source instanceof Player viewer ? viewer.getUsername() : noValue(locale);
+        String server = source instanceof Player viewer ? server(viewer, locale) : noValue(locale);
         return format(announcement.text(locale, messages.fallback()),
                 resolvers(player, server, locale, Map.of(), online));
     }
@@ -135,8 +135,13 @@ final class AnnouncementBroadcaster {
         return messages.locale().format(text, resolvers);
     }
 
-    private static String server(Player player) {
-        return player.getCurrentServer().map(connection -> connection.getServerInfo().getName()).orElse(NOBODY);
+    private String server(Player player, Locale locale) {
+        return player.getCurrentServer().map(connection -> connection.getServerInfo().getName())
+                .orElseGet(() -> noValue(locale));
+    }
+
+    private String noValue(Locale locale) {
+        return messages.locale().raw(NO_VALUE, locale);
     }
 
     private void title(Player player, String text, TagResolver[] resolvers, Announcement.TitleOptions options) {

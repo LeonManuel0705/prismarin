@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import net.prismarin.api.admin.AdminApi;
 import net.prismarin.api.admin.MaintenanceService;
+import net.prismarin.api.announcement.AnnouncementApi;
 import net.prismarin.api.event.PrismarinEvent;
 import net.prismarin.api.joinme.JoinMeApi;
 import net.prismarin.api.messaging.NetworkMessage;
@@ -18,6 +19,7 @@ import net.prismarin.api.queue.QueueApi;
 import net.prismarin.api.reward.RewardApi;
 import net.prismarin.api.social.SocialApi;
 import net.prismarin.api.storage.StorageApi;
+import net.prismarin.shared.announcement.AnnouncementEndpoint;
 import net.prismarin.shared.joinme.JoinMeEndpoint;
 import net.prismarin.shared.network.NetworkCalls;
 import net.prismarin.shared.network.NetworkEvents;
@@ -45,7 +47,9 @@ public final class ProxyRemote {
                 () -> Optional.ofNullable(available), notifications, ModerationApi::reports, ModerationApi::templates,
                 ModerationApi::alts,
                 SocialApi::clans, RewardApi::votes, QueueApi::service, () -> JoinMeApi.service()
-                        .filter(JoinMeEndpoint.class::isInstance).map(JoinMeEndpoint.class::cast));
+                        .filter(JoinMeEndpoint.class::isInstance).map(JoinMeEndpoint.class::cast),
+                () -> AnnouncementApi.service().filter(AnnouncementEndpoint.class::isInstance)
+                        .map(AnnouncementEndpoint.class::cast));
         new ProxyRemote(context, dispatcher, logger).start();
     }
 

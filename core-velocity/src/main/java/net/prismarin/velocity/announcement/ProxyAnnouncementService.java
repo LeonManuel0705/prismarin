@@ -31,10 +31,11 @@ import net.prismarin.api.announcement.AnnouncementTrigger;
 import net.prismarin.api.event.EventBus;
 import net.prismarin.api.event.Subscription;
 import net.prismarin.api.server.NetworkServer;
+import net.prismarin.shared.announcement.AnnouncementEndpoint;
 import net.prismarin.velocity.admin.AdminContext;
 import org.slf4j.Logger;
 
-public final class ProxyAnnouncementService implements AnnouncementService {
+public final class ProxyAnnouncementService implements AnnouncementService, AnnouncementEndpoint {
 
     private final Object plugin;
     private final AdminContext context;
@@ -164,6 +165,27 @@ public final class ProxyAnnouncementService implements AnnouncementService {
     @Override
     public CompletableFuture<Boolean> setHidden(UUID player, boolean hidden) {
         return preferences.setHidden(player, hidden);
+    }
+
+    @Override
+    public CompletableFuture<Choice> choice(UUID player) {
+        return CompletableFuture.completedFuture(chooser(player)
+                .map(online -> new Choice(true, preferences.hides(player)))
+                .orElse(Choice.UNAVAILABLE));
+    }
+
+    @Override
+    public CompletableFuture<Choice> choose(UUID player, boolean hidden) {
+        if (chooser(player).isEmpty()) {
+            return CompletableFuture.completedFuture(Choice.UNAVAILABLE);
+        }
+        return preferences.setHidden(player, hidden).thenApply(changed -> new Choice(true, hidden));
+    }
+
+    private Optional<Player> chooser(UUID player) {
+        AnnouncementSettings current = settings;
+        return context.proxy().getPlayer(Objects.requireNonNull(player, "player"))
+                .filter(online -> current.toggle().allows(online::hasPermission));
     }
 
     @Subscribe

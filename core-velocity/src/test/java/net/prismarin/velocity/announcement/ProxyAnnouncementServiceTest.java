@@ -51,6 +51,7 @@ import net.prismarin.api.announcement.AnnouncementSendEvent;
 import net.prismarin.api.announcement.AnnouncementSentEvent;
 import net.prismarin.api.announcement.AnnouncementService;
 import net.prismarin.api.announcement.AnnouncementTrigger;
+import net.prismarin.api.announcement.AnnouncementVisibilityChangedEvent;
 import net.prismarin.api.brand.Branding;
 import net.prismarin.api.event.Subscription;
 import net.prismarin.api.locale.LocaleService;
@@ -60,6 +61,7 @@ import net.prismarin.api.profile.ProfileSettingChangedEvent;
 import net.prismarin.api.server.NetworkConnector;
 import net.prismarin.api.server.NetworkServer;
 import net.prismarin.api.server.ServerDirectory;
+import net.prismarin.shared.announcement.AnnouncementEndpoint;
 import net.prismarin.shared.event.SimpleEventBus;
 import net.prismarin.shared.locale.BrandingTags;
 import net.prismarin.shared.network.NetworkCalls;
@@ -289,6 +291,38 @@ class ProxyAnnouncementServiceTest {
         assertEquals(List.of(LEA, MAX), recipients(service(premium, 0, tip), "tip"));
         permissions.put(MAX, Set.of("prismarin.premium"));
         assertEquals(List.of(LEA), recipients(service(premium, 0, tip), "tip"));
+    }
+
+    @Test
+    void backendsReadAndChangeTheChoiceOnlyWhileTheToggleAllowsIt() {
+        PlayerProfile profile = PlayerProfile.create(LEA, "Lea", "de");
+        when(profiles.modify(any(), any())).thenAnswer(call -> {
+            Consumer<PlayerProfile> action = call.getArgument(1);
+            action.accept(profile);
+            return CompletableFuture.completedFuture(profile);
+        });
+        List<AnnouncementVisibilityChangedEvent> changes = new ArrayList<>();
+        events.subscribe(AnnouncementVisibilityChangedEvent.class, changes::add);
+        ProxyAnnouncementService open = service(OPEN, 0);
+
+        assertEquals(new AnnouncementEndpoint.Choice(true, false), open.choice(LEA).join());
+        assertEquals(new AnnouncementEndpoint.Choice(true, true), open.choice(MAX).join());
+        assertEquals(new AnnouncementEndpoint.Choice(true, true), open.choose(LEA, true).join());
+        assertTrue(preferences.hides(LEA));
+        assertEquals("true", profile.getSettings().get(AnnouncementService.SETTING_HIDDEN));
+        assertEquals(List.of(new AnnouncementVisibilityChangedEvent(LEA, true)), changes);
+        assertEquals(AnnouncementEndpoint.Choice.UNAVAILABLE, open.choice(UUID.randomUUID()).join());
+
+        AnnouncementSettings.Toggle premium = new AnnouncementSettings.Toggle(true, "prismarin.premium");
+        ProxyAnnouncementService locked = service(premium, 0);
+        assertEquals(AnnouncementEndpoint.Choice.UNAVAILABLE, locked.choice(LEA).join());
+        assertEquals(AnnouncementEndpoint.Choice.UNAVAILABLE, locked.choose(LEA, false).join());
+        assertTrue(preferences.hides(LEA));
+        assertEquals(AnnouncementEndpoint.Choice.UNAVAILABLE,
+                service(new AnnouncementSettings.Toggle(false, ""), 0).choice(LEA).join());
+        permissions.put(LEA, Set.of("prismarin.premium"));
+        assertEquals(new AnnouncementEndpoint.Choice(true, false), locked.choose(LEA, false).join());
+        assertFalse(preferences.hides(LEA));
     }
 
     @Test

@@ -28,6 +28,7 @@ import net.prismarin.api.reward.Vote;
 import net.prismarin.api.reward.VoteService;
 import net.prismarin.api.queue.QueueService;
 import net.prismarin.api.social.ClanService;
+import net.prismarin.shared.announcement.AnnouncementEndpoint;
 import net.prismarin.shared.joinme.JoinMeEndpoint;
 
 public final class RemoteDispatcher {
@@ -53,6 +54,7 @@ public final class RemoteDispatcher {
     private final Supplier<Optional<VoteService>> votes;
     private final Supplier<Optional<QueueService>> queue;
     private final Supplier<Optional<JoinMeEndpoint>> joinMe;
+    private final Supplier<Optional<AnnouncementEndpoint>> announcements;
 
     public RemoteDispatcher(AuditService audit, Supplier<Optional<MaintenanceService>> maintenance, NoticeSink notices,
                             Supplier<Optional<ReportService>> reports,
@@ -73,6 +75,15 @@ public final class RemoteDispatcher {
                             Supplier<Optional<PunishmentTemplates>> templates, Supplier<Optional<AltService>> alts,
                             Supplier<Optional<ClanService>> clans, Supplier<Optional<VoteService>> votes,
                             Supplier<Optional<QueueService>> queue, Supplier<Optional<JoinMeEndpoint>> joinMe) {
+        this(audit, maintenance, notices, reports, templates, alts, clans, votes, queue, joinMe, Optional::empty);
+    }
+
+    public RemoteDispatcher(AuditService audit, Supplier<Optional<MaintenanceService>> maintenance, NoticeSink notices,
+                            Supplier<Optional<ReportService>> reports,
+                            Supplier<Optional<PunishmentTemplates>> templates, Supplier<Optional<AltService>> alts,
+                            Supplier<Optional<ClanService>> clans, Supplier<Optional<VoteService>> votes,
+                            Supplier<Optional<QueueService>> queue, Supplier<Optional<JoinMeEndpoint>> joinMe,
+                            Supplier<Optional<AnnouncementEndpoint>> announcements) {
         this.audit = Objects.requireNonNull(audit, "audit");
         this.maintenance = Objects.requireNonNull(maintenance, "maintenance");
         this.notices = Objects.requireNonNull(notices, "notices");
@@ -83,6 +94,7 @@ public final class RemoteDispatcher {
         this.votes = Objects.requireNonNull(votes, "votes");
         this.queue = Objects.requireNonNull(queue, "queue");
         this.joinMe = Objects.requireNonNull(joinMe, "joinMe");
+        this.announcements = Objects.requireNonNull(announcements, "announcements");
     }
 
     public CompletableFuture<JsonObject> dispatch(NetworkCalls.Request request, String origin) {
@@ -150,6 +162,7 @@ public final class RemoteDispatcher {
                     QueueCalls.dispatch(queue(), action, body);
             case JOINME_CHECK, JOINME_CREATE, JOINME_LIST, JOINME_FIND, JOINME_JOIN, JOINME_CANCEL, JOINME_PREVIEW ->
                     JoinMeCalls.dispatch(joinMe(), action, body);
+            case ANNOUNCEMENT_CHOICE, ANNOUNCEMENT_CHOOSE -> AnnouncementCalls.dispatch(announcements(), action, body);
         };
     }
 
@@ -221,6 +234,10 @@ public final class RemoteDispatcher {
 
     private JoinMeEndpoint joinMe() {
         return joinMe.get().orElseThrow(() -> new IllegalStateException(JoinMeCalls.OFF));
+    }
+
+    private AnnouncementEndpoint announcements() {
+        return announcements.get().orElseThrow(() -> new IllegalStateException(AnnouncementCalls.OFF));
     }
 
     private static CompletableFuture<JsonObject> done(Runnable action) {

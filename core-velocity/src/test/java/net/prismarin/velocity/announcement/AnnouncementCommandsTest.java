@@ -69,7 +69,8 @@ class AnnouncementCommandsTest {
     void targetsAreListedAsGroupsAndServers() {
         Announcement announcement = Announcement.of("tip", "en", "Tip").withServers("lobby-1").withGroups("bedwars");
 
-        assertEquals(List.of("group:bedwars", "server:lobby-1"), AnnouncementCommands.targets(announcement));
+        assertEquals(List.of(new AnnouncementCommands.Target("group", "bedwars"),
+                new AnnouncementCommands.Target("server", "lobby-1")), AnnouncementCommands.targets(announcement));
         assertEquals(List.of(), AnnouncementCommands.targets(Announcement.of("tip", "en", "Tip")));
     }
 

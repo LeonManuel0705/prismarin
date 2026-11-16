@@ -11,6 +11,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.JoinConfiguration;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
@@ -120,10 +121,16 @@ public final class AnnouncementCommands {
         return visible.stream().anyMatch(action -> !HELP.equals(action));
     }
 
-    static List<String> targets(Announcement announcement) {
-        List<String> targets = new ArrayList<>();
-        announcement.groups().forEach(group -> targets.add("group:" + group));
-        announcement.servers().forEach(server -> targets.add("server:" + server));
+    record Target(String kind, String name) {
+
+        static final String GROUP = "group";
+        static final String SERVER = "server";
+    }
+
+    static List<Target> targets(Announcement announcement) {
+        List<Target> targets = new ArrayList<>();
+        announcement.groups().forEach(group -> targets.add(new Target(Target.GROUP, group)));
+        announcement.servers().forEach(server -> targets.add(new Target(Target.SERVER, server)));
         return List.copyOf(targets);
     }
 
@@ -175,15 +182,20 @@ public final class AnnouncementCommands {
                 Placeholder.unparsed("interval", DurationText.format(settings.intervalSeconds() * 1_000L,
                         key -> messages.locale().raw("punishment.time." + key, locale))),
                 Placeholder.component("order", messages.render(source, KEY + "order." + settings.order().id())));
+        JoinConfiguration separator = JoinConfiguration.separator(messages.render(source, KEY + "separator"));
         for (Announcement announcement : all) {
-            List<String> targets = targets(announcement);
+            List<Component> targets = targets(announcement).stream()
+                    .map(target -> messages.render(source, KEY + "target." + target.kind(),
+                            Placeholder.unparsed("name", target.name())))
+                    .toList();
             Component line = messages.render(source, announcement.enabled() ? KEY + "list-entry" : KEY + "list-entry-off",
                     Placeholder.unparsed("id", announcement.id()),
                     Placeholder.component("display", messages.render(source,
                             KEY + "display." + announcement.display().id())),
                     Placeholder.component("targets", targets.isEmpty() ? messages.render(source, KEY + "everywhere")
-                            : Component.text(String.join(", ", targets))),
-                    Placeholder.unparsed("languages", String.join(", ", announcement.languages())));
+                            : Component.join(separator, targets)),
+                    Placeholder.component("languages", Component.join(separator,
+                            announcement.languages().stream().map(Component::text).toList())));
             if (service.fromPlugin(announcement.id())) {
                 line = line.append(messages.render(source, KEY + "list-plugin"));
             }

@@ -30,7 +30,8 @@ class AnnouncementMessagesTest {
     private static final List<String> USED = List.of("help-header", "status-shown", "status-hidden", "hidden", "shown",
             "not-saved", "usage-send", "unknown", "sent", "no-receivers", "cancelled", "list-empty", "list-header",
             "list-entry", "list-entry-off", "list-plugin", "list-hover", "everywhere", "reloaded", "reload-problems",
-            "reload-failed");
+            "reload-failed", "separator", "no-value", "target." + AnnouncementCommands.Target.GROUP,
+            "target." + AnnouncementCommands.Target.SERVER);
 
     @Test
     void bothLanguagesShareTheSameKeysAndPlaceholders() throws IOException {
@@ -59,6 +60,9 @@ class AnnouncementMessagesTest {
             }
             for (AnnouncementDisplay display : AnnouncementDisplay.values()) {
                 assertTrue(texts.containsKey("announcements.display." + display.id()), resource + " " + display);
+            }
+            for (String kind : List.of(AnnouncementCommands.Target.GROUP, AnnouncementCommands.Target.SERVER)) {
+                assertTrue(texts.get("announcements.target." + kind).contains("%name%"), resource + " " + kind);
             }
             for (AnnouncementSettings.Order order : AnnouncementSettings.Order.values()) {
                 assertTrue(texts.containsKey("announcements.order." + order.id()), resource + " " + order);

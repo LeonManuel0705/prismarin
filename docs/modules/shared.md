@@ -164,6 +164,7 @@ The packages `network` and `admin` bring the API services that live on the proxy
 | `queue-join`, `queue-leave`, `queue-positions`, `queue-list`, `queue-manage` | `player`, `target`, `op` (`pause`, `resume`, `clear`, `send`, `joinable`, `closed`), `actor`, `server`, `joinable` | `status`, `server`, `position`, `left`, `positions`, `queues` or `queue`, `changed`, `count`, `player`, `servers` |
 | `clan-lookup`, `clan-get`, `clan-find`, `clan-list`, `clan-act`, `clan-manage` | `player`, `clan`, `name`, `page`, `size`, `op`, `actor`, `target`, `tag`, `value` | `clan`, `clans`, `page`, `pages`, `total`, `truncated`, `result` |
 | `joinme-check`, `joinme-create`, `joinme-preview`, `joinme-list`, `joinme-find`, `joinme-join`, `joinme-cancel` | `draft`, `viewer`, `id`, `player`, `creator` | `terms`, `result`, `joinmes`, `joinme`, `cancelled` (see [`core-velocity.md`](core-velocity.md#network-calls-and-channel)) |
+| `announcement-choice`, `announcement-choose` | `player`, and `hidden` for a change | `allowed`, `hidden` (see [`core-velocity.md`](core-velocity.md#the-choice-from-a-backend)); `AnnouncementCalls` answers `allowed: false` for a choice it could not read |
 
 Every message stays below 30 000 bytes, longer lists are cut and carry `truncated`. Records are written with `ApiJson` and checked by their own constructors when they are read; errors go back as readable text and become a `RemoteCallException` for the caller. Without a way to the proxy the link throws `NoRouteException`: notifications then answer `Delivery.NO_ROUTE`, audit entries stay local.
 

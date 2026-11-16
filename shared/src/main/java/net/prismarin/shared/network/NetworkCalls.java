@@ -64,7 +64,9 @@ public final class NetworkCalls {
         JOINME_FIND,
         JOINME_JOIN,
         JOINME_CANCEL,
-        JOINME_PREVIEW;
+        JOINME_PREVIEW,
+        ANNOUNCEMENT_CHOICE,
+        ANNOUNCEMENT_CHOOSE;
 
         public String id() {
             return name().toLowerCase(Locale.ROOT).replace('_', '-');

@@ -259,6 +259,11 @@ announcements:
   list-plugin: " <dark_gray>(Plugin)</dark_gray>"
   list-hover: "%text%<newline><newline><gray>Klick schreibt</gray> <color:#22D3EE>%command%</color> <gray>in den Chat</gray>"
   everywhere: "überall"
+  target:
+    group: "Gruppe %name%"
+    server: "Server %name%"
+  separator: ", "
+  no-value: "-"
   order:
     sequential: "der Reihe nach"
     random: "in zufälliger Reihenfolge"
