@@ -24,6 +24,7 @@ class PlaytimeKeysTest {
         assertEquals(Optional.empty(), PlaytimeKeys.group("___"));
         assertEquals(Optional.empty(), PlaytimeKeys.group("  "));
         assertEquals(Optional.empty(), PlaytimeKeys.group("Total"));
+        assertEquals(Optional.empty(), PlaytimeKeys.group("AFK"));
     }
 
     @Test
@@ -39,6 +40,7 @@ class PlaytimeKeysTest {
         assertEquals(Optional.of("lobby"), PlaytimeKeys.groupOf("playtime.lobby"));
         assertEquals(Optional.of("bed-wars"), PlaytimeKeys.groupOf("Playtime.Bed-Wars"));
         assertEquals(Optional.empty(), PlaytimeKeys.groupOf(PlaytimeService.TOTAL));
+        assertEquals(Optional.empty(), PlaytimeKeys.groupOf(PlaytimeService.AFK));
         assertEquals(Optional.empty(), PlaytimeKeys.groupOf("bedwars.wins"));
         assertEquals(Optional.empty(), PlaytimeKeys.groupOf("playtime"));
         assertEquals(Optional.empty(), PlaytimeKeys.groupOf("not a key"));

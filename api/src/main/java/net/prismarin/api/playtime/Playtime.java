@@ -8,18 +8,26 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
-public record Playtime(UUID player, long total, long weekly, long monthly, Map<String, Long> groups) {
+public record Playtime(UUID player, long total, long weekly, long monthly, long afk, long today, long todayAfk,
+                       Map<String, Long> groups) {
 
     public Playtime {
         Objects.requireNonNull(player, "player");
         total = Math.max(0L, total);
         weekly = Math.max(0L, weekly);
         monthly = Math.max(0L, monthly);
+        afk = Math.max(0L, afk);
+        today = Math.max(0L, today);
+        todayAfk = Math.max(0L, todayAfk);
         groups = ordered(groups);
     }
 
+    public Playtime(UUID player, long total, long weekly, long monthly, Map<String, Long> groups) {
+        this(player, total, weekly, monthly, 0L, 0L, 0L, groups);
+    }
+
     public static Playtime none(UUID player) {
-        return new Playtime(player, 0L, 0L, 0L, Map.of());
+        return new Playtime(player, 0L, 0L, 0L, 0L, 0L, 0L, Map.of());
     }
 
     public long group(String group) {
@@ -41,7 +49,7 @@ public record Playtime(UUID player, long total, long weekly, long monthly, Map<S
     }
 
     public boolean isEmpty() {
-        return total == 0L && groups.isEmpty();
+        return total == 0L && afk == 0L && today == 0L && todayAfk == 0L && groups.isEmpty();
     }
 
     private static Map<String, Long> ordered(Map<String, Long> groups) {

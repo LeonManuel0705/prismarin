@@ -32,7 +32,7 @@ public final class ArrivalTracker implements Listener {
     }
 
     public boolean throughProxy(UUID player) {
-        return origins.containsKey(player);
+        return player != null && origins.containsKey(player);
     }
 
     public Optional<String> previousServer(Player player) {

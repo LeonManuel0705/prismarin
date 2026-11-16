@@ -25,7 +25,7 @@ The notes of every version are on the [releases page](https://github.com/LeonMan
 
 ## Next: 1.2.0
 
-On `main`, not released yet: chat mentions, playtime with AFK detection and milestone rewards, timed announcements, tags as a cosmetic, lobby NPCs, parkour courses and jump pads, numbers grouped in the player's language, `/prismarin migrate` moving every data collection, and a broken `leaderboards.yml` that is never overwritten.
+On `main`, not released yet: chat mentions, playtime with AFK detection, an AFK timer, today, break reminders, an auto-kick and milestone rewards, timed announcements, tags as a cosmetic, lobby NPCs, parkour courses and jump pads, numbers grouped in the player's language, `/prismarin migrate` moving every data collection, and a broken `leaderboards.yml` that is never overwritten.
 
 ## Later
 

@@ -120,12 +120,18 @@ net.prismarin.api
 │   └── LocaleChangedEvent   chosen language changed
 ├── playtime
 │   ├── PlaytimeService      playtime, cached, rank, session, afk, markActive, group, groupKey, milestones,
-│   │                        reachedMilestones, afkAfter, countsAfk; GAME, TOTAL
-│   ├── Playtime             Record (player, total, weekly, monthly, groups), group(id), topGroups(n), none()
-│   ├── PlaytimeSession      Record (player, startedAt, playedSeconds, afkSeconds, afk, lastActivity)
+│   │                        reachedMilestones, afkAfter, requiredKinds, countedKinds, breakReminders,
+│   │                        kickAfter, kickOptions (with setters); GAME, TOTAL, AFK, SETTING_BREAKS, SETTING_KICK
+│   ├── ActivityKind         KEYS, LOOK, CHAT, COMMANDS, CLICKS
+│   ├── Playtime             Record (player, total, weekly, monthly, afk, today, todayAfk, groups), group(id),
+│   │                        topGroups(n), none()
+│   ├── PlaytimeSession      Record (player, startedAt, playedSeconds, afkSeconds, afk, lastActivity,
+│   │                        streakStartedAt), streakSeconds(now)
 │   ├── PlaytimeMilestone    Record (hours, reward), seconds(), reachedBy(seconds)
 │   ├── AfkChangedEvent      player became AFK or is active again
 │   ├── PlaytimeMilestoneEvent  cancellable, before the reward is paid, reward(...) replaces it
+│   ├── PlaytimeBreakEvent   cancellable, before a break reminder, message(...) replaces it
+│   ├── PlaytimeKickEvent    cancellable, before the auto-kick, moment LIMIT or REJOIN
 │   └── PlaytimeApi          holder behind Prismarin.playtime()
 ├── profile
 │   ├── PlayerProfile        uuid, name, firstJoin, lastSeen, locale, balances per Currency, level, xp, settings,

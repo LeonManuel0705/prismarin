@@ -40,19 +40,31 @@ class PlaytimeMessagesTest {
     @Test
     void everyTextTheCodeAsksForExists() throws IOException {
         Map<String, String> english = texts("messages_en.yml");
-        for (String key : List.of("usage", "header", "total", "rank", "weekly", "monthly", "session", "next",
-                "groups", "group", "none", "failed", "milestone", "time.hours", "time.minutes", "time.seconds",
-                "stat.game", "stat.total", "stat.group")) {
+        for (String key : List.of("usage", "header", "total", "rank", "today", "today-afk", "weekly", "monthly",
+                "afk", "streak", "streak-afk", "next", "groups", "group", "none", "failed", "milestone",
+                "break.gentle", "break.strong", "kick.warning", "kick.after-round", "kick.screen", "kick.again",
+                "time.hours", "time.minutes", "time.seconds", "stat.game", "stat.total", "stat.group",
+                "stat.afk")) {
             assertTrue(english.containsKey("playtime." + key), key);
         }
         for (String key : List.of(PlaytimeDuration.HOURS, PlaytimeDuration.MINUTES, PlaytimeDuration.SECONDS,
-                PlaytimeKeys.GAME_TEXT, PlaytimeKeys.TOTAL_TEXT, PlaytimeKeys.GROUP_TEXT)) {
+                PlaytimeKeys.GAME_TEXT, PlaytimeKeys.TOTAL_TEXT, PlaytimeKeys.GROUP_TEXT, PlaytimeKeys.AFK_TEXT,
+                PlaytimeSettings.GENTLE, PlaytimeSettings.STRONG)) {
             assertTrue(english.containsKey(key), key);
         }
         assertTrue(english.get("playtime.total").contains("%time%"));
         assertTrue(english.get("playtime.total").contains("%rank%"));
         assertTrue(english.get("playtime.next").contains("%hours%") && english.get("playtime.next").contains("%time%"));
-        assertTrue(english.get("playtime.session").contains("%server%"));
+        assertTrue(english.get("playtime.streak").contains("%server%"));
+        assertTrue(english.get("playtime.today").contains("%afk%"));
+        for (String key : List.of("break.gentle", "break.strong")) {
+            assertTrue(english.get("playtime." + key).contains("%time%"), key);
+        }
+        assertTrue(english.get("playtime.break.strong").contains("%pause%"));
+        assertTrue(english.get("playtime.kick.screen").contains("%time%")
+                && english.get("playtime.kick.screen").contains("%played%"));
+        assertTrue(english.get("playtime.kick.warning").contains("%minutes%")
+                && english.get("playtime.kick.warning").contains("%limit%"));
         assertTrue(english.get("playtime.usage").contains("[\\<player>]"));
     }
 
@@ -60,7 +72,8 @@ class PlaytimeMessagesTest {
     void prefixesFollowTheHouseStyle() throws IOException {
         for (String file : List.of("messages_de.yml", "messages_en.yml")) {
             Map<String, String> texts = texts(file);
-            for (String key : List.of("playtime.usage", "playtime.header", "playtime.none")) {
+            for (String key : List.of("playtime.usage", "playtime.header", "playtime.none", "playtime.break.gentle",
+                    "playtime.kick.warning", "playtime.kick.after-round")) {
                 assertTrue(texts.get(key).startsWith("%brand_prefix%"), file + " " + key);
             }
             assertTrue(texts.get("playtime.failed").startsWith("%error_prefix%"), file);
@@ -74,6 +87,7 @@ class PlaytimeMessagesTest {
             Map<String, String> texts = texts(file);
             assertFalse(texts.get("playtime.stat.game").contains("%"), file);
             assertFalse(texts.get("playtime.stat.total").contains("%"), file);
+            assertFalse(texts.get("playtime.stat.afk").contains("%"), file);
             assertEquals(Set.of("%group%"), placeholders(texts.get("playtime.stat.group")), file);
             assertFalse(texts.get("playtime.stat.group").contains("<"), file);
         }

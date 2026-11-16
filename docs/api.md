@@ -271,11 +271,12 @@ Mirroring: when a source has no top lists of its own, every value it returns is 
 prismarin.playtime().ifPresent(playtime -> {
     playtime.playtime(uuid).thenAccept(time -> log(time.total() + " s in total, " + time.weekly() + " s this week, "
             + "most played " + time.topGroups(1).keySet()));
-    playtime.session(uuid).ifPresent(session -> log(session.playedSeconds() + " s on this server"));
+    playtime.session(uuid).ifPresent(session -> log(session.playedSeconds() + " s on this server, "
+            + session.streakSeconds(System.currentTimeMillis()) + " s without a break"));
     if (playtime.afk(uuid)) {
         skipRewardFor(uuid);
     }
-    playtime.markActive(uuid);
+    playtime.markActive(uuid, ActivityKind.CLICKS);
 });
 prismarin.events().subscribe(AfkChangedEvent.class, event -> log(event.player() + " afk " + event.afk()));
 prismarin.events().subscribe(PlaytimeMilestoneEvent.class, event -> {
@@ -283,22 +284,29 @@ prismarin.events().subscribe(PlaytimeMilestoneEvent.class, event -> {
         event.reward(event.reward().plus(Reward.currency("gems", 10)));
     }
 });
+prismarin.events().subscribe(PlaytimeKickEvent.class, event -> {
+    if (arena.isPlaying(event.player())) {
+        event.setCancelled(true);
+    }
+});
 ```
 
-Playtime is stored as stats in seconds: `PlaytimeService.TOTAL` (`playtime.total`) and one key per server group, `groupKey("bedwars")` gives `playtime.bedwars`. Leaderboards, ranks and weekly or monthly values therefore come from `stats()` like for every other stat: `stats.top(PlaytimeService.TOTAL, StatPeriod.WEEKLY, 10)` is the most played list of the week.
+Playtime is stored as stats in seconds: `PlaytimeService.TOTAL` (`playtime.total`), the AFK timer `PlaytimeService.AFK` (`playtime.afk`) and one key per server group, `groupKey("bedwars")` gives `playtime.bedwars`. Leaderboards, ranks and weekly or monthly values therefore come from `stats()` like for every other stat: `stats.top(PlaytimeService.TOTAL, StatPeriod.WEEKLY, 10)` is the most played list of the week.
 
 | Call | What it does |
 |:---|:---|
-| `playtime(player)` | `Playtime(player, total, weekly, monthly, groups)` of any player from the stats, in seconds; for players on this server the time not written yet is included. `groups` maps the group part of the key (`bedwars` for `playtime.bedwars`) to its seconds, most played first, `topGroups(n)` cuts it |
+| `playtime(player)` | `Playtime(player, total, weekly, monthly, afk, today, todayAfk, groups)` of any player, in seconds: the stats, the AFK timer and the time of today (it starts again at the reset time of `stats.yml`); for players on this server the time not written yet is included. `groups` maps the group part of the key (`bedwars` for `playtime.bedwars`) to its seconds, most played first, `topGroups(n)` cuts it |
 | `cached(player)` | the same without I/O for players on this server, used by placeholders |
 | `rank(player)` | place of the player in the all time list of `playtime.total` |
-| `session(player)` | `PlaytimeSession(player, startedAt, playedSeconds, afkSeconds, afk, lastActivity)` while the player is on this server; a server switch starts a new session |
-| `afk(player)`, `afkAfter()`, `countsAfk()` | AFK state on this server, the AFK time of `playtime.yml` (`Duration.ZERO` when off) and whether AFK time counts |
-| `markActive(player)` | counts as activity of the player, for input the server sees no event for; ends AFK |
+| `session(player)` | `PlaytimeSession(player, startedAt, playedSeconds, afkSeconds, afk, lastActivity, streakStartedAt)` while the player is on this server; a server switch starts a new session, the stretch without a break (`streakSeconds(now)`) goes on over the whole network |
+| `afk(player)`, `afkAfter()`, `requiredKinds()`, `countedKinds()` | AFK state on this server, the window of `playtime.yml` (`Duration.ZERO` when off), how many different `ActivityKind`s (`KEYS`, `LOOK`, `CHAT`, `COMMANDS`, `CLICKS`) have to happen in it and which kinds count |
+| `markActive(player)`, `markActive(player, kind)` | the first counts as enough activity at once and ends AFK, the second adds one kind, for input the server sees no event for |
+| `breakReminders(player)`, `setBreakReminders(player, on)` | the player's choice for break reminders (profile setting `playtime-breaks`) |
+| `kickAfter(player)`, `setKickAfter(player, minutes)`, `kickOptions()` | the auto-kick a player chose (profile setting `playtime-kick`, empty when off or no longer one of the options) and the minutes he can choose from; setting a value outside the options fails |
 | `group()`, `groupKey(group)` | group of this server and the stat key of a group (empty when the group gives no key or `per-group` is off) |
 | `milestones()`, `reachedMilestones(player)` | the `PlaytimeMilestone(hours, reward)` of `playtime.yml` and the hours a player has reached |
 
-`PlaytimeMilestoneEvent` fires on the main thread once per player and milestone, after the milestone was stored as reached and before the reward is paid. `setCancelled(true)` pays nothing and the milestone stays reached, `reward(Reward)` replaces what is paid. `AfkChangedEvent(player, afk, idleMillis)` fires on the main thread when a player becomes AFK and when he is active again; `idleMillis` is the time since his last activity. Rewards of milestones reach custom reward handlers with the source `playtime` and the hours as detail. Details: [`core-paper.md`](modules/core-paper.md#playtime).
+`PlaytimeMilestoneEvent` fires on the main thread once per player and milestone, after the milestone was stored as reached and before the reward is paid. `setCancelled(true)` pays nothing and the milestone stays reached, `reward(Reward)` replaces what is paid. `AfkChangedEvent(player, afk, idleMillis)` fires on the main thread when a player becomes AFK and when he is active again; `idleMillis` is the time since the activity rule last held. `PlaytimeBreakEvent(player, minutes, streakSeconds, message)` fires before a break reminder, `setCancelled(true)` hides it and `message(...)` replaces the message key or text. `PlaytimeKickEvent(player, limitMinutes, playedSeconds, moment)` fires before the auto-kick sends a player off the network, at the end of his time (`LIMIT`) or when he comes back during his break (`REJOIN`); cancelling holds it back and it is asked again every 10 seconds, for example while he is in a round. Rewards of milestones reach custom reward handlers with the source `playtime` and the hours as detail. Details: [`core-paper.md`](modules/core-paper.md#playtime).
 
 ## Daily rewards
 
@@ -1069,7 +1077,7 @@ Subscribe with `prismarin.events().subscribe(Type.class, handler)` and keep the 
 | `PrismarinReloadedEvent`, `UpdateAvailableEvent` | `admin` | the server that reloaded or found the update |
 | `StatChangedEvent`, `StatRecordEvent` | `stats` | the server that changed the stat |
 | `DailyRewardClaimedEvent`, `DailyStreakBrokenEvent` | `reward` | the backend that paid the reward |
-| `AfkChangedEvent`, `PlaytimeMilestoneEvent` (cancellable) | `playtime` | the backend the player is on, main thread |
+| `AfkChangedEvent`, `PlaytimeMilestoneEvent`, `PlaytimeBreakEvent`, `PlaytimeKickEvent` (the last three cancellable) | `playtime` | the backend the player is on, main thread |
 | `VoteReceivedEvent` | `reward` | the proxy, relayed to backends with players |
 | `VoteRewardGivenEvent` | `reward` | the backend that handed the reward out |
 | `JoinMeCreatedEvent`, `JoinMeExpiredEvent` | `joinme` | the proxy, relayed to backends with players |

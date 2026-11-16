@@ -2,7 +2,11 @@ package net.prismarin.velocity.admin;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.google.gson.JsonObject;
@@ -11,6 +15,8 @@ import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ServerConnection;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
 import net.prismarin.velocity.locale.PlayerLocaleRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,11 +29,11 @@ class ModerationChannelTest {
     private final VanishRegistry vanish = new VanishRegistry();
     private final OperatorRegistry operators = new OperatorRegistry();
     private final ServerConnection connection = mock(ServerConnection.class);
+    private final Player carrier = mock(Player.class);
     private ModerationChannel channel;
 
     @BeforeEach
     void setUp() {
-        Player carrier = mock(Player.class);
         when(carrier.getUniqueId()).thenReturn(CARRIER);
         when(connection.getPlayer()).thenReturn(carrier);
         channel = new ModerationChannel(vanish, new PlayerLocaleRegistry());
@@ -59,5 +65,40 @@ class ModerationChannelTest {
 
         assertTrue(operators.operator(CARRIER));
         assertTrue(vanish.vanished(CARRIER));
+    }
+
+    private void kick(UUID subject, String reason) {
+        JsonObject message = new JsonObject();
+        message.addProperty("type", ModerationChannel.PLAYTIME_KICK);
+        message.addProperty("uuid", subject.toString());
+        if (reason != null) {
+            message.addProperty("reason", reason);
+        }
+        channel.onPluginMessage(new PluginMessageEvent(connection, mock(Player.class), ModerationChannel.ID,
+                message.toString().getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    void aPlaytimeKickTakesTheCarrierOffTheNetworkWithTheServersText() {
+        Component reason = Component.text("Take a break");
+
+        kick(CARRIER, GsonComponentSerializer.gson().serialize(reason));
+
+        verify(carrier).disconnect(reason);
+    }
+
+    @Test
+    void aPlaytimeKickForSomeoneElseIsIgnored() {
+        kick(OTHER, GsonComponentSerializer.gson().serialize(Component.text("x")));
+
+        verify(carrier, never()).disconnect(any());
+    }
+
+    @Test
+    void aMissingOrHugeReasonDisconnectsWithoutText() {
+        kick(CARRIER, null);
+        kick(CARRIER, "x".repeat(40_000));
+
+        verify(carrier, times(2)).disconnect(Component.empty());
     }
 }

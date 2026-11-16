@@ -564,16 +564,28 @@ playtime:
   usage: "%brand_prefix%Verwendung: <color:#22D3EE>/playtime [\\<Spieler>]</color></gray>"
   header: "%brand_prefix%Spielzeit von <white>%player%</white></gray>"
   total: "   <dark_gray>»</dark_gray> <gray>Gesamt:</gray> <white>%time%</white>%rank%"
+  today: "   <dark_gray>»</dark_gray> <gray>Heute:</gray> <white>%time%</white>%afk%"
+  today-afk: " <dark_gray>(dazu %time% AFK)</dark_gray>"
   rank: " <dark_gray>#%rank%</dark_gray>"
   weekly: "   <dark_gray>»</dark_gray> <gray>Diese Woche:</gray> <white>%time%</white>"
   monthly: "   <dark_gray>»</dark_gray> <gray>Dieser Monat:</gray> <white>%time%</white>"
-  session: "   <dark_gray>»</dark_gray> <gray>Diese Sitzung:</gray> <white>%time%</white> <dark_gray>auf %server%</dark_gray>"
+  afk: "   <dark_gray>»</dark_gray> <gray>AFK insgesamt:</gray> <white>%time%</white>"
+  streak: "   <dark_gray>»</dark_gray> <gray>Am Stück:</gray> <white>%time%</white> <dark_gray>gerade auf %server%</dark_gray>"
+  streak-afk: "   <dark_gray>»</dark_gray> <gray>Am Stück:</gray> <white>%time%</white> <dark_gray>(gerade AFK)</dark_gray>"
   next: "   <dark_gray>»</dark_gray> <gray>Nächster Meilenstein:</gray> <color:#FBBF24>%hours% Std.</color> <dark_gray>(noch %time%)</dark_gray>"
   groups: " <dark_gray>◆</dark_gray> <b>Meistgespielt</b>"
   group: "   <dark_gray>»</dark_gray> <gray>%group%:</gray> <white>%time%</white>"
   none: "%brand_prefix%<white>%player%</white> hat noch keine Spielzeit.</gray>"
   failed: "%error_prefix%Die Spielzeit konnte nicht geladen werden, bitte versuche es gleich noch einmal.</gray>"
   milestone: "%success_prefix%Meilenstein erreicht: <color:#FBBF24>%hours% Std.</color> Spielzeit.</gray>"
+  break:
+    gentle: "%brand_prefix%Du spielst seit <white>%time%</white> ohne Pause. Denk zwischendurch an eine kurze Pause.</gray>"
+    strong: "<newline><color:#FBBF24><b>Zeit für eine Pause</b></color><newline><white>Du spielst jetzt seit %time% ohne Unterbrechung.</white><newline><gray>Steh kurz auf, trink etwas und schau ein paar Minuten weg vom Bildschirm. Nach %pause% Minuten Pause fängt die Zählung von vorn an.</gray><newline>"
+  kick:
+    warning: "%brand_prefix%In <white>%minutes% Min.</white> ist deine Spielzeit von <white>%limit%</white> um, dann wirst du getrennt. So hast du es in den Einstellungen festgelegt.</gray>"
+    after-round: "%brand_prefix%Deine Spielzeit von <white>%limit%</white> ist um. Du wirst getrennt, sobald diese Runde vorbei ist.</gray>"
+    screen: "%brand%<newline><newline><white>Du hast %played% gespielt, so wie du es in den Einstellungen festgelegt hast.</white><newline><gray>Gönn dir eine Pause, in %time% kannst du wieder spielen.</gray>"
+    again: "%brand%<newline><newline><white>Deine Pause läuft noch.</white><newline><gray>In %time% kannst du wieder spielen.</gray>"
   time:
     hours: "%hours% Std. %minutes% Min."
     minutes: "%minutes% Min."
@@ -582,6 +594,7 @@ playtime:
     game: "Spielzeit"
     total: "Spielzeit"
     group: "%group%-Spielzeit"
+    afk: "AFK-Zeit"
 daily:
   claimed: "%success_prefix%Tagesbelohnung abgeholt. Serie: <color:#FBBF24>%streak%</color> <dark_gray>(Tag %day% von %cycle%)</dark_gray></gray>"
   already: "%brand_prefix%Die heutige Belohnung hast du schon abgeholt. Die nächste gibt es in <color:#22D3EE>%time%</color>.</gray>"
@@ -676,6 +689,18 @@ settings:
     announcements:
       name: "<color:#22D3EE>◆ Automatische Ankündigungen</color>"
       lore: "<gray>Die Hinweise, die das Netzwerk regelmäßig an alle schickt.</gray>"
+    playtime-breaks:
+      name: "<color:#FBBF24>◆ Pausenhinweise</color>"
+      lore: "<gray>Ein Hinweis im Chat, wenn du lange ohne Pause spielst.</gray>"
+    playtime-kick:
+      name: "<color:#FBBF24>◆ Auto-Kick</color>"
+      lore: "<gray>Trennt dich nach der gewählten Zeit</gray>"
+      lore-2: "<gray>ohne Pause vom Netzwerk, nie mitten in einer Runde.</gray>"
+      lore-3: "<gray>Nach %pause% Minuten Pause geht es weiter.</gray>"
+      lore-today: "<gray>Trennt dich vom Netzwerk, sobald du heute</gray>"
+      lore-today-2: "<gray>so lange gespielt hast, nie mitten in einer Runde.</gray>"
+      lore-today-3: "<gray>Am nächsten Tag geht es weiter.</gray>"
+      value: "<white>nach %time%</white>"
 admin:
   info-header: "%brand_prefix%PRISMARIN <white>%version%</white> auf <color:#22D3EE>%server%</color></gray>"
   info-storage: " <gray>Speicher</gray> <white>%storage%</white> <dark_gray>·</dark_gray> <gray>Bus</gray> <white>%bus%</white>"

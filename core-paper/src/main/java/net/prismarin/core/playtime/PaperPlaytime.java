@@ -6,6 +6,7 @@ import io.papermc.paper.event.player.AsyncChatEvent;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -33,6 +34,7 @@ import net.prismarin.api.admin.NoticeText;
 import net.prismarin.api.event.EventBus;
 import net.prismarin.api.event.Subscription;
 import net.prismarin.api.locale.LocaleService;
+import net.prismarin.api.playtime.ActivityKind;
 import net.prismarin.api.playtime.AfkChangedEvent;
 import net.prismarin.api.playtime.Playtime;
 import net.prismarin.api.playtime.PlaytimeMilestone;
@@ -60,9 +62,11 @@ import net.prismarin.core.locale.PlayerLocales;
 import net.prismarin.core.reward.RewardGranter;
 import net.prismarin.core.reward.RewardSummary;
 import net.prismarin.core.stats.PaperStats;
+import net.prismarin.core.stats.StatsSettings;
 import net.prismarin.shared.config.CoreConfig;
 import net.prismarin.shared.platform.CoreServices;
 import net.prismarin.shared.text.Numbers;
+import net.prismarin.shared.time.DayClock;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -73,12 +77,14 @@ import org.bukkit.event.block.Action;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.player.PlayerAnimationEvent;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
+import org.bukkit.event.player.PlayerInputEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemHeldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.player.PlayerToggleSneakEvent;
 import org.bukkit.scheduler.BukkitTask;
 
@@ -90,13 +96,16 @@ public final class PaperPlaytime implements PlaytimeService, Listener {
     static final int GAME_ORDER = 5;
 
     private static final long AFK_CHECK_TICKS = 20L;
+    private static final long BREAK_CHECK_TICKS = 200L;
     private static final long PROBLEM_PAUSE_MILLIS = TimeUnit.MINUTES.toMillis(5);
     private static final long SHUTDOWN_WAIT_SECONDS = 10L;
+    private static final String OFF = "false";
 
     private final PrismarinCorePlugin plugin;
     private final CoreServices services;
     private final ExecutorService executor;
     private final PaperStats stats;
+    private final StatsSettings statsSettings;
     private final ProfileService profiles;
     private final ServerDirectory directory;
     private final CoreConfig config;
@@ -106,27 +115,35 @@ public final class PaperPlaytime implements PlaytimeService, Listener {
     private final RewardSummary summary;
     private final Map<UUID, Set<Long>> reached = new ConcurrentHashMap<>();
     private final Set<UUID> checking = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> reportsKeys = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, float[]> heads = new ConcurrentHashMap<>();
+    private final Map<UUID, PlaytimeDays.Day> days = new ConcurrentHashMap<>();
     private final List<Subscription> definitions = new ArrayList<>();
     private volatile Map<String, String> groupNames = Map.of();
     private volatile PlaytimeSettings settings;
     private volatile ActivityTracker tracker;
     private volatile MilestoneLedger ledger;
+    private volatile PlaytimeDays ledgerDays;
+    private volatile BreakWatcher watcher;
     private volatile StatsService statsService;
     private volatile Optional<String> groupKey = Optional.empty();
     private volatile String group = NetworkServer.GROUP_DEFAULT;
     private volatile long lastProblem;
     private BukkitTask flushTask;
     private BukkitTask afkTask;
+    private BukkitTask breakTask;
 
     @Inject
     public PaperPlaytime(PrismarinCorePlugin plugin, CoreServices services, ExecutorService executor,
-                         PaperStats stats, ProfileService profiles, ServerDirectory directory, CoreConfig config,
-                         LocaleService locale, EventBus events, RewardGranter granter, RewardSummary summary,
-                         PlaytimeSettings settings) {
+                         PaperStats stats, StatsSettings statsSettings, ProfileService profiles,
+                         ServerDirectory directory, CoreConfig config, LocaleService locale, EventBus events,
+                         RewardGranter granter, RewardSummary summary, PlaytimeSettings settings,
+                         BreakWatcher watcher) {
         this.plugin = plugin;
         this.services = services;
         this.executor = executor;
         this.stats = stats;
+        this.statsSettings = statsSettings;
         this.profiles = profiles;
         this.directory = directory;
         this.config = config;
@@ -135,6 +152,7 @@ public final class PaperPlaytime implements PlaytimeService, Listener {
         this.granter = granter;
         this.summary = summary;
         this.settings = settings;
+        this.watcher = watcher;
     }
 
     public synchronized void start() {
@@ -152,7 +170,9 @@ public final class PaperPlaytime implements PlaytimeService, Listener {
         }
         groupKey = current.perGroup() ? PlaytimeKeys.group(group) : Optional.empty();
         ledger = new MilestoneLedger(services.documents(), Clock.systemUTC());
-        tracker = new ActivityTracker(Clock.systemUTC(), current.afkMillis(), current.countAfk());
+        ledgerDays = new PlaytimeDays(services.documents());
+        tracker = new ActivityTracker(Clock.systemUTC(), current.rules());
+        watcher.attach(this);
         defineStats(current);
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         plugin.getServer().getOnlinePlayers().forEach(this::joined);
@@ -168,15 +188,18 @@ public final class PaperPlaytime implements PlaytimeService, Listener {
         if (current != null) {
             List<CompletableFuture<Void>> writes = new ArrayList<>();
             for (UUID player : current.players()) {
-                writes.add(write(current, player, current.quit(player)));
+                writes.add(write(current, current.quit(player)));
             }
-            current.drain().credits().forEach(credit -> writes.add(write(current, credit.player(),
-                    credit.seconds())));
+            current.drain().credits().forEach(credit -> writes.add(write(current, credit)));
             await(writes);
         }
+        watcher.detach();
         definitions.forEach(Subscription::unsubscribe);
         definitions.clear();
         checking.clear();
+        reportsKeys.clear();
+        heads.clear();
+        days.clear();
     }
 
     public synchronized void reload() {
@@ -188,7 +211,7 @@ public final class PaperPlaytime implements PlaytimeService, Listener {
         if (current == null) {
             return;
         }
-        publish(current.configure(fresh.afkMillis(), fresh.countAfk()));
+        publish(current.configure(fresh.rules()));
         groupKey = fresh.perGroup() ? PlaytimeKeys.group(group) : Optional.empty();
         defineStats(fresh);
         if (previous.intervalSeconds() != fresh.intervalSeconds()
@@ -222,14 +245,27 @@ public final class PaperPlaytime implements PlaytimeService, Listener {
                 .orElse(config.serverId());
     }
 
+    public DayClock dayClock() {
+        return statsSettings.periods().clock();
+    }
+
+    public String today() {
+        return dayClock().day(Instant.now()).toString();
+    }
+
     @Override
     public CompletableFuture<Playtime> playtime(UUID player) {
         Objects.requireNonNull(player, "player");
         StatsService service = statsService;
-        if (service == null) {
+        PlaytimeDays book = ledgerDays;
+        if (service == null || book == null) {
             return CompletableFuture.failedFuture(new IllegalStateException("playtime is off"));
         }
-        return service.stats(player).thenApply(values -> view(service, values));
+        CompletableFuture<PlaytimeDays.Day> day = Optional.ofNullable(days.get(player))
+                .map(CompletableFuture::completedFuture)
+                .orElseGet(() -> CompletableFuture.supplyAsync(() -> book.load(player), executor)
+                        .exceptionally(error -> PlaytimeDays.Day.NONE));
+        return service.stats(player).thenCombine(day, (values, found) -> view(service, values, found));
     }
 
     @Override
@@ -238,7 +274,8 @@ public final class PaperPlaytime implements PlaytimeService, Listener {
         if (player == null || service == null) {
             return Optional.empty();
         }
-        return service.cached(player).map(values -> view(service, values));
+        PlaytimeDays.Day day = days.getOrDefault(player, PlaytimeDays.Day.NONE);
+        return service.cached(player).map(values -> view(service, values, day));
     }
 
     @Override
@@ -268,6 +305,14 @@ public final class PaperPlaytime implements PlaytimeService, Listener {
         ActivityTracker current = tracker;
         if (current != null && player != null) {
             publish(current.activity(player));
+        }
+    }
+
+    @Override
+    public void markActive(UUID player, ActivityKind kind) {
+        ActivityTracker current = tracker;
+        if (current != null && player != null && kind != null && settings.activity().counts(kind)) {
+            publish(current.activity(player, kind));
         }
     }
 
@@ -302,8 +347,93 @@ public final class PaperPlaytime implements PlaytimeService, Listener {
     }
 
     @Override
-    public boolean countsAfk() {
-        return settings.countAfk();
+    public int requiredKinds() {
+        return settings.activity().required();
+    }
+
+    @Override
+    public Set<ActivityKind> countedKinds() {
+        return settings.activity().kinds();
+    }
+
+    @Override
+    public boolean breakReminders(UUID player) {
+        return player != null && settings.breaks().enabled() && !OFF.equalsIgnoreCase(setting(player, SETTING_BREAKS));
+    }
+
+    @Override
+    public CompletableFuture<Void> setBreakReminders(UUID player, boolean enabled) {
+        Objects.requireNonNull(player, "player");
+        return profiles.modify(player, profile -> {
+            if (enabled) {
+                profile.getSettings().remove(SETTING_BREAKS);
+            } else {
+                profile.getSettings().put(SETTING_BREAKS, OFF);
+            }
+        }).thenApply(profile -> null);
+    }
+
+    @Override
+    public OptionalInt kickAfter(UUID player) {
+        PlaytimeSettings.AutoKick kick = settings.kick();
+        if (player == null || !kick.offered()) {
+            return OptionalInt.empty();
+        }
+        String value = setting(player, SETTING_KICK);
+        if (value == null) {
+            return OptionalInt.empty();
+        }
+        try {
+            int minutes = Integer.parseInt(value.strip());
+            return kick.options().contains(minutes) ? OptionalInt.of(minutes) : OptionalInt.empty();
+        } catch (NumberFormatException e) {
+            return OptionalInt.empty();
+        }
+    }
+
+    @Override
+    public CompletableFuture<Void> setKickAfter(UUID player, OptionalInt minutes) {
+        Objects.requireNonNull(player, "player");
+        OptionalInt chosen = minutes == null ? OptionalInt.empty() : minutes;
+        if (chosen.isPresent() && !kickOptions().contains(chosen.getAsInt())) {
+            return CompletableFuture.failedFuture(new IllegalArgumentException(chosen.getAsInt()
+                    + " minutes is none of the auto-kick options " + kickOptions()));
+        }
+        return profiles.modify(player, profile -> {
+            if (chosen.isPresent()) {
+                profile.getSettings().put(SETTING_KICK, Integer.toString(chosen.getAsInt()));
+            } else {
+                profile.getSettings().remove(SETTING_KICK);
+            }
+        }).thenApply(profile -> null);
+    }
+
+    @Override
+    public List<Integer> kickOptions() {
+        PlaytimeSettings.AutoKick kick = settings.kick();
+        return kick.enabled() ? kick.options() : List.of();
+    }
+
+    public PlaytimeDays.Day day(UUID player) {
+        return days.getOrDefault(player, PlaytimeDays.Day.NONE);
+    }
+
+    public long todaySeconds(UUID player) {
+        ActivityTracker current = tracker;
+        long extra = current == null ? 0L : current.unflushedDay(player).active();
+        return day(player).played(today()) + extra;
+    }
+
+    ActivityTracker tracker() {
+        return tracker;
+    }
+
+    PlaytimeDays ledgerDays() {
+        return ledgerDays;
+    }
+
+    ExecutorService executor() {
+        return executor;
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -315,100 +445,155 @@ public final class PaperPlaytime implements PlaytimeService, Listener {
     public void onQuit(PlayerQuitEvent event) {
         UUID uuid = event.getPlayer().getUniqueId();
         reached.remove(uuid);
+        reportsKeys.remove(uuid);
+        heads.remove(uuid);
+        watcher.left(uuid);
         ActivityTracker current = tracker;
         if (current != null) {
-            write(current, uuid, current.quit(uuid));
+            write(current, current.quit(uuid));
+        }
+        days.remove(uuid);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onInput(PlayerInputEvent event) {
+        UUID uuid = event.getPlayer().getUniqueId();
+        reportsKeys.add(uuid);
+        active(event.getPlayer(), ActivityKind.KEYS);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onMove(PlayerMoveEvent event) {
+        PlaytimeSettings.Activity counted = settings.activity();
+        Player player = event.getPlayer();
+        Location to = event.getTo();
+        if (counted.counts(ActivityKind.LOOK) && turned(player.getUniqueId(), to, counted.lookDegrees())) {
+            active(player, ActivityKind.LOOK);
+        }
+        if (counted.counts(ActivityKind.KEYS) && !reportsKeys.contains(player.getUniqueId())
+                && event.hasChangedPosition() && !player.isInsideVehicle()) {
+            active(player, ActivityKind.KEYS);
         }
     }
 
-    @EventHandler(priority = EventPriority.MONITOR)
-    public void onMove(PlayerMoveEvent event) {
-        PlaytimeSettings.Activity counted = settings.activity();
-        if (!counted.move() && !counted.look()) {
-            return;
-        }
-        Location from = event.getFrom();
-        Location to = event.getTo();
-        boolean looked = counted.look() && (from.getYaw() != to.getYaw() || from.getPitch() != to.getPitch());
-        boolean walked = counted.move() && event.hasChangedPosition() && !event.getPlayer().isInsideVehicle();
-        if (looked || walked) {
-            active(event.getPlayer());
-        }
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onTeleport(PlayerTeleportEvent event) {
+        aim(event.getPlayer().getUniqueId(), event.getTo());
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onChat(AsyncChatEvent event) {
-        if (settings.activity().chat()) {
-            active(event.getPlayer());
-        }
+        active(event.getPlayer(), ActivityKind.CHAT);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onCommand(PlayerCommandPreprocessEvent event) {
-        if (settings.activity().commands()) {
-            active(event.getPlayer());
-        }
+        active(event.getPlayer(), ActivityKind.COMMANDS);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onInteract(PlayerInteractEvent event) {
-        if (settings.activity().interact() && event.getAction() != Action.PHYSICAL) {
-            active(event.getPlayer());
+        if (event.getAction() != Action.PHYSICAL) {
+            active(event.getPlayer(), ActivityKind.CLICKS);
         }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onInteractEntity(PlayerInteractEntityEvent event) {
-        if (settings.activity().interact()) {
-            active(event.getPlayer());
-        }
+        active(event.getPlayer(), ActivityKind.CLICKS);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onInventoryClick(InventoryClickEvent event) {
-        if (settings.activity().interact() && event.getWhoClicked() instanceof Player player) {
-            active(player);
+        if (event.getWhoClicked() instanceof Player player) {
+            active(player, ActivityKind.CLICKS);
         }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onSneak(PlayerToggleSneakEvent event) {
-        if (settings.activity().interact()) {
-            active(event.getPlayer());
+        if (!reportsKeys.contains(event.getPlayer().getUniqueId())) {
+            active(event.getPlayer(), ActivityKind.KEYS);
         }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onHotbar(PlayerItemHeldEvent event) {
-        if (settings.activity().interact()) {
-            active(event.getPlayer());
-        }
+        active(event.getPlayer(), ActivityKind.CLICKS);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onSwing(PlayerAnimationEvent event) {
-        if (settings.activity().interact()) {
-            active(event.getPlayer());
+        active(event.getPlayer(), ActivityKind.CLICKS);
+    }
+
+    private void active(Player player, ActivityKind kind) {
+        ActivityTracker current = tracker;
+        if (current != null && settings.activity().counts(kind)) {
+            publish(current.activity(player.getUniqueId(), kind));
         }
     }
 
-    private void active(Player player) {
-        ActivityTracker current = tracker;
-        if (current != null) {
-            publish(current.activity(player.getUniqueId()));
+    private boolean turned(UUID player, Location to, int degrees) {
+        float[] head = heads.get(player);
+        if (head == null) {
+            aim(player, to);
+            return false;
         }
+        float yaw = Math.abs(wrap(to.getYaw() - head[0]));
+        float pitch = Math.abs(to.getPitch() - head[1]);
+        if (yaw + pitch <= 0.0F || yaw + pitch < degrees) {
+            return false;
+        }
+        aim(player, to);
+        return true;
+    }
+
+    private void aim(UUID player, Location to) {
+        if (to != null) {
+            heads.put(player, new float[] {to.getYaw(), to.getPitch()});
+        }
+    }
+
+    static float wrap(float degrees) {
+        float wrapped = degrees % 360.0F;
+        if (wrapped >= 180.0F) {
+            wrapped -= 360.0F;
+        }
+        if (wrapped < -180.0F) {
+            wrapped += 360.0F;
+        }
+        return wrapped;
     }
 
     private void joined(Player player) {
         ActivityTracker current = tracker;
         MilestoneLedger book = ledger;
+        PlaytimeDays dayBook = ledgerDays;
         StatsService service = statsService;
-        if (current == null || book == null || service == null) {
+        if (current == null || book == null || dayBook == null || service == null) {
             return;
         }
         UUID uuid = player.getUniqueId();
         String name = player.getName();
         current.join(uuid);
+        aim(uuid, player.getLocation());
+        watcher.joined(uuid);
+        CompletableFuture.supplyAsync(() -> dayBook.load(uuid), executor)
+                .whenComplete((day, error) -> {
+                    if (error != null) {
+                        problem("Could not load the playtime of today of " + name, error);
+                        sync(() -> watcher.loaded(uuid, PlaytimeDays.Day.NONE));
+                        return;
+                    }
+                    if (current.tracked(uuid)) {
+                        days.put(uuid, day);
+                        if (day.keys()) {
+                            reportsKeys.add(uuid);
+                        }
+                    }
+                    sync(() -> watcher.loaded(uuid, day));
+                });
         CompletableFuture.supplyAsync(() -> book.reached(uuid), executor)
                 .thenCombine(service.value(uuid, TOTAL, StatPeriod.ALL_TIME), (found, total) -> {
                     remember(current, uuid, found);
@@ -440,7 +625,7 @@ public final class PaperPlaytime implements PlaytimeService, Listener {
         }
         ActivityTracker.Drain drain = current.drain();
         publish(drain.changes());
-        drain.credits().forEach(credit -> write(current, credit.player(), credit.seconds()));
+        drain.credits().forEach(credit -> write(current, credit));
     }
 
     private void checkAfk() {
@@ -450,19 +635,57 @@ public final class PaperPlaytime implements PlaytimeService, Listener {
         }
     }
 
-    private CompletableFuture<Void> write(ActivityTracker current, UUID player, long seconds) {
+    private CompletableFuture<Void> write(ActivityTracker current, ActivityTracker.Credit credit) {
         StatsService service = statsService;
-        if (service == null || seconds <= 0L) {
+        ActivityTracker.Seconds seconds = credit.seconds();
+        if (service == null || credit.empty()) {
             return CompletableFuture.completedFuture(null);
         }
+        UUID player = credit.player();
+        CompletableFuture<Void> day = writeDay(current, credit);
+        CompletableFuture<Void> active = seconds.active() > 0L
+                ? writeActive(current, service, player, seconds.active())
+                : CompletableFuture.completedFuture(null);
+        CompletableFuture<Void> afk = seconds.afk() > 0L
+                ? writeAfk(current, service, player, seconds.afk())
+                : CompletableFuture.completedFuture(null);
+        return CompletableFuture.allOf(day, active, afk);
+    }
+
+    private CompletableFuture<Void> writeDay(ActivityTracker current, ActivityTracker.Credit credit) {
+        PlaytimeDays book = ledgerDays;
+        ActivityTracker.Seconds seconds = credit.day();
+        if (book == null || seconds.empty() && credit.streak() <= 0L) {
+            return CompletableFuture.completedFuture(null);
+        }
+        UUID player = credit.player();
+        PlaytimeDays.Write write = new PlaytimeDays.Write(today(), seconds.active(), seconds.afk(), credit.streak(),
+                credit.lastActive(), reportsKeys.contains(player));
+        return CompletableFuture.runAsync(() -> {
+            PlaytimeDays.Day stored = book.add(player, write);
+            if (current.tracked(player)) {
+                days.put(player, stored);
+            }
+            current.confirmDay(player, seconds);
+        }, executor).exceptionally(error -> {
+            current.restoreDay(player, seconds);
+            problem("Could not write the playtime of today of " + player + ", it is kept for the next interval",
+                    error);
+            return null;
+        });
+    }
+
+    private CompletableFuture<Void> writeActive(ActivityTracker current, StatsService service, UUID player,
+                                                long seconds) {
+        ActivityTracker.Seconds written = new ActivityTracker.Seconds(seconds, 0L);
         Optional<String> key = groupKey;
         return increment(service, player, TOTAL, seconds).<CompletableFuture<Void>>handle((change, error) -> {
             if (error != null) {
-                current.restore(player, seconds);
+                current.restore(player, written);
                 problem("Could not write the playtime of " + player + ", it is kept for the next interval", error);
                 return CompletableFuture.completedFuture(null);
             }
-            current.confirm(player, seconds);
+            current.confirm(player, written);
             checkMilestones(player, change.value());
             return key.map(found -> increment(service, player, found, seconds).<Void>handle((done, failure) -> {
                 if (failure != null) {
@@ -471,6 +694,20 @@ public final class PaperPlaytime implements PlaytimeService, Listener {
                 return null;
             })).orElseGet(() -> CompletableFuture.completedFuture(null));
         }).thenCompose(next -> next);
+    }
+
+    private CompletableFuture<Void> writeAfk(ActivityTracker current, StatsService service, UUID player,
+                                             long seconds) {
+        ActivityTracker.Seconds written = new ActivityTracker.Seconds(0L, seconds);
+        return increment(service, player, AFK, seconds).handle((change, error) -> {
+            if (error != null) {
+                current.restore(player, written);
+                problem("Could not write the AFK time of " + player + ", it is kept for the next interval", error);
+            } else {
+                current.confirm(player, written);
+            }
+            return null;
+        });
     }
 
     private static CompletableFuture<StatChange> increment(StatsService service, UUID player, String key,
@@ -555,21 +792,28 @@ public final class PaperPlaytime implements PlaytimeService, Listener {
         player.sendMessage(Component.join(JoinConfiguration.newlines(), lines));
     }
 
-    private Playtime view(StatsService service, PlayerStats values) {
+    private Playtime view(StatsService service, PlayerStats values, PlaytimeDays.Day day) {
         ActivityTracker current = tracker;
-        long extra = current == null ? 0L : current.unflushed(values.player());
+        ActivityTracker.Seconds extra = current == null ? ActivityTracker.Seconds.NONE
+                : current.unflushed(values.player());
+        long active = extra.active();
         Map<String, Long> groups = new LinkedHashMap<>();
         for (String key : values.keys()) {
             PlaytimeKeys.groupOf(key).ifPresent(id -> groups.put(id, values.value(key)));
         }
         Optional<String> own = groupKey.flatMap(PlaytimeKeys::groupOf);
-        if (extra > 0L && own.isPresent()) {
-            groups.merge(own.get(), extra, Long::sum);
+        if (active > 0L && own.isPresent()) {
+            groups.merge(own.get(), active, Long::sum);
         }
         Set<StatPeriod> periods = service.periods();
-        long weekly = values.value(TOTAL, StatPeriod.WEEKLY) + (periods.contains(StatPeriod.WEEKLY) ? extra : 0L);
-        long monthly = values.value(TOTAL, StatPeriod.MONTHLY) + (periods.contains(StatPeriod.MONTHLY) ? extra : 0L);
-        return new Playtime(values.player(), values.value(TOTAL) + extra, weekly, monthly, groups);
+        long weekly = values.value(TOTAL, StatPeriod.WEEKLY) + (periods.contains(StatPeriod.WEEKLY) ? active : 0L);
+        long monthly = values.value(TOTAL, StatPeriod.MONTHLY) + (periods.contains(StatPeriod.MONTHLY) ? active : 0L);
+        String today = today();
+        ActivityTracker.Seconds unwritten = current == null ? ActivityTracker.Seconds.NONE
+                : current.unflushedDay(values.player());
+        return new Playtime(values.player(), values.value(TOTAL) + active, weekly, monthly,
+                values.value(AFK) + extra.afk(), day.played(today) + unwritten.active(),
+                day.afk(today) + unwritten.afk(), groups);
     }
 
     private void defineStats(PlaytimeSettings current) {
@@ -583,6 +827,8 @@ public final class PaperPlaytime implements PlaytimeService, Listener {
                 .withIcon(GAME_ICON).withColor(GAME_COLOR).withOrder(GAME_ORDER).withFeatured(TOTAL)));
         definitions.add(service.define(new StatDefinition(TOTAL, NoticeText.of(PlaytimeKeys.TOTAL_TEXT),
                 StatFormat.DURATION, StatOrder.HIGHEST, true, true)));
+        definitions.add(service.define(new StatDefinition(AFK, NoticeText.of(PlaytimeKeys.AFK_TEXT),
+                StatFormat.DURATION, StatOrder.HIGHEST, true, false)));
         if (!current.perGroup()) {
             return;
         }
@@ -627,6 +873,10 @@ public final class PaperPlaytime implements PlaytimeService, Listener {
         return locale.raw(PlaytimeKeys.GROUP_TEXT, language).replace("%group%", shown);
     }
 
+    private String setting(UUID player, String key) {
+        return profiles.getCached(player).map(profile -> profile.getSettings().get(key)).orElse(null);
+    }
+
     private void schedule(PlaytimeSettings current) {
         cancelTasks();
         long period = current.intervalSeconds() * 20L;
@@ -635,6 +885,8 @@ public final class PaperPlaytime implements PlaytimeService, Listener {
             afkTask = plugin.getServer().getScheduler().runTaskTimer(plugin, this::checkAfk, AFK_CHECK_TICKS,
                     AFK_CHECK_TICKS);
         }
+        breakTask = plugin.getServer().getScheduler().runTaskTimer(plugin, watcher::check, BREAK_CHECK_TICKS,
+                BREAK_CHECK_TICKS);
     }
 
     private void cancelTasks() {
@@ -646,6 +898,10 @@ public final class PaperPlaytime implements PlaytimeService, Listener {
             afkTask.cancel();
             afkTask = null;
         }
+        if (breakTask != null) {
+            breakTask.cancel();
+            breakTask = null;
+        }
     }
 
     private void publish(List<AfkChangedEvent> changes) {
@@ -654,7 +910,7 @@ public final class PaperPlaytime implements PlaytimeService, Listener {
         }
     }
 
-    private void sync(Runnable task) {
+    void sync(Runnable task) {
         if (plugin.getServer().isPrimaryThread()) {
             task.run();
         } else if (plugin.isEnabled()) {
@@ -674,7 +930,7 @@ public final class PaperPlaytime implements PlaytimeService, Listener {
         plugin.getLogger().warning(PlaytimeSettings.FILE_NAME + ": " + problem);
     }
 
-    private void problem(String message, Throwable error) {
+    void problem(String message, Throwable error) {
         long now = System.currentTimeMillis();
         if (now - lastProblem < PROBLEM_PAUSE_MILLIS) {
             return;

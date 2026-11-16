@@ -151,14 +151,24 @@ public final class PlaytimeCommand implements TabExecutor {
                 : Component.empty();
         lines.add(locale.render("playtime.total", language, time(values.total(), language),
                 Placeholder.component("rank", rank)));
+        Component todayAfk = values.todayAfk() > 0L
+                ? locale.render("playtime.today-afk", language, time(values.todayAfk(), language))
+                : Component.empty();
+        lines.add(locale.render("playtime.today", language, time(values.today(), language),
+                Placeholder.component("afk", todayAfk)));
         if (playtime.periods().contains(StatPeriod.WEEKLY)) {
             lines.add(locale.render("playtime.weekly", language, time(values.weekly(), language)));
         }
         if (playtime.periods().contains(StatPeriod.MONTHLY)) {
             lines.add(locale.render("playtime.monthly", language, time(values.monthly(), language)));
         }
-        session.ifPresent(found -> lines.add(locale.render("playtime.session", language,
-                time(found.playedSeconds(), language), Placeholder.unparsed("server", playtime.serverName()))));
+        if (values.afk() > 0L) {
+            lines.add(locale.render("playtime.afk", language, time(values.afk(), language)));
+        }
+        long now = System.currentTimeMillis();
+        session.ifPresent(found -> lines.add(locale.render(found.afk() ? "playtime.streak-afk" : "playtime.streak",
+                language, time(found.streakSeconds(now), language),
+                Placeholder.unparsed("server", playtime.serverName()))));
         PlaytimeMilestones.next(playtime.milestones(), values.total()).ifPresent(next ->
                 lines.add(locale.render("playtime.next", language,
                         Placeholder.unparsed("hours", Numbers.format(next.hours(), language)),

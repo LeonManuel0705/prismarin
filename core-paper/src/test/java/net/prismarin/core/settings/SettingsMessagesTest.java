@@ -26,7 +26,8 @@ class SettingsMessagesTest {
     private static final List<String> MENU = List.of("menu.title", "menu.info.name", "menu.info.lore",
             "menu.info.page", "menu.empty.name", "menu.empty.lore", "menu.selected", "menu.option", "menu.click",
             "menu.click-back", "menu.failed", "value.on", "value.off");
-    private static final List<String> BUILT_IN = List.of("mentions", "announcements");
+    private static final List<String> BUILT_IN = List.of("mentions", "announcements", "playtime-breaks",
+            "playtime-kick");
     private static final List<String> GROUPS = List.of("social", "chat", "game");
     private static final List<String> SOCIAL = List.of("requests", "notifications", "jump", "party-invites",
             "messages", "clan-invites");
@@ -60,6 +61,11 @@ class SettingsMessagesTest {
                 assertTrue(texts.containsKey("settings.entry." + setting + ".name"), resource + " " + setting);
                 assertTrue(texts.containsKey("settings.entry." + setting + ".lore"), resource + " " + setting);
             }
+            for (String line : List.of("lore-2", "lore-3", "lore-today", "lore-today-2", "lore-today-3")) {
+                assertTrue(texts.containsKey("settings.entry.playtime-kick." + line), resource + " " + line);
+            }
+            assertTrue(texts.get("settings.entry.playtime-kick.value").contains("%time%"), resource);
+            assertTrue(texts.get("settings.entry.playtime-kick.lore-3").contains("%pause%"), resource);
             assertTrue(texts.get("settings.menu.failed").startsWith("%error_prefix%"), resource);
             assertTrue(texts.get("settings.menu.selected").contains("%value%"), resource);
             assertTrue(texts.get("settings.menu.click").contains("%value%"), resource);

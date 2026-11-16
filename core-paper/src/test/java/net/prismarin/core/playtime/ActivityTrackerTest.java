@@ -5,41 +5,62 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import net.prismarin.api.playtime.ActivityKind;
 import net.prismarin.api.playtime.AfkChangedEvent;
 import net.prismarin.api.playtime.PlaytimeSession;
 import org.junit.jupiter.api.Test;
 
 class ActivityTrackerTest {
 
-    private static final long START = 1_000_000L;
+    private static final long START = 1_763_000_000_000L;
     private static final long AFK = Duration.ofMinutes(5).toMillis();
+    private static final long PAUSE = Duration.ofMinutes(15).toMillis();
+    private static final Set<ActivityKind> ALL = EnumSet.allOf(ActivityKind.class);
 
     private final UUID leon = UUID.randomUUID();
     private final UUID tim = UUID.randomUUID();
     private final TestClock clock = new TestClock(START);
 
-    private ActivityTracker tracker(boolean countAfk) {
-        return new ActivityTracker(clock, AFK, countAfk);
+    private ActivityTracker tracker() {
+        return tracker(2);
     }
 
-    private static long seconds(ActivityTracker.Drain drain, UUID player) {
+    private ActivityTracker tracker(int required) {
+        return new ActivityTracker(clock, new ActivityTracker.Rules(AFK, required, ALL, PAUSE));
+    }
+
+    private static long active(ActivityTracker.Drain drain, UUID player) {
         return drain.credits().stream().filter(credit -> credit.player().equals(player))
-                .mapToLong(ActivityTracker.Credit::seconds).sum();
+                .mapToLong(credit -> credit.seconds().active()).sum();
+    }
+
+    private static long afk(ActivityTracker.Drain drain, UUID player) {
+        return drain.credits().stream().filter(credit -> credit.player().equals(player))
+                .mapToLong(credit -> credit.seconds().afk()).sum();
+    }
+
+    private void play(ActivityTracker tracker, UUID player, ActivityKind... kinds) {
+        for (ActivityKind kind : kinds) {
+            tracker.activity(player, kind);
+        }
     }
 
     @Test
     void wholeSecondsAreWrittenAndTheRestWaitsForTheNextDrain() {
-        ActivityTracker tracker = tracker(false);
+        ActivityTracker tracker = tracker();
         tracker.join(leon);
 
         clock.advanceMillis(1_500L);
-        long first = seconds(tracker.drain(), leon);
+        long first = active(tracker.drain(), leon);
         clock.advanceMillis(600L);
-        long second = seconds(tracker.drain(), leon);
+        long second = active(tracker.drain(), leon);
         clock.advanceMillis(900L);
-        long third = seconds(tracker.drain(), leon);
+        long third = active(tracker.drain(), leon);
 
         assertEquals(1L, first);
         assertEquals(1L, second);
@@ -48,20 +69,22 @@ class ActivityTrackerTest {
 
     @Test
     void drainingTwiceNeverCountsTheSameTimeTwice() {
-        ActivityTracker tracker = tracker(false);
+        ActivityTracker tracker = tracker();
         tracker.join(leon);
         clock.advance(Duration.ofSeconds(60));
 
-        assertEquals(List.of(new ActivityTracker.Credit(leon, 60L)), tracker.drain().credits());
+        ActivityTracker.Drain drain = tracker.drain();
+        assertEquals(1, drain.credits().size());
+        assertEquals(new ActivityTracker.Seconds(60L, 0L), drain.credits().getFirst().seconds());
         assertTrue(tracker.drain().credits().isEmpty());
 
         clock.advance(Duration.ofSeconds(30));
-        assertEquals(30L, seconds(tracker.drain(), leon));
+        assertEquals(30L, active(tracker.drain(), leon));
     }
 
     @Test
     void everyPlayerIsCountedFromHisOwnJoin() {
-        ActivityTracker tracker = tracker(false);
+        ActivityTracker tracker = tracker();
         tracker.join(leon);
         clock.advance(Duration.ofSeconds(30));
         tracker.join(tim);
@@ -69,13 +92,13 @@ class ActivityTrackerTest {
 
         ActivityTracker.Drain drain = tracker.drain();
 
-        assertEquals(60L, seconds(drain, leon));
-        assertEquals(30L, seconds(drain, tim));
+        assertEquals(60L, active(drain, leon));
+        assertEquals(30L, active(drain, tim));
     }
 
     @Test
-    void afterTheAfkMinutesNothingCountsAndTheEventFires() {
-        ActivityTracker tracker = tracker(false);
+    void withoutActivityTheTimeAfterTheAfkMinutesRunsIntoTheAfkTimer() {
+        ActivityTracker tracker = tracker();
         tracker.join(leon);
         clock.advance(Duration.ofMinutes(10));
 
@@ -84,128 +107,211 @@ class ActivityTrackerTest {
         assertEquals(List.of(new AfkChangedEvent(leon, true, Duration.ofMinutes(10).toMillis())), changes);
         assertTrue(tracker.afk(leon));
         assertTrue(tracker.tick().isEmpty());
-        assertEquals(300L, seconds(tracker.drain(), leon));
+        ActivityTracker.Drain drain = tracker.drain();
+        assertEquals(300L, active(drain, leon));
+        assertEquals(300L, afk(drain, leon));
         PlaytimeSession session = tracker.session(leon).orElseThrow();
         assertEquals(300L, session.playedSeconds());
         assertEquals(300L, session.afkSeconds());
         assertTrue(session.afk());
         assertEquals(START, session.startedAt());
-        assertEquals(Duration.ofMinutes(10).toMillis(), session.idleMillis(clock.millis()));
+        assertEquals(START, session.lastActivity());
     }
 
     @Test
-    void activityEndsTheAfkAndCountingGoesOn() {
-        ActivityTracker tracker = tracker(false);
+    void twoKindsOfActivityKeepAPlayerActive() {
+        ActivityTracker tracker = tracker();
+        tracker.join(leon);
+        for (int round = 0; round < 30; round++) {
+            clock.advance(Duration.ofMinutes(4));
+            play(tracker, leon, ActivityKind.KEYS, ActivityKind.LOOK);
+            assertTrue(tracker.tick().isEmpty());
+        }
+
+        ActivityTracker.Drain drain = tracker.drain();
+        assertEquals(Duration.ofMinutes(120).toSeconds(), active(drain, leon));
+        assertEquals(0L, afk(drain, leon));
+        assertFalse(tracker.afk(leon));
+    }
+
+    @Test
+    void oneKindAloneIsNotEnough() {
+        ActivityTracker tracker = tracker();
+        tracker.join(leon);
+        for (int round = 0; round < 30; round++) {
+            clock.advance(Duration.ofSeconds(20));
+            play(tracker, leon, ActivityKind.CLICKS);
+        }
+
+        assertTrue(tracker.afk(leon));
+        ActivityTracker.Drain drain = tracker.drain();
+        assertEquals(300L, active(drain, leon));
+        assertEquals(300L, afk(drain, leon));
+    }
+
+    @Test
+    void theSameKindAgainAndAgainDoesNotCountTwice() {
+        ActivityTracker tracker = tracker();
         tracker.join(leon);
         clock.advance(Duration.ofMinutes(10));
         tracker.tick();
-        clock.advance(Duration.ofMinutes(2));
 
-        List<AfkChangedEvent> changes = tracker.activity(leon);
+        play(tracker, leon, ActivityKind.CLICKS, ActivityKind.CLICKS, ActivityKind.CLICKS);
+
+        assertTrue(tracker.afk(leon));
+    }
+
+    @Test
+    void aSecondKindEndsTheAfkAndCountingGoesOn() {
+        ActivityTracker tracker = tracker();
+        tracker.join(leon);
+        clock.advance(Duration.ofMinutes(10));
+        tracker.tick();
+        clock.advance(Duration.ofMinutes(1));
+        assertTrue(tracker.activity(leon, ActivityKind.LOOK).isEmpty());
+        clock.advance(Duration.ofMinutes(1));
+
+        List<AfkChangedEvent> changes = tracker.activity(leon, ActivityKind.CHAT);
         clock.advance(Duration.ofMinutes(1));
 
         assertEquals(List.of(new AfkChangedEvent(leon, false, Duration.ofMinutes(12).toMillis())), changes);
         assertFalse(tracker.afk(leon));
-        assertEquals(360L, seconds(tracker.drain(), leon));
-        assertEquals(420L, tracker.session(leon).orElseThrow().afkSeconds());
+        ActivityTracker.Drain drain = tracker.drain();
+        assertEquals(360L, active(drain, leon));
+        assertEquals(420L, afk(drain, leon));
     }
 
     @Test
-    void activityKeepsAPlayerFromEverBecomingAfk() {
-        ActivityTracker tracker = tracker(false);
+    void withOneRequiredKindEveryActivityCounts() {
+        ActivityTracker tracker = tracker(1);
         tracker.join(leon);
-        for (int minute = 0; minute < 30; minute++) {
+        for (int round = 0; round < 10; round++) {
             clock.advance(Duration.ofMinutes(4));
-            assertTrue(tracker.activity(leon).isEmpty());
-            assertTrue(tracker.tick().isEmpty());
+            play(tracker, leon, ActivityKind.CLICKS);
         }
 
-        assertEquals(Duration.ofMinutes(120).toSeconds(), seconds(tracker.drain(), leon));
+        assertFalse(tracker.afk(leon));
+        assertEquals(2_400L, active(tracker.drain(), leon));
+    }
+
+    @Test
+    void kindsThatAreOffNeverCount() {
+        ActivityTracker tracker = new ActivityTracker(clock, new ActivityTracker.Rules(AFK, 2,
+                EnumSet.of(ActivityKind.KEYS, ActivityKind.CHAT), PAUSE));
+        tracker.join(leon);
+        clock.advance(Duration.ofMinutes(10));
+        tracker.tick();
+
+        play(tracker, leon, ActivityKind.LOOK, ActivityKind.CLICKS);
+        assertTrue(tracker.afk(leon));
+        play(tracker, leon, ActivityKind.KEYS, ActivityKind.CHAT);
+        assertFalse(tracker.afk(leon));
+    }
+
+    @Test
+    void requiredIsCappedAtTheKindsThatAreOn() {
+        ActivityTracker.Rules rules = new ActivityTracker.Rules(AFK, 5, EnumSet.of(ActivityKind.KEYS), PAUSE);
+
+        assertEquals(1, rules.required());
+    }
+
+    @Test
+    void markActiveCountsAsEnoughActivityAtOnce() {
+        ActivityTracker tracker = tracker();
+        tracker.join(leon);
+        clock.advance(Duration.ofMinutes(10));
+        tracker.tick();
+
+        List<AfkChangedEvent> changes = tracker.activity(leon);
+        clock.advance(Duration.ofMinutes(4));
+
+        assertEquals(1, changes.size());
+        assertFalse(changes.getFirst().afk());
         assertFalse(tracker.afk(leon));
     }
 
     @Test
     void afkIsNoticedEvenWhenNoTickRanInBetween() {
-        ActivityTracker tracker = tracker(false);
+        ActivityTracker tracker = tracker();
         tracker.join(leon);
         clock.advance(Duration.ofMinutes(7));
 
-        List<AfkChangedEvent> changes = tracker.activity(leon);
+        List<AfkChangedEvent> changes = new ArrayList<>(tracker.activity(leon, ActivityKind.KEYS));
+        changes.addAll(tracker.activity(leon, ActivityKind.LOOK));
 
         long idle = Duration.ofMinutes(7).toMillis();
         assertEquals(List.of(new AfkChangedEvent(leon, true, idle), new AfkChangedEvent(leon, false, idle)),
                 changes);
-        assertEquals(300L, seconds(tracker.drain(), leon));
+        ActivityTracker.Drain drain = tracker.drain();
+        assertEquals(300L, active(drain, leon));
+        assertEquals(120L, afk(drain, leon));
     }
 
     @Test
     void aDrainAlsoNoticesTheAfkAndReportsIt() {
-        ActivityTracker tracker = tracker(false);
+        ActivityTracker tracker = tracker();
         tracker.join(leon);
         clock.advance(Duration.ofMinutes(8));
 
         ActivityTracker.Drain drain = tracker.drain();
 
-        assertEquals(300L, seconds(drain, leon));
+        assertEquals(300L, active(drain, leon));
+        assertEquals(180L, afk(drain, leon));
         assertEquals(List.of(new AfkChangedEvent(leon, true, Duration.ofMinutes(8).toMillis())), drain.changes());
         assertTrue(tracker.tick().isEmpty());
     }
 
     @Test
-    void countAfkCountsTheAfkTimeToo() {
-        ActivityTracker tracker = tracker(true);
-        tracker.join(leon);
-        clock.advance(Duration.ofMinutes(10));
-
-        assertEquals(1, tracker.tick().size());
-        assertEquals(600L, seconds(tracker.drain(), leon));
-        PlaytimeSession session = tracker.session(leon).orElseThrow();
-        assertEquals(600L, session.playedSeconds());
-        assertEquals(300L, session.afkSeconds());
-    }
-
-    @Test
     void zeroAfkMinutesNeverMarksAnyone() {
-        ActivityTracker tracker = new ActivityTracker(clock, 0L, false);
+        ActivityTracker tracker = new ActivityTracker(clock, new ActivityTracker.Rules(0L, 2, ALL, PAUSE));
         tracker.join(leon);
         clock.advance(Duration.ofHours(1));
 
         assertTrue(tracker.tick().isEmpty());
         assertFalse(tracker.afk(leon));
-        assertEquals(3_600L, seconds(tracker.drain(), leon));
+        assertEquals(3_600L, active(tracker.drain(), leon));
     }
 
     @Test
     void nothingCountsAfterTheQuit() {
-        ActivityTracker tracker = tracker(false);
+        ActivityTracker tracker = tracker();
         tracker.join(leon);
         clock.advance(Duration.ofSeconds(30));
 
-        assertEquals(30L, tracker.quit(leon));
+        tracker.unmask(leon);
+        ActivityTracker.Credit quit = tracker.quit(leon);
+        assertEquals(new ActivityTracker.Seconds(30L, 0L), quit.seconds());
+        assertEquals(new ActivityTracker.Seconds(30L, 0L), quit.day());
+        assertEquals(START, quit.streak());
+        assertEquals(START, quit.lastActive());
         clock.advance(Duration.ofSeconds(60));
 
-        assertTrue(tracker.activity(leon).isEmpty());
+        assertTrue(tracker.activity(leon, ActivityKind.KEYS).isEmpty());
         assertTrue(tracker.drain().credits().isEmpty());
         assertFalse(tracker.tracked(leon));
         assertTrue(tracker.session(leon).isEmpty());
-        assertEquals(0L, tracker.quit(leon));
-        assertEquals(30L, tracker.unflushed(leon));
-        tracker.confirm(leon, 30L);
-        assertEquals(0L, tracker.unflushed(leon));
+        assertTrue(tracker.quit(leon).seconds().empty());
+        assertEquals(new ActivityTracker.Seconds(30L, 0L), tracker.unflushed(leon));
+        tracker.confirm(leon, new ActivityTracker.Seconds(30L, 0L));
+        assertEquals(ActivityTracker.Seconds.NONE, tracker.unflushed(leon));
     }
 
     @Test
-    void aQuitAfterAfkOnlyCountsTheTimeBeforeIt() {
-        ActivityTracker tracker = tracker(false);
+    void aQuitAfterAfkSplitsTheTime() {
+        ActivityTracker tracker = tracker();
         tracker.join(leon);
         clock.advance(Duration.ofMinutes(20));
+        tracker.unmask(leon);
 
-        assertEquals(300L, tracker.quit(leon));
+        ActivityTracker.Credit quit = tracker.quit(leon);
+
+        assertEquals(new ActivityTracker.Seconds(300L, 900L), quit.seconds());
+        assertEquals(START, quit.lastActive());
     }
 
     @Test
     void aNewJoinStartsAFreshSession() {
-        ActivityTracker tracker = tracker(false);
+        ActivityTracker tracker = tracker();
         tracker.join(leon);
         clock.advance(Duration.ofSeconds(100));
         tracker.quit(leon);
@@ -217,96 +323,280 @@ class ActivityTrackerTest {
         clock.advance(Duration.ofSeconds(20));
         assertFalse(tracker.join(leon));
         assertEquals(20L, tracker.session(leon).orElseThrow().playedSeconds());
-        assertEquals(20L, seconds(tracker.drain(), leon));
+        assertEquals(20L, active(tracker.drain(), leon));
     }
 
     @Test
     void aFailedWriteIsCountedWithTheNextDrainOnce() {
-        ActivityTracker tracker = tracker(false);
+        ActivityTracker tracker = tracker();
         tracker.join(leon);
         clock.advance(Duration.ofSeconds(60));
-        assertEquals(60L, seconds(tracker.drain(), leon));
-        assertEquals(60L, tracker.unflushed(leon));
+        ActivityTracker.Seconds written = new ActivityTracker.Seconds(60L, 0L);
+        assertEquals(60L, active(tracker.drain(), leon));
+        assertEquals(written, tracker.unflushed(leon));
 
-        tracker.restore(leon, 60L);
+        tracker.restore(leon, written);
 
-        assertEquals(60L, tracker.unflushed(leon));
-        assertEquals(60L, seconds(tracker.drain(), leon));
-        tracker.confirm(leon, 60L);
-        assertEquals(0L, tracker.unflushed(leon));
+        assertEquals(written, tracker.unflushed(leon));
+        assertEquals(60L, active(tracker.drain(), leon));
+        tracker.confirm(leon, written);
+        assertEquals(ActivityTracker.Seconds.NONE, tracker.unflushed(leon));
         assertTrue(tracker.drain().credits().isEmpty());
         assertEquals(60L, tracker.session(leon).orElseThrow().playedSeconds());
     }
 
     @Test
     void aFailedWriteAfterTheQuitIsKeptForTheNextDrain() {
-        ActivityTracker tracker = tracker(false);
+        ActivityTracker tracker = tracker();
         tracker.join(leon);
         clock.advance(Duration.ofSeconds(30));
-        long seconds = tracker.quit(leon);
+        ActivityTracker.Seconds seconds = tracker.quit(leon).seconds();
 
         tracker.restore(leon, seconds);
 
-        assertEquals(30L, tracker.unflushed(leon));
-        assertEquals(List.of(new ActivityTracker.Credit(leon, 30L)), tracker.drain().credits());
+        assertEquals(seconds, tracker.unflushed(leon));
+        ActivityTracker.Drain drain = tracker.drain();
+        assertEquals(1, drain.credits().size());
+        assertEquals(seconds, drain.credits().getFirst().seconds());
         assertTrue(tracker.drain().credits().isEmpty());
-        tracker.confirm(leon, 30L);
-        assertEquals(0L, tracker.unflushed(leon));
+        tracker.confirm(leon, seconds);
+        assertEquals(ActivityTracker.Seconds.NONE, tracker.unflushed(leon));
     }
 
     @Test
     void unflushedTimeCoversPendingAndInFlightSeconds() {
-        ActivityTracker tracker = tracker(false);
+        ActivityTracker tracker = tracker();
         tracker.join(leon);
         clock.advance(Duration.ofSeconds(45));
-        assertEquals(45L, tracker.unflushed(leon));
+        assertEquals(45L, tracker.unflushed(leon).active());
 
         tracker.drain();
-        assertEquals(45L, tracker.unflushed(leon));
+        assertEquals(45L, tracker.unflushed(leon).active());
         clock.advance(Duration.ofSeconds(15));
-        assertEquals(60L, tracker.unflushed(leon));
+        assertEquals(60L, tracker.unflushed(leon).active());
 
-        tracker.confirm(leon, 45L);
-        assertEquals(15L, tracker.unflushed(leon));
+        tracker.confirm(leon, new ActivityTracker.Seconds(45L, 0L));
+        assertEquals(15L, tracker.unflushed(leon).active());
     }
 
     @Test
     void readingTheSessionChangesNothing() {
-        ActivityTracker tracker = tracker(false);
+        ActivityTracker tracker = tracker();
         tracker.join(leon);
         clock.advance(Duration.ofMinutes(6));
 
         assertTrue(tracker.session(leon).orElseThrow().afk());
-        assertEquals(300L, tracker.unflushed(leon));
+        assertEquals(new ActivityTracker.Seconds(300L, 60L), tracker.unflushed(leon));
         assertEquals(1, tracker.tick().size());
     }
 
     @Test
     void switchingAfkOffWakesAfkPlayersUp() {
-        ActivityTracker tracker = tracker(false);
+        ActivityTracker tracker = tracker();
         tracker.join(leon);
         clock.advance(Duration.ofMinutes(6));
         tracker.tick();
 
-        List<AfkChangedEvent> changes = tracker.configure(0L, false);
+        List<AfkChangedEvent> changes = tracker.configure(new ActivityTracker.Rules(0L, 2, ALL, PAUSE));
         clock.advance(Duration.ofHours(1));
 
         assertEquals(List.of(new AfkChangedEvent(leon, false, Duration.ofMinutes(6).toMillis())), changes);
         assertFalse(tracker.afk(leon));
         assertTrue(tracker.tick().isEmpty());
-        assertEquals(3_900L, seconds(tracker.drain(), leon));
+        ActivityTracker.Drain drain = tracker.drain();
+        assertEquals(3_900L, active(drain, leon));
+        assertEquals(60L, afk(drain, leon));
     }
 
     @Test
     void aClockThatJumpsBackCountsNothingNegative() {
-        ActivityTracker tracker = tracker(false);
+        ActivityTracker tracker = tracker();
         tracker.join(leon);
         clock.advance(Duration.ofSeconds(60));
         clock.advance(Duration.ofSeconds(-120));
 
         assertTrue(tracker.drain().credits().isEmpty());
         clock.advance(Duration.ofSeconds(30));
-        assertEquals(30L, seconds(tracker.drain(), leon));
+        assertEquals(30L, active(tracker.drain(), leon));
         assertFalse(tracker.afk(leon));
+    }
+
+    @Test
+    void theStreakRunsThroughShortAfkPhases() {
+        ActivityTracker tracker = tracker();
+        tracker.join(leon);
+        clock.advance(Duration.ofMinutes(12));
+        tracker.tick();
+
+        play(tracker, leon, ActivityKind.KEYS, ActivityKind.LOOK);
+
+        assertEquals(START, tracker.streak(leon));
+        assertEquals(Duration.ofMinutes(12).toSeconds(),
+                tracker.session(leon).orElseThrow().streakSeconds(clock.millis()));
+    }
+
+    @Test
+    void aLongAfkPhaseIsABreakAndStartsTheStreakAgain() {
+        ActivityTracker tracker = tracker();
+        tracker.join(leon);
+        clock.advance(Duration.ofMinutes(16));
+        tracker.tick();
+
+        play(tracker, leon, ActivityKind.KEYS, ActivityKind.LOOK);
+
+        assertEquals(clock.millis(), tracker.streak(leon));
+    }
+
+    @Test
+    void aStreakFromAnotherServerGoesOnWhenThePauseWasShort() {
+        ActivityTracker tracker = tracker();
+        tracker.join(leon);
+        long earlier = START - Duration.ofHours(2).toMillis();
+
+        assertTrue(tracker.continueStreak(leon, earlier, START - Duration.ofMinutes(3).toMillis()));
+        assertEquals(earlier, tracker.streak(leon));
+    }
+
+    @Test
+    void aStreakFromAnotherServerEndsAfterTheBreak() {
+        ActivityTracker tracker = tracker();
+        tracker.join(leon);
+
+        assertFalse(tracker.continueStreak(leon, START - Duration.ofHours(2).toMillis(),
+                START - Duration.ofMinutes(15).toMillis()));
+        assertEquals(START, tracker.streak(leon));
+        assertFalse(tracker.continueStreak(tim, START - 1L, START - 1L));
+        assertFalse(tracker.continueStreak(leon, 0L, 0L));
+    }
+
+    @Test
+    void creditsCarryTheStreakAndTheLastActiveMoment() {
+        ActivityTracker tracker = tracker();
+        tracker.join(leon);
+        clock.advance(Duration.ofMinutes(9));
+        tracker.unmask(leon);
+
+        ActivityTracker.Credit credit = tracker.drain().credits().getFirst();
+
+        assertEquals(START, credit.streak());
+        assertEquals(START, credit.lastActive());
+    }
+
+    @Test
+    void aMaskedVisitCarriesNoStreakAndNoLastActivity() {
+        ActivityTracker tracker = tracker();
+        tracker.join(leon);
+        clock.advance(Duration.ofSeconds(30));
+
+        assertTrue(tracker.masked(leon));
+        ActivityTracker.Credit credit = tracker.drain().credits().getFirst();
+        assertEquals(0L, credit.streak());
+        assertEquals(0L, credit.lastActive());
+        assertEquals(30L, credit.seconds().active());
+        clock.advance(Duration.ofSeconds(30));
+        ActivityTracker.Credit quit = tracker.quit(leon);
+        assertEquals(0L, quit.lastActive());
+        assertEquals(30L, quit.day().active());
+    }
+
+    @Test
+    void aFailedStatWriteDoesNotCountTheDayTwice() {
+        ActivityTracker tracker = tracker();
+        tracker.join(leon);
+        clock.advance(Duration.ofSeconds(60));
+        ActivityTracker.Credit first = tracker.drain().credits().getFirst();
+
+        tracker.restore(leon, first.seconds());
+        tracker.confirmDay(leon, first.day());
+        ActivityTracker.Credit second = tracker.drain().credits().getFirst();
+
+        assertEquals(new ActivityTracker.Seconds(60L, 0L), second.seconds());
+        assertEquals(ActivityTracker.Seconds.NONE, second.day());
+        assertEquals(ActivityTracker.Seconds.NONE, tracker.unflushedDay(leon));
+    }
+
+    @Test
+    void aFailedDayWriteIsTriedAgainWithoutTheStats() {
+        ActivityTracker tracker = tracker();
+        tracker.join(leon);
+        clock.advance(Duration.ofSeconds(60));
+        ActivityTracker.Credit first = tracker.drain().credits().getFirst();
+        tracker.confirm(leon, first.seconds());
+
+        tracker.restoreDay(leon, first.day());
+        assertEquals(new ActivityTracker.Seconds(60L, 0L), tracker.unflushedDay(leon));
+        ActivityTracker.Credit second = tracker.drain().credits().getFirst();
+
+        assertEquals(ActivityTracker.Seconds.NONE, second.seconds());
+        assertEquals(new ActivityTracker.Seconds(60L, 0L), second.day());
+    }
+
+    @Test
+    void aFailedDayWriteAfterTheQuitIsKept() {
+        ActivityTracker tracker = tracker();
+        tracker.join(leon);
+        clock.advance(Duration.ofSeconds(40));
+        ActivityTracker.Credit quit = tracker.quit(leon);
+
+        tracker.restoreDay(leon, quit.day());
+
+        ActivityTracker.Drain drain = tracker.drain();
+        assertEquals(1, drain.credits().size());
+        assertEquals(new ActivityTracker.Seconds(40L, 0L), drain.credits().getFirst().day());
+    }
+
+    @Test
+    void aLongAfkPhaseShowsNoTimeWithoutABreak() {
+        ActivityTracker tracker = tracker();
+        tracker.join(leon);
+        clock.advance(Duration.ofMinutes(30));
+
+        PlaytimeSession session = tracker.session(leon).orElseThrow();
+
+        assertEquals(0L, session.streakSeconds(clock.millis()));
+    }
+
+    @Test
+    void anAfkPlayerMovedToAnotherServerStaysAfkThere() {
+        ActivityTracker tracker = tracker();
+        long lastActive = START - Duration.ofMinutes(10).toMillis();
+        tracker.join(leon);
+
+        assertTrue(tracker.continueStreak(leon, START - Duration.ofHours(1).toMillis(), lastActive));
+        List<AfkChangedEvent> changes = tracker.tick();
+
+        assertEquals(1, changes.size());
+        assertTrue(changes.getFirst().afk());
+        assertTrue(tracker.afk(leon));
+        clock.advance(Duration.ofMinutes(6));
+        play(tracker, leon, ActivityKind.KEYS, ActivityKind.LOOK);
+        assertEquals(clock.millis(), tracker.streak(leon));
+        assertEquals(0L, tracker.drain().credits().getFirst().seconds().active());
+    }
+
+    @Test
+    void anActiveSwitchKeepsTheGraceAndTheStreak() {
+        ActivityTracker tracker = tracker();
+        long earlier = START - Duration.ofHours(1).toMillis();
+        tracker.join(leon);
+
+        assertTrue(tracker.continueStreak(leon, earlier, START - 2_000L));
+        clock.advance(Duration.ofMinutes(4));
+
+        assertFalse(tracker.afk(leon));
+        assertEquals(earlier, tracker.streak(leon));
+    }
+
+    @Test
+    void theLastActivityIsTheLastMomentTheRuleHeld() {
+        ActivityTracker tracker = tracker();
+        tracker.join(leon);
+        clock.advance(Duration.ofMinutes(2));
+        play(tracker, leon, ActivityKind.KEYS, ActivityKind.LOOK);
+        long played = clock.millis();
+        clock.advance(Duration.ofMinutes(3));
+
+        assertEquals(played, tracker.lastActive(leon));
+        assertEquals(played, tracker.session(leon).orElseThrow().lastActivity());
     }
 }

@@ -10,6 +10,7 @@ import java.lang.reflect.Proxy;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import net.prismarin.api.reward.Reward;
 import org.junit.jupiter.api.Test;
@@ -94,5 +95,56 @@ class PlaytimeModelTest {
         assertTrue(PlaytimeApi.service().isEmpty());
         assertEquals("playtime", PlaytimeService.GAME);
         assertEquals("playtime.total", PlaytimeService.TOTAL);
+        assertEquals("playtime.afk", PlaytimeService.AFK);
+        assertEquals("playtime-breaks", PlaytimeService.SETTING_BREAKS);
+        assertEquals("playtime-kick", PlaytimeService.SETTING_KICK);
+    }
+
+    @Test
+    void todayAndTheAfkTimerNeverGoNegative() {
+        Playtime playtime = new Playtime(leon, 100L, 50L, 80L, -5L, 30L, -1L, Map.of());
+
+        assertEquals(0L, playtime.afk());
+        assertEquals(30L, playtime.today());
+        assertEquals(0L, playtime.todayAfk());
+        assertFalse(playtime.isEmpty());
+        assertEquals(0L, new Playtime(leon, 1L, 1L, 1L, Map.of()).today());
+        assertFalse(new Playtime(leon, 0L, 0L, 0L, 60L, 0L, 60L, Map.of()).isEmpty());
+    }
+
+    @Test
+    void theStreakStartsWithTheSessionUnlessItCameAlong() {
+        PlaytimeSession plain = new PlaytimeSession(leon, 10_000L, 5L, 0L, false, 12_000L);
+        PlaytimeSession carried = new PlaytimeSession(leon, 10_000L, 5L, 0L, false, 12_000L, 4_000L);
+
+        assertEquals(10_000L, plain.streakStartedAt());
+        assertEquals(2L, plain.streakSeconds(12_000L));
+        assertEquals(8L, carried.streakSeconds(12_000L));
+        assertEquals(0L, carried.streakSeconds(1_000L));
+    }
+
+    @Test
+    void activityKindsAreFoundByTheirConfigName() {
+        assertEquals(Optional.of(ActivityKind.KEYS), ActivityKind.byId(" Keys "));
+        assertTrue(ActivityKind.byId("move").isEmpty());
+        assertTrue(ActivityKind.byId(null).isEmpty());
+    }
+
+    @Test
+    void breakAndKickEventsCanBeCancelledAndChanged() {
+        PlaytimeBreakEvent reminder = new PlaytimeBreakEvent(leon, 120L, 7_200L, "playtime.break.gentle");
+        reminder.message(" ");
+        assertEquals("playtime.break.gentle", reminder.message());
+        reminder.message("own.key");
+        assertEquals("own.key", reminder.message());
+        reminder.setCancelled(true);
+        assertTrue(reminder.isCancelled());
+
+        PlaytimeKickEvent kick = new PlaytimeKickEvent(leon, 60L, 3_600L, PlaytimeKickEvent.Moment.REJOIN);
+        assertEquals(PlaytimeKickEvent.Moment.REJOIN, kick.moment());
+        assertFalse(kick.isCancelled());
+        kick.setCancelled(true);
+        assertTrue(kick.isCancelled());
+        assertThrows(NullPointerException.class, () -> new PlaytimeKickEvent(leon, 1L, 1L, null));
     }
 }

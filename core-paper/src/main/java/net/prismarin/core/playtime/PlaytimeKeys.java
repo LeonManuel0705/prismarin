@@ -2,6 +2,7 @@ package net.prismarin.core.playtime;
 
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 import net.prismarin.api.playtime.PlaytimeService;
 import net.prismarin.api.stats.StatKeys;
@@ -11,9 +12,11 @@ public final class PlaytimeKeys {
     public static final String GAME_TEXT = "playtime.stat.game";
     public static final String TOTAL_TEXT = "playtime.stat.total";
     public static final String GROUP_TEXT = "playtime.stat.group";
+    public static final String AFK_TEXT = "playtime.stat.afk";
 
     static final String PREFIX = PlaytimeService.GAME + ".";
-    static final String RESERVED = PlaytimeService.TOTAL.substring(PREFIX.length());
+    static final Set<String> RESERVED = Set.of(PlaytimeService.TOTAL.substring(PREFIX.length()),
+            PlaytimeService.AFK.substring(PREFIX.length()));
     static final int MAX_GROUP = 64 - PREFIX.length();
 
     private static final Pattern OUTSIDE = Pattern.compile("[^a-z0-9-]+");
@@ -32,7 +35,7 @@ public final class PlaytimeKeys {
         if (id.length() > MAX_GROUP) {
             id = EDGES.matcher(id.substring(0, MAX_GROUP)).replaceAll("");
         }
-        if (id.isEmpty() || id.equals(RESERVED)) {
+        if (id.isEmpty() || RESERVED.contains(id)) {
             return Optional.empty();
         }
         String key = PREFIX + id;
@@ -44,7 +47,8 @@ public final class PlaytimeKeys {
             return Optional.empty();
         }
         String normalized = StatKeys.key(key);
-        if (!normalized.startsWith(PREFIX) || normalized.equals(PlaytimeService.TOTAL)) {
+        if (!normalized.startsWith(PREFIX) || normalized.equals(PlaytimeService.TOTAL)
+                || normalized.equals(PlaytimeService.AFK)) {
             return Optional.empty();
         }
         String group = normalized.substring(PREFIX.length());

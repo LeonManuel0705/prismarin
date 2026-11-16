@@ -14,6 +14,12 @@ public interface PlaytimeService {
 
     String TOTAL = "playtime.total";
 
+    String AFK = "playtime.afk";
+
+    String SETTING_BREAKS = "playtime-breaks";
+
+    String SETTING_KICK = "playtime-kick";
+
     CompletableFuture<Playtime> playtime(UUID player);
 
     Optional<Playtime> cached(UUID player);
@@ -26,6 +32,8 @@ public interface PlaytimeService {
 
     void markActive(UUID player);
 
+    void markActive(UUID player, ActivityKind kind);
+
     String group();
 
     Optional<String> groupKey(String group);
@@ -36,5 +44,17 @@ public interface PlaytimeService {
 
     Duration afkAfter();
 
-    boolean countsAfk();
+    int requiredKinds();
+
+    Set<ActivityKind> countedKinds();
+
+    boolean breakReminders(UUID player);
+
+    CompletableFuture<Void> setBreakReminders(UUID player, boolean enabled);
+
+    OptionalInt kickAfter(UUID player);
+
+    CompletableFuture<Void> setKickAfter(UUID player, OptionalInt minutes);
+
+    List<Integer> kickOptions();
 }

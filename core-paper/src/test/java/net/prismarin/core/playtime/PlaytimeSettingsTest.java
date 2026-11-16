@@ -8,9 +8,11 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import net.prismarin.api.playtime.ActivityKind;
 import net.prismarin.api.playtime.PlaytimeMilestone;
 import net.prismarin.api.reward.Reward;
 import org.junit.jupiter.api.Test;
@@ -31,9 +33,14 @@ class PlaytimeSettingsTest {
         assertEquals(60, settings.intervalSeconds());
         assertEquals(5, settings.afkMinutes());
         assertEquals(300_000L, settings.afkMillis());
-        assertFalse(settings.countAfk());
         assertTrue(settings.perGroup());
-        assertEquals(PlaytimeSettings.Activity.ALL, settings.activity());
+        assertEquals(PlaytimeSettings.Activity.DEFAULT, settings.activity());
+        assertEquals(2, settings.activity().required());
+        assertEquals(15, settings.activity().lookDegrees());
+        assertEquals(PlaytimeSettings.Breaks.DEFAULT, settings.breaks());
+        assertEquals(List.of(120L, 180L, 240L), List.copyOf(settings.breaks().reminders().keySet()));
+        assertEquals(PlaytimeSettings.AutoKick.DEFAULT, settings.kick());
+        assertEquals(List.of(60, 120, 180, 240), settings.kick().options());
         assertEquals(3, settings.topGroups());
         assertEquals(List.of(1L, 10L, 50L, 100L), settings.milestones().stream().map(PlaytimeMilestone::hours)
                 .toList());
@@ -42,7 +49,9 @@ class PlaytimeSettingsTest {
         String text = Files.readString(file, StandardCharsets.UTF_8);
         assertTrue(text.startsWith("# Playtime of every player."), text);
         assertTrue(text.contains("interval-seconds: 60"));
-        assertTrue(text.contains("# Minutes without activity after which a player counts as AFK."));
+        assertTrue(text.contains("# A player counts as active while at least activity.required different kinds"));
+        assertTrue(text.contains("playtime.break.strong"), text);
+        assertTrue(text.contains("counts: streak"));
         assertTrue(text.contains("# Rewards when the total playtime of a player reaches this many hours."));
         assertEquals(settings, PlaytimeSettings.load(file, "coins"));
         assertEquals(settings, PlaytimeSettings.defaults("coins"));
@@ -61,11 +70,23 @@ class PlaytimeSettingsTest {
         Files.writeString(file, """
                 interval-seconds: 120
                 afk-minutes: 0
-                count-afk: true
                 per-group: false
                 activity:
-                  move: false
-                  interact: false
+                  required: 3
+                  look-degrees: 30
+                  keys: false
+                  clicks: false
+                breaks:
+                  enabled: false
+                  pause-minutes: 20
+                  reminders:
+                    "90": "<red>Pause!</red>"
+                  repeat-minutes: 0
+                auto-kick:
+                  counts: today
+                  options: [30, 90, 30]
+                  warning-minutes: 0
+                  wait-for-round: false
                 command:
                   top-groups: 0
                 milestones:
@@ -88,9 +109,12 @@ class PlaytimeSettingsTest {
         assertEquals(120, settings.intervalSeconds());
         assertEquals(0, settings.afkMinutes());
         assertEquals(0L, settings.afkMillis());
-        assertTrue(settings.countAfk());
         assertFalse(settings.perGroup());
-        assertEquals(new PlaytimeSettings.Activity(false, true, true, true, false), settings.activity());
+        assertEquals(new PlaytimeSettings.Activity(3, 30, EnumSet.of(ActivityKind.LOOK, ActivityKind.CHAT,
+                ActivityKind.COMMANDS)), settings.activity());
+        assertEquals(new PlaytimeSettings.Breaks(false, 20, Map.of(90L, "<red>Pause!</red>"), 0), settings.breaks());
+        assertEquals(new PlaytimeSettings.AutoKick(true, PlaytimeSettings.Basis.TODAY, List.of(30, 90), 0, false),
+                settings.kick());
         assertEquals(0, settings.topGroups());
         assertEquals(List.of(2L, 200L), settings.milestones().stream().map(PlaytimeMilestone::hours).toList());
         Reward two = settings.milestones().getFirst().reward();
@@ -124,6 +148,7 @@ class PlaytimeSettingsTest {
         PlaytimeSettings settings = PlaytimeSettings.load(file, "coins");
 
         assertEquals(7, settings.problems().size(), settings.problems().toString());
+        assertEquals(PlaytimeSettings.Activity.DEFAULT, settings.activity());
         assertEquals(PlaytimeSettings.MIN_INTERVAL, settings.intervalSeconds());
         assertEquals(PlaytimeSettings.DEFAULT_AFK_MINUTES, settings.afkMinutes());
         assertEquals(PlaytimeSettings.MAX_TOP_GROUPS, settings.topGroups());
@@ -169,5 +194,84 @@ class PlaytimeSettingsTest {
         assertEquals(1, settings.problems().size(), settings.problems().toString());
         assertTrue(settings.problems().getFirst().startsWith("milestones must be a section"));
         assertTrue(settings.milestones().isEmpty());
+    }
+
+    @Test
+    void theOldActivityNamesAreTakenOverOnce() throws IOException {
+        Path file = directory.resolve(PlaytimeSettings.FILE_NAME);
+        Files.writeString(file, """
+                count-afk: true
+                activity:
+                  move: false
+                  look: true
+                  interact: false
+                """, StandardCharsets.UTF_8);
+
+        PlaytimeSettings settings = PlaytimeSettings.load(file, "coins");
+
+        assertEquals(1, settings.problems().size(), settings.problems().toString());
+        assertTrue(settings.problems().getFirst().startsWith("count-afk: true was removed"));
+        assertTrue(PlaytimeSettings.load(file, "coins").problems().isEmpty());
+        assertFalse(settings.activity().counts(ActivityKind.KEYS));
+        assertFalse(settings.activity().counts(ActivityKind.CLICKS));
+        assertTrue(settings.activity().counts(ActivityKind.LOOK));
+        String text = Files.readString(file, StandardCharsets.UTF_8);
+        assertFalse(text.contains("count-afk"), text);
+        assertFalse(text.contains("move:"), text);
+        assertFalse(text.contains("interact:"), text);
+        assertTrue(text.contains("keys: false"), text);
+        assertTrue(text.contains("clicks: false"), text);
+    }
+
+    @Test
+    void wrongBreakAndKickValuesAreReported() throws IOException {
+        Path file = directory.resolve(PlaytimeSettings.FILE_NAME);
+        Files.writeString(file, """
+                activity:
+                  required: 9
+                  look-degrees: 400
+                breaks:
+                  pause-minutes: 0
+                  reminders:
+                    soon: playtime.break.gentle
+                    "60": ""
+                auto-kick:
+                  counts: forever
+                  options: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+                """, StandardCharsets.UTF_8);
+
+        PlaytimeSettings settings = PlaytimeSettings.load(file, "coins");
+
+        assertEquals(9, settings.problems().size(), settings.problems().toString());
+        assertTrue(settings.problems().stream().anyMatch(problem -> problem.startsWith("interval-seconds 60")));
+        assertEquals(5, settings.activity().required());
+        assertEquals(180, settings.activity().lookDegrees());
+        assertEquals(1, settings.breaks().pauseMinutes());
+        assertTrue(settings.breaks().reminders().isEmpty());
+        assertEquals(PlaytimeSettings.Basis.STREAK, settings.kick().counts());
+        assertEquals(List.of(1, 2, 3, 4, 5, 6, 7, 8), settings.kick().options());
+    }
+
+    @Test
+    void anEmptyOptionListHidesTheAutoKick() throws IOException {
+        Path file = directory.resolve(PlaytimeSettings.FILE_NAME);
+        Files.writeString(file, "auto-kick:\n  options: []\nbreaks:\n  reminders: {}\n", StandardCharsets.UTF_8);
+
+        PlaytimeSettings settings = PlaytimeSettings.load(file, "coins");
+
+        assertTrue(settings.problems().isEmpty(), settings.problems().toString());
+        assertFalse(settings.kick().offered());
+        assertTrue(settings.breaks().reminders().isEmpty());
+    }
+
+    @Test
+    void anIntervalAsLongAsTheBreakIsReported() throws IOException {
+        Path file = directory.resolve(PlaytimeSettings.FILE_NAME);
+        Files.writeString(file, "interval-seconds: 600\nbreaks:\n  pause-minutes: 5\n", StandardCharsets.UTF_8);
+
+        PlaytimeSettings settings = PlaytimeSettings.load(file, "coins");
+
+        assertEquals(1, settings.problems().size(), settings.problems().toString());
+        assertTrue(settings.problems().getFirst().startsWith("interval-seconds 600 is not clearly shorter"));
     }
 }

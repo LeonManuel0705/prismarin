@@ -12,6 +12,8 @@ import com.velocitypowered.api.proxy.messages.MinecraftChannelIdentifier;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
 import net.prismarin.shared.network.NetworkCalls;
 import net.prismarin.shared.player.PlayerWire;
 import net.prismarin.velocity.locale.PlayerLocaleRegistry;
@@ -19,6 +21,9 @@ import net.prismarin.velocity.locale.PlayerLocaleRegistry;
 public final class ModerationChannel {
 
     public static final MinecraftChannelIdentifier ID = MinecraftChannelIdentifier.from("prismarin:moderation");
+    public static final String PLAYTIME_KICK = "playtime-kick";
+
+    private static final int MAX_REASON = 32_767;
 
     public interface ReportHandler {
 
@@ -264,6 +269,9 @@ public final class ModerationChannel {
                     playerHandler.query(carrier, message);
                 }
             }
+            if (PLAYTIME_KICK.equals(type) && carrier.getUniqueId().equals(subject)) {
+                carrier.disconnect(kickReason(message));
+            }
             if ("vanish".equals(type) && carrier.getUniqueId().equals(subject)) {
                 vanish.update(subject, message.get("vanished").getAsBoolean(), message.has("level")
                         ? message.get("level").getAsInt() : 1);
@@ -271,5 +279,14 @@ public final class ModerationChannel {
         } catch (RuntimeException ignored) {
             return;
         }
+    }
+
+    static Component kickReason(JsonObject message) {
+        String reason = message.has("reason") && message.get("reason").isJsonPrimitive()
+                ? message.get("reason").getAsString() : "";
+        if (reason.isEmpty() || reason.length() > MAX_REASON) {
+            return Component.empty();
+        }
+        return GsonComponentSerializer.gson().deserialize(reason);
     }
 }
