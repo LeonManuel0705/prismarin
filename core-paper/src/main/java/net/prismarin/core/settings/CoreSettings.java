@@ -30,7 +30,6 @@ import net.prismarin.core.playtime.PlaytimeSettings;
 import net.prismarin.core.remote.PaperProxyLink;
 import net.prismarin.shared.announcement.AnnouncementEndpoint;
 import net.prismarin.shared.network.AnnouncementCalls;
-import net.prismarin.shared.text.Numbers;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 
@@ -174,7 +173,8 @@ public final class CoreSettings {
         return (viewer, locale, texts) -> texts.render("settings.entry.playtime-kick."
                         + (playtime.settings().kick().counts() == PlaytimeSettings.Basis.TODAY ? "lore-today" : "lore")
                         + suffix, locale,
-                Placeholder.unparsed("pause", Numbers.format(playtime.settings().breaks().pauseMinutes(), locale)));
+                Placeholder.component("pause", PlaytimeDuration.render(texts,
+                        playtime.settings().breaks().pauseMinutes() * 60L, locale)));
     }
 
     static List<String> kickOptions(PaperPlaytime playtime) {

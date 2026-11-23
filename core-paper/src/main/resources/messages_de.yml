@@ -580,7 +580,7 @@ playtime:
   milestone: "%success_prefix%Meilenstein erreicht: <color:#FBBF24>%hours% Std.</color> Spielzeit.</gray>"
   break:
     gentle: "%brand_prefix%Du spielst seit <white>%time%</white> ohne Pause. Denk zwischendurch an eine kurze Pause.</gray>"
-    strong: "<newline><color:#FBBF24><b>Zeit für eine Pause</b></color><newline><white>Du spielst jetzt seit %time% ohne Unterbrechung.</white><newline><gray>Steh kurz auf, trink etwas und schau ein paar Minuten weg vom Bildschirm. Nach %pause% Minuten Pause fängt die Zählung von vorn an.</gray><newline>"
+    strong: "<newline><color:#FBBF24><b>Zeit für eine Pause</b></color><newline><white>Du spielst jetzt seit %time% ohne Unterbrechung.</white><newline><gray>Steh kurz auf, trink etwas und schau ein paar Minuten weg vom Bildschirm. Nach %pause% Pause fängt die Zählung von vorn an.</gray><newline>"
   kick:
     warning: "%brand_prefix%In <white>%minutes% Min.</white> ist deine Spielzeit von <white>%limit%</white> um, dann wirst du getrennt. So hast du es in den Einstellungen festgelegt.</gray>"
     after-round: "%brand_prefix%Deine Spielzeit von <white>%limit%</white> ist um. Du wirst getrennt, sobald diese Runde vorbei ist.</gray>"
@@ -696,7 +696,7 @@ settings:
       name: "<color:#FBBF24>◆ Auto-Kick</color>"
       lore: "<gray>Trennt dich nach der gewählten Zeit</gray>"
       lore-2: "<gray>ohne Pause vom Netzwerk, nie mitten in einer Runde.</gray>"
-      lore-3: "<gray>Nach %pause% Minuten Pause geht es weiter.</gray>"
+      lore-3: "<gray>Nach %pause% Pause geht es weiter.</gray>"
       lore-today: "<gray>Trennt dich vom Netzwerk, sobald du heute</gray>"
       lore-today-2: "<gray>so lange gespielt hast, nie mitten in einer Runde.</gray>"
       lore-today-3: "<gray>Am nächsten Tag geht es weiter.</gray>"

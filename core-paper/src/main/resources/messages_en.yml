@@ -580,7 +580,7 @@ playtime:
   milestone: "%success_prefix%Milestone reached: <color:#FBBF24>%hours%h</color> of playtime.</gray>"
   break:
     gentle: "%brand_prefix%You have been playing for <white>%time%</white> without a break. Remember to take a short one now and then.</gray>"
-    strong: "<newline><color:#FBBF24><b>Time for a break</b></color><newline><white>You have been playing for %time% without a pause.</white><newline><gray>Get up for a moment, drink something and look away from the screen for a few minutes. After a break of %pause% minutes the count starts over.</gray><newline>"
+    strong: "<newline><color:#FBBF24><b>Time for a break</b></color><newline><white>You have been playing for %time% without a pause.</white><newline><gray>Get up for a moment, drink something and look away from the screen for a few minutes. After a break of %pause% the count starts over.</gray><newline>"
   kick:
     warning: "%brand_prefix%In <white>%minutes% min</white> your playtime of <white>%limit%</white> is up and you will be disconnected, as you chose in your settings.</gray>"
     after-round: "%brand_prefix%Your playtime of <white>%limit%</white> is up. You will be disconnected as soon as this round is over.</gray>"
@@ -696,7 +696,7 @@ settings:
       name: "<color:#FBBF24>◆ Auto-kick</color>"
       lore: "<gray>Takes you off the network after the chosen</gray>"
       lore-2: "<gray>time without a break, never in the middle of a round.</gray>"
-      lore-3: "<gray>After a break of %pause% minutes you can play again.</gray>"
+      lore-3: "<gray>After a break of %pause% you can play again.</gray>"
       lore-today: "<gray>Takes you off the network once you have played</gray>"
       lore-today-2: "<gray>this long today, never in the middle of a round.</gray>"
       lore-today-3: "<gray>You can play again the next day.</gray>"

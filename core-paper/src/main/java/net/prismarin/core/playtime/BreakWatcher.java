@@ -265,7 +265,7 @@ public final class BreakWatcher {
         }
         Locale language = PlayerLocales.of(player, profiles);
         player.sendMessage(locale.render(event.message(), language, duration("time", seconds, language),
-                Placeholder.unparsed("pause", Numbers.format(breaks.pauseMinutes(), language))));
+                duration("pause", breaks.pauseMinutes() * 60L, language)));
     }
 
     private void store(PaperPlaytime playtime, UUID player, Consumer<PlaytimeDays> write) {

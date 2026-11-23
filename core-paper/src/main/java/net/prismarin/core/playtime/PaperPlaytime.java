@@ -67,6 +67,7 @@ import net.prismarin.shared.config.CoreConfig;
 import net.prismarin.shared.platform.CoreServices;
 import net.prismarin.shared.text.Numbers;
 import net.prismarin.shared.time.DayClock;
+import org.bukkit.Input;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -457,9 +458,11 @@ public final class PaperPlaytime implements PlaytimeService, Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onInput(PlayerInputEvent event) {
-        UUID uuid = event.getPlayer().getUniqueId();
-        reportsKeys.add(uuid);
-        active(event.getPlayer(), ActivityKind.KEYS);
+        Player player = event.getPlayer();
+        if (walks(event.getInput())) {
+            reportsKeys.add(player.getUniqueId());
+        }
+        active(player, ActivityKind.KEYS);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -470,10 +473,14 @@ public final class PaperPlaytime implements PlaytimeService, Listener {
         if (counted.counts(ActivityKind.LOOK) && turned(player.getUniqueId(), to, counted.lookDegrees())) {
             active(player, ActivityKind.LOOK);
         }
-        if (counted.counts(ActivityKind.KEYS) && !reportsKeys.contains(player.getUniqueId())
-                && event.hasChangedPosition() && !player.isInsideVehicle()) {
+        if (counted.counts(ActivityKind.KEYS) && event.hasChangedPosition() && !player.isInsideVehicle()
+                && (!reportsKeys.contains(player.getUniqueId()) || walks(player.getCurrentInput()))) {
             active(player, ActivityKind.KEYS);
         }
+    }
+
+    private static boolean walks(Input input) {
+        return input.isForward() || input.isBackward() || input.isLeft() || input.isRight();
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)

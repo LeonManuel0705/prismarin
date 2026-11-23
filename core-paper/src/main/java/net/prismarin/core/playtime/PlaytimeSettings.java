@@ -164,8 +164,9 @@ public record PlaytimeSettings(int intervalSeconds, int afkMinutes, boolean perG
                     "false counts playtime.total only.")),
             Map.entry("activity", List.of(
                     "What counts as activity. keys: the movement keys, jump, sneak and sprint as the client reports",
-                    "them, so water streams, pistons, minecarts and being pushed do not count. Clients that never",
-                    "report keys (old versions through ViaVersion) count real movement instead.",
+                    "them, so water streams, pistons, minecarts and being pushed do not count. ViaBackwards makes up",
+                    "the keys of old versions from their movement, for them being pushed counts too. Clients that",
+                    "never report keys count real movement instead.",
                     "look: turning the head by at least look-degrees. chat and commands. clicks: clicks on blocks,",
                     "entities, items and inventories, swinging and changing the hotbar slot.")),
             Map.entry("activity.required", List.of(
