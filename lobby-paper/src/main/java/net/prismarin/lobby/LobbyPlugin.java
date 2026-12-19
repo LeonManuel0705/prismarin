@@ -59,7 +59,9 @@ public final class LobbyPlugin extends JavaPlugin {
         pluginManager.registerEvents(injector.getInstance(JoinListener.class), this);
         pluginManager.registerEvents(injector.getInstance(HotbarListener.class), this);
         if (settings.enabled(LobbySettings.PROTECTION)) {
-            pluginManager.registerEvents(injector.getInstance(ProtectionListener.class), this);
+            ProtectionListener protection = injector.getInstance(ProtectionListener.class);
+            protection.unknownSpawnRules().forEach(warning -> getLogger().warning("config.yml: " + warning));
+            pluginManager.registerEvents(protection, this);
         }
         if (settings.enabled(LobbySettings.VOID_TELEPORT)) {
             pluginManager.registerEvents(injector.getInstance(VoidTeleportListener.class), this);

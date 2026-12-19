@@ -46,4 +46,4 @@ PRISMARIN Lobby is the ready-made lobby for PRISMARIN networks. Put it next to P
 
 ## Requirements
 
-Paper 1.21.7 to 1.21.11, Java 21 and PRISMARIN 1.1.0 or newer on the same server. MIT licensed, source code: https://github.com/LeonManuel0705/prismarin
+Paper 1.21.7 to 1.21.11, Java 21 and PRISMARIN 1.1.1 or newer on the same server. MIT licensed, source code: https://github.com/LeonManuel0705/prismarin

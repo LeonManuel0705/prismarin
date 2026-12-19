@@ -20,7 +20,7 @@ All three come in one ZIP with a short install guide on the [latest GitHub relea
 
 ## Screenshots
 
-Taken on a test network running PRISMARIN 1.1.0.
+Taken on a test network running PRISMARIN 1.1.
 
 <img src="assets/listing/screenshots/01-joinme.png" alt="JoinMe invite with the player's face in chat" width="49%"> <img src="assets/listing/screenshots/02-network.png" alt="Network overview with TPS, memory and uptime per server" width="49%">
 <img src="assets/listing/screenshots/03-reports.png" alt="Staff report menu with reasons and claim state" width="49%"> <img src="assets/listing/screenshots/04-clan.png" alt="Clan menu with role and join setting" width="49%">
@@ -98,7 +98,7 @@ repositories {
 }
 
 dependencies {
-    compileOnly("com.github.LeonManuel0705:prismarin:v1.1.0")
+    compileOnly("com.github.LeonManuel0705:prismarin:v1.1.1")
 }
 ```
 
@@ -231,7 +231,7 @@ More than 1,400 unit tests run on every build. 5 more classes are integration te
 
 ## Status
 
-Version 1.1.0 is the current release. On top of 1.0 it brings clans with roles and a clan chat, network wide stats with weekly and monthly leaderboards, daily and vote rewards, a server queue with priorities and parties, JoinMe invites and 81 cosmetics. Every system has a public API, see `docs/api.md` and the example plugin in `example-paper`.
+Version 1.1.1 is the current release. It lets NPC plugins such as SimpleCloud NPC spawn their mannequins in lobby worlds; which creatures may spawn there is set under `protection.spawning` in the lobby `config.yml`. On top of 1.0 the 1.1 releases bring clans with roles and a clan chat, network wide stats with weekly and monthly leaderboards, daily and vote rewards, a server queue with priorities and parties, JoinMe invites and 81 cosmetics. Every system has a public API, see `docs/api.md` and the example plugin in `example-paper`.
 
 ## License
 

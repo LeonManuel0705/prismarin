@@ -61,7 +61,7 @@ net.prismarin.lobby
 | --- | --- |
 | `JoinListener` | `PlayerJoinEvent` (Teleport, Gamemode, Items, Willkommens-Titel), `PlayerQuitEvent` (Hider/Buildmode-Cleanup) |
 | `HotbarListener` | `PlayerInteractEvent` (Rechtsklick-Aktionen), `InventoryClickEvent`, `InventoryDragEvent`, `PlayerSwapHandItemsEvent`, `PlayerDropItemEvent` (Item-Fixierung) |
-| `ProtectionListener` | `BlockBreakEvent`, `BlockPlaceEvent`, `EntityDamageEvent`, `FoodLevelChangeEvent`, `PlayerDropItemEvent`, `EntityPickupItemEvent`, `WeatherChangeEvent`, `ThunderChangeEvent`, `CreatureSpawnEvent` (außer Armor Stands), `BlockIgniteEvent`, `BlockBurnEvent`, `EntityExplodeEvent`, `BlockExplodeEvent`, `PlayerMoveEvent` (Void-Teleport) |
+| `ProtectionListener` | `BlockBreakEvent`, `BlockPlaceEvent`, `EntityDamageEvent`, `FoodLevelChangeEvent`, `PlayerDropItemEvent`, `EntityPickupItemEvent`, `WeatherChangeEvent`, `ThunderChangeEvent`, `CreatureSpawnEvent` (außer den Typen und Gründen aus `protection.spawning`, eigenen NPCs und Kosmetik), `BlockIgniteEvent`, `BlockBurnEvent`, `EntityExplodeEvent`, `BlockExplodeEvent`, `PlayerMoveEvent` (Void-Teleport) |
 | `DoubleJumpListener` | `PlayerToggleFlightEvent` (Sprungimpuls), `PlayerMoveEvent` (Flight-Reset am Boden) |
 | `PlayerHiderService` | `PlayerJoinEvent` (neue Spieler für Versteckende ausblenden) |
 
@@ -81,6 +81,13 @@ net.prismarin.lobby
 
 ## Konfiguration
 
+Spawn-Schutz in der Lobby-`config.yml` (ab 1.1.1, ältere Dateien bekommen den Abschnitt beim Start dazu):
+
+| Key | Default | Bedeutung |
+| --- | --- | --- |
+| `protection.spawning.allow-entities` | `ARMOR_STAND`, `MANNEQUIN` | Entity-Typen, die in Lobbywelten trotz Schutz spawnen, geschrieben wie bei Bukkit (`IRON_GOLEM`) oder Minecraft (`minecraft:iron_golem`); unbekannte Namen stehen beim Start im Log |
+| `protection.spawning.allow-reasons` | `CUSTOM`, `COMMAND` | Spawn-Gründe, die durchkommen: `CUSTOM` spawnt ein anderes Plugin über die Bukkit-API (NPC-Plugins wie SimpleCloud NPC oder Citizens, Haustiere), `COMMAND` ist `/summon`; alle Namen stehen in Paper `CreatureSpawnEvent.SpawnReason`. Mit zwei leeren Listen spawnen nur noch PRISMARIN-NPCs und Kosmetik |
+
 `locations.yml` (Seed aus dem Jar, per `/setspawn` überschrieben):
 
 | Key | Default | Bedeutung |
@@ -94,6 +101,7 @@ Anzeige-Keys (`lobby.join.*`, `lobby.item.*`, `lobby.navigator.*`, `lobby.profil
 
 ## Tests
 
+- `SpawnRulesTest` (4) und `LobbySettingsTest`: Spawn-Ausnahmen, Schreibweisen, Tippfehler-Hinweise, Ergänzen alter Dateien.
 - `LocationsFileTest` (3): Seed, Roundtrip, Spawn-Update.
 - `MenuLayoutTest` (5): zentrierte Slots mit/ohne Lücken, Grenzfälle, Validierung.
 - `CooldownTrackerTest` (6): Erst-Nutzung, Sperrzeit, Restzeit, Ablauf, clear.

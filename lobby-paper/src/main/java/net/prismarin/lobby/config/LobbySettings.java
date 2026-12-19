@@ -25,7 +25,8 @@ import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
 
 public record LobbySettings(Map<String, Boolean> features, List<String> worlds, Strategy distribution,
                             boolean premiumAutoJoin, List<WorldLobby> lobbies, Map<String, HotbarItem> items,
-                            List<CustomItem> customItems, ProfileLayout profile, List<String> warnings) {
+                            List<CustomItem> customItems, ProfileLayout profile, SpawnRules spawning,
+                            List<String> warnings) {
 
     public static final String NAVIGATOR = "navigator";
     public static final String LOBBY_SELECTOR = "lobby-selector";
@@ -141,6 +142,9 @@ public record LobbySettings(Map<String, Boolean> features, List<String> worlds, 
             worlds.setList(String.class, List.of(defaultWorld));
             changed = true;
         }
+        CommentedConfigurationNode spawning = root.node("protection", "spawning");
+        changed |= fillList(spawning.node("allow-entities"), SpawnRules.DEFAULT_ENTITIES);
+        changed |= fillList(spawning.node("allow-reasons"), SpawnRules.DEFAULT_REASONS);
         changed |= fill(root.node("lobbies", "distribution"), DEFAULT_DISTRIBUTION.id());
         changed |= fill(root.node("lobbies", "premium-auto-join"), false);
         CommentedConfigurationNode lobbies = root.node("lobbies", "worlds");
@@ -255,6 +259,15 @@ public record LobbySettings(Map<String, Boolean> features, List<String> worlds, 
         return true;
     }
 
+    private static boolean fillList(CommentedConfigurationNode node, List<String> values)
+            throws SerializationException {
+        if (!node.virtual()) {
+            return false;
+        }
+        node.setList(String.class, values);
+        return true;
+    }
+
     private static LobbySettings read(ConfigurationNode root) {
         List<String> warnings = new ArrayList<>();
         Map<String, Boolean> features = new LinkedHashMap<>();
@@ -309,9 +322,13 @@ public record LobbySettings(Map<String, Boolean> features, List<String> worlds, 
             customItem(entry.getKey().toString(), entry.getValue(), warnings).ifPresent(customItems::add);
         }
         ProfileLayout profile = profile(root.node("profile"), warnings);
+        ConfigurationNode spawningNode = root.node("protection", "spawning");
+        SpawnRules spawning = SpawnRules.of(
+                strings(spawningNode.node("allow-entities"), "protection.spawning.allow-entities", warnings),
+                strings(spawningNode.node("allow-reasons"), "protection.spawning.allow-reasons", warnings));
         warnings.addAll(slotConflicts(items, customItems));
         return new LobbySettings(features, List.copyOf(worlds), distribution, premiumAutoJoin, lobbies, items,
-                customItems, profile, warnings);
+                customItems, profile, spawning, warnings);
     }
 
     private static List<String> slotConflicts(Map<String, HotbarItem> items, List<CustomItem> customItems) {
@@ -514,6 +531,15 @@ public record LobbySettings(Map<String, Boolean> features, List<String> worlds, 
         comments.put("worlds", List.of(
                 "Worlds where protection, hotbar items, double jump and void teleport apply.",
                 "The worlds of the lobbies below and every world with a /setspawn spawn are always included."));
+        comments.put("protection", List.of("Details of the lobby protection, switched on with features.protection."));
+        comments.put("protection.spawning", List.of(
+                "Creatures do not spawn in lobby worlds unless their entity type or spawn reason is listed here.",
+                "PRISMARIN NPCs and cosmetics always spawn."));
+        comments.put("protection.spawning.allow-entities", List.of(
+                "Entity types that always spawn, for example ARMOR_STAND, MANNEQUIN or VILLAGER."));
+        comments.put("protection.spawning.allow-reasons", List.of(
+                "Spawn reasons that always spawn. CUSTOM means another plugin spawned it, such as an NPC plugin,",
+                "COMMAND means /summon. Other reasons are NATURAL, SPAWNER, SPAWNER_EGG, BREEDING and DEFAULT."));
         comments.put("lobbies", List.of("Several lobbies on this server, one world each."));
         comments.put("lobbies.distribution", List.of(
                 "How joining players are spread: least-players, fill-first or random.",
