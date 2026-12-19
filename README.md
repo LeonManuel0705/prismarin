@@ -59,10 +59,10 @@ Taken on a test network running PRISMARIN 1.1.
 
 | Part | Supported |
 |:---|:---|
-| Backends | Paper 1.21.7 to 1.21.11 and forks based on it, tested live on 1.21.11. Spigot, Bukkit and Folia are not supported. |
-| Proxy | Velocity 3.4 |
-| Java | 21 or newer |
-| Clients | Whatever the proxy accepts. With ViaVersion, ViaBackwards and ViaRewind 1.21 and 1.16.5 clients were tested with bots; 1.8 clients need worlds that stay between Y 0 and 255. |
+| Backends | Paper 1.21.7 to 1.21.11, 26.3 and 26.4.1 and forks based on them, tested live on 1.21.11, 26.3 and 26.4.1. Spigot, Bukkit and Folia are not supported. |
+| Proxy | Velocity 3.4, 4.3.1 and 4.4.1 |
+| Java | 21 or newer. Paper 26 and Velocity 4 need Java 25 themselves. |
+| Clients | Whatever the proxy accepts. With ViaVersion, ViaBackwards and ViaRewind 26.1, 1.21 and 1.16.5 clients were tested with bots; 1.8 clients need worlds that stay between Y 0 and 255. |
 | Older backends | A 1.8 or 1.16 server can still run behind the proxy and gets every proxy feature (bans, mutes, reports as clickable chat, friends, parties, private messages, staff chat, maintenance), only the backend features such as menus, nicks, vanish and sidebar need PRISMARIN on the server itself. |
 | Optional | MySQL 5.7+, MariaDB, MongoDB, SQLite, Redis or a Redis compatible server, LuckPerms, Vault or VaultUnlocked, PlaceholderAPI |
 
@@ -231,7 +231,7 @@ More than 1,400 unit tests run on every build. 5 more classes are integration te
 
 ## Status
 
-Version 1.1.1 is the current release. It lets NPC plugins such as SimpleCloud NPC spawn their mannequins in lobby worlds; which creatures may spawn there is set under `protection.spawning` in the lobby `config.yml`. On top of 1.0 the 1.1 releases bring clans with roles and a clan chat, network wide stats with weekly and monthly leaderboards, daily and vote rewards, a server queue with priorities and parties, JoinMe invites and 81 cosmetics. Every system has a public API, see `docs/api.md` and the example plugin in `example-paper`.
+Version 1.1.1 is the current release and runs unchanged on Paper 1.21.11, 26.3 and 26.4.1 behind Velocity 3.4, 4.3.1 or 4.4.1. It lets NPC plugins such as SimpleCloud NPC spawn their mannequins in lobby worlds; which creatures may spawn there is set under `protection.spawning` in the lobby `config.yml`. On top of 1.0 the 1.1 releases bring clans with roles and a clan chat, network wide stats with weekly and monthly leaderboards, daily and vote rewards, a server queue with priorities and parties, JoinMe invites and 81 cosmetics. Every system has a public API, see `docs/api.md` and the example plugin in `example-paper`.
 
 ## License
 
