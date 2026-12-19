@@ -148,10 +148,10 @@ Add `depend: [PrismarinCore]` to your `plugin.yml`. The full list of services an
 
 | Part | Supported |
 |:---|:---|
-| Backends | Paper 1.21.7 to 1.21.11 and forks based on it. Spigot, Bukkit and Folia are not supported. |
-| Proxy | Velocity 3.4 |
-| Java | 21 or newer |
-| Clients | Whatever the proxy accepts. With ViaVersion, ViaBackwards and ViaRewind, 1.21 and 1.16.5 clients were tested. 1.8 clients need worlds between Y 0 and 255. |
+| Backends | Paper 1.21.7 to 1.21.11, 26.3 and 26.4.1 and forks based on them. Spigot, Bukkit and Folia are not supported. |
+| Proxy | Velocity 3.4, 4.3.1 and 4.4.1 |
+| Java | 21 or newer. Paper 26 and Velocity 4 need Java 25 themselves. |
+| Clients | Whatever the proxy accepts. With ViaVersion, ViaBackwards and ViaRewind, 26.1, 1.21 and 1.16.5 clients were tested. 1.8 clients need worlds between Y 0 and 255. |
 | Older backends | A 1.8 or 1.16 server behind the proxy keeps every proxy feature. Menus, nicks, vanish and the sidebar need PRISMARIN on the server itself. |
 | Storage | MySQL 5.7+, MariaDB, MongoDB, SQLite or JSON files, Redis or a Redis compatible server |
 
