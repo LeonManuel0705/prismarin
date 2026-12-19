@@ -34,7 +34,6 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
-import org.bukkit.event.player.PlayerLoginEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 
 @Singleton
@@ -102,14 +101,6 @@ public final class ConnectionListener implements Listener {
         UUID uuid = connectionUuid(event.getConnection());
         if (uuid != null) {
             discard(uuid);
-        }
-    }
-
-    @SuppressWarnings("deprecation")
-    @EventHandler(priority = EventPriority.MONITOR)
-    public void onLoginResult(PlayerLoginEvent event) {
-        if (event.getResult() != PlayerLoginEvent.Result.ALLOWED) {
-            discard(event.getPlayer().getUniqueId());
         }
     }
 

@@ -149,6 +149,7 @@ Commands of the core. The modules (essentials, mentions, stats, cosmetics and th
 - `VanishRulesTest` (6): visibility by level and permission, the level from permissions.
 - `ModuleStateTest` (9): switches, conflicting plugins, systems, modules that need another module, staff mode.
 - Nicks: `NickStoreTest` (17, also two servers claiming the same nick at once and a login that must not take back a nick another server claimed after its check), `NickSettingsTest`, `NickPolicyTest`, `NickNamesTest`, `NickWorldsTest`, `FakeRankResolverTest`, `NickMessagesTest`.
+- `LoginPermissionsTest` (6) and `QueueBypassListenerTest` (5): permissions before a `Player` exists, an explicit denial beating operator status, the bypass nodes for server and group, a full server opened only for them.
 - `RankDisplayProviderTest`, `RankDisplaysTest`, `ReportsViewTest`, `NetworkLayoutTest`, `UptimeFormatTest`, `AdminResourcesTest` (permissions of `/prismarin`, `/economy` and `/network` in `plugin.yml`).
 
 Classes bound to Bukkit (listeners, managers) are kept thin on purpose and are not unit tested.
@@ -632,7 +633,7 @@ The queue itself runs on the proxy (see [`core-velocity.md`](core-velocity.md#se
 
 - `/play <group>` and the group and server buttons of the lobby navigator go through `QueueingConnector.travel`, which calls `QueueService.join` on the proxy. `SENT` shows `play.connecting` or `lobby.navigator.connecting`, a queued player hears from the proxy (`queue.joined` and the action bar), `NO_SERVER` shows `play.no-server`. When the proxy has no queue (`DISABLED`) or cannot be reached, the old direct connect runs instead. With the module off here, `/play` and the navigator connect directly as before, and the proxy still queues connections to full servers.
 - `prismarin.connector()` is the same `QueueingConnector`: `connect(player, server)` sends `Connect` as before (the proxy queues it when the server is full), `connectToGroup(player, group)` joins the group queue and returns the server only when the player was sent right away, an empty `Optional` while he waits. Use `prismarin.queue().join(...)` for the details.
-- `QueueBypassListener` lets players with `prismarin.queue.bypass`, `prismarin.queue.bypass.<server-id>` or `prismarin.queue.bypass.<group>` join although the server is full (`PlayerLoginEvent` with `KICK_FULL`), so staff the proxy lets through are not turned away here.
+- `QueueBypassListener` lets players with `prismarin.queue.bypass`, `prismarin.queue.bypass.<server-id>` or `prismarin.queue.bypass.<group>` join although the server is full (`PlayerServerFullCheckEvent`), so staff the proxy lets through are not turned away here. At that moment there is no `Player` yet: LuckPerms answers for the permission when it is installed, otherwise operators and the permission's default decide.
 - Game plugins hold the queue with `prismarin.gameState().state(GameState.RUNNING)` (the proxy reads the state from the ping) or with `prismarin.queue().orElseThrow().joinable(prismarin.serverId(), false)` and open it again with `true`.
 
 `QueueService` is always registered on Paper, in `Prismarin.queue()`, `QueueApi` and the `ServicesManager`; while the proxy has no queue, `join` answers `DISABLED` and the other calls fail with the proxy's reason. The queue events arrive from the proxy as `network-event` and fire on the local `EventBus`.

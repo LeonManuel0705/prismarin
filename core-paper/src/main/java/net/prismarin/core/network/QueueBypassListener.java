@@ -2,42 +2,54 @@ package net.prismarin.core.network;
 
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
+import io.papermc.paper.event.player.PlayerServerFullCheckEvent;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 import net.prismarin.api.queue.QueueApi;
 import net.prismarin.api.server.NetworkServer;
 import net.prismarin.api.server.ServerDirectory;
+import net.prismarin.core.permission.LoginPermissions;
 import net.prismarin.shared.config.CoreConfig;
-import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import org.bukkit.event.player.PlayerLoginEvent;
 
 @Singleton
 public final class QueueBypassListener implements Listener {
 
     private final CoreConfig config;
     private final ServerDirectory directory;
+    private final LoginPermissions permissions;
 
     @Inject
-    public QueueBypassListener(CoreConfig config, ServerDirectory directory) {
+    public QueueBypassListener(CoreConfig config, ServerDirectory directory, LoginPermissions permissions) {
         this.config = config;
         this.directory = directory;
+        this.permissions = permissions;
     }
 
-    @SuppressWarnings("deprecation")
     @EventHandler(priority = EventPriority.HIGH)
-    public void onLogin(PlayerLoginEvent event) {
-        if (event.getResult() != PlayerLoginEvent.Result.KICK_FULL) {
+    public void onFullCheck(PlayerServerFullCheckEvent event) {
+        if (event.isAllowed()) {
             return;
         }
-        Player player = event.getPlayer();
+        UUID player = event.getPlayerProfile().getId();
+        if (player != null && permissions.hasAny(player, bypassPermissions())) {
+            event.allow(true);
+        }
+    }
+
+    List<String> bypassPermissions() {
         String server = config.serverId();
         String group = directory.byName(server).map(NetworkServer::group).orElse("");
-        if (player.hasPermission(QueueApi.BYPASS_PERMISSION)
-                || player.hasPermission(QueueApi.BYPASS_PERMISSION + "." + server.toLowerCase(Locale.ROOT))
-                || !group.isEmpty() && player.hasPermission(QueueApi.BYPASS_PERMISSION + "." + group)) {
-            event.allow();
+        List<String> nodes = new ArrayList<>(3);
+        nodes.add(QueueApi.BYPASS_PERMISSION);
+        nodes.add(QueueApi.BYPASS_PERMISSION + "." + server.toLowerCase(Locale.ROOT));
+        if (!group.isEmpty()) {
+            nodes.add(QueueApi.BYPASS_PERMISSION + "." + group);
         }
+        return nodes;
     }
 }
