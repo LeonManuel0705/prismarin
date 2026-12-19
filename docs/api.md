@@ -16,7 +16,7 @@ repositories {
 }
 
 dependencies {
-    compileOnly("com.github.LeonManuel0705:prismarin:v1.1.0")
+    compileOnly("com.github.LeonManuel0705:prismarin:v1.1.1")
 }
 ```
 
@@ -29,7 +29,7 @@ dependencies {
 <dependency>
     <groupId>com.github.LeonManuel0705</groupId>
     <artifactId>prismarin</artifactId>
-    <version>v1.1.0</version>
+    <version>v1.1.1</version>
     <scope>provided</scope>
 </dependency>
 ```
@@ -42,7 +42,7 @@ JitPack builds the tag with `jitpack.yml` (Java 21, only `:api` is installed). B
 ./gradlew :api:publishToMavenLocal
 ```
 
-Then use `mavenLocal()` and `net.prismarin:prismarin-api` with the version of your checkout (`1.1.0` for the tag `v1.1.0`). The publication contains the jar, a sources jar and a POM with the MIT license.
+Then use `mavenLocal()` and `net.prismarin:prismarin-api` with the version of your checkout (`1.1.1` for the tag `v1.1.1`). The publication contains the jar, a sources jar and a POM with the MIT license.
 
 ## Getting the API
 
