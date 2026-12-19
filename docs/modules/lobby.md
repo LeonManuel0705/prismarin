@@ -54,7 +54,7 @@ net.prismarin.lobby
 | --- | --- |
 | `JoinListener` | `PlayerJoinEvent` (spawn teleport, adventure mode, health, items, `LobbyEnteredEvent`, the welcome title when the player joins the network), `PlayerChangedWorldEvent` (items in and out of lobby worlds, lobby events), `PlayerQuitEvent` (`LobbyLeftEvent`, player hider and build mode cleanup) |
 | `HotbarListener` | `PlayerInteractEvent` (clicks on lobby items), `InventoryClickEvent`, `InventoryDragEvent`, `PlayerSwapHandItemsEvent`, `PlayerDropItemEvent` (lobby items stay in place) |
-| `ProtectionListener`, feature `protection` | `BlockBreakEvent`, `BlockPlaceEvent`, `EntityDamageEvent` (players; the void and `/kill` still hurt), `PlayerDeathEvent` (no drops, the inventory stays), `PlayerRespawnEvent` (lobby spawn), `FoodLevelChangeEvent`, `PlayerDropItemEvent`, `EntityPickupItemEvent`, `WeatherChangeEvent`, `ThunderChangeEvent`, `CreatureSpawnEvent` (armor stands and NPCs excepted), `BlockIgniteEvent`, `BlockBurnEvent`, `EntityExplodeEvent`, `BlockExplodeEvent`. Players in build mode may break and place blocks, drop and pick up items |
+| `ProtectionListener`, feature `protection` | `BlockBreakEvent`, `BlockPlaceEvent`, `EntityDamageEvent` (players; the void and `/kill` still hurt), `PlayerDeathEvent` (no drops, the inventory stays), `PlayerRespawnEvent` (lobby spawn), `FoodLevelChangeEvent`, `PlayerDropItemEvent`, `EntityPickupItemEvent`, `WeatherChangeEvent`, `ThunderChangeEvent`, `CreatureSpawnEvent` (except the entity types and spawn reasons in `protection.spawning`, and PRISMARIN NPCs and cosmetics), `BlockIgniteEvent`, `BlockBurnEvent`, `EntityExplodeEvent`, `BlockExplodeEvent`. Players in build mode may break and place blocks, drop and pick up items |
 | `VoidTeleportListener`, feature `void-teleport` | `PlayerMoveEvent` (below the void height of the world back to the spawn) |
 | `DoubleJumpListener`, feature `double-jump` | `PlayerToggleFlightEvent` (the jump), `PlayerMoveEvent` (flight back on solid ground); not in creative or spectator mode, not with flight from `/fly` or vanish and not during a parkour run |
 | `PlayerHiderService`, feature `player-hider` | `PlayerJoinEvent` (applies the player hider to a joining player) |
@@ -95,6 +95,8 @@ The listeners of leaderboards, NPCs, parkour and jump pads are described in thei
 | --- | --- | --- |
 | `features.<feature>` | `true` | switches a whole feature: `navigator`, `lobby-selector`, `profile-menu`, `player-hider`, `premium-lobby`, `custom-items`, `double-jump`, `protection`, `void-teleport`, `spawn-on-join`, `lobby-distribution`, `sidebar`, `join-title`, `nick-tool`, `silent-lobby`, `leaderboards`, `navigator-queue`, `cosmetics`, `npcs`, `parkour`, `jump-pads` |
 | `worlds` | the world of the first spawn, else the main world | lobby worlds; the worlds of the enabled lobbies below and every world with a spawn always count |
+| `protection.spawning.allow-entities` | `ARMOR_STAND`, `MANNEQUIN` | entity types that spawn in lobby worlds despite the protection, as Bukkit (`IRON_GOLEM`) or Minecraft (`minecraft:iron_golem`) writes them. Names this server does not know are logged on start |
+| `protection.spawning.allow-reasons` | `CUSTOM`, `COMMAND` | spawn reasons that pass the protection: `CUSTOM` is a spawn by another plugin through the Bukkit API (NPC plugins, pets), `COMMAND` is `/summon`; all names are in Paper's `CreatureSpawnEvent.SpawnReason`. With both lists empty only PRISMARIN's own NPCs and cosmetics spawn |
 | `lobbies.distribution` | `least-players` | how joining players are spread over the world lobbies: `least-players`, `fill-first` or `random` |
 | `lobbies.premium-auto-join` | `false` | `false` keeps premium lobbies out of the distribution |
 | `lobbies.worlds.<id>` | `main` (on), `premium` (off) | `enabled`, `world`, `display-name`, `icon`, `soft-max-players` (0 means no limit), `permission` (makes the lobby premium) |
@@ -111,7 +113,7 @@ Texts: `lobby.join.*`, `lobby.item.*`, `lobby.navigator.*`, `lobby.profile.*`, `
 
 ## Tests
 
-Pure logic is tested with JUnit 5, the classes bound to Bukkit stay thin. Besides the tests named in the sections below: `LobbySettingsTest`, `LocationsFileTest`, `ProfileLayoutTest`, `ProfileAttributeLinesTest`, `SocialEntriesSettingsTest`, `ItemActionTest`, `SocialMenuActionTest`, `EntryRegistryTest`, `LobbyModelTest`, `MenuLayoutTest`, `SocialLayoutTest`, `LobbyArrangementTest`, `QueueBoardTest`, `VisibilityRuleTest`, `CooldownTrackerTest`, `LanguagesTest` and `XpProgressBarTest`.
+Pure logic is tested with JUnit 5, the classes bound to Bukkit stay thin. Besides the tests named in the sections below: `LobbySettingsTest`, `SpawnRulesTest`, `LocationsFileTest`, `ProfileLayoutTest`, `ProfileAttributeLinesTest`, `SocialEntriesSettingsTest`, `ItemActionTest`, `SocialMenuActionTest`, `EntryRegistryTest`, `LobbyModelTest`, `MenuLayoutTest`, `SocialLayoutTest`, `LobbyArrangementTest`, `QueueBoardTest`, `VisibilityRuleTest`, `CooldownTrackerTest`, `LanguagesTest` and `XpProgressBarTest`.
 
 ## Extension points
 
@@ -401,7 +403,7 @@ A player name in `skin.player` without `value` is looked up after the next start
 
 ### Next to Citizens or FancyNpcs
 
-Both can stay installed. PRISMARIN only reacts to its own entities (known by entity id and marker), only lets its own NPC spawns through the spawn protection of the lobby and uses `/lobbynpc` instead of `/npc`. FancyNpcs shows its NPCs with packets, so there are no entities to clash with. Plugins that remove entities, such as clean up plugins, can remove PRISMARIN NPCs; they are back after `refresh-seconds`.
+Both can stay installed, and so can other NPC plugins such as SimpleCloud NPC. PRISMARIN only reacts to its own entities (known by entity id and marker) and uses `/lobbynpc` instead of `/npc`. By default the spawn protection of the lobby lets mannequins and every spawn by a plugin through (`protection.spawning`); an NPC plugin that spawns another entity type without the Bukkit API needs that type in `allow-entities`. FancyNpcs shows its NPCs with packets, so there are no entities to clash with. Plugins that remove entities, such as clean up plugins, can remove PRISMARIN NPCs; they are back after `refresh-seconds`.
 
 Classes: `npc/LobbyNpcs` (spawning, texts, look task), `NpcBodies` (entity type, setup, skin head), `MannequinLook` (the only class that touches mannequins), `NpcListener` (protection and clicks), `NpcSkins`, `LobbyNpcCommand`, `PaperLobbyNpcService`; pure and tested: `NpcsFile`, `NpcArguments`, `NpcLines`, `NpcGroupStats`, `NpcBodyType`, `LookAt`, `NpcClicks`, `NpcChecks`. Tests: `NpcsFileTest`, `NpcArgumentsTest`, `NpcLinesTest`, `NpcGroupStatsTest`, `NpcBodyTypeTest`, `LookAtTest`, `NpcClicksTest`, `LobbyNpcModelTest` and `LobbyNpcMessagesTest` in PrismarinCore. The API is described in [`api.md`](../api.md#lobby-npcs).
 

@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import net.prismarin.lobby.action.ItemAction;
 import net.prismarin.lobby.action.ItemClick;
 import net.prismarin.shared.status.LobbySelector.Strategy;
@@ -78,8 +79,38 @@ class LobbySettingsTest {
         assertTrue(first.contains("# Every text accepts MiniMessage tags"));
         assertTrue(first.contains("  # How joining players are spread: least-players, fill-first or random."));
         assertTrue(first.contains("# Your own hotbar items."));
+        assertTrue(first.contains("    # Entity types that always spawn, for example ARMOR_STAND, MANNEQUIN or VILLAGER."));
         LobbySettings.load(file, "world");
         assertEquals(first, Files.readString(file));
+    }
+
+    @Test
+    void freshFileLetsStandsMannequinsPluginsAndCommandsSpawn() {
+        LobbySettings settings = LobbySettings.load(directory.resolve("config.yml"));
+        assertEquals(SpawnRules.DEFAULT, settings.spawning());
+        assertEquals(Set.of("ARMOR_STAND", "MANNEQUIN"), settings.spawning().entities());
+        assertEquals(Set.of("CUSTOM", "COMMAND"), settings.spawning().reasons());
+    }
+
+    @Test
+    void anOlderFileGetsTheSpawnRulesAndOwnListsStayAsWritten() throws IOException {
+        Path older = directory.resolve("older.yml");
+        Files.writeString(older, "features:\n  protection: true\n");
+        assertEquals(SpawnRules.DEFAULT, LobbySettings.load(older).spawning());
+        assertTrue(Files.readString(older).contains("allow-entities:"));
+
+        Path own = directory.resolve("own.yml");
+        Files.writeString(own, """
+                protection:
+                  spawning:
+                    allow-entities: []
+                    allow-reasons: minecraft-is-no-reason
+                """);
+        LobbySettings settings = LobbySettings.load(own);
+        assertEquals(Set.of(), settings.spawning().entities());
+        assertEquals(Set.of("MINECRAFT_IS_NO_REASON"), settings.spawning().reasons());
+        assertFalse(settings.spawning().allows("ARMOR_STAND", "DEFAULT"));
+        assertTrue(Files.readString(own).contains("allow-entities: []"));
     }
 
     @Test

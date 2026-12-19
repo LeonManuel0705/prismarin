@@ -2,6 +2,12 @@ package net.prismarin.lobby.listener;
 
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+import net.prismarin.lobby.config.LobbySettings;
+import net.prismarin.lobby.config.SpawnRules;
 import net.prismarin.lobby.network.LobbyDirectory;
 import net.prismarin.lobby.player.BuildModeService;
 import net.prismarin.lobby.world.LobbyWorlds;
@@ -32,12 +38,22 @@ public final class ProtectionListener implements Listener {
     private final LobbyWorlds worlds;
     private final BuildModeService buildMode;
     private final LobbyDirectory lobbies;
+    private final SpawnRules spawning;
 
     @Inject
-    public ProtectionListener(LobbyWorlds worlds, BuildModeService buildMode, LobbyDirectory lobbies) {
+    public ProtectionListener(LobbyWorlds worlds, BuildModeService buildMode, LobbyDirectory lobbies,
+                              LobbySettings settings) {
         this.worlds = worlds;
         this.buildMode = buildMode;
         this.lobbies = lobbies;
+        this.spawning = settings.spawning();
+    }
+
+    public List<String> unknownSpawnRules() {
+        Set<String> entities = Arrays.stream(EntityType.values()).map(Enum::name).collect(Collectors.toSet());
+        Set<String> reasons = Arrays.stream(CreatureSpawnEvent.SpawnReason.values()).map(Enum::name)
+                .collect(Collectors.toSet());
+        return spawning.unknown(entities, reasons);
     }
 
     @EventHandler
@@ -122,10 +138,8 @@ public final class ProtectionListener implements Listener {
 
     @EventHandler
     public void onCreatureSpawn(CreatureSpawnEvent event) {
-        if (event.getEntityType() == EntityType.ARMOR_STAND) {
-            return;
-        }
-        if (worlds.isLobbyWorld(event.getLocation().getWorld())) {
+        if (worlds.isLobbyWorld(event.getLocation().getWorld())
+                && !spawning.allows(event.getEntityType().name(), event.getSpawnReason().name())) {
             event.setCancelled(true);
         }
     }
