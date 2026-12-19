@@ -16,9 +16,10 @@ cd prismarin-network && ./start.sh
 
 ## Windows
 
-Download `setup.ps1`, then in PowerShell:
+In PowerShell:
 
 ```powershell
+Invoke-WebRequest https://raw.githubusercontent.com/LeonManuel0705/prismarin/main/starter/setup.ps1 -OutFile setup.ps1
 powershell -ExecutionPolicy Bypass -File setup.ps1
 prismarin-network\start.bat
 ```

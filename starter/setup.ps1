@@ -52,6 +52,9 @@ function Get-PaperMc([string]$Project, [string]$Version, [string]$Path) {
     }
     $download = $build.downloads.'server:default'
     Write-Host "  $Project ${Version}: $($download.name)"
+    if ($build.channel -in 'ALPHA', 'BETA') {
+        Write-Host "  PaperMC marks this build as $($build.channel), keep it away from live servers."
+    }
     Get-Checked $Path $download.url $download.checksums.sha256
 }
 

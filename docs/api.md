@@ -8,34 +8,6 @@ This page lists every service, how to get it on Paper and on Velocity, the event
 
 The API is a small jar without platform code. Paper and Velocity already ship Adventure and Gson, so the jar declares no dependencies of its own. Always add it as `compileOnly`, PrismarinCore provides the classes at runtime.
 
-### GitHub Packages
-
-```kotlin
-repositories {
-    maven("https://maven.pkg.github.com/LeonManuel0705/prismarin") {
-        credentials {
-            username = providers.gradleProperty("gpr.user").get()
-            password = providers.gradleProperty("gpr.key").get()
-        }
-    }
-}
-
-dependencies {
-    compileOnly("net.prismarin:prismarin-api:1.0.0")
-}
-```
-
-GitHub Packages needs a personal access token with `read:packages`, even for public packages.
-
-```xml
-<dependency>
-    <groupId>net.prismarin</groupId>
-    <artifactId>prismarin-api</artifactId>
-    <version>1.0.0</version>
-    <scope>provided</scope>
-</dependency>
-```
-
 ### JitPack
 
 ```kotlin
@@ -50,13 +22,29 @@ dependencies {
 
 JitPack builds the tag with `jitpack.yml` (Java 21, only `:api` is installed). Because that is the only artifact, JitPack publishes it as `com.github.LeonManuel0705:prismarin:<tag>`.
 
+With Maven:
+
+```xml
+<repository>
+    <id>jitpack.io</id>
+    <url>https://jitpack.io</url>
+</repository>
+
+<dependency>
+    <groupId>com.github.LeonManuel0705</groupId>
+    <artifactId>prismarin</artifactId>
+    <version>v1.1.1</version>
+    <scope>provided</scope>
+</dependency>
+```
+
 ### Building it yourself
 
 ```bash
 ./gradlew :api:publishToMavenLocal
 ```
 
-Then use `mavenLocal()` and `net.prismarin:prismarin-api:1.0.0`. Maintainers publish to GitHub Packages with `GITHUB_ACTOR` and `GITHUB_TOKEN` set: `./gradlew :api:publishApiPublicationToGitHubPackagesRepository`. The publication contains the jar, a sources jar and a POM with the MIT license.
+Then use `mavenLocal()` and `net.prismarin:prismarin-api:1.1.1`. The publication contains the jar, a sources jar and a POM with the MIT license.
 
 ## Getting the API
 

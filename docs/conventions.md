@@ -13,7 +13,7 @@ This is how the code base is written. A pull request that follows these points i
 
 ## Comments
 
-The code has no inline comments, TODOs or JavaDoc. Names and small methods carry the meaning, and the public API is described in [`docs/api.md`](api.md) and [`docs/modules/`](modules/). Please keep it that way and put explanations into the docs instead.
+Names and small methods should carry the meaning, so there are few comments in the code. A comment is welcome where the reason behind a line is not obvious, like a workaround for a Paper quirk. Longer explanations belong in [`docs/api.md`](api.md) and [`docs/modules/`](modules/), which describe the public API.
 
 ## Texts
 

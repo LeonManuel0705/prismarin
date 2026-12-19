@@ -19,7 +19,14 @@ curl -fsSLO https://raw.githubusercontent.com/LeonManuel0705/prismarin/main/star
 bash setup.sh
 ```
 
-On Windows, download [`setup.ps1`](starter/setup.ps1) and run `powershell -ExecutionPolicy Bypass -File setup.ps1`. Java 21 is enough for the default Paper 1.21.11 and Velocity 3.5.1.
+On Windows, in PowerShell:
+
+```powershell
+Invoke-WebRequest https://raw.githubusercontent.com/LeonManuel0705/prismarin/main/starter/setup.ps1 -OutFile setup.ps1
+powershell -ExecutionPolicy Bypass -File setup.ps1
+```
+
+Java 21 is enough for the default Paper 1.21.11 and Velocity 3.5.1.
 
 ## Download and install
 
@@ -103,7 +110,7 @@ core-velocity  core-paper
 
 ## Using the API
 
-The API is published as `net.prismarin:prismarin-api` (GitHub Packages) and through JitPack, both as a small jar with a sources jar. Add it as `compileOnly`, PrismarinCore provides it at runtime:
+The API is a small jar on JitPack. Add it as `compileOnly`, PrismarinCore provides it at runtime:
 
 ```kotlin
 repositories {
@@ -115,7 +122,7 @@ dependencies {
 }
 ```
 
-For GitHub Packages use `https://maven.pkg.github.com/LeonManuel0705/prismarin` with a token that has `read:packages` and `compileOnly("net.prismarin:prismarin-api:1.0.0")`; `./gradlew :api:publishToMavenLocal` puts the same coordinates into `mavenLocal()`.
+To build it yourself, `./gradlew :api:publishToMavenLocal` puts `net.prismarin:prismarin-api:1.1.1` into `mavenLocal()`.
 
 Add `depend: [PrismarinCore]` to your `plugin.yml` (on Velocity a dependency on `prismarin-core`), then:
 
@@ -248,7 +255,7 @@ Version 1.1.1 is the current release and runs unchanged on Paper 1.21.11, 26.1.2
 
 ## Help and contributing
 
-Questions, setups and ideas go to [Discussions](https://github.com/LeonManuel0705/prismarin/discussions), bugs to the [issues](https://github.com/LeonManuel0705/prismarin/issues) with the versions of Paper, Velocity and PRISMARIN. Pull requests are welcome, [CONTRIBUTING.md](CONTRIBUTING.md) explains how to build and test. Security problems please report privately as described in [SECURITY.md](SECURITY.md).
+Questions, setups and ideas go to [Discussions](https://github.com/LeonManuel0705/prismarin/discussions), bugs to the [issues](https://github.com/LeonManuel0705/prismarin/issues) with the versions of Paper, Velocity and PRISMARIN. Pull requests are welcome, [CONTRIBUTING.md](CONTRIBUTING.md) explains how to build and test. Security problems please report privately as described in [SECURITY.md](SECURITY.md). The few house rules are in [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
 ## License
 

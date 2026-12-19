@@ -65,13 +65,15 @@ download() {
 }
 
 papermc() {
-  local json url sum
+  local json url sum channel
   json=$(curl -fsSL -A "$AGENT" "https://fill.papermc.io/v3/projects/$1/versions/$2/builds/latest") \
     || fail "PaperMC has no $1 $2."
   url=$(printf '%s' "$json" | grep -o '"url":"https://[^"]*\.jar"' | head -1 | cut -d'"' -f4)
   sum=$(printf '%s' "$json" | grep -o '"sha256":"[0-9a-f]\{64\}"' | head -1 | cut -d'"' -f4)
+  channel=$(printf '%s' "$json" | grep -o '"channel":"[A-Z]*"' | head -1 | cut -d'"' -f4)
   [ -n "$url" ] && [ -n "$sum" ] || fail "Could not read the download of $1 $2."
   echo "  $1 $2: $(basename "$url")"
+  case "$channel" in ALPHA|BETA) echo "  PaperMC marks this build as $channel, keep it away from live servers." ;; esac
   download "$3" "$url" "$sum"
 }
 
