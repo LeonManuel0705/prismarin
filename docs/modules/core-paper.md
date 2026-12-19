@@ -1,149 +1,187 @@
-# Modul `:core-paper` — PrismarinCore (Paper)
+# Module `:core-paper`: PrismarinCore (Paper)
 
-## Anforderungen
+## Requirements
 
-- Ein Kern-Plugin auf jedem Paper-Backend: Profile, Economy, Chat-Format, Tablist, Sidebar, Menü-Framework, Serververzeichnis.
-- Library-Host für alle abhängigen Paper-Module: bettet `:api` + `:shared` ein und lädt Guice/Mongo/Lettuce/Configurate/HikariCP/MariaDB/SQLite über den `libraries:`-Mechanismus der `plugin.yml`.
-- Kein I/O auf dem Main-Thread; Profil-Laden blockiert ausschließlich den Auth-Thread im PreLogin.
-- LuckPerms optional (`softdepend`): mit LuckPerms kommen Prefix/Weight/Namensfarbe aus dessen Metadaten, ohne greift ein Zwei-Stufen-Fallback (Admin-Permission vs. Default).
+- One core plugin on every Paper backend: profiles, economy, chat format, tab list, sidebar, menu framework, server directory.
+- Library host for every dependent Paper plugin: it embeds `:api` and `:shared` and loads Guice, MongoDB, Lettuce, Configurate, HikariCP, MariaDB and SQLite through the `libraries:` list of `plugin.yml`.
+- No I/O on the main thread; loading a profile only blocks the auth thread in the pre-login.
+- LuckPerms is optional (`softdepend`): with LuckPerms, prefix, weight and name colour come from its meta data, without it a fallback with two steps applies (admin permission or default).
 
-## Architektur
+## Architecture
 
-`PrismarinCorePlugin.onEnable` baut einen Guice-Injector aus `CoreModule` (alle Services als `@Singleton`-Provider), registriert Listener und Commands, startet Sidebar-/Tablist-Ticker und den 5-Minuten-Save-Task und veröffentlicht den Injector über `CoreApi.register`. `onDisable` räumt in umgekehrter Reihenfolge auf und flusht alle Online-Profile mit 15 s Timeout. Abhängige Plugins erzeugen Child-Injectoren über `CoreApi.get().injector()`.
+`PrismarinCorePlugin.onEnable` builds a Guice injector from `CoreModule` (every service as a `@Singleton` provider), registers listeners and commands, starts the sidebar and tab list tickers and the save task every five minutes, and publishes the injector through `CoreApi.register`. `onDisable` cleans up in reverse order and saves every online profile with a timeout of 15 seconds. Dependent plugins create child injectors through `CoreApi.get().injector()`.
 
-Das Jar entsteht ohne Shadow: `:api` und `:shared` werden über die `includedProjects`-Configuration als `zipTree` eingebettet; `plugin.yml` wird beim Build mit der Projektversion expandiert.
+The Shadow plugin builds the jar from the `includedProjects` configuration: `:api`, `:shared` and bStats (relocated to `net.prismarin.libs.bstats`) go into the jar, Paper loads the other libraries through `libraries:`. The build expands `plugin.yml` with the project version and the versions of these libraries.
 
-## Klassenstruktur
+## Class structure
 
 ```
 net.prismarin.core
-├── PrismarinCorePlugin        Lifecycle, Command-Registrierung, Shutdown-Flush
-├── CoreApi                    statischer Service-Locator (einziger erlaubter), sidebar(), tablist(), chat(), menus()
-├── PaperApis                  registriert Vanish, Staff-Modus, Level, Sidebar, Tablist, Chat und Menüs als API
-├── api                        stabile Paper-API: SidebarService/SidebarProvider, TablistService/TablistContributor,
+├── PrismarinCorePlugin        lifecycle, command registration, saving the profiles on shutdown
+├── CoreApi                    static service locator (the only one allowed), sidebar(), tablist(), chat(), menus(),
+│                              menuStyle()
+├── PaperApis                  registers vanish, staff mode, levels, sidebar, tab list, chat, chat filter, stats,
+│                              daily rewards and menus as API
+├── api                        stable Paper API: SidebarService/SidebarProvider, TablistService/TablistContributor,
 │                              ChatService/ChatDecorator
-├── CoreModule                 Guice-Bindings: CoreConfig, MenuSettings, LocaleService, ProfileStorage,
-│                              ProfileRepository, ProfileService, EconomyService, MessageBus,
-│                              ServerDirectory, MiniMessage, ExecutorService (virtuelle Threads),
-│                              RankFormatProvider (LuckPerms-Erkennung)
+├── CoreModule                 Guice bindings: CoreConfig, CoreServices, ModuleState, MenuSettings, LocaleService,
+│                              ProfileRepository, ProfileService, EconomyService, MessageBus, EventBus,
+│                              ServerDirectory, MiniMessage, ExecutorService (virtual threads),
+│                              RankFormatProvider (LuckPerms detection)
 ├── chat
-│   ├── AsyncChatListener      MiniMessage-Chat nur mit Permission, Renderer pro Viewer-Locale
-│   └── ChatDecorations        ChatService: Präfixe, Suffixe, Nachricht, Platzhalter anderer Plugins
+│   ├── AsyncChatListener      MiniMessage in chat only with the permission, renderer per viewer language
+│   └── ChatDecorations        ChatService: prefixes, suffixes, message and placeholders of other plugins
 ├── command
-│   ├── CoinsCommand           /coins aus dem Profil-Cache
-│   ├── EconomyCommand         /economy give|take|set, async Offline-Resolve, Main-Thread-Antworten
-│   └── EconomyCommandParser   reine Parse-Logik (sealed Result: Parsed | Invalid)
+│   ├── BalanceCommand         /balance (/bal) and one command per currency (/coins, /gems)
+│   ├── EconomyCommand         /economy give|take|set, offline lookup off the main thread, answers on the main thread
+│   ├── EconomyCommandParser   pure parsing (sealed Result: Parsed | Invalid)
+│   └── LevelCommand           /level, parsing in LevelCommandParser
 ├── config
-│   └── MenuSettings           menu.click-sound/-volume/-pitch aus config.yml, schreibt Defaults nach
+│   └── MenuSettings           menu.click-sound/-volume/-pitch from config.yml, writes missing defaults
 ├── gui
-│   ├── Menu / PagedMenu       Button-Raster 1–6 Reihen; PagedMenu mit Navigationszeile
-│   ├── MenuButton / ClickContext / MenuHolder / MenuService (Listener, Klick-Sound, open/refresh/close)
-│   ├── MenuStyle              einheitlicher Look: Glas-Füllung, Akzent, Zurück- und Schließen-Knopf
-│   └── ItemBuilder / ItemText Item-Fluent-API, Anti-Kursiv-Sanitizing
+│   ├── Menu / PagedMenu       button grid of 1 to 6 rows; PagedMenu with a navigation row
+│   ├── MenuButton / ClickContext / MenuHolder / MenuService (listener, click sound, open/refresh/close)
+│   ├── MenuStyle              one look: glass filler, accent, back and close buttons
+│   └── ItemBuilder / ItemText fluent item API, names never turn italic
 ├── display
-│   ├── PriorityRegistry       Registrierungen mit Priorität, Fehler werden einmal geloggt
-│   └── DisplayParts           Präfix- und Suffix-Teile, Zusatzzeilen, Platzhalter zusammenführen
+│   ├── PriorityRegistry       registrations with a priority, failures are logged once
+│   └── DisplayParts           joins prefix and suffix parts, extra lines and placeholders
 ├── level
-│   └── PaperLevels            LevelService, solange systems.levels an ist
+│   └── PaperLevels            LevelService while systems.levels is on
 ├── profile
-│   └── ConnectionListener     PreLogin-Load (10 s), Join-/Quit-Messages, Unload
+│   └── ConnectionListener     loads the profile in the pre-login (10 s), join and quit messages, unload
 ├── rank
 │   ├── RankFormatProvider     prefix/weight/nameColor
-│   ├── DefaultRankFormatProvider   Fallback über prismarin.rank.admin
-│   └── LuckPermsRankFormatProvider Meta prefix, Gruppengewicht, Meta-Key "name-color"
+│   ├── DefaultRankFormatProvider   fallback through prismarin.rank.admin
+│   └── LuckPermsRankFormatProvider meta prefix, group weight, meta key "name-color"
 ├── scoreboard
-│   ├── SidebarManager         SidebarService, 10-Tick-Ticker, max. 15 Zeilen, NumberFormat.blank()
-│   ├── AnimatedTitle          Gradient-Phasen-Frames für den Brand-Schriftzug
-│   └── PlayerBoards           ein Scoreboard pro Spieler
-├── server
-│   └── YamlServerDirectory    servers.yml -> immutable Liste NetworkServer
-├── storage
-│   └── (ProfileStorage liegt seit 0.2.0 in :shared/storage und wählt JSON, SQLite, MySQL oder Mongo)
+│   ├── SidebarManager         SidebarService, ticker every 10 ticks, at most 15 lines, NumberFormat.blank()
+│   ├── AnimatedTitle          gradient frames for the brand name
+│   └── PlayerBoards           one scoreboard per player
 ├── tablist
-│   ├── TablistManager         Header/Footer alle 100 Ticks, Team-Sortierung nach Rang-Gewicht
-│   └── TeamSortKeys           "%04d"+Name, 16-Zeichen-Limit
+│   ├── TablistManager         header and footer every 100 ticks, teams sorted by rank weight
+│   └── TeamSortKeys           "psm" + order from the weight (4 digits) + name
 └── task
-    └── PeriodicSaveTask       speichert alle Online-Profile alle 5 Minuten asynchron
+    └── PeriodicSaveTask       saves every online profile every 5 minutes, off the main thread
 ```
+
+`YamlServerDirectory` in `:shared` reads `servers.yml`, `ProfileStorage` in `:shared/storage` picks the storage. The other packages (`nick`, `vanish`, `staff`, `essentials`, `chatfilter`, `moderation`, `network`, `player`, `remote` and the modules) are described in the sections below.
 
 ## Events
 
-Registrierte Listener:
+Listeners of the core (the module sections below list their own):
 
 | Listener | Events |
 | --- | --- |
-| `AsyncChatListener` | `AsyncChatEvent` (Paper) — Format `chat.format`, MiniMessage-Parsing nur mit `prismarin.chat.format` |
-| `ConnectionListener` | `AsyncPlayerPreLoginEvent` (Profil-Load, Kick bei Fehler), `PlayerJoinEvent` (Locale-Sync, Join-Message, Tablist), `PlayerQuitEvent` (Quit-Message, Cleanup, Profil-Unload) |
-| `MenuService` | `InventoryClickEvent`, `InventoryDragEvent`, `InventoryCloseEvent` — nur für `MenuHolder`-Inventare |
+| `AsyncChatListener` | `AsyncChatEvent` (Paper): line `chat.line`, MiniMessage parsing only with `prismarin.chat.format` |
+| `ConnectionListener` | `AsyncPlayerPreLoginEvent` (loads the profile, kicks on failure), `PlayerConnectionValidateLoginEvent` and `PlayerLoginEvent` (a refused login drops the loaded profile again), `PlayerJoinEvent` (join message, tab list), `PlayerClientOptionsChangeEvent` (client language into the profile), `PlayerQuitEvent` (quit message, cleanup, unloads the profile) |
+| `MenuService` | `InventoryClickEvent`, `InventoryDragEvent`, `InventoryCloseEvent`, only for `MenuHolder` inventories |
 
-Eigene Event-Typen definiert das Modul nicht.
+`join.first-message` replaces `join.message` for a player who has never played on this server before (Bukkit's `hasPlayedBefore()`).
+
+The event types are part of `:api` (see the table under Events in [`docs/api.md`](../api.md#events-3)), this module fires them on Paper.
 
 ## Commands
 
-| Command | Beschreibung | Permission |
+Commands of the core. The modules (essentials, stats, cosmetics and the others) describe their commands in their own sections. A command whose module is off (`economy-commands`, `level-commands`, `rank-commands`, `vanish`, `staff-mode`, `nick`, `network-menu`, `play-command`) is removed and does not show up in suggestions.
+
+| Command | Effect | Permission |
 | --- | --- | --- |
-| `/coins` | Eigener Coins-Kontostand aus dem Cache | `prismarin.command.coins` |
-| `/economy give\|take\|set <Spieler> coins\|gems <Betrag>` | Admin-Verwaltung der Guthaben, funktioniert auch für Offline-Spieler | `prismarin.admin.economy` |
+| `/balance [player]` (`/bal`) | all balances, with a player those of another one (also offline) | `prismarin.command.coins`, others `prismarin.command.balance.others` |
+| `/<currency> [player]`, for example `/coins` or `/gems` | one balance; when another plugin owns the name, it stays available as `/prismarincore:<currency>` | like `/balance` |
+| `/economy give\|take\|set <player> <currency> <amount>` | manages balances, also of offline players | `prismarin.admin.economy` |
+| `/level <player> [set\|add\|remove\|addxp] [<amount>]` | shows or changes level and XP | `prismarin.admin.level` |
+| `/rank <player> [set\|add\|remove] [<rank>] [<duration>]`, `/rank list` (`/ranks`) | shows and gives LuckPerms ranks, also for a limited time | `prismarin.admin.rank` |
+| `/vanish [player]` (`/v`) | vanishes yourself or another player | `prismarin.vanish.use`, others `prismarin.vanish.others` |
+| `/mod` (`/staff`, `/staffmode`) | staff mode on or off, with nick and or vanish as `staff-mode` in `config.yml` says | `prismarin.staff.mode` |
+| `/nick [<name>\|auto]` | a random nick, a chosen name, or auto nick on and off | `prismarin.nick.use`, `.custom`, `.auto` |
+| `/unnick [player]` | removes your nick, with a player the nick of another one | one of the three nick permissions, others `prismarin.nick.others` |
+| `/realname [<nick>]` | who is behind a nick, without an argument every nick on this server | `prismarin.nick.realname` |
+| `/network` (`/servers`) | live overview of every server | `prismarin.admin.network` |
+| `/play <group>` | a free server of a group, through the queue of the proxy | `prismarin.command.play` |
+| `/prismarin [info]`, `/prismarin migrate <from> <to>`, `/prismarin reload` | status, moving data between storages (console only), reload | `prismarin.admin.info`, reload also `prismarin.admin.reload` |
 
 ## Permissions
 
-| Permission | Default | Wirkung |
+| Permission | Default | Effect |
 | --- | --- | --- |
-| `prismarin.command.coins` | `true` | `/coins` |
+| `prismarin.command.coins` | `true` | `/balance` and the currency commands |
+| `prismarin.command.balance.others` | `op` | balances of other players |
 | `prismarin.admin.economy` | `op` | `/economy` |
-| `prismarin.chat.format` | `op` | Eigene MiniMessage-Tags im Chat |
-| `prismarin.rank.admin` | `op` | Admin-Prefix/-Farbe im Fallback-Rangsystem |
+| `prismarin.admin.level` | `op` | `/level` |
+| `prismarin.admin.rank` | `op` | `/rank` |
+| `prismarin.admin.network` | `op` | `/network` |
+| `prismarin.command.play` | `true` | `/play` |
+| `prismarin.admin.info` | `op` | `/prismarin` and `/prismarin migrate` |
+| `prismarin.admin.reload` | `op` | `/prismarin reload`, together with `prismarin.admin.info` |
+| `prismarin.admin.update` | `op` | a note about a new version on join |
+| `prismarin.chat.format` | `op` | own MiniMessage tags in chat |
+| `prismarin.rank.admin` | `op` | admin prefix and colour of the fallback rank system |
+| `prismarin.staff.mode` | `op` | `/mod` |
+| `prismarin.vanish.use` | `op` | `/vanish`, the vanish stays on across server switches |
+| `prismarin.vanish.others` | `op` | `/vanish <player>` |
+| `prismarin.vanish.see` | `op` | sees vanished players whose level is not above the own |
+| `prismarin.vanish.level.<n>` | not declared | vanish level, 1 without such a permission |
+| `prismarin.vanish.inspect` | `op` | opens an inventory with a right click while vanished |
+| `prismarin.nick.use`, `.custom`, `.auto` | `op` | `/nick`, `/nick <name>`, `/nick auto` |
+| `prismarin.nick.others` | `op` | `/unnick <player>` |
+| `prismarin.nick.realname` | `op` | `/realname` and real names behind nicks |
 
-## Konfiguration
+## Configuration
 
-- `config.yml`: alle `CoreConfig`-Keys (siehe `docs/modules/shared.md`) plus `menu.click-sound` (`minecraft:ui.button.click`), `menu.click-volume` (`0.6`), `menu.click-pitch` (`1.2`).
-- `servers.yml`: `servers.<name>.display-name` (MiniMessage), `.host`, `.port`, `.category` (`LOBBY`/`GAME`/`BUILD`). Default-Seed: `lobby` (25566, LOBBY), `creative` (25567, BUILD), `minigame` (25568, GAME).
-- `messages_de.yml` / `messages_en.yml`: komplette Locale-Dateien (109 Keys, identische Struktur) inklusive aller `lobby.*`-Keys — die Lobby liest ihre Texte über den Core-`LocaleService`.
+- `config.yml`: every `CoreConfig` key (see `docs/modules/shared.md`), plus `menu.click-sound` (`minecraft:ui.button.click`), `menu.click-volume` (`0.6`), `menu.click-pitch` (`1.2`), `game-state.*` (the game state from a placeholder, the MOTD), `rank-display.*` (see [How the rank appears](#how-the-rank-appears)), `vanish.*`, `staff-mode.nick` and `.vanish`, and `essentials.*`. Every section is commented in the file.
+- `servers.yml`: `servers.<name>.display-name` (MiniMessage or `&` codes), `.host`, `.port`, `.group`, `.icon` and any further key as a property; optionally `groups.<group>` with an own name and icon. Older files with `.category` (`LOBBY`, `GAME`, `BUILD`) are read as the groups `lobby`, `game` and `build`. Default seed: `lobby` (25566, group `lobby`), `creative` (25567, `build`), `minigame` (25568, `game`).
+- `messages_de.yml` and `messages_en.yml`: complete language files with the same keys, including every `lobby.*` key, because the lobby reads its texts through the `LocaleService` of the core.
 
 ## Tests
 
-- `EconomyCommandParserTest` (14): alle Parse-Zweige inkl. Fehler-Keys.
-- `ItemTextTest` (7): Anti-Kursiv-Sanitizing, Name-/Lore-Deserialisierung.
-- `AnimatedTitleTest` (9): Frame-Erzeugung, Zyklus, Validierung.
-- `TeamSortKeysTest` (8): Gewichts-Sortierung, Clamping, 16-Zeichen-Kürzung.
-- `PriorityRegistryTest` (9): Priorität, Reihenfolge bei Gleichstand, Abmelden, Fehler anderer Plugins.
-- `DisplayPartsTest` (6): Präfix- und Suffix-Teile wie bisher, Zusatzzeilen, Chat-Platzhalter.
-- `VanishRulesTest` (6): Sichtbarkeit nach Level und Recht, Level aus Permissions.
+- `EconomyCommandParserTest` (14): every parse branch including the error keys.
+- `ItemTextTest` (7): names never turn italic, name and lore parsing.
+- `AnimatedTitleTest` (9): frames, cycle, validation.
+- `TeamSortKeysTest` (10): sorting by weight, clamping, unique keys for long names, foreign teams.
+- `PriorityRegistryTest` (9): priority, order on a tie, unsubscribing, failing plugins.
+- `DisplayPartsTest` (6): prefix and suffix parts, extra lines, chat placeholders.
+- `VanishRulesTest` (6): visibility by level and permission, the level from permissions.
+- `ModuleStateTest` (7): switches, conflicting plugins, systems and the modules that depend on them, reward and cosmetic plugins that take over.
+- Nicks: `NickStoreTest` (14), `NickSettingsTest`, `NickPolicyTest`, `NickNamesTest`, `NickWorldsTest`, `NickPlaceholdersTest`, `FakeRankResolverTest`, `NickMessagesTest`.
+- `RankDisplayProviderTest`, `RankDisplaysTest`, `ReportsViewTest`, `NetworkLayoutTest`, `UptimeFormatTest`, `PrismarinPlaceholdersTest`, `VaultAmountsTest`, `SocialViewTest`, `SocialTextsTest`.
 
-Bukkit-abhängige Klassen (Listener, Manager) sind bewusst dünn gehalten und nicht unit-getestet.
+Classes bound to Bukkit (listeners, managers) are kept thin on purpose and are not unit tested.
 
-## Erweiterungspunkte
+## Extension points
 
-- **`CoreApi` + Child-Injector**: der vorgesehene Weg für neue Paper-Module (siehe `docs/conventions.md`).
-- **`SidebarProvider`**: beliebig viele Plugins registrieren Provider mit Priorität (`SidebarService.register`); pro Spieler gewinnt der höchste passende, der Core rendert (siehe „Plugin APIs on Paper“).
-- **`TablistContributor` und `ChatDecorator`**: Zeilen und Namens-Dekorationen in Tablist und Chat, ohne den Core zu ersetzen.
-- **`RankFormatProvider`**: weitere Rang-Quellen als neue Implementierung plus Provider-Logik in `CoreModule`.
-- **Menü-Framework**: `Menu`/`PagedMenu` subclassen oder komponieren; `MenuService.open` übernimmt Thread-Hop und Klick-Handling, `MenuStyle` liefert den einheitlichen Look.
-- **`MessageBus`**: für künftige Cross-Server-Features direkt injizierbar; Kanäle sind frei wählbar.
+- **`CoreApi` and a child injector**: the intended way for new Paper plugins (see `docs/conventions.md`).
+- **`SidebarProvider`**: any number of plugins register providers with a priority (`SidebarService.register`); for each player the highest one that applies wins and the core renders it (see [Plugin APIs on Paper](#plugin-apis-on-paper)).
+- **`TablistContributor` and `ChatDecorator`**: lines and name decorations in the tab list and in chat, without replacing the core.
+- **Rank sources**: `PlayerService.ranks().register(...)` supplies the rank instead of LuckPerms (see [Extension point: rank sources](#extension-point-rank-sources)).
+- **Menu framework**: subclass or compose `Menu` and `PagedMenu`; `MenuService.open` does the thread hop and the click handling, `MenuStyle` gives the common look.
+- **`MessageBus`**: can be injected for cross server features of your own; channel names are free.
 
-## Essentials-Modul
+## Essentials module
 
-Schalter `modules.essentials`, tritt automatisch zurück, wenn `Essentials` (EssentialsX) oder `CMI` installiert ist. `EssentialsCommands.install` registriert die Befehle aus der `plugin.yml` oder entfernt sie, einzeln abschaltbar unter `essentials.commands.<name>` in der `config.yml`. Unsichtbare erscheinen weder in Vorschlägen noch als Ziel für Spieler, die sie nicht sehen; `/tpall` holt nie Unsichtbare. Wer andere ansteuert, braucht `.others`; Hinweise an das Ziel nennen den Auslöser nur, wenn das Ziel ihn sehen kann.
+Switch `modules.essentials`; it steps aside when `Essentials` (EssentialsX) or `CMI` is installed. `EssentialsCommands.install` registers the commands from `plugin.yml` or removes them, each one can be switched off under `essentials.commands.<name>` in `config.yml`. Vanished players show up neither in suggestions nor as a target for players who cannot see them; `/tpall` never pulls vanished players. Acting on another player needs `.others`; a note to the target only names who did it when the target can see him.
 
-| Schalter | Befehle | Rechte (Default op, außer ping) |
+| Switch | Commands | Permissions (default op, except ping, pingtest and list) |
 | --- | --- | --- |
 | `tpall` | `/tpall` | `prismarin.essentials.tpall` |
-| `tphere` | `/tphere <spieler>` | `prismarin.essentials.tphere` |
-| `heal` | `/heal [spieler]` (Leben, Hunger, Feuer, Frost, schädliche Effekte) | `prismarin.essentials.heal`, `.others` |
-| `feed` | `/feed [spieler]` | `prismarin.essentials.feed`, `.others` |
-| `fly` | `/fly [spieler]` | `prismarin.essentials.fly`, `.others` |
-| `gamemode` | `/gm <0-3\|s\|c\|a\|sp> [spieler]`, `/gms`, `/gmc`, `/gma`, `/gmsp` | `prismarin.essentials.gamemode`, `.others` |
-| `speed` | `/speed <1-10\|reset> [spieler]`, im Flug die Fluggeschwindigkeit | `prismarin.essentials.speed`, `.others` |
-| `clearinventory` | `/clearinventory [spieler]`, `/ci` | `prismarin.essentials.clearinventory`, `.others` |
-| `invsee` | `/invsee <spieler>` | `prismarin.essentials.invsee`, Bearbeiten `.modify` |
-| `enderchest` | `/enderchest [spieler]`, `/ec` | `prismarin.essentials.enderchest`, `.others`, `.modify` |
-| `time` | `/day`, `/night [welt]` | `prismarin.essentials.time` |
-| `weather` | `/sun`, `/rain`, `/thunder [welt]` | `prismarin.essentials.weather` |
-| `ping` | `/ping [spieler]` | `prismarin.essentials.ping`, `.others` (beide Default true) |
+| `tphere` | `/tphere <player>` | `prismarin.essentials.tphere` |
+| `heal` | `/heal [player]` (health, hunger, fire, freezing, harmful effects) | `prismarin.essentials.heal`, `.others` |
+| `feed` | `/feed [player]` | `prismarin.essentials.feed`, `.others` |
+| `fly` | `/fly [player]` | `prismarin.essentials.fly`, `.others` |
+| `gamemode` | `/gm <0-3\|s\|c\|a\|sp> [player]`, `/gms`, `/gmc`, `/gma`, `/gmsp` | `prismarin.essentials.gamemode`, `.others` |
+| `speed` | `/speed <1-10\|reset> [player]`, the fly speed while flying | `prismarin.essentials.speed`, `.others` |
+| `clearinventory` | `/clearinventory [player]`, `/ci`, `/clearinv` | `prismarin.essentials.clearinventory`, `.others` |
+| `invsee` | `/invsee <player>` | `prismarin.essentials.invsee`, changing items `.modify` |
+| `enderchest` | `/enderchest [player]`, `/ec`, `/echest` | `prismarin.essentials.enderchest`, `.others`, `.modify` |
+| `time` | `/day`, `/night [world]` | `prismarin.essentials.time` |
+| `weather` | `/sun`, `/rain`, `/thunder [world]` | `prismarin.essentials.weather` |
+| `ping` | `/ping [player]` | `prismarin.essentials.ping`, `.others` (both default true) |
+| `pingtest` | `/pingtest [player]` measures for `essentials.pingtest-seconds` (default 30, 5 to 300 seconds) and shows average, lowest and peak | `prismarin.essentials.pingtest` (default true), `.others` |
+| `list` | `/list`, `/online`, `/who`: the players of this server and the number in the network, vanished ones only for those who may see them | `prismarin.essentials.list` (default true) |
 | `hat` | `/hat` | `prismarin.essentials.hat` |
-| `skull` | `/skull [name]`, fremde Köpfe werden asynchron bei Mojang nachgeschlagen | `prismarin.essentials.skull` |
+| `skull` | `/skull [name]`, heads of other players are looked up at Mojang off the main thread | `prismarin.essentials.skull` |
 
-Das Vanilla-`/clear` bleibt unangetastet, damit Befehlsblöcke und Datenpakete weiter funktionieren. `/fly` übernimmt die Flugerlaubnis von Vanish (`VanishService.releaseFlight`), dadurch nimmt das Aufheben von Vanish einen per `/fly` gesetzten Flug nicht mehr weg. Texte unter `essentials` in den Sprachdateien. Tests: `EssentialsLogicTest`, `EssentialsSettingsTest`, `EssentialsResourcesTest` (beide Sprachen, `plugin.yml`).
+The vanilla `/clear` stays untouched, so command blocks and data packs keep working. `/fly` takes the flight over from vanish (`VanishService.releaseFlight`), so lifting vanish no longer takes away a flight set with `/fly`. Texts under `essentials` in the language files. Tests: `EssentialsLogicTest`, `EssentialsSettingsTest`, `EssentialsResourcesTest` (both languages, `plugin.yml`), `PingStatsTest`.
 
 ## Plugin APIs on Paper
 

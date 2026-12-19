@@ -1,37 +1,42 @@
-# Modul `:core-velocity` — PrismarinCore (Velocity)
+# Module `:core-velocity`: PrismarinCore (Velocity)
 
-## Anforderungen
+## Overview
 
-- Proxy-seitiger Kern: gebrandetes MOTD, Wartungsmodus mit Bypass, `/hub`-Navigation, `/sendall`, Lobby-Fallback bei Server-Kicks.
-- Nutzt dieselben `:shared`-Bausteine wie Paper (ConfigLoader, YamlLocaleService, MessageBusFactory), aber ohne Profil-Storage — der Proxy hält keine Spielerdaten.
-- Konfigurationsänderungen zur Laufzeit (`/maintenance`) werden asynchron persistiert, Lesen ist immer lock-frei über ein `volatile`-Snapshot-Record.
+- The proxy side of PRISMARIN: branded MOTD, network and per server maintenance with bypass, `/hub`, `/sendall`, a lobby fallback after kicks and lobby balancing, staff tools, punishments, reports, the chat filter, alt detection, friends, parties, clans, private messages, the server queue, JoinMe and votes. Each feature is a module that can be switched off under `modules` in `config.yml`.
+- It uses the same `:shared` building blocks as Paper (`CoreServices` with ConfigLoader, storage, YamlLocaleService and MessageBusFactory): profiles, punishments, reports, clans and every other document live in the same storage as on the backends.
+- Changes made at runtime (`/maintenance on|off`) are saved to `proxy.yml` in the background, and reading never takes a lock: the settings are a record behind a `volatile` field.
 
-## Architektur
+## Architecture
 
-Ein `@Plugin(id = "prismarin-core")` mit Velocity-Annotation-Processing; kein Guice-Modul, die Objektgraph-Verdrahtung passiert von Hand in `onProxyInitialize`. Das Jar ist ein Shadow-Jar (`prismarin-velocity.jar`): `:api`, `:shared` und alle Runtime-Bibliotheken werden nach `net.prismarin.libs.*` relociert (configurate, geantyref, kyori-option, snakeyaml, lettuce, netty, reactor, reactivestreams, mongodb, bson, HikariCP, MariaDB-Treiber); `org.sqlite` bleibt unrelociert, weil die JNI-Namen der nativen Bibliothek daran hängen. Service-Dateien werden mit `mergeServiceFiles()` zusammengeführt. Seit 0.3.0 liegt das Admin-System hier (`velocity.admin`): Team-Chat, Strafen, Reports, Wartung pro Server, Alerts, Vanish-Abgleich über den Kanal `prismarin:moderation`. Executor ist ein Virtual-Thread-Pool, MessageBus kommt aus `MessageBusFactory` (Redis oder lokal je `config.yml`).
+One `@Plugin(id = "prismarin-core")` built with Velocity's annotation processor. There is no Guice module, `onProxyInitialize` wires everything by hand: it loads `config.yml`, fetches the drivers the storage needs, starts `CoreServices` and then registers one module after the other. `onProxyShutdown` stops the platform tasks, unregisters every API and closes the services and the executor. The executor is a virtual thread pool, the message bus comes from `MessageBusFactory` (Redis or local, as set in `config.yml`).
 
-## Klassenstruktur
+The jar is a shadow jar (`prismarin-velocity.jar`): `:api`, `:shared` and the bundled libraries are relocated to `net.prismarin.libs.*` (configurate, geantyref, kyori-option, snakeyaml, HikariCP, the MariaDB driver, jar-relocator, ASM, bStats). The SQLite and MongoDB drivers and the Redis client are not in the jar, they are loaded on start (see [Drivers loaded on demand](#drivers-loaded-on-demand)); `org.sqlite` stays unrelocated because the JNI names of its native library depend on it. Service files are merged with `mergeServiceFiles()`.
+
+Backends talk to the proxy over the plugin channel `prismarin:moderation` (`ModerationChannel`). The proxy takes messages on it only from a backend (`ServerConnection`), never from a client, and for most message types only when the player who carries the message is the player it is about. Proxy plugins reach the services through `PrismarinProvider.get()` and the API holders of `:api`, which the proxy fills on start and empties on shutdown.
+
+## Packages
 
 ```
 net.prismarin.velocity
-├── PrismarinVelocityPlugin   Lifecycle: Config/Locale-Seeding, Listener- und Command-Registrierung,
-│                             MessageBus-Aufbau, Shutdown-Cleanup
-├── command
-│   ├── HubCommand            /hub, /lobby — verbindet zur konfigurierten Lobby
-│   ├── MaintenanceCommand    /maintenance on|off|status mit Tab-Vervollständigung
-│   └── SendAllCommand        /sendall <server> — schickt alle Spieler auf einen Server
-├── config
-│   ├── ProxyConfig           immutables Record + withMaintenance(...)
-│   ├── ProxyConfigCodec      Defaults, load/save von proxy.yml
-│   └── ProxyConfigStore      volatile Snapshot + asynchrones Persistieren
-├── listener
-│   ├── LobbyRedirectListener KickedFromServerEvent -> Redirect in die Lobby mit Grund
-│   ├── MaintenanceLoginListener  LoginEvent-Deny ohne Bypass-Permission
-│   └── PingListener          ProxyPingEvent: MOTD, max-players, Wartungs-Version (Protokoll -1)
-├── locale
-│   └── ProxyMessages         Render/Send über LocaleService, Locale aus getEffectiveLocale
-└── motd
-    └── MotdBuilder           zweizeilige MiniMessage-Description, Wartungsvariante
+├── PrismarinVelocityPlugin   start and shutdown, wires every module
+├── ProxyModules              names of the module switches under modules in config.yml
+├── BuildConstants            plugin version, generated by the build
+├── admin                     staff tools, punishments, reports, chat filter, alts, maintenance,
+│                             vanish, network alerts, the prismarin:moderation channel and remote calls
+├── command                   /hub, /sendall and /maintenance
+├── config                    proxy.yml: ProxyConfig, ProxyConfigCodec, ProxyConfigStore
+├── joinme                    JoinMe on the proxy: checks, broadcast with skin faces, joins
+├── library                   drivers loaded on demand (RuntimeLibraries)
+├── listener                  server list ping, maintenance login check, lobby fallback after kicks
+├── locale                    ProxyMessages: the language a backend reported, otherwise the client
+│                             language, otherwise locale.default
+├── motd                      MotdBuilder for the two MOTD lines
+├── platform                  /prismarinproxy reload, update check and bStats (ProxyPlatform)
+├── player                    the PlayerService for proxy plugins
+├── queue                     server queue, /queue and /leavequeue
+├── server                    server directory, lobby balancing and the connector transport
+├── social                    friends, parties, clans, private messages and the data for lobby menus
+└── vote                      votes, /vote and the NuVotifier listener
 ```
 
 ## Events
@@ -39,29 +44,60 @@ net.prismarin.velocity
 | Listener | Events |
 | --- | --- |
 | `PrismarinVelocityPlugin` | `ProxyInitializeEvent`, `ProxyShutdownEvent` |
-| `PingListener` | `ProxyPingEvent` — MOTD aus `ProxyConfig`, im Wartungsmodus Version `Wartung` mit Protokoll `-1` |
-| `MaintenanceLoginListener` | `LoginEvent` — Deny mit `maintenance.kick`, außer `prismarin.maintenance.bypass` |
-| `LobbyRedirectListener` | `KickedFromServerEvent` — Redirect zur Lobby mit `kick.redirected(-reason)`, außer der Kick kam von der Lobby selbst oder während eines Connects |
+| `PingListener` (module `motd`) | `ProxyPingEvent`: MOTD and player limit from `proxy.yml`, during maintenance the version `maintenance.version-name` with protocol `-1` |
+| `VanishRegistry` | `ProxyPingEvent`: vanished players leave the online count and the player sample |
+| `MaintenanceLoginListener` (module `maintenance`) | `LoginEvent`: denied with `maintenance.kick` during network maintenance, unless `prismarin.maintenance.bypass` |
+| `ServerMaintenance` (module `server-maintenance`) | `ServerPreConnectEvent`: a connection to a server or group in maintenance is denied with `maintenance.server-blocked`, unless `prismarin.maintenance.bypass` |
+| `ModerationListener` (module `punishments`) | `LoginEvent`: ban and IP ban screens; `PostLoginEvent`: remembers the name; `ServerPostConnectEvent`: sends an active mute to the new server |
+| `LobbyBalancer` (module `lobby-balancing`) | `PlayerChooseInitialServerEvent`: a player whose first server is a lobby, or none, gets the lobby that the `distribution` of the group `lobby` picks (least players by default), offline, full and maintenance lobbies left out |
+| `LobbyRedirectListener` (module `lobby-fallback`) | `KickedFromServerEvent`: redirect to a lobby with `kick.redirected` or `kick.redirected-reason`, unless the kick came while connecting or no lobby other than the kicking server is left |
+| `ModerationChannel` | `PluginMessageEvent` on `prismarin:moderation`; `ServerPostConnectEvent`: tells the new server where the player came from (`arrival`) |
+| `OperatorRegistry` (`permissions.trust-backend-operators` in `admin.yml`) | `PermissionsSetupEvent`: a player who is OP on his current backend gets every `prismarin.*` permission; `ServerConnectedEvent` and `DisconnectEvent` reset it |
+
+The sections below describe the listeners of the queue, the alt detection, the chat filter, the players and JoinMe.
 
 ## Commands
 
-| Command | Beschreibung | Permission |
-| --- | --- | --- |
-| `/hub` (Alias `/lobby`) | Verbindet den Spieler mit dem `lobby-server` | keine |
-| `/sendall <server>` | Schickt alle Spieler (außer bereits dort) auf den Zielserver | `prismarin.admin.sendall` |
-| `/maintenance on\|off\|status` | Wartungsmodus schalten/abfragen, persistiert nach `proxy.yml` | `prismarin.admin.maintenance` |
+| Command | Effect | Permission | Module |
+| --- | --- | --- | --- |
+| `/hub` (`/lobby`) | connects to a lobby: the one lobby balancing picks, otherwise `lobby-server` | none | `hub-command` |
+| `/sendall <server>` | sends every player who is not there yet to the server | `prismarin.admin.sendall` | `sendall-command` |
+| `/maintenance on\|off\|status` | switches network maintenance or shows it, stored in `proxy.yml` | `prismarin.admin.maintenance` | `maintenance` |
+| `/maintenance server\|group <name> on\|off` | maintenance for one server or group, stored in the document store | `prismarin.admin.maintenance` | `maintenance` and `server-maintenance` |
+| `/sc <message>` (`/staffchat`) | staff chat across the network, with the server of the writer | `prismarin.staff.chat` | `staff-chat` |
+| `/team` (`/stafflist`) | online staff (players with `prismarin.staff`) and their servers, vanished ones only for viewers who may see them | `prismarin.staff.list` | `staff-list` |
+| `/find <player>` | the server a player is on | `prismarin.staff.find` | `find` |
+| `/goto <player>` | connects you to the server of a player | `prismarin.staff.goto` | `goto` |
+| `/send <player\|all\|server:<name>> <server\|group:<name>>` | sends players through the connector, so maintenance and the queue apply; audit entry `send` | `prismarin.staff.send` | `send` |
+| `/alert [-t] [server:<name>\|group:<name>] <message>` (`/broadcast`) | a MiniMessage text to everyone in the scope, with `-t` also as a title; audit entry `alert` | `prismarin.staff.alert` | `alert` |
+| `/pinfo <player>` (`/playerinfo`) | record of a player: UUID, online state and server or last seen, first join, level, language, balances, lines of other plugins, punishments, alts | `prismarin.staff.pinfo` | `player-info` |
+| `/audit [<target>]` | the latest 15 audit entries, optionally for one target | `prismarin.staff.audit` | `audit` |
+| `/netexec all\|<server>\|group:<name> <command>` | runs a console command on the matching backends over Redis (their module `netexec` must be on too); audit entry `netexec` | `prismarin.staff.netexec` | `netexec` |
+| `/prismarinproxy` (`/pproxy`) | version, storage, message bus, systems and counts; `migrate <from> <to>` from the console only; `reload` | `prismarin.admin.info`, `reload` needs `prismarin.admin.reload` | always |
+
+For staff without `prismarin.vanish.see`, vanished players count as offline in `/find` and `/goto` and are left out of the tab completion. The punishment, report, social, queue and vote commands are described in their sections.
 
 ## Permissions
 
-| Permission | Wirkung |
+| Permission | Effect |
 | --- | --- |
 | `prismarin.admin.maintenance` | `/maintenance` |
 | `prismarin.admin.sendall` | `/sendall` |
-| `prismarin.maintenance.bypass` | Login trotz aktiven Wartungsmodus |
-| `prismarin.clan.color` | `/clan color` (zusätzlich zur Rolle, Key `clans.color-permission`) |
-| `prismarin.clan.size.vip` | größere Clans für den Leiter (Beispiel aus `clans.size-permissions`) |
+| `prismarin.admin.info`, `prismarin.admin.reload` | `/prismarinproxy`, `/prismarinproxy reload` |
+| `prismarin.admin.update` | a note about a newer release on join (see [Reload, update check and metrics](#reload-update-check-and-metrics)) |
+| `prismarin.maintenance.bypass` | join during network maintenance and onto servers in maintenance |
+| `prismarin.staff` | counts as staff: listed by `/team`, gets the staff notes about punishments, skips the report cooldown, never gets the public punishment message |
+| `prismarin.staff.chat`, `.list`, `.find`, `.goto`, `.send`, `.alert`, `.pinfo`, `.audit`, `.netexec` | the staff commands above |
+| `prismarin.staff.alerts` | the network alerts (server down or back, low TPS) |
+| `prismarin.vanish.see` | sees vanished players in the proxy commands and their tab completion |
+| `prismarin.clan.color` | `/clan color` (in addition to the role, key `clans.color-permission`) |
+| `prismarin.clan.size.vip` | bigger clans for the leader (example from `clans.size-permissions`) |
 
-Velocity kennt keine `plugin.yml`-Permission-Defaults; Vergabe über LuckPerms (Velocity-Modul) oder Proxy-Konfiguration.
+Velocity has no permission defaults like a `plugin.yml`, so give the permissions through LuckPerms on the proxy, or let backend operators have all of them with `permissions.trust-backend-operators` in `admin.yml`.
+
+## Network alerts
+
+Module `network-alerts`. Every `alerts.interval-seconds` of `admin.yml` (`15`, at least 5, the first check 30 seconds after the start) the proxy refreshes the status of every server. Staff with `prismarin.staff.alerts` and the console get the message `alerts.server-down` or `alerts.server-up` when a server goes offline or comes back, and `alerts.low-tps` when a PRISMARIN backend reports fewer TPS than the setting `alerts.low-tps` (`15.0`). These alerts go to the Discord webhook in `alerts.discord-webhook` as well, and so does every new or urgent report, also with this module off (empty means no webhook, only `https://` URLs count).
 
 ## Drivers loaded on demand
 
@@ -77,75 +113,82 @@ Velocity ships its own Netty, so the Redis files are relocated once with `jar-re
 
 Files land in `plugins/prismarin-core/libraries/`. A file whose checksum does not match is never loaded. Files that are already there with the right checksum are used without any download, so a proxy without internet works after copying the jars into that folder by hand. The source is Maven Central, `-Dprismarin.libraryRepository=<url>` or the environment variable `PRISMARIN_LIBRARY_REPOSITORY` point to a mirror. Loading goes through `PluginManager#addToClasspath`, so the drivers stay inside PRISMARIN's class loader. Paper servers do the same through `libraries:` in `plugin.yml`.
 
-## Konfiguration
+## Configuration
 
-- `config.yml` (Seed aus dem Jar): dieselben `CoreConfig`-Keys wie Paper, Default `server-id: proxy`, `storage.mode: LOCAL`, Redis aus. Der Storage-Teil wird auf dem Proxy nicht genutzt, nur `server-id`, `redis.*` und `locale.default`.
-- `proxy.yml` (`ProxyConfigCodec`):
+- `config.yml` (copied from the jar on the first start): the same `CoreConfig` keys as on Paper, by default `server-id: proxy`, `storage.mode: LOCAL` and Redis off, plus `modules.<name>` for every proxy module (all on by default, a module that is off registers none of its commands and listeners). The storage settings apply to the proxy too and should point to the same storage as the backends.
+- `proxy.yml` (`ProxyConfigCodec`), rewritten by `/maintenance on|off`, so notes of your own in it get lost:
 
-| Key | Default | Bedeutung |
+| Key | Default | Meaning |
 | --- | --- | --- |
-| `motd.line1` | Brand-Gradient `PRISMARIN` | MOTD Zeile 1 (MiniMessage) |
-| `motd.line2` | `Lobby · Creative · Minigame — 1.8 bis 1.21` | MOTD Zeile 2 |
-| `maintenance.enabled` | `false` | Wartungsmodus |
-| `maintenance.motd.line1/line2` | Brand + Wartungstext | MOTD im Wartungsmodus |
-| `maintenance.version-name` | `Wartung` | Angezeigter Versionsname (Protokoll -1) |
-| `max-players` | `200` | Angezeigtes Spielerlimit im Ping |
-| `lobby-server` | `lobby` | Ziel für `/hub` und Kick-Redirects |
+| `motd.line1` | `%brand%` | first MOTD line (MiniMessage) |
+| `motd.line2` | `<gray>Lobby, Spiele und mehr</gray>` | second MOTD line |
+| `maintenance.enabled` | `false` | network maintenance |
+| `maintenance.motd.line1`, `.line2` | brand and a maintenance text | MOTD during maintenance |
+| `maintenance.version-name` | `Wartung` | version name in the server list during maintenance (protocol -1) |
+| `max-players` | `200` | player limit shown in the server list |
+| `lobby-server` | `lobby` | target of `/hub` and of kick redirects when no lobby of the group `lobby` is free |
 
-- `locale/messages_de.yml` / `locale/messages_en.yml`: 24 Keys, identische Struktur; werden beim Start ins Datenverzeichnis geseedet.
+- `servers.yml` (optional, the proxy does not create it): display names, groups and properties of the servers Velocity knows, in the same format as on the backends. A server without an entry is in the group `default`, the `lobby-server` in `lobby`.
+- `messages_de.yml` and `messages_en.yml`: the same keys in both, copied into the data folder on start.
+- `admin.yml`, `punishments.yml`, `chat-filter.yml`, `alts.yml`, `social.yml`, `queue.yml`, `votes.yml` and `joinme.yml` are created with comments when their module starts for the first time; the sections below describe them.
 
 ## Tests
 
-- `ProxyConfigCodecTest` (3): Defaults, Roundtrip load/save, Teil-Konfiguration.
-- `ProxyConfigStoreTest` (2): Snapshot-Semantik, Maintenance-Toggle mit Persistenz.
-- `ProxyMessagesTest` (4): Locale-Auflösung (effective locale, Fallback, Konsole), Rendering.
-- `MotdBuilderTest` (3): Normal-/Wartungs-MOTD, Zeilenaufbau.
+The tests use JUnit 5 and Mockito and live in `core-velocity/src/test/java`, in the same packages as the code. They cover the pure rules and the YAML settings of every feature (defaults, every option, broken files), the texts of both language files (the same keys and placeholders in German and English) and the commands and listeners with mocked Velocity types. The sections below name the test classes of their feature, the others are listed here.
 
-## Erweiterungspunkte
+- `ProxyConfigCodecTest` (3): defaults, round trip of load and save, a partial file.
+- `ProxyConfigStoreTest` (2): snapshot semantics, the maintenance switch with saving.
+- `ProxyMessagesTest` (5): language resolution (the language chosen on the backend, the client language, the fallback for unknown languages and the console), sending rendered texts.
+- `MotdBuilderTest` (3): normal and maintenance MOTD, how the lines are built.
+- Punishments, reports and staff tools (`admin`): `PunishmentSettingsTest`, `PunishmentTemplateTest`, `ProxyPunishmentTemplatesTest`, `PunishmentArgumentsTest`, `PunishmentRulesTest`, `PunishmentListsTest`, `PunishmentMessagesTest`, `EscalationTest`, `DurationTextTest`, `AddressKeysTest`, `ReportReasonTest`, `ReportRegistryTest`, `ReportActionsTest`, `ReportBoardTest`, `ReportMessagesTest`, `AdminSettingsTest`, `ChatHistoryTest`, `LoreWrapTest`, `TextColorsTest`, `OperatorRegistryTest`, `VanishRegistryTest`.
+- Friends, parties and clans (`social`): `FriendRulesTest`, `NameRulesTest`, `PartyManagerTest`, `PartyOptionTest`, `PartyRolesTest`, `FollowPlanTest`, `PageTest`, `SocialProfileTest`, `SocialRequestTest`, `SocialSettingTest`, `SocialSettingsTest`, `SocialMessagesTest`.
+- More: `LobbyBalancerTest`, `RuntimeLibrariesTest`, `BuildConstantsTest`.
 
-- Neue Proxy-Commands/-Listener werden in `onProxyInitialize` registriert und bekommen `ProxyConfigStore`/`ProxyMessages` per Konstruktor.
-- `ProxyConfig` wächst als Record plus `ProxyConfigCodec`-Key — `withX`-Kopiermethoden für weitere Laufzeit-Schalter ergänzen.
-- Der bereits verdrahtete `MessageBus` ist der Ankerpunkt für Phase 1 (Cross-Server-Chat, Party-Moves, JoinMe): Proxy publiziert/abonniert dieselben Channels wie die Paper-Server.
+## Extension points
 
-## Strafen
+- New commands and listeners are registered in `onProxyInitialize` or in the `register` method of a module (`SocialModule`, `QueueModule`, `VoteModule`, `JoinMeModule`) and get what they need, usually the `AdminContext`, through their constructor.
+- A new module switch is a name in `ProxyModules.ALL`, then `modules.<name>` appears in `config.yml` on the next start.
+- `proxy.yml` grows by a field in the `ProxyConfig` record and a key in `ProxyConfigCodec`; a switch that changes at runtime gets a copy method like `withMaintenance`.
 
-`PunishmentFlow` bündelt alles: Ziel auflösen (echter Name, Nick über `NickDirectory`, Offline-Profil), Vorlage und Eskalation, Speichern über `PunishmentService`, Durchsetzen (Trennen, Mute an den Spielserver, Hinweis), Audit-Log, Team-Meldung mit Klick auf `/check` und die optionale öffentliche Meldung. Jede Strafe geht über `PunishmentService.punish`, das `PunishmentIssuedEvent` veröffentlicht; darüber schließt `ReportFlow` offene Reports. Alles läuft im Proxy, Redis ist nicht nötig.
+## Punishments
 
-| Befehl | Wirkung | Recht |
+`PunishmentFlow` does everything: it finds the target (real name, nick through `NickDirectory`, offline profile), applies a template and its escalation, stores the punishment through `PunishmentService`, enforces it (disconnect, mute sent to the game server, notice), writes the audit log, tells the staff with a click on `/check` and sends the optional public message. Every punishment goes through `PunishmentService.punish`, which publishes `PunishmentIssuedEvent`; `ReportFlow` closes open reports through that event. All of it runs on the proxy, Redis is not needed.
+
+| Command | Effect | Permission |
 | --- | --- | --- |
-| `/ban <spieler> <grund\|vorlage>` | dauerhaft; `/ban <spieler> 7d <grund>` bleibt als Tempban möglich | `prismarin.staff.ban` |
-| `/tempban <spieler> <dauer> <grund>` | befristet | `prismarin.staff.tempban` oder `.ban` |
-| `/ipban <spieler> [dauer] <grund>` | sperrt die Verbindung eines Online-Spielers, nur mit `ip-bans.enabled` | `prismarin.staff.ipban` |
-| `/mute`, `/tempmute` | wie `/ban` und `/tempban` | `prismarin.staff.mute`, `prismarin.staff.tempmute` |
-| `/kick <spieler> [grund\|vorlage]` | nur online und sichtbar | `prismarin.staff.kick` |
-| `/warn <spieler> <grund\|vorlage>` | Verwarnung | `prismarin.staff.warn` |
-| `/punish <spieler> [vorlage] [notiz]` | ohne Vorlage Menü auf dem Spielserver, sonst nächste Stufe | `prismarin.staff.punish` |
-| `/unban`, `/unmute <spieler> [grund]` | hebt auf, der Grund landet in der Akte | `prismarin.staff.unban` oder `.ban`, `prismarin.staff.unmute` oder `.mute` |
-| `/history <spieler> [seite]` | Akte mit Status (aktiv, abgelaufen, aufgehoben, ersetzt) | `prismarin.staff.history` |
-| `/check <spieler>` | aktive Strafen, Zähler, Verstöße pro Vorlage mit nächster Stufe, offene Reports | `prismarin.staff.check` oder `.history` |
+| `/ban <player> <reason\|template>` | permanent; `/ban <player> 7d <reason>` still works as a temporary ban | `prismarin.staff.ban` |
+| `/tempban <player> <duration> <reason>` | temporary | `prismarin.staff.tempban` or `.ban` |
+| `/ipban <player> [duration] <reason>` (`/banip`) | bans the connection of an online player, only with `ip-bans.enabled` | `prismarin.staff.ipban` |
+| `/mute`, `/tempmute` | like `/ban` and `/tempban` | `prismarin.staff.mute`, `prismarin.staff.tempmute` |
+| `/kick <player> [reason\|template]` | only online and visible players | `prismarin.staff.kick` |
+| `/warn <player> <reason\|template>` | a warning | `prismarin.staff.warn` |
+| `/punish <player> [template] [note]` | without a template a menu on the game server (a clickable list in chat elsewhere), otherwise the next step | `prismarin.staff.punish` |
+| `/unban`, `/unmute <player> [reason]` | lifts it, the reason goes into the record | `prismarin.staff.unban` or `.ban`, `prismarin.staff.unmute` or `.mute` |
+| `/history <player> [page]` | the record with the state of every entry (active, expired, lifted, replaced) | `prismarin.staff.history` |
+| `/check <player>` | active punishments, counts, offences per template with the next step, open reports | `prismarin.staff.check` or `.history` |
 
-Ein Grund, der mit einer Vorlagen-ID beginnt, wendet die Vorlage an; der Rest wird zur Notiz. Wer nur `prismarin.staff.punish` hat, kann ausschließlich Vorlagen nutzen. Weitere Rechte: `prismarin.punish.exempt` (von Spielern nicht bestrafbar), `prismarin.punish.ipban.bypass` (Login trotz IP-Ban der eigenen Adresse), pro Vorlage optional ein eigenes Recht. Eine kürzere Strafe ersetzt keine längere derselben Art, dafür zuerst aufheben.
+A reason that starts with a template id applies the template, the rest becomes the note. Staff who only have `prismarin.staff.punish` can only use templates. More permissions: `prismarin.punish.exempt` (players cannot punish this player, checked while he is online), `prismarin.punish.ipban.bypass` (joins although his address is IP banned) and an optional permission per template. A shorter punishment does not replace a longer one of the same kind, lift the longer one first.
 
-`punishments.yml` (Kommentare über `YamlComments`):
+`punishments.yml` (comments written through `YamlComments`):
 
-| Key | Default | Bedeutung |
+| Key | Default | Meaning |
 | --- | --- | --- |
-| `appeal-url` | leer | `%appeal%`, `%appeal_line%` erscheint nur, wenn gesetzt |
-| `time-zone` | leer (Zeitzone des Rechners) | für `%expires%` und `%date%` |
-| `show-actor-to-player` | `false` | `%actor%` in Bildschirmen zeigt sonst „Team“, ebenso bei genickten oder unsichtbaren Teammitgliedern |
-| `ip-bans.enabled` | `true` | registriert `/ipban` und prüft Adressen beim Login; Adressen nur als gesalzener SHA-256 (IPv6 als /64) |
-| `escalation.count-lifted` | `false` | aufgehobene Strafen zählen nicht als Verstoß |
-| `public-broadcast.enabled` | `false` | Meldung an alle ohne `prismarin.staff`, mit Nick, nie bei Unsichtbaren |
+| `appeal-url` | empty | `%appeal%`; `%appeal_line%` only shows when it is set |
+| `time-zone` | empty (time zone of the machine) | for `%expires%` and `%date%` |
+| `show-actor-to-player` | `false` | `false` shows the team text instead of the staff name in `%actor%` on screens and notices; with `true` that still happens for staff who are nicked, vanished or offline |
+| `ip-bans.enabled` | `true` | registers `/ipban` and checks addresses on login; addresses are only stored as salted SHA-256 hashes (IPv6 as its /64 network) |
+| `escalation.count-lifted` | `false` | lifted punishments do not count as offences |
+| `public-broadcast.enabled` | `false` | a message to everyone without `prismarin.staff`, with the nick, never for vanished players |
 | `public-broadcast.kinds` | `[ban, tempban, ipban]` | `ban`, `tempban`, `ipban`, `mute`, `tempmute`, `kick`, `warn` |
-| `templates.<id>` | hacking, chat, spam, name, teaming, bugusing, evasion | `name.<sprache>`, `description.<sprache>` (optional, kurze Notiz im Menü), `icon`, `type`, `steps`, `permission`, `forget-after`; Reihenfolge im File = Reihenfolge im Menü, `templates: {}` = keine Vorlage, fehlender Abschnitt = Defaults |
+| `templates.<id>` | hacking, chat, spam, name, teaming, bugusing, evasion | `name.<language>`, `description.<language>` (optional short note in the menu), `icon`, `type`, `steps`, `permission`, `forget-after`; the order in the file is the order in the menu, `templates: {}` means no template, a missing section brings the defaults back |
 
-Schritte: eine Dauer (`30m`, `12h`, `7d`, `1w`, `1y`) oder `permanent` im Typ der Vorlage, oder mit eigenem Typ (`mute 2h`, `ban 7d`, `ban permanent`, `warn`, `kick`). Der letzte Schritt wiederholt sich. Gezählt werden frühere Strafen derselben Vorlage, ersetzte zählen mit, Einträge älter als `forget-after` nicht.
+Steps: a duration (`30m`, `12h`, `7d`, `1w`, `1y`) or `permanent` in the type of the template, or a step with its own type (`mute 2h`, `ban 7d`, `ban permanent`, `warn`, `kick`). The last step repeats. Earlier punishments of the same template count, replaced ones too, entries older than `forget-after` do not.
 
-Texte unter `punishment` in `messages_de.yml`/`messages_en.yml`: `screen.ban|tempban|ipban|kick`, `notice.mute|tempmute|warn|unmuted`, `staff.*`, `public.*`, `check.*`, `history.*`, `menu.*`, `usage.*`, Einheiten unter `time.*`, Datumsformat `date-format`. Platzhalter: `%player%`, `%type%`, `%reason%`, `%duration%`, `%remaining%`, `%expires%`, `%date%`, `%id%`, `%actor%`, `%appeal%`, `%appeal_line%`, `%template%`. Mehrzeilige Bildschirme mit `<newline>`.
+Texts under `punishment` in `messages_de.yml` and `messages_en.yml`: `screen.ban|tempban|ipban|kick`, `notice.mute|tempmute|warn|unmuted`, `staff.*`, `public.*`, `check.*`, `history.*`, `menu.*`, `usage.*`, the units under `time.*` and the date format `date-format`. Placeholders: `%player%`, `%type%`, `%reason%`, `%duration%`, `%remaining%`, `%expires%`, `%date%`, `%id%`, `%actor%`, `%appeal%`, `%appeal_line%`, `%template%`. Screens with several lines use `<newline>`.
 
-Kanal `prismarin:moderation`, neu: Proxy an Spielserver `punish-menu` (`uuid`, `target`, `target-name`, `title`, `head`, `head-lore`, `templates[]` mit `id`, `icon`, `name`, `lore`, alles fertig gerenderte MiniMessage-Texte), Spielserver an Proxy `punish` (`uuid`, `target`, `template`); der Proxy nimmt es nur von einer `ServerConnection` an, wenn der Träger der Absender ist und das Menü für genau dieses Ziel und diese Vorlage in den letzten zwei Minuten geöffnet wurde. `mute` trägt zusätzlich `id` und `appeal`.
+Channel `prismarin:moderation`: the proxy sends `punish-menu` to the game server (`uuid`, `target`, `target-name`, `title`, `head`, `head-lore`, `templates[]` with `id`, `icon`, `name`, `lore`, all rendered MiniMessage texts), the game server answers with `punish` (`uuid`, `target`, `template`). The proxy takes it only from a `ServerConnection` whose player is the `uuid` of the message, and only when the menu for exactly this target and this template was opened in the last two minutes. `mute` also carries `id` and `appeal`.
 
-Gespeicherte Strafen bleiben lesbar: `Punishment` hat die neuen Felder `template`, `note`, `addressHash`, `revokeReason`, `replacedBy`, alte Dokumente ohne sie werden mit leeren Werten gelesen.
+Stored punishments stay readable: old documents without the fields `template`, `note`, `addressHash`, `revokeReason` and `replacedBy` are read with empty values.
 
 ## Friends and parties: roles, settings and API
 
@@ -522,6 +565,19 @@ The queue lives in the proxy's storage, so offline rewards work with every stora
 | `queue.keep-days` | `30` | queued votes older than this are dropped, `0` keeps them |
 
 Rewards use the same format as `daily-rewards.yml` (see [`core-paper.md`](core-paper.md#daily-rewards)); commands run on the console of the backend that hands the reward out, with `%service%` for the vote site. Texts under `vote.*` in the proxy's message files.
+
+### Network calls
+
+| Action | Body | Answer |
+| --- | --- | --- |
+| `vote-sites` | `{}` | `sites` |
+| `vote-cast` | `player` or `name`, `service` | `vote` |
+| `vote-stats` | `player` | `stats` (`VoteStats`) |
+| `vote-pending` | `player` | `votes` |
+| `vote-claim` | `player`, `name`, `limit` (1 to 10) | `votes`, removed from the queue |
+
+Without the module the calls fail with "votes are off on the proxy". Classes: `vote/VoteModule`, `ProxyVoteService`, `VoteSettings`, `VoteCommand`, `VotifierListener`; shared `VoteLedger`, `VoteRules`, `RemoteVotes`. Tests: `VoteSettingsTest`, `ProxyVoteServiceTest`, `VoteMessagesTest`, shared `VoteLedgerTest`, `VoteRulesTest`, `RemoteVotesTest`.
+
 ## Server queue
 
 Module `queue` in `config.yml` (on by default). Instead of an error, a player who wants onto a full server or group waits in a queue on the proxy and is sent as soon as there is room. The proxy is the only place that sees every server, so the queue lives there; backends reach it through the network calls below.

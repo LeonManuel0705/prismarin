@@ -1,16 +1,16 @@
-# Modul `:api`
+# Module `:api`
 
-## Anforderungen
+## Requirements
 
-- Plattformneutrale Verträge für alle Netzwerk-Dienste: kein Paper, kein Velocity, kein Guice, keine Treiber.
-- Externe Abhängigkeiten sind nur Adventure (`adventure-api`, `adventure-text-minimessage`) und Gson (für `TypedCollection`), beide `compileOnly`, weil beide Plattformen sie bündeln.
-- Veröffentlicht als `net.prismarin:prismarin-api` mit Quellen-Jar (`maven-publish`, Publikation `api`, Ziel `GitHubPackages`, JitPack über `jitpack.yml`).
-- Alle I/O-Verträge sind asynchron (`CompletableFuture`); Implementierungen liegen in `:shared`.
-- Diese API ist der Vertrag für fremde Plugins. Sie darf sich nur mit einer neuen Minor-Version brechen, solange die Version unter 1.0 liegt.
+- Platform neutral contracts for every network service: no Paper, no Velocity, no Guice, no drivers.
+- The only external dependencies are Adventure (`adventure-api`, `adventure-text-minimessage`) and Gson (for `TypedCollection`), both `compileOnly` because both platforms ship them.
+- Published as `net.prismarin:prismarin-api` with a sources jar (`maven-publish`, publication `api`, repository `GitHubPackages`) and through JitPack (`jitpack.yml`).
+- Every I/O contract is asynchronous (`CompletableFuture`); the implementations live in `:shared`.
+- This API is the contract for other plugins. Since 1.0 it does not break any more: new versions only add, released classes, methods and signatures stay.
 
-Die englische Übersicht aller Dienste mit Beispielen und Koordinaten steht in [`docs/api.md`](../api.md).
+The overview of every service with examples and coordinates is in [`docs/api.md`](../api.md).
 
-## Einstieg für fremde Plugins
+## Getting started for other plugins
 
 ```java
 Prismarin prismarin = PrismarinProvider.get();
@@ -19,40 +19,46 @@ prismarin.economy().deposit(player.getUniqueId(), coins, 50);
 prismarin.events().subscribe(BalanceChangedEvent.class, event -> log(event.newBalance()));
 ```
 
-Auf Paper liegt die Instanz zusätzlich im ServicesManager (`Bukkit.getServicesManager().load(Prismarin.class)`). Das Plugin braucht `depend: [PrismarinCore]` in der `plugin.yml`, auf Velocity eine Abhängigkeit auf `prismarin-core`.
+On Paper the instance is also in the ServicesManager (`Bukkit.getServicesManager().load(Prismarin.class)`). The plugin needs `depend: [PrismarinCore]` in its `plugin.yml`, on Velocity a dependency on `prismarin-core`.
 
-## Klassenstruktur
+## Class structure
 
 ```
 net.prismarin.api
-├── Prismarin                serverId, branding, profiles, economy, locale, messageBus, servers, serverStatus, events,
-│                            enabledSystems(), systemEnabled(name)
-│                            players, friends, parties, reports, punishmentTemplates, nicks, storage, audit,
-│                            maintenance, notifications, levels, vanish, staffMode, chatFilter, alts,
-│                            stats, dailyRewards, votes, queue
-│                            (Standardmethoden über die Halter unten)
+├── Prismarin                serverId, branding, profiles, economy, locale, messageBus, servers, serverStatus,
+│                            gameState, connector, punishments, events, enabledSystems(), systemEnabled(name)
+│                            players, friends, parties, clans, reports, punishmentTemplates, nicks, storage, audit,
+│                            maintenance, notifications, reloads, updates, levels, vanish, staffMode, chatFilter,
+│                            alts, stats, dailyRewards, votes, queue, joinMe, skinFaces, cosmetics
+│                            (default methods over the holders below)
 ├── PrismarinSystems         ECONOMY, LEVELS, NETWORK_STATUS
-├── PrismarinProvider        get(), isAvailable(); register/unregister nur durch die Core-Plugins
+├── PrismarinProvider        get(), isAvailable(); register/unregister only by the core plugins
 ├── admin
-│   ├── AdminApi             Halter für AuditService, MaintenanceService, NotificationService
+│   ├── AdminApi             holder of AuditService, MaintenanceService, NotificationService
 │   ├── AuditService         record(actor, action, target, details), latest([target,] limit)
-│   ├── AuditEntry           Record, check(...) mit Grenzen, limit(n) höchstens 100
-│   ├── MaintenanceService   state(), setNetwork, setServer, setGroup (liefern, ob sich etwas geändert hat)
-│   ├── MaintenanceState     network, servers, groups, of(network, ziele), blocks(server, gruppe), targets()
+│   ├── AuditEntry           record, check(...) with limits, limit(n) at most 100
+│   ├── MaintenanceService   state(), setNetwork, setServer, setGroup (answer whether something changed)
+│   ├── MaintenanceState     network, servers, groups, of(network, targets), blocks(server, group), targets()
 │   ├── NotificationService  notifyStaff(StaffAlert), staffChat(StaffChat), broadcast(Broadcast) -> Delivery
-│   ├── NoticeText           Texte je Sprache (*, Tag, Sprache, en) und Platzhalter als Rohtext
+│   ├── NoticeText           texts per language (tag, language, *, en) and placeholders as plain text
 │   ├── StaffAlert, StaffChat, Broadcast, Delivery
-│   └── MaintenanceChangedEvent, StaffAlertEvent
+│   ├── MaintenanceChangedEvent, StaffAlertEvent
+│   ├── PlatformApi          holder of ReloadService and UpdateService
+│   ├── ReloadService        register(name, Reloadable) -> Subscription, parts(), reloadAll() -> ReloadResult
+│   ├── UpdateService        currentVersion(), available(), check() -> UpdateInfo
+│   └── PrismarinReloadedEvent, UpdateAvailableEvent
 ├── brand
-│   └── Branding             Record (name, primaryColor, accentColor, prefix), DEFAULT, gradient(), title()
+│   └── Branding             Record (name, primaryColor, accentColor, prefix, successPrefix, errorPrefix), DEFAULT,
+│                            gradient(), title()
 ├── economy
-│   ├── Currency             Record (id), COINS und GEMS als Standard, of(id), messageKey()
+│   ├── Currency             Record (id), COINS and GEMS by default, of(id), messageKey()
 │   ├── EconomyResult        Record (success, newBalance, failureReason), UNKNOWN_CURRENCY, SYSTEM_DISABLED
-│   ├── EconomyService       enabled(), currencies(), primaryCurrency(), currency(id), balance/deposit/withdraw/set atomar
-│   └── BalanceChangedEvent  nach jeder erfolgreichen Transaktion (DEPOSIT, WITHDRAW, SET)
+│   ├── EconomyService       enabled(), currencies(), primaryCurrency(), currency(id), atomic balance/deposit/withdraw/set
+│   └── BalanceChangedEvent  after every successful transaction (DEPOSIT, WITHDRAW, SET)
 ├── event
 │   ├── EventBus             subscribe(type, handler) -> Subscription, publish(event)
-│   ├── PrismarinEvent       Marker
+│   ├── PrismarinEvent       marker
+│   ├── Cancellable          isCancelled(), setCancelled(cancelled) for cancellable events
 │   └── Subscription         unsubscribe()
 ├── level
 │   ├── LevelService         progress, find, addXp, setLevel, addLevels, requirement; REASON_PLUGIN, REASON_COMMAND
@@ -64,8 +70,8 @@ net.prismarin.api
 ├── locale
 │   └── LocaleService        render(key, locale, resolvers), raw(key, locale), format(text, resolvers)
 ├── messaging
-│   ├── MessageBus           publish/subscribe/close/serverId, JSON-Payloads
-│   └── NetworkMessage       Record-Envelope
+│   ├── MessageBus           publish/subscribe/close/serverId, JSON payloads
+│   └── NetworkMessage       record envelope
 ├── moderation
 │   ├── ModerationApi        holders behind reports(), punishmentTemplates(), chatFilter(), alts()
 │   ├── ChatFilterService    check(text), filter(ChatMessage), rules(), registerRule, unregisterRule
@@ -81,15 +87,16 @@ net.prismarin.api
 │   ├── BannedAltJoinEvent   proxy, an account sharing an address with a banned one joined
 │   └── Punishment, Report and template types (see core-velocity.md)
 ├── nick
-│   ├── NickService          isNicked, shownNick, realName, nick, nickRandom, unnick, autoNick, Runden-Marker
-│   ├── NickApi              Halter hinter Prismarin.nicks()
-│   ├── NickResult           Status und Name
+│   ├── NickService          isNicked, shownNick, realName, nick, nickRandom, unnick, autoNick, round markers
+│   ├── NickApi              holder behind Prismarin.nicks()
+│   ├── NickResult           status and name
 │   └── NickChangedEvent
 ├── player
 │   ├── PlayerService        players(): online, find, findAll, findByRealName, locale, displayName, rank, canSee,
 │   │                        resolve, resolveOnline, suggestions, attributes, party/friend links
 │   ├── NetworkPlayer        snapshot: real name, nick, locale, server, world, online, vanished, rank, realRank, level
 │   ├── RankDisplay          label, prefix, suffix, nameColor, chatColor, weight, NONE
+│   ├── RankSource, RankSources  rank sources of other plugins with a priority, behind players().ranks()
 │   ├── ViewerRules          pure nick and vanish rules for names, ranks, resolution and suggestions
 │   ├── PlayerAttribute      extension point for per player data of other plugins
 │   ├── PlayerAttributes     registry: register -> Subscription, value(s), profileLine(s)
@@ -97,11 +104,11 @@ net.prismarin.api
 │   ├── ServerChangedEvent   player switched or joined a server
 │   └── LocaleChangedEvent   chosen language changed
 ├── profile
-│   ├── PlayerProfile        uuid, name, firstJoin, lastSeen, locale, balances je Currency, level, xp, settings,
+│   ├── PlayerProfile        uuid, name, firstJoin, lastSeen, locale, balances per Currency, level, xp, settings,
 │   │                        progress(), addXp(amount, reason), setLevel(level, reason), setProgress(...)
-│   ├── ProfileService       load/getCached/save/unload/modify
-│   ├── ProfileLoadedEvent   nach dem Laden (created = Erstjoin)
-│   └── ProfileUnloadedEvent nach Speichern und Entladen
+│   ├── ProfileService       load/getCached/find/lookup/save/unload/modify
+│   ├── ProfileLoadedEvent   after loading (created = first join)
+│   └── ProfileUnloadedEvent after saving and unloading
 ├── queue
 │   ├── QueueService         join, leave, positions, position, size, queues, queue, pause, resume, clear, sendNext,
 │   │                        joinable(server, joinable), closedServers
@@ -110,32 +117,46 @@ net.prismarin.api
 │   ├── QueueStatus          SENT, QUEUED, ALREADY_QUEUED, ALREADY_THERE, NOT_LEADER, UNKNOWN_TARGET, NO_SERVER,
 │   │                        OFFLINE, CANCELLED, DISABLED, FAILED
 │   ├── QueuePosition        Record (target, owner, party, position, size, players, priority, paused, joinedAt, online)
-│   ├── QueueInfo, QueueEntry  Übersicht einer Warteschlange und ein Eintrag darin
+│   ├── QueueInfo, QueueEntry  overview of a queue and one entry in it
 │   ├── QueueJoinedEvent, QueueLeftEvent (Reason), QueueSentEvent, QueuePausedEvent
-│   ├── QueueJoinEvent, QueueSendEvent  abbrechbar, nur auf dem Proxy
+│   ├── QueueJoinEvent, QueueSendEvent  cancellable, proxy only
 │   └── QueueApi             holder behind Prismarin.queue(), BYPASS_PERMISSION
 ├── server
 │   ├── NetworkServer        Record (name, displayName, host, port, group, properties), GROUP_LOBBY, GROUP_DEFAULT
-│   ├── ServerDirectory      servers(), byName(name), byGroup(group)
+│   ├── ServerGroup          Record (name, displayName, properties)
+│   ├── ServerDirectory      servers(), byName(name), byGroup(group), groups(), group(name)
 │   ├── ServerStatus         online, players, maxPlayers, latencyMillis, version, prismarin, tps, mspt, RAM, uptime
-│   └── ServerStatusService  statuses(), status(name), refresh()
+│   ├── ServerStatusService  statuses(), status(name), refresh()
+│   ├── GameState, GameStateService  game state of this server, state(state[, text]), reset()
+│   └── NetworkConnector     connect(player, server), pick(group), connectToGroup(player, group)
 ├── reward
-│   ├── RewardApi            Halter für DailyRewardService und VoteService, handlers()
-│   ├── Reward               Record (currencies, xp, levels, commands, messages, custom), EMPTY, plus(), Fabriken
+│   ├── RewardApi            holder of DailyRewardService and VoteService, handlers()
+│   ├── Reward               Record (currencies, xp, levels, commands, messages, custom), EMPTY, plus(), factories
 │   ├── RewardContext        Record (source daily/vote, player, name, streak, detail)
-│   ├── RewardHandler, RewardHandlers  eigene Belohnungen per id, global()
+│   ├── RewardHandler, RewardHandlers  own rewards by id, global()
 │   ├── DailyRewardService   status, cached, claim, reward(streak), cycle
 │   ├── DailyStatus, DailyClaim (Result CLAIMED/ALREADY_CLAIMED)
 │   ├── DailyRewardClaimedEvent, DailyStreakBrokenEvent
 │   ├── VoteService          sites, vote(name|uuid, service), stats, pending, claim
 │   ├── Vote, VoteSite, VoteStats
 │   └── VoteReceivedEvent, VoteRewardGivenEvent
+├── social
+│   ├── SocialApi            holder behind Prismarin.friends(), parties() and clans()
+│   ├── FriendService        areFriends, friends, friendIds, sendRequest, remove; FriendInfo
+│   ├── PartyService         partyOf, party, lookup, together, roleOf, invite, join, leave, kick, promote, demote,
+│   │                        transfer, disband, warp, changeSettings
+│   ├── Party, PartyMember, PartyRole, PartySettings, PartyAccess, PartyAction, PartyRules
+│   ├── ClanService          lookups, actions as a player and management without role checks (see docs/api.md)
+│   ├── Clan, ClanMember, ClanRole, ClanRights, ClanRules, ClanAction, ClanAccess, ClanPage, ClanResult, ClanData
+│   ├── SocialResult         result of every action, success(), id(), byId(id)
+│   ├── friend, party and clan events after the change
+│   └── ClanCreateEvent, ClanJoinEvent, ClanDisbandEvent, ClanChatEvent  cancellable, on the proxy
 ├── staff
 │   ├── StaffModeService     active, enter, leave, toggle, nickIncluded, vanishIncluded
 │   ├── StaffModeChangedEvent
 │   └── StaffModeApi         holder behind Prismarin.staffMode()
 ├── stats
-│   ├── StatsApi             Halter hinter Prismarin.stats()
+│   ├── StatsApi             holder behind Prismarin.stats()
 │   ├── StatsService         increment, set, record, stats, cached, top, cachedTop, rank, cachedRank, periods,
 │   │                        periodId, definition(s), define, format, game(id), games(), defineGame,
 │   │                        registerSource, source(game)
@@ -148,24 +169,24 @@ net.prismarin.api
 │   └── StatChangedEvent, StatRecordEvent
 ├── storage
 │   ├── DataStorage          namespace(name) -> DataNamespace
-│   ├── DataNamespace        collection(name) roh, collection(name, Typ[, Gson]) typisiert
-│   ├── DataCollection       save, find, delete, list, findBy, ids, exists (alles asynchron)
-│   ├── TypedCollection      Gson-Abbildung auf einer DataCollection
-│   ├── StorageNames         Regeln für Namensräume, Collections und IDs
-│   └── StorageApi           Halter hinter Prismarin.storage()
+│   ├── DataNamespace        collection(name) raw, collection(name, type[, Gson]) typed
+│   ├── DataCollection       save, find, delete, list, findBy, ids, exists (all asynchronous)
+│   ├── TypedCollection      Gson mapping on top of a DataCollection
+│   ├── StorageNames         rules for namespaces, collections and ids
+│   └── StorageApi           holder behind Prismarin.storage()
 └── vanish
     ├── VanishService        vanished, vanishedPlayers, level, canSee, vanish, reveal, toggle
     ├── VanishChangedEvent   Record (player, vanished, level, cause COMMAND/STAFF_MODE/JOIN/PLUGIN)
     └── VanishApi            holder behind Prismarin.vanish()
 ```
 
-## Abgeschaltete Systeme
+## Switched off systems
 
-Ist `economy` aus, liefert `economy()` eine Attrappe: `enabled()` ist `false`, `currencies()` leer, `primaryCurrency()` wirft `IllegalStateException`, Buchungen scheitern mit `SYSTEM_DISABLED`. Plugins prüfen vorher `systemEnabled(PrismarinSystems.ECONOMY)`.
+When `economy` is off, `economy()` returns a stand-in: `enabled()` is `false`, `currencies()` is empty, `primaryCurrency()` throws `IllegalStateException` and every transaction fails with `SYSTEM_DISABLED`. Plugins check `systemEnabled(PrismarinSystems.ECONOMY)` first.
 
 ## Events
 
-Laufen synchron auf dem Thread, der sie auslöst; für Profile und Economy ist das ein I/O-Thread. Vor Bukkit- oder Velocity-Zugriffen auf den Main-Thread wechseln. Ein Handler, der wirft, hält die anderen nicht auf. Events gelten nur für den Server, auf dem die Änderung passiert ist.
+Events run synchronously on the thread that fires them; for profiles and the economy that is an I/O thread. Switch to the main thread before touching Bukkit or Velocity. A handler that throws does not stop the others. Events belong to the server where the change happened; PRISMARIN relays some proxy events (reports, clans, parties, the queue, votes, JoinMe) to the game servers, see the table under Events in [`docs/api.md`](../api.md#events-3).
 
 ## Levels and XP
 
@@ -225,12 +246,11 @@ Both are platform neutral interfaces with the Paper implementation of `Prismarin
 
 ## Tests
 
-`StatModelTest`, `StatGameTest` (fallback names, game metadata, guessed formats, lambda sources), `PlayerProfileTest`, `CurrencyTest`, `BrandingTest`, `ViewerRulesTest`, `NetworkPlayerTest`, `PlayerAttributesTest`, `PlayerProfileProgressTest` (progress listener rules), `LevelProgressTest`, `VanishApiTest` (holders, toggle defaults, event level), `StorageNamesTest`, `TypedCollectionTest`, `NoticeTextTest`, `AdminModelTest`, `QueueTargetTest` (targets, ids, results).
+`StatModelTest`, `StatGameTest` (fallback names, game metadata, guessed formats, lambda sources), `PlayerProfileTest`, `CurrencyTest`, `BrandingTest`, `ViewerRulesTest`, `NetworkPlayerTest`, `PlayerAttributesTest`, `PlayerProfileProgressTest` (progress listener rules), `LevelProgressTest`, `VanishApiTest` (holders, toggle defaults, event level), `StorageNamesTest`, `TypedCollectionTest`, `NoticeTextTest`, `AdminModelTest`, `QueueTargetTest` (targets, ids, results), `ChatFilterModelTest`, `PunishmentTest`, `ReportModelTest`, `RewardModelTest`, `RankSourcesTest`, `ClanRulesTest`, `PartyRulesTest`.
 
 ## JoinMe and skin faces
 
 `net.prismarin.api.joinme`: `JoinMeService` (behind `Prismarin.joinMe()`, holder `JoinMeApi`), `JoinMe`, `JoinMeSpot`, `JoinMeAudience`, `JoinMeRequest`, `JoinMeResult`, `JoinMeHandler`, `JoinMeScope` (`server`, `groups`, `worlds`, `when`), `JoinMeArrival`, `JoinMeOutcome` and the events `JoinMeCreateEvent`, `JoinMeCreatedEvent`, `JoinMeJoinEvent`, `JoinMeArrivedEvent`, `JoinMeExpiredEvent`, `JoinMePreviewEvent` (placeholders and face rows of a `/joinme preview`, never cancellable). `JoinMeService.preview(uuid)` and `preview(JoinMeRequest)` send the broadcast only to the creator. `net.prismarin.api.skin`: `SkinFaces` (behind `Prismarin.skinFaces()`, holder `SkinFaceApi`) and `ChatFace`. Usage in [`docs/api.md`](../api.md#joinme). Tests: `JoinMeModelTest`, `ChatFaceTest`.
-
 
 ## Cosmetics
 

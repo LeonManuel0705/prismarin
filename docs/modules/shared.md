@@ -1,193 +1,244 @@
-# Modul `:shared`
+# Module `:shared`
 
-## Anforderungen
+## Requirements
 
-- Implementiert alle `:api`-Verträge ohne Plattform-Kopplung: läuft identisch unter Paper und Velocity.
-- Vier Storage-Modi hinter denselben Interfaces (`ProfileRepository`, `DocumentStore`): lokale JSON-Dateien und SQLite (Standalone), MongoDB und MySQL/MariaDB (Netzwerk).
-- Zwei Message-Bus-Varianten: In-Process (LOCAL) und Redis Pub/Sub (Cross-Server).
-- Locale-Dienst mit Fallback-Kette und Component-Cache; Konfigurationsladen über Configurate.
-- Economy-Transaktionen müssen atomar sein, auch bei parallelem Zugriff.
+- Implements every `:api` contract without platform coupling, so it runs the same on Paper and Velocity.
+- Four storage modes behind the same interfaces (`ProfileRepository`, `DocumentStore`): local JSON files and SQLite (standalone), MongoDB and MySQL/MariaDB (network).
+- Two message bus variants: in process (LOCAL) and Redis pub/sub (cross server).
+- A locale service with a fallback chain and a component cache; configuration loading through Configurate.
+- Economy transactions are atomic, also under parallel access.
 
-## Architektur
+## Architecture
 
-`java-library`-Modul; exportiert `:api`, Configurate, Lettuce, den MongoDB-Treiber, HikariCP, MariaDB Connector/J und sqlite-jdbc als `api`-Abhängigkeiten, Gson und Adventure bleiben `compileOnly` (bündeln beide Plattformen). Fabrikmuster an den Verzweigungspunkten: `MessageBusFactory` wählt anhand `CoreConfig.redisEnabled()`, die Storage-Wahl (`LOCAL`/`MONGO`/`MYSQL`/`SQLITE`) trifft `ProfileStorage.create`. Alle Services sind konstruktorinjizierbar und halten ihren eigenen Virtual-Thread-Executor, sofern keiner übergeben wird.
+`java-library` module; exports `:api`, Configurate, Lettuce, the MongoDB driver, HikariCP, MariaDB Connector/J and sqlite-jdbc as `api` dependencies, Gson and Adventure stay `compileOnly` (both platforms ship them). Factories at the branching points: `MessageBusFactory` decides by `CoreConfig.redisEnabled()`, `ProfileStorage.create` picks the storage (`LOCAL`/`MONGO`/`MYSQL`/`SQLITE`). Every service takes its dependencies through the constructor and gets its executor passed in, on the platforms the virtual thread executor of the core.
 
-## Klassenstruktur
+## Class structure
 
 ```
 net.prismarin.shared
 ├── config
-│   ├── ConfigLoader             lädt config.yml, schreibt Defaults bei Erststart
-│   ├── CoreConfig               Record + Enum StorageMode LOCAL/MONGO/MYSQL/SQLITE
-│   └── SqlSettings              Record für storage.mysql.* und storage.sqlite.file
+│   ├── ConfigLoader             loads config.yml, writes the defaults on first start
+│   ├── CoreConfig               record + enum StorageMode LOCAL/MONGO/MYSQL/SQLITE
+│   ├── SqlSettings              record for storage.mysql.* and storage.sqlite.file
+│   ├── PlatformSettings         metrics.enabled and update-check.* from config.yml
+│   ├── YamlComments             writes comments and a header into YAML files
+│   └── ConfigComments           comments of config.yml that Paper and the proxy share
 ├── economy
-│   └── EconomyServiceImpl       delegiert atomar an ProfileRepository.incrementCurrency
+│   ├── EconomyServiceImpl       delegates atomically to ProfileRepository.incrementCurrency
+│   └── DisabledEconomyService   stand-in while systems.economy is false
+├── event
+│   └── SimpleEventBus           EventBus, handlers run on the publishing thread, failures are logged
+├── level
+│   └── ProfileLevelService      LevelService on top of ProfileService.modify, levels between 0 and MAX_LEVEL
 ├── locale
-│   └── YamlLocaleService        seedet messages_de/en.yml, flacht YAML zu dotted keys,
-│                                Fallback-Kette Sprache -> de -> Key, Component-Cache
+│   ├── YamlLocaleService        seeds messages_de/en.yml, flattens YAML to dotted keys,
+│   │                            fallback chain language -> locale.default -> key, component cache
+│   └── BrandingTags             %brand%, %brand_prefix%, %success_prefix%, %error_prefix%, <brand_primary>,
+│                                <brand_accent> as TagResolver and TextFormatter
 ├── admin
-│   ├── AuditLog                 Collection "audit", record (fire and forget) und store (Future)
-│   └── LocalAuditService        AuditService über AuditLog, prüft Aktion, Akteur und Längen
+│   ├── AuditLog                 collection "audit", record (fire and forget) and store (future)
+│   ├── LocalAuditService        AuditService on top of AuditLog, checks action, actor and lengths
+│   ├── ReportService, Report    collection "reports" on the proxy: filing, bundling, claims, closing, feedback
+│   └── ReloadRegistry           ReloadService, parts one after another, failures per part in the ReloadResult
 ├── messaging
-│   ├── LocalMessageBus          In-Process Pub/Sub (CopyOnWriteArrayList je Channel)
-│   ├── MessageBusFactory        create(CoreConfig) -> Redis oder Local
-│   └── RedisMessageBus          Lettuce Pub/Sub, Gson-Envelope, getrennte Pub/Sub-Connections
-├── network                    Aufrufe Spielserver -> Proxy (siehe unten)
-│   ├── NetworkCalls             Drahtformat network-request/-answer, Aktionen, 30 000-Byte-Grenze, within(...)
-│   ├── ApiJson                  Gson für API-Records (Duration als Millisekunden), Feldleser mit klaren Fehlern
-│   ├── ProxyLink                call(action, body, avoid); orNoRoute(...) als Rückfall
-│   ├── Route                    Träger wählen: anderer Spieler, dann Redis, dann der gemiedene Spieler
-│   ├── PendingCalls             offene Aufrufe pro Route, Zeitlimit, Abbruch beim Verlassen des Trägers
-│   ├── RemoteDispatcher         Proxy-Seite: Aktion -> API-Dienst -> Antwort, NoticeSink mit Herkunftsserver
-│   ├── RemoteAudit, RemoteMaintenance, RemoteNotifications, RemoteReports, RemoteTemplates
-│   │                            Backend-Seite der API-Dienste über einen ProxyLink
-│   ├── ModerationCatalog        Zwischenspeicher für Gründe, Vorlagen, Claim-Zeit; sendet eigene Einträge erneut
-│   ├── NetworkEvents            ReportFiledEvent als network-event an die Spielserver
+│   ├── LocalMessageBus          in process pub/sub (CopyOnWriteArrayList per channel)
+│   ├── MessageBusFactory        create(CoreConfig) -> Redis or local
+│   └── RedisMessageBus          Lettuce pub/sub, Gson envelope, separate pub and sub connections
+├── network                    calls from game servers to the proxy (see below)
+│   ├── NetworkCalls             wire format network-request/-answer, actions, 30 000 byte limit, within(...)
+│   ├── ApiJson                  Gson for API records (Duration as milliseconds), field readers with clear errors
+│   ├── ProxyLink                call(action, body, avoid); orNoRoute(...) as fallback
+│   ├── Route                    picks the carrier: another player, then Redis, then the avoided player
+│   ├── PendingCalls             open calls per route, time limit, cancelled when the carrier leaves
+│   ├── RemoteDispatcher         proxy side: action -> API service -> answer, NoticeSink with the origin server
+│   ├── RemoteAudit, RemoteMaintenance, RemoteNotifications, RemoteReports, RemoteTemplates, RemoteAlts,
+│   │   RemoteVotes              backend side of the API services over a ProxyLink
+│   ├── ClanCalls, QueueCalls, JoinMeCalls  clans, the queue and JoinMe over the same calls
+│   ├── ModerationCatalog        cache of reasons, templates and the claim time; sends own entries again
+│   ├── NetworkEvents            proxy events (reports, votes, queue, clans, JoinMe) as network-event to the
+│   │                            game servers
 │   └── NoRouteException, RemoteCallException
+├── platform
+│   ├── CoreServices             builds storage, event bus, locale, profiles, economy, message bus, punishments,
+│   │                            reports, audit and DataStorage for Paper and the proxy
+│   └── SimplePrismarin          record behind PrismarinProvider
+├── player
+│   ├── PlayerSnapshots          NetworkPlayer from live data, profile and stored presence
+│   └── PlayerWire               player-query, player-answer and player-state between proxy and game servers
 ├── profile
-│   └── ProfileServiceImpl       ConcurrentHashMap-Cache, load/save/unload/modify auf Virtual Threads
+│   ├── ProfileServiceImpl       ConcurrentHashMap cache, load/save/unload/modify on virtual threads
+│   └── PlayerNames              collection "names": lowercase name -> UUID for lookup(name)
+├── queue
+│   └── QueueCodec, QueueEvents  JSON of the queue and its network events (see below)
+├── server
+│   └── YamlServerDirectory      servers.yml with servers, groups and properties
+├── social
+│   ├── ClanCodec, PartyCodec    JSON of clans, parties, rights and the tag format
+│   ├── ClanChanges, PartyChanges  events from comparing two states
+│   ├── ClanEvents               clan events as network-event to the game servers
+│   ├── ClanColors, ClanTagFormat  colour names and the format of the clan tag
+│   └── FriendDocuments          collections "friends" and "presence"
+├── status
+│   ├── NetworkStatusService     ServerStatusService from ping and heartbeat (channel prismarin:heartbeat)
+│   ├── MinecraftPinger, GameStateParser  server list ping and the game state from the MOTD
+│   ├── SelectingConnector, QueueingConnector, ServerSelector, LobbySelector  picking a server and connecting
+│   └── SimpleGameStateService, Heartbeat
+├── text
+│   ├── TextFormatter            MiniMessage with %name% placeholders, & codes and PlaceholderExpander
+│   ├── LegacyColors             & and § codes, &#RRGGBB and &x hex to MiniMessage
+│   ├── PrefixStyle              last colour of a prefix, a prefix without the separator at its end
+│   └── TimeAgo                  time spans for "X ago" and "X left"
+├── update
+│   └── UpdateChecker, Versions  UpdateService over the GitHub releases, version comparison
 └── storage
-    ├── ProfileStorage           wählt Repository + DocumentStore nach storage.mode, schließt Client/Pool
-    ├── ProfileRepository        find / upsert / incrementCurrency(uuid, currency, delta, allowNegative)
-    ├── JsonFileProfileRepository  profiles/<uuid>.json, 64 Lock-Stripes, atomarer Temp-File-Move
-    ├── MongoProfileRepository     Collection "profiles", findOneAndUpdate mit $gte-Filter gegen Negativsaldo
-    ├── SqlProfileRepository       Tabellen prismarin_profiles + prismarin_balances, Zeilensperre pro Spieler
-    ├── DocumentStore            save / find / findAll / entries / findBy(feld, wert) / delete / collections
-    ├── PluginDataStorage        DataStorage der API: Namensräume fremder Plugins auf dem DocumentStore
-    ├── PluginCollections        physischer Name ext_<namensraum>_<collection>, owned(), in(store)
+    ├── ProfileStorage           picks repository + DocumentStore by storage.mode, closes client/pool
+    ├── ProfileRepository        find / ids / save / incrementCurrency(uuid, currency, delta, allowNegative) /
+    │                            setCurrency
+    ├── JsonFileProfileRepository  profiles/<uuid>.json, 64 lock stripes, atomic move of a temp file
+    ├── MongoProfileRepository     collection "profiles", findOneAndUpdate with a $gte filter against negative balances
+    ├── SqlProfileRepository       tables prismarin_profiles + prismarin_balances, row lock per player
+    ├── DocumentStore            save / find / findAll / entries / findBy(field, value) / delete / update / collections
+    ├── PluginDataStorage        the DataStorage of the API: namespaces of other plugins on the DocumentStore
+    ├── PluginCollections        physical name ext_<namespace>_<collection>, owned(), in(store)
     ├── JsonFileDocumentStore      documents/<collection>/<hex(id)>.json
-    ├── MongoDocumentStore         Collection "documents_<collection>", Rohtext in body, Felder als k/v-Paare
-    ├── SqlDocumentStore           Tabelle prismarin_documents, findBy filtert in Java mit LIKE-Vorfilter
-    ├── SqlDatabase                HikariCP-Pool, Dialekt, Transaktionen mit Wiederholung bei Deadlocks
-    └── StorageException           ungeprüfte Hülle um SQLException
+    ├── MongoDocumentStore         collection "documents_<collection>", raw text in body, fields as k/v pairs
+    ├── SqlDocumentStore           table prismarin_documents, findBy filters in Java after a LIKE prefilter
+    ├── SqlDatabase                HikariCP pool, dialect, transactions that are retried on deadlocks
+    ├── StorageMigration         copies profiles, balances, the core collections and the ext_ collections into
+    │                            another store
+    └── StorageException           unchecked wrapper around SQLException
 ```
 
 ## Storage
 
-| `storage.mode` | Profile | Dokumente | Geteilt zwischen Servern |
+| `storage.mode` | Profiles | Documents | Shared between servers |
 | --- | --- | --- | --- |
-| `LOCAL` | `JsonFileProfileRepository` | `JsonFileDocumentStore` | nein |
-| `SQLITE` | `SqlProfileRepository` | `SqlDocumentStore` | nein, eine Datei pro Server |
-| `MONGO` | `MongoProfileRepository` | `MongoDocumentStore` | ja |
-| `MYSQL` (Alias `MARIADB`) | `SqlProfileRepository` | `SqlDocumentStore` | ja |
+| `LOCAL` | `JsonFileProfileRepository` | `JsonFileDocumentStore` | no |
+| `SQLITE` | `SqlProfileRepository` | `SqlDocumentStore` | no, one file per server |
+| `MONGO` | `MongoProfileRepository` | `MongoDocumentStore` | yes |
+| `MYSQL` (alias `MARIADB`) | `SqlProfileRepository` | `SqlDocumentStore` | yes |
 
-Alle Implementierungen halten dieselbe Semantik. Die SQL-Klassen und alle `DocumentStore`-Varianten laufen gegen die gemeinsamen Vertragstests `ProfileRepositoryContract` und `DocumentStoreContract`, JSON- und Mongo-Profile behalten ihre eigenen Tests mit denselben Fällen:
+All implementations keep the same semantics. The SQL classes and every `DocumentStore` run against the shared contract tests `ProfileRepositoryContract` and `DocumentStoreContract`; JSON and Mongo profiles keep their own tests with the same cases:
 
-- `save` schreibt Salden nur beim ersten Anlegen eines Profils; danach ändern ausschließlich `incrementCurrency` und `setCurrency` Salden.
-- `incrementCurrency` ist in der Datenbank atomar, lehnt bei `allowNegative = false` jeden Unterlauf mit `INSUFFICIENT_FUNDS` und dem aktuellen Saldo ab und sättigt bei Überlauf an `Long.MAX_VALUE` (JSON und SQL auch an `Long.MIN_VALUE`).
-- Ohne Profil liefern `incrementCurrency` und `setCurrency` `PROFILE_NOT_LOADED` und legen nichts an.
-- Collection-Namen folgen `[a-z0-9_-]{1,64}`, Dokument-IDs sind 1 bis 128 Zeichen lang, exakt und groß/klein-sensitiv. `findBy` vergleicht ein Feld der obersten Ebene, dessen primitiver Wert als String gleich dem gesuchten Wert ist; `findAll` und `findBy` sortieren nach den UTF-8-Bytes der ID.
+- `save` writes balances only when a profile is created; after that only `incrementCurrency` and `setCurrency` change balances.
+- `incrementCurrency` is atomic in the database, refuses every underflow with `INSUFFICIENT_FUNDS` and the current balance when `allowNegative = false`, and saturates at `Long.MAX_VALUE` on overflow (JSON and SQL also at `Long.MIN_VALUE`).
+- Without a profile `incrementCurrency` and `setCurrency` answer `PROFILE_NOT_LOADED` and create nothing.
+- Collection names follow `[a-z0-9_-]{1,64}`, document ids have 1 to 128 characters and are exact and case sensitive. `findBy` compares a top level field whose primitive value, read as a string, equals the wanted value; `findAll` and `findBy` sort by the UTF-8 bytes of the id.
 
-`update(collection, id, change)` ist die einzige atomare Änderung eines Dokuments: `change` bekommt den gespeicherten Text oder `null` und liefert den neuen Text oder `null` für „nichts schreiben“; das Ergebnis ist der danach gespeicherte Text. JSON sperrt im Prozess, SQLite läuft mit `BEGIN IMMEDIATE`, MySQL/MariaDB sperren die Zeile mit `SELECT ... FOR UPDATE` und legen mit einem einfachen `INSERT` an (ein Schlüsselkonflikt beim gleichzeitigen Erstanlegen wird wiederholt und sieht dann die neue Zeile), MongoDB ersetzt nur, solange der Text noch der gelesene ist, und versucht es sonst bis zu 16 Mal. `change` kann deshalb mehrfach laufen und darf keine Nebenwirkungen haben; wer das Ergebnis braucht, merkt sich den letzten Aufruf. Statistiken, Tagesbelohnungen und Votes bauen darauf, `DocumentStoreContract` prüft parallele Zähler und genau einen Gewinner bei parallelen Ansprüchen.
+`update(collection, id, change)` is the only atomic change of a document: `change` gets the stored text or `null` and returns the new text, or `null` for "write nothing"; the result is the text stored afterwards. JSON locks within the process, SQLite runs with `BEGIN IMMEDIATE`, MySQL/MariaDB lock the row with `SELECT ... FOR UPDATE` and create it with a plain `INSERT` (a key conflict when two servers create the document at the same moment is retried and then sees the new row), MongoDB replaces only while the text is still the one it read and otherwise tries again, up to 16 times. `change` can therefore run more than once and must not have side effects; whoever needs the result keeps the one from the last call. Stats, daily rewards and votes build on this, and `DocumentStoreContract` checks parallel counters and exactly one winner for parallel claims.
 
-`collections()` nennt jede Collection mit mindestens einem Dokument, sortiert (JSON: Unterordner von `documents/`, SQL: `SELECT DISTINCT collection`, Mongo: Collections mit Präfix `documents_`). `StorageMigration` kopiert neben den festen Core-Collections alle Collections mit Präfix `ext_`, also die Daten fremder Plugins aus `Prismarin.storage()`.
+`collections()` names every collection with at least one document, sorted (JSON: the subfolders of `documents/`, SQL: `SELECT DISTINCT collection`, Mongo: collections with the prefix `documents_`). Besides the fixed core collections `StorageMigration` copies every collection with the prefix `ext_`, which is the data of other plugins from `Prismarin.storage()`.
 
-### Speicher für fremde Plugins
+### Storage for other plugins
 
-`PluginDataStorage` legt jede Collection eines Plugins unter `ext_<namensraum>_<collection>` ab. Namensräume folgen `[a-z0-9][a-z0-9-]{1,23}` ohne Unterstrich, Collections `[a-z0-9][a-z0-9-]{0,31}`, `prismarin` ist reserviert. Weil keine eigene Collection mit `ext_` beginnt und der Namensraum keinen Unterstrich enthalten darf, kann kein Paar zwei Plugins auf denselben Namen abbilden. Alle Zugriffe laufen auf dem Executor des Cores, ungültige Namen und IDs werfen sofort `IllegalArgumentException`.
+`PluginDataStorage` keeps every collection of a plugin under `ext_<namespace>_<collection>`. Namespaces follow `[a-z0-9][a-z0-9-]{1,23}` without an underscore, collections `[a-z0-9][a-z0-9-]{0,31}`, and `prismarin` is reserved. Because no collection of PRISMARIN itself starts with `ext_` and a namespace cannot contain an underscore, no two plugins can end up with the same name. Every access runs on the executor of the core; invalid names and ids throw `IllegalArgumentException` right away.
 
-SQL-Schema (wird beim Start mit `CREATE TABLE IF NOT EXISTS` angelegt):
+SQL schema (created on start with `CREATE TABLE IF NOT EXISTS`):
 
-| Tabelle | Spalten | Schlüssel |
+| Table | Columns | Key |
 | --- | --- | --- |
-| `prismarin_profiles` | `uuid`, `name`, `first_join`, `last_seen` (Epoch-Millis), `locale`, `level`, `xp`, `settings` (JSON-Text) | `uuid` |
+| `prismarin_profiles` | `uuid`, `name`, `first_join`, `last_seen` (epoch millis), `locale`, `level`, `xp`, `settings` (JSON text) | `uuid` |
 | `prismarin_balances` | `uuid`, `currency`, `balance` (BIGINT) | `(uuid, currency)` |
-| `prismarin_documents` | `collection`, `id` (UTF-8-Bytes als VARBINARY/BLOB), `body` (Rohtext) | `(collection, id)` |
+| `prismarin_documents` | `collection`, `id` (UTF-8 bytes as VARBINARY/BLOB), `body` (raw text) | `(collection, id)` |
 
-Dialekte: MySQL/MariaDB nutzt InnoDB mit `utf8mb4`, `READ COMMITTED`, `SELECT ... FOR UPDATE` auf die Profilzeile als Sperre pro Spieler und `INSERT ... ON DUPLICATE KEY UPDATE`. SQLite läuft mit einer einzigen Pool-Verbindung, WAL-Journal, `synchronous=NORMAL` und `BEGIN IMMEDIATE`, Upserts über `ON CONFLICT ... DO UPDATE`. Deadlocks (SQLState `40`) und Schlüsselkonflikte bei gleichzeitigem Erstanlegen (`23`) werden bis zu dreimal wiederholt. `findBy` holt bei Werten aus `[A-Za-z0-9._:-]` per `LIKE` nur passende Kandidaten und filtert dann exakt in Java; andere Werte lesen die ganze Collection.
+Dialects: MySQL/MariaDB use InnoDB with `utf8mb4`, `READ COMMITTED`, `SELECT ... FOR UPDATE` on the profile row as a lock per player and `INSERT ... ON DUPLICATE KEY UPDATE`. SQLite runs with a single pool connection, a WAL journal, `synchronous=NORMAL` and `BEGIN IMMEDIATE`, upserts go through `ON CONFLICT ... DO UPDATE`. Deadlocks (SQLState `40`) and key conflicts when two servers create a row at the same moment (`23`) get up to three attempts. For values made of `[A-Za-z0-9._:-]`, `findBy` fetches only matching candidates with `LIKE` and then filters exactly in Java; other values read the whole collection.
 
-Treiber: MySQL und MariaDB laufen beide über MariaDB Connector/J (`jdbc:mariadb://host:port/database`), der auch MySQL-Server ab 5.7 spricht; ein `jdbc:mysql:`-URL oder `permitMysqlScheme` ist nicht nötig, weil die URL intern gebaut wird. Connector/J 4 prüft TLS standardmäßig (`sslMode=verify-full`). Gegen einen MySQL-Server mit selbstsigniertem Zertifikat `sslMode: trust` unter `storage.mysql.properties` setzen, gegen einen Server ohne TLS `sslMode: disable` (bei MySQL 8 mit `caching_sha2_password` zusätzlich `allowPublicKeyRetrieval: true`). Die Datenbank selbst muss existieren, die Tabellen legt das Plugin an.
+Drivers: MySQL and MariaDB both run through MariaDB Connector/J (`jdbc:mariadb://host:port/database`), which also talks to MySQL servers from 5.7 on; a `jdbc:mysql:` URL or `permitMysqlScheme` is not needed because the URL is built internally. Connector/J 4 checks TLS by default (`sslMode=verify-full`). Against a MySQL server with a self signed certificate set `sslMode: trust` under `storage.mysql.properties`, against a server without TLS `sslMode: disable` (on MySQL 8 with `caching_sha2_password` also `allowPublicKeyRetrieval: true`). The database itself has to exist, the plugin creates the tables.
 
-## Aufrufe vom Spielserver zum Proxy
+## Calls from game servers to the proxy
 
-Die Pakete `network` und `admin` tragen die API-Dienste, die auf dem Proxy leben, auf die Spielserver: Audit-Log, Wartung, Team-Meldungen, Rundrufe, Reports und Strafvorlagen. Ein Spielserver schickt `network-request` (`id`, `action`, `body`) über `prismarin:moderation` mit einem Spieler als Träger oder, wenn niemand online ist und Redis läuft, über den Bus-Kanal `prismarin:network`. Der Proxy antwortet mit `network-answer` (`id`, `ok`, `error` oder `body`) über denselben Träger bzw. über `prismarin:network-answer` mit `to` = Absender.
+The packages `network` and `admin` bring the API services that live on the proxy to the game servers: the audit log, maintenance, staff alerts, broadcasts, reports and punishment templates. A game server sends `network-request` (`id`, `action`, `body`) over `prismarin:moderation` with a player as carrier or, when nobody is online and Redis runs, over the bus channel `prismarin:network`. The proxy answers with `network-answer` (`id`, `ok`, `error` or `body`) through the same carrier, or over `prismarin:network-answer` with `to` set to the sender.
 
-| Aktion | Body | Antwort |
+| Action | Body | Answer |
 | --- | --- | --- |
-| `audit-record`, `audit-latest` | `actor`, `action`, `target`, `details` bzw. `target`, `limit` | `{}` bzw. `entries`, `truncated` |
-| `maintenance-state`, `maintenance-set` | `{}` bzw. `kind` (`network`, `server`, `group`), `name`, `active`, `actor` | `state` bzw. `changed` |
+| `audit-record`, `audit-latest` | `actor`, `action`, `target`, `details`, or `target`, `limit` | `{}`, or `entries`, `truncated` |
+| `maintenance-state`, `maintenance-set` | `{}`, or `kind` (`network`, `server`, `group`), `name`, `active`, `actor` | `state`, or `changed` |
 | `staff-alert`, `staff-chat`, `broadcast` | `alert` (`StaffAlert`), `chat` (`StaffChat`), `broadcast` (`Broadcast`) | `delivery` |
 | `moderation-catalog` | `{}` | `reports`, `templates`, `reasons`, `claim-millis`, `template-list` |
 | `report-file`, `report-open`, `report-find`, `report-claim`, `report-release`, `report-close` | `reporter`, `reporter-name`, `target`, `reason`, `id`, `staff`, `verdict` | `submission`, `reports`, `report` |
-| `reason-register`, `reason-unregister`, `template-register`, `template-unregister` | `reason`, `template` oder `id` | `{}` |
-| `template-preview`, `template-punish` | `target`, `template`, `actor`, `note` | `preview` bzw. `punishment` |
+| `reason-register`, `reason-unregister`, `template-register`, `template-unregister` | `reason`, `template` or `id` | `{}` |
+| `template-preview`, `template-punish` | `target`, `template`, `actor`, `note` | `preview`, or `punishment` |
 | `alts-find` | `player` | `alts` (`AltAccount`s), `truncated` |
-| `vote-sites`, `vote-cast`, `vote-stats`, `vote-pending`, `vote-claim` | `player`, `name`, `service`, `limit` | `sites`, `vote`, `stats`, `votes` (siehe [`core-velocity.md`](core-velocity.md#network-calls)) |
+| `vote-sites`, `vote-cast`, `vote-stats`, `vote-pending`, `vote-claim` | `player`, `name`, `service`, `limit` | `sites`, `vote`, `stats`, `votes` (see [`core-velocity.md`](core-velocity.md#network-calls)) |
 | `queue-join`, `queue-leave`, `queue-positions`, `queue-list`, `queue-manage` | `player`, `target`, `op` (`pause`, `resume`, `clear`, `send`, `joinable`, `closed`), `actor`, `server`, `joinable` | `status`, `server`, `position`, `left`, `positions`, `queues` or `queue`, `changed`, `count`, `player`, `servers` |
-| `joinme-check`, `joinme-create`, `joinme-list`, `joinme-find`, `joinme-join`, `joinme-cancel` | `draft`, `viewer`, `id`, `player`, `creator` | `terms`, `result`, `joinmes`, `joinme`, `cancelled` (siehe [`core-velocity.md`](core-velocity.md#network-calls-and-channel)) |
+| `clan-lookup`, `clan-get`, `clan-find`, `clan-list`, `clan-act`, `clan-manage` | `player`, `clan`, `name`, `page`, `size`, `op`, `actor`, `target`, `tag`, `value` | `clan`, `clans`, `page`, `pages`, `total`, `truncated`, `result` |
+| `joinme-check`, `joinme-create`, `joinme-preview`, `joinme-list`, `joinme-find`, `joinme-join`, `joinme-cancel` | `draft`, `viewer`, `id`, `player`, `creator` | `terms`, `result`, `joinmes`, `joinme`, `cancelled` (see [`core-velocity.md`](core-velocity.md#network-calls-and-channel)) |
 
-Jede Nachricht bleibt unter 30 000 Bytes, Listen werden mit `truncated` gekürzt. Records werden mit `ApiJson` geschrieben und beim Lesen von ihren eigenen Konstruktoren geprüft; Fehler gehen als lesbarer Text zurück und werden beim Aufrufer zu `RemoteCallException`. Ohne Weg zum Proxy wirft der Link `NoRouteException`: Meldungen liefern dann `Delivery.NO_ROUTE`, Audit-Einträge bleiben lokal.
+Every message stays below 30 000 bytes, longer lists are cut and carry `truncated`. Records are written with `ApiJson` and checked by their own constructors when they are read; errors go back as readable text and become a `RemoteCallException` for the caller. Without a way to the proxy the link throws `NoRouteException`: notifications then answer `Delivery.NO_ROUTE`, audit entries stay local.
 
-Die Warteschlange (`queue`): `QueueCalls` ist der `QueueService` der Spielserver und zugleich der Verteiler auf dem Proxy, `QueueCodec` schreibt Ziele (`group:<name>`, `server:<name>`), Plätze, Einträge, Übersichten und Ergebnisse von Hand als JSON, `QueueEvents` überträgt `QueueJoinedEvent`, `QueueLeftEvent`, `QueueSentEvent` und `QueuePausedEvent` als `network-event` (über `NetworkEvents`). `QueueingConnector` (Paket `status`) legt sich um den `SelectingConnector`: `travel(player, target)` fragt die Warteschlange und verbindet direkt, wenn sie aus ist (`DISABLED`) oder nicht antwortet; `connectToGroup` liefert den Server nur, wenn der Spieler sofort geschickt wurde.
+The queue (`queue`): `QueueCalls` is the `QueueService` of the game servers and at the same time the dispatcher on the proxy, `QueueCodec` writes targets (`group:<name>`, `server:<name>`), positions, entries, overviews and results as JSON by hand, and `QueueEvents` carries `QueueJoinedEvent`, `QueueLeftEvent`, `QueueSentEvent` and `QueuePausedEvent` as `network-event` (through `NetworkEvents`). `QueueingConnector` (package `status`) wraps the `SelectingConnector`: `travel(player, target)` asks the queue and connects directly when the queue is off (`DISABLED`) or does not answer; `connectToGroup` returns the server only when the player was sent right away.
 
 ## Events
 
-Keine. `MessageBus`-Handler werden auf beliebigen Threads aufgerufen (Redis-Dispatch-Thread bzw. Publisher-Thread bei LOCAL) — Konsumenten müssen selbst auf den Main-Thread wechseln.
+None. `MessageBus` handlers are called on any thread (the Redis dispatch thread, or the publishing thread with LOCAL), so consumers switch to the main thread themselves.
 
 ## Commands
 
-Keine.
+None.
 
 ## Permissions
 
-Keine.
+None.
 
-## Konfiguration
+## Configuration
 
-`ConfigLoader` liest `config.yml` (wird mit diesen Defaults erzeugt, falls nicht vorhanden):
+`ConfigLoader` reads `config.yml` (created with these defaults when it does not exist):
 
-| Key | Default | Bedeutung |
+| Key | Default | Meaning |
 | --- | --- | --- |
-| `server-id` | `unknown` | Eindeutige Server-Kennung, Quelle in `NetworkMessage.sourceServer` |
-| `storage.mode` | `LOCAL` | `LOCAL` (JSON-Dateien), `SQLITE`, `MONGO` oder `MYSQL` (Alias `MARIADB`), Groß/Kleinschreibung egal |
-| `storage.mongo.uri` | `mongodb://localhost:27017` | Mongo-Verbindung |
-| `storage.mongo.database` | `prismarin` | Mongo-Datenbankname |
-| `storage.mysql.host` | `localhost` | MySQL/MariaDB-Host |
-| `storage.mysql.port` | `3306` | MySQL/MariaDB-Port |
-| `storage.mysql.database` | `prismarin` | Datenbankname, muss existieren |
-| `storage.mysql.username` | `prismarin` | Benutzer |
-| `storage.mysql.password` | `""` | Passwort, in Anführungszeichen setzen |
-| `storage.mysql.pool-size` | `8` | Maximale Verbindungen pro Server im HikariCP-Pool |
-| `storage.mysql.properties` | `{}` | Zusätzliche Treiber-Optionen von Connector/J, z. B. `sslMode: trust` |
-| `storage.sqlite.file` | `prismarin.db` | SQLite-Datei, relativ zum Plugin-Ordner oder absolut |
-| `redis.enabled` | `false` | `true` schaltet auf `RedisMessageBus` |
-| `redis.host` | `localhost` | Redis-Host |
-| `redis.port` | `6379` | Redis-Port |
-| `redis.password` | `""` | Optionales Passwort |
-| `locale.default` | `de` | Default-Locale neuer Profile und für Konsolen-Sender |
+| `server-id` | `unknown` | unique id of the server, the source in `NetworkMessage.sourceServer` |
+| `storage.mode` | `LOCAL` | `LOCAL` (JSON files), `SQLITE`, `MONGO` or `MYSQL` (alias `MARIADB`), not case sensitive |
+| `storage.mongo.uri` | `mongodb://localhost:27017` | Mongo connection |
+| `storage.mongo.database` | `prismarin` | Mongo database name |
+| `storage.mysql.host` | `localhost` | MySQL/MariaDB host |
+| `storage.mysql.port` | `3306` | MySQL/MariaDB port |
+| `storage.mysql.database` | `prismarin` | database name, has to exist |
+| `storage.mysql.username` | `prismarin` | user |
+| `storage.mysql.password` | `""` | password, put it in quotes |
+| `storage.mysql.pool-size` | `8` | maximum connections per server in the HikariCP pool |
+| `storage.mysql.properties` | `{}` | extra driver options of Connector/J, for example `sslMode: trust` |
+| `storage.sqlite.file` | `prismarin.db` | SQLite file, relative to the plugin folder or absolute |
+| `redis.enabled` | `false` | `true` switches to `RedisMessageBus` |
+| `redis.host` | `localhost` | Redis host |
+| `redis.port` | `6379` | Redis port |
+| `redis.password` | `""` | optional password |
+| `locale.default` | `en` | locale of new profiles and console senders, and the fallback for missing keys |
 
-Ressourcen: `messages_de.yml` / `messages_en.yml` als Seed-Vorlagen für `YamlLocaleService` (identische Key-Sets; im Core-Paper-Jar überschreiben die umfangreicheren Core-Dateien diese Seeds).
+Resources: `:shared` ships no language files of its own. `YamlLocaleService` seeds `messages_de.yml` and `messages_en.yml` from the jar of the platform (`core-paper`, `core-velocity`); the two files under `src/test/resources` only belong to `YamlLocaleServiceTest`.
 
 ## Tests
 
-Unit (Standard-`test`-Task):
+Unit (the default `test` task):
 
-- `ProfileLevelServiceTest` (10): XP, Level setzen und verschieben, Grenzen, Offline-Profile, Reihenfolge von `XpGainedEvent` und `LevelChangedEvent`.
-- `EconomyServiceImplTest` (6): Balance-Lesen, Deposit/Withdraw-Delegation, `INSUFFICIENT_FUNDS`, Ablehnung nicht-positiver Beträge.
-- `YamlLocaleServiceTest` (6): Seeding, dotted-Key-Flattening, Fallback Sprache→de→Key, Platzhalter-Resolver.
-- `LocalMessageBusTest` (4): Publish/Subscribe, Envelope-Felder, Channel-Isolation, close.
-- `JsonFileProfileRepositoryTest` (7): Roundtrip, Upsert, atomare Inkremente, Negativsaldo-Schutz, fehlendes Profil.
-- `SqliteProfileRepositoryTest` (19): `ProfileRepositoryContract` gegen SQLite plus Wiederöffnen der Datei und idempotentes Schema.
-- `JsonFileDocumentStoreTest` (16) und `SqliteDocumentStoreTest` (16): `DocumentStoreContract` (Roundtrip, Ersetzen, Sortierung, `findBy`-Regeln, Sonderzeichen, exakte IDs, Validierung) plus je zwei speicherspezifische Fälle.
-- `ProfileStorageTest` (2): Auswahl der Implementierungen und eine gemeinsame SQLite-Datei für Profile und Dokumente.
-- `PluginDataStorageTest` (6): physische Namen passen in jeden Speicher und treffen nie Core-Collections, Namensräume sind getrennt, Listen und `findBy` roh und typisiert, Validierung vor jedem Zugriff, Migration nimmt `ext_`-Collections mit.
-- `NetworkCallsTest` (6), `PendingCallsTest` (5), `RouteTest` (3), `NetworkEventsTest` (3): Drahtformat und Ablehnung kaputter Nachrichten, Größengrenze, Routen, Zeitlimit, Ereignisweitergabe.
-- `RemoteRoundTripTest` (14): jeder Dienst einmal über JSON vom Spielserver zum `RemoteDispatcher` und zurück, mit Rückfall ohne Route, abgeschalteten Modulen, abgelehnten Registrierungen, Heilung nach Proxy-Neustart und gekürzten Listen.
+- `ProfileLevelServiceTest` (10): XP, setting and moving levels, limits, offline profiles, order of `XpGainedEvent` and `LevelChangedEvent`.
+- `EconomyServiceImplTest` (11): reading balances, deposit and withdraw delegation, `INSUFFICIENT_FUNDS`, refusing amounts that are not positive.
+- `YamlLocaleServiceTest` (14): seeding, flattening to dotted keys, fallback language → `locale.default` → key, placeholder resolvers.
+- `LocalMessageBusTest` (4): publish/subscribe, envelope fields, channel isolation, close.
+- `JsonFileProfileRepositoryTest` (13): round trip, upsert, atomic increments, protection against negative balances, missing profile.
+- `SqliteProfileRepositoryTest` (20): `ProfileRepositoryContract` against SQLite plus reopening the file and an idempotent schema.
+- `JsonFileDocumentStoreTest` (24) and `SqliteDocumentStoreTest` (23): `DocumentStoreContract` (round trip, replacing, sorting, `findBy` rules, special characters, exact ids, validation) plus three cases of the JSON store and two of the SQLite store.
+- `ProfileStorageTest` (2): choice of the implementations and one shared SQLite file for profiles and documents.
+- `StorageMigrationTest` (1): profiles, balances and documents from JSON to SQLite.
+- `PluginDataStorageTest` (6): physical names fit every store and never hit core collections, namespaces are separate, lists and `findBy` raw and typed, validation before every access, migration takes `ext_` collections along.
+- `NetworkCallsTest` (6), `PendingCallsTest` (5), `RouteTest` (4), `NetworkEventsTest` (3): wire format and refusal of broken messages, size limit, routes, time limit, event relay.
+- `RemoteRoundTripTest` (14): every service once over JSON from the game server to the `RemoteDispatcher` and back, with the fallback without a route, switched off modules, refused registrations, recovery after a proxy restart and cut lists.
+- `RemoteAltsTest`, `ClanCallsTest`, `QueueCallsTest`, `QueueEventsTest`: the other calls and events over JSON.
+- More unit tests: `ProfileServiceImplTest`, `SimpleEventBusTest`, `DisabledEconomyServiceTest`, `ConfigLoaderTest`, `YamlCommentsTest`, `BrandingTagsTest`, `LanguageFileRefreshTest`, `TextFormatterTest`, `EscapedPlaceholderTest`, `LegacyColorsTest`, `PrefixStyleTest`, `TimeAgoTest`, `AuditLogTest`, `ReportServiceTest`, `ReloadRegistryTest`, `DurationsTest`, `DocumentPunishmentServiceTest`, `AltStoreTest`, `ClanCodecTest`, `ClanChangesTest`, `ClanTagFormatTest`, `PartyCodecTest`, `PartyChangesTest`, `FriendDocumentsTest`, `PlayerSnapshotsTest`, `PlayerWireTest`, `YamlServerDirectoryTest`, `GameStateParserTest`, `MinecraftPingerTest`, `NetworkStatusServiceTest`, `ServerSelectorTest`, `LobbySelectorTest`, `QueueingConnectorTest`, `UpdateCheckerTest`, `DailyScheduleTest`, `RewardConfigTest`, `RewardPlaceholdersTest`, `VoteRulesTest`.
 
-Integration (`@Tag("integration")`, separater `integrationTest`-Task, nur CI — Docker ist lokal nicht verfügbar):
+Integration (`@Tag("integration")`, separate `integrationTest` task, CI only because Docker is not available locally):
 
-- `RedisMessageBusIT` (3, Testcontainers Redis): Cross-Instanz-Pub/Sub.
-- `MongoProfileRepositoryIT` (5, Testcontainers MongoDB): Persistenz und atomare Currency-Updates.
-- `MongoDocumentStoreIT` (14, Testcontainers MongoDB): `DocumentStoreContract`.
-- `MariaDbStorageIT` (31, Testcontainers MariaDB 11.4) und `MySqlStorageIT` (31, Testcontainers MySQL 8.4 über den MariaDB-Treiber): beide Verträge als `@Nested`-Klassen gegen einen Container.
+- `RedisMessageBusIT` (2, Testcontainers Redis): pub/sub across instances.
+- `MongoProfileRepositoryIT` (7, Testcontainers MongoDB): persistence and atomic currency updates.
+- `MongoDocumentStoreIT` (21, Testcontainers MongoDB): `DocumentStoreContract`.
+- `MariaDbStorageIT` (39, Testcontainers MariaDB 11.4) and `MySqlStorageIT` (39, Testcontainers MySQL 8.4 through the MariaDB driver): both contracts as `@Nested` classes against one container.
 
-## Erweiterungspunkte
+## Extension points
 
-- Neues Storage-Backend = neue `ProfileRepository`- und `DocumentStore`-Implementierung plus Zweig in `ProfileStorage.create` und `CoreConfig.StorageMode`; die Vertragstests `ProfileRepositoryContract` und `DocumentStoreContract` werden einfach erweitert.
-- Weitere SQL-Datenbanken brauchen einen neuen `SqlDialect` (Typen, Tabellenoptionen, Upsert, Sperrklausel) und eine Fabrikmethode in `SqlDatabase`.
-- Neue Cross-Server-Features nutzen `MessageBus` mit eigenem Channel-Namen und Gson-Payload — keine Bus-Änderung nötig.
-- Weitere Sprachen: `BUNDLED_LANGUAGES` in `YamlLocaleService` erweitern und `messages_<lang>.yml` beilegen.
-- `ProfileServiceImpl`/`EconomyServiceImpl` akzeptieren einen externen Executor für Tests und geteilte Pools.
+- A new storage backend is a new `ProfileRepository` and `DocumentStore` implementation plus a branch in `ProfileStorage.create` and `CoreConfig.StorageMode`; the contract tests `ProfileRepositoryContract` and `DocumentStoreContract` only need one more subclass.
+- More SQL databases need a new `SqlDialect` (types, table options, upsert, lock clause) and a factory method in `SqlDatabase`.
+- New cross server features use `MessageBus` with their own channel name and a Gson payload, the bus itself stays unchanged.
+- More bundled languages: extend `BUNDLED_LANGUAGES` in `YamlLocaleService` and add `messages_<lang>.yml`.
+- `ProfileServiceImpl` and `EconomyServiceImpl` take an executor from outside, for tests and shared pools.
 
 ## Chat filter engine
 
@@ -248,7 +299,6 @@ Tests: `StatUpdatesTest` (also mirroring), `TopListTest`, `StatPeriodsTest`, `Do
 `joinme/JoinMeCodec` writes `JoinMe`, `JoinMeSpot`, `JoinMeAudience`, `JoinMeDraft` (the game server's side of a creation), `JoinMeTerms` (the proxy's answer to a check), `JoinMeLook` (skin texture and face rows) and `JoinMeResult` as JSON and checks everything it reads: ids `[a-z0-9]{4,16}`, at most 16 placeholders with keys `[a-z0-9_]{1,32}` and values up to 96 characters without control characters, face rows 1 to 16 with up to 256 characters. `network/JoinMeCalls` carries the seven JoinMe calls (`joinme-preview` sends a draft and answers a result without a JoinMe) (a creation and a click travel through the acting player, `ProxyLink.callAs` and `Route.prefer`), `NetworkEvents` relays `joinme-created` and `joinme-expired`. `JoinMeHandlerRegistry` picks handlers, `JoinMeRoute` and `ArrivalPlan` decide integration first, then the fallbacks, `JoinMePlaceholders` fills the placeholders (the standard ones cannot be overwritten by an integration).
 
 `skin/SkinTextures` decodes a `textures` property and accepts only `textures.minecraft.net/texture/<hash>`, `FacePixels` reads the 8 x 8 face and blends the hat by alpha (an opaque hat on an old 64 x 32 skin is ignored, double size skins are scaled), `DefaultFaces` holds Steve and Alex, `SkinFaceService` downloads with `HttpClient`, caches by hash in memory and in `skin-faces/`, shares parallel downloads and falls back to the default face, `FaceRows` lays texts next to the face. Tests: `JoinMeCodecTest`, `JoinMeCallsTest` (also the preview call), `JoinMeHandlerRegistryTest`, `JoinMeFallbackTest`, `JoinMePlaceholdersTest`, `FacePixelsTest` (generated skins in `src/test/resources/skins`), `SkinTexturesTest`, `SkinFaceServiceTest`, `FaceRowsTest`.
-
 
 ## Cosmetic storage
 

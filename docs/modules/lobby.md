@@ -1,121 +1,130 @@
-# Modul `:lobby-paper` — PrismarinLobby
+# Module `:lobby-paper` (PrismarinLobby)
 
-## Anforderungen
+## Purpose
 
-- Lobby-Erlebnis auf dem Lobby-Backend: Spawn-Teleport, geschützte Welt, Hotbar-Items (Navigator, Profil, Spieler-Verstecker), Server-Navigator-Menü, Profil-Menü mit Sprachwechsel, Double-Jump, animierte Sidebar.
-- Kein eigener Storage und keine eigenen Bibliotheken: alles kommt zur Laufzeit von PrismarinCore (`depend: [PrismarinCore]`, alle Projekt-Abhängigkeiten `compileOnly`).
-- Admins können per Build-Modus die Schutzregeln für sich aufheben und den Spawn neu setzen.
+- Lobby gameplay on the lobby backends: spawn teleport, a protected world, hotbar items (navigator, lobby selector, profile, premium lobby, player hider, nick tool, silent lobby, cosmetics and own items), the server navigator, the profile menu with the language switch, double jump and the animated sidebar.
+- Floating leaderboards with their own file and command.
+- No storage and no libraries of its own: everything comes from PrismarinCore at runtime (`depend: [PrismarinCore]`, all project dependencies are `compileOnly`).
+- Admins lift the protection for themselves with the build mode and set spawns and void heights in game.
 
-## Architektur
+## Architecture
 
-`LobbyPlugin.onEnable` holt den Core-Injector über `CoreApi.get()` und erzeugt einen Child-Injector mit `LobbyModule` (bindet alle Lobby-Services, provided `LocationsFile`). Dadurch teilen sich Core und Lobby dieselben Singletons (`ProfileService`, `LocaleService`, `MenuService`, `SidebarManager`, `ExecutorService`). Die Lobby registriert ihren `LobbySidebarProvider` mit `SidebarService.LOBBY_PRIORITY` am Core-`SidebarManager` und meldet ihn bei `onDisable` über die `Subscription` wieder ab. Ihre Plugin-API (`LobbyService`) registriert sie in `LobbyApi` und im ServicesManager. Serverwechsel laufen als Plugin-Message über den `BungeeCord`-Channel.
+`LobbyPlugin.onEnable` takes the core injector from `CoreApi.get()` and creates a child injector with `LobbyModule`, which binds the lobby services and provides `LobbySettings`, `LocationsFile` and `LeaderboardsFile`. Core and lobby share the same singletons (`ProfileService`, `LocaleService`, `MenuService`, `SidebarManager`, `ExecutorService`). The lobby registers its `LobbySidebarProvider` with `SidebarService.LOBBY_PRIORITY` at the `SidebarManager` of the core and removes it in `onDisable` through the `Subscription`. Its plugin API (`LobbyService`) goes into `LobbyApi` and the `ServicesManager`. Switched off features register no listener; `/leaderboard` is removed while its feature is off or the stats module of PrismarinCore is missing.
 
-Alle Anzeigetexte liegen als `lobby.*`-Keys in den Locale-Dateien von `core-paper` — das Modul bringt keine eigenen messages-Dateien mit.
+Server switches go through `LobbyTravel`, which hands them to the `QueueingConnector` of PrismarinCore (the queue of the proxy first, a direct connect otherwise). Only a `server:` action with a name that is missing from `servers.yml` sends the `Connect` plugin message on the `BungeeCord` channel itself (`ServerConnector`).
 
-## Klassenstruktur
+All texts are `lobby.*` keys in the message files of PrismarinCore, the module ships no message files of its own.
+
+## Packages
 
 ```
 net.prismarin.lobby
-├── LobbyPlugin                Lifecycle über CoreApi-Child-Injector, Sidebar-Registrierung
-├── LobbyModule                Guice-Bindings + LocationsFile-Provider
-├── api                        stabile Plugin-API: LobbyService, LobbyApi, LobbyHotbarItem, HotbarClick,
-│                              LobbyMenuEntry, LobbyMenu, LobbyInfo, LobbyEnteredEvent, LobbyLeftEvent
-├── extension
-│   ├── PaperLobbyService      LobbyService-Implementierung
-│   ├── LobbyExtensions        registrierte Items und Einträge, Icons und Knöpfe
-│   └── EntryRegistry          Ids, Reihenfolge, Fehler einmal loggen (rein)
-├── command
-│   ├── LobbyBuildCommand      /lobbybuild — Creative + Schutz-Aufhebung togglen
-│   └── SetSpawnCommand        /setspawn — Spawn speichern (async Save, Main-Thread-Antwort)
-├── config
-│   ├── LocationsFile          locations.yml lesen/schreiben (volatile Spawn-Snapshot)
-│   └── SpawnPoint             Record world/x/y/z/yaw/pitch
-├── item
-│   └── LobbyItems             Hotbar-Items mit PersistentDataContainer-Tag (Slots 0/4/8)
-├── listener
-│   ├── JoinListener           Spawn-Teleport, Adventure-Mode, Heilung, Items, Titel + Sound
-│   ├── HotbarListener         Rechtsklick-Aktionen, Verschiebe-/Drop-/Swap-Schutz der Items
-│   ├── ProtectionListener     Weltschutz + Void-Teleport (y < void-teleport-y)
-│   └── DoubleJumpListener     Flug-Toggle als Sprungimpuls, Partikel + Sound
-├── menu
-│   ├── LobbyMenus             Navigator- und Profil-Menü (3 Reihen, Glas-Füllung)
-│   └── MenuLayout             zentrierte Slot-Berechnung für n Buttons in einer Reihe
-├── player
-│   ├── BuildModeService       Set aktiver Builder (Permission-geprüft)
-│   ├── PlayerHiderService     Alle-verstecken-Toggle mit 3 s Cooldown, Join-Sync
-│   └── PlayerLocales          Locale aus Profil-Cache, sonst Client-Locale
-├── server
-│   └── ServerConnector        "Connect"-Plugin-Message auf Channel BungeeCord
-├── sidebar
-│   └── LobbySidebarProvider   animierter Titel, Rang, Coins/Gems, Level + XP-Balken, Online-Zahl
-├── util
-│   ├── CooldownTracker        millisekundengenauer Cooldown pro UUID
-│   └── XpProgressBar          ▮/▯-Balken als MiniMessage-String
-└── world
-    └── LobbyWorlds            Lobby-Welt-Check, Spawn-Location, Wetter-Sperre
+├── LobbyPlugin      lifecycle on a child injector of the core, features, commands and services
+├── LobbyModule      Guice bindings and the providers of the YAML files
+├── api              the plugin API, see "Lobby API"
+├── action           click actions of own items: ItemAction, ItemClick, ActionRunner, SoundSpec
+├── command          LobbyBuildCommand, SetSpawnCommand, SetVoidCommand
+├── config           LobbySettings (config.yml), LocationsFile (locations.yml), ProfileLayout, HotbarItem,
+│                    CustomItem, WorldLobby, SpawnPoint, SpawnRules
+├── cosmetics        CosmeticEntries: the cosmetics menu and its entry in the profile menu
+├── extension        PaperLobbyService, LobbyExtensions, EntryRegistry, HotbarSlots
+├── item             LobbyItems: the hotbar items, marked in their PersistentDataContainer
+├── joinme           JoinMeEntries: the JoinMe entry of the navigator
+├── leaderboard      see "Leaderboards"
+├── listener         JoinListener, HotbarListener, ProtectionListener, VoidTeleportListener, DoubleJumpListener
+├── menu             LobbyMenus (navigator, profile), LobbySelectorMenu, LanguageMenu, NickToolMenu,
+│                    SocialMenus (friends, party, clan), MenuKit, MenuLayout, SocialLayout
+├── network          LobbyDirectory, LobbyTravel, LobbyTarget, LobbyArrangement, QueueBoard
+├── player           BuildModeService, LobbyPlayerSetup, PlayerHiderService, SilentLobbyService,
+│                    LobbyVisibility, VisibilityRule
+├── profile          ProfileEntries: stats and daily rewards in the profile menu
+├── server           ServerConnector
+├── sidebar          LobbySidebarProvider
+├── util             ConfigText, CurrencyDisplay, CooldownTracker, XpProgressBar, Languages
+└── world            LobbyWorlds: lobby worlds, spawns, void heights, weather
 ```
 
-## Events
+## Listeners
 
 | Listener | Events |
 | --- | --- |
-| `JoinListener` | `PlayerJoinEvent` (Teleport, Gamemode, Items, Willkommens-Titel), `PlayerQuitEvent` (Hider/Buildmode-Cleanup) |
-| `HotbarListener` | `PlayerInteractEvent` (Rechtsklick-Aktionen), `InventoryClickEvent`, `InventoryDragEvent`, `PlayerSwapHandItemsEvent`, `PlayerDropItemEvent` (Item-Fixierung) |
-| `ProtectionListener` | `BlockBreakEvent`, `BlockPlaceEvent`, `EntityDamageEvent`, `FoodLevelChangeEvent`, `PlayerDropItemEvent`, `EntityPickupItemEvent`, `WeatherChangeEvent`, `ThunderChangeEvent`, `CreatureSpawnEvent` (außer den Typen und Gründen aus `protection.spawning`, eigenen NPCs und Kosmetik), `BlockIgniteEvent`, `BlockBurnEvent`, `EntityExplodeEvent`, `BlockExplodeEvent`, `PlayerMoveEvent` (Void-Teleport) |
-| `DoubleJumpListener` | `PlayerToggleFlightEvent` (Sprungimpuls), `PlayerMoveEvent` (Flight-Reset am Boden) |
-| `PlayerHiderService` | `PlayerJoinEvent` (neue Spieler für Versteckende ausblenden) |
+| `JoinListener` | `PlayerJoinEvent` (spawn teleport, adventure mode, health, items, `LobbyEnteredEvent`, the welcome title when the player joins the network), `PlayerChangedWorldEvent` (items in and out of lobby worlds, lobby events), `PlayerQuitEvent` (`LobbyLeftEvent`, player hider and build mode cleanup) |
+| `HotbarListener` | `PlayerInteractEvent` (clicks on lobby items), `InventoryClickEvent`, `InventoryDragEvent`, `PlayerSwapHandItemsEvent`, `PlayerDropItemEvent` (lobby items stay in place) |
+| `ProtectionListener`, feature `protection` | `BlockBreakEvent`, `BlockPlaceEvent`, `EntityDamageEvent` (players; the void and `/kill` still hurt), `PlayerDeathEvent` (no drops, the inventory stays), `PlayerRespawnEvent` (lobby spawn), `FoodLevelChangeEvent`, `PlayerDropItemEvent`, `EntityPickupItemEvent`, `WeatherChangeEvent`, `ThunderChangeEvent`, `CreatureSpawnEvent` (except the entity types and spawn reasons in `protection.spawning`, and the entities of PRISMARIN cosmetics), `BlockIgniteEvent`, `BlockBurnEvent`, `EntityExplodeEvent`, `BlockExplodeEvent`. Players in build mode may break and place blocks, drop and pick up items |
+| `VoidTeleportListener`, feature `void-teleport` | `PlayerMoveEvent` (below the void height of the world back to the spawn) |
+| `DoubleJumpListener`, feature `double-jump` | `PlayerToggleFlightEvent` (the jump), `PlayerMoveEvent` (flight back on solid ground); not in creative or spectator mode and not with flight from `/fly` or vanish |
+| `PlayerHiderService`, feature `player-hider` | `PlayerJoinEvent` (applies the player hider to a joining player) |
+| `SilentLobbyService`, feature `silent-lobby` | `PlayerJoinEvent`, `PlayerQuitEvent`, `AsyncChatEvent` (players in the silent lobby read no chat) |
+
+The leaderboards are described in their section.
 
 ## Commands
 
-| Command | Beschreibung | Permission |
+| Command | Effect | Permission |
 | --- | --- | --- |
-| `/lobbybuild` (Alias `/build`) | Build-Modus togglen: Creative an/aus, Lobby-Items werden beim Einschalten weggeräumt und beim Ausschalten zurückgegeben (Inventar wird dabei geleert, Rüstung und Hut bleiben), Schutzregeln aufgehoben | `prismarin.lobby.build` |
-| `/setspawn` | Aktuelle Position als Lobby-Spawn speichern | `prismarin.lobby.setspawn` |
+| `/lobbybuild [player]` (alias `/build`) | toggles the build mode: creative mode, the lobby items are put away and the protection no longer applies to you. Turning it off clears the inventory (armor and hats stay), gives the lobby items back and sets adventure mode. With the name of another player it ends his build mode | `prismarin.lobby.build`, for another player `prismarin.lobby.build.others` |
+| `/setspawn [clear]` | saves your position as the spawn of your world, `clear` removes it | `prismarin.lobby.setspawn` |
+| `/setvoid <height\|here\|off> [world]` | below this height players go back to the spawn of the world; `here` takes your height, `off` switches it off, without arguments it shows the current height | `prismarin.lobby.setvoid` |
+
+`/leaderboard` is described in [Leaderboards](#leaderboards).
 
 ## Permissions
 
-| Permission | Default | Wirkung |
+| Permission | Default | Effect |
 | --- | --- | --- |
-| `prismarin.lobby.build` | `op` | `/lobbybuild` und Wirksamkeit des Build-Modus |
+| `prismarin.lobby.build` | `op` | `/lobbybuild`; the build mode only works while the player has it |
+| `prismarin.lobby.build.others` | `op` | `/lobbybuild <player>` |
 | `prismarin.lobby.setspawn` | `op` | `/setspawn` |
+| `prismarin.lobby.setvoid` | `op` | `/setvoid` |
+| `prismarin.lobby.leaderboard` | `op` | `/leaderboard` |
+| `prismarin.lobby.premium` | `false` | the permission of the bundled `premium` lobby |
+| `prismarin.lobby.silent` | `op` | the default permission of the silent lobby item |
 
-## Konfiguration
+## Configuration
 
-Spawn-Schutz in der Lobby-`config.yml` (ab 1.1.1, ältere Dateien bekommen den Abschnitt beim Start dazu):
+`config.yml` is written with comments on the first start, later starts add missing keys. Restart the server after a change.
 
-| Key | Default | Bedeutung |
+| Key | Default | Meaning |
 | --- | --- | --- |
-| `protection.spawning.allow-entities` | `ARMOR_STAND`, `MANNEQUIN` | Entity-Typen, die in Lobbywelten trotz Schutz spawnen, geschrieben wie bei Bukkit (`IRON_GOLEM`) oder Minecraft (`minecraft:iron_golem`); unbekannte Namen stehen beim Start im Log |
-| `protection.spawning.allow-reasons` | `CUSTOM`, `COMMAND` | Spawn-Gründe, die durchkommen: `CUSTOM` spawnt ein anderes Plugin über die Bukkit-API (NPC-Plugins wie SimpleCloud NPC oder Citizens, Haustiere), `COMMAND` ist `/summon`; alle Namen stehen in Paper `CreatureSpawnEvent.SpawnReason`. Mit zwei leeren Listen spawnen nur noch PRISMARIN-NPCs und Kosmetik |
+| `features.<feature>` | `true` | switches a whole feature: `navigator`, `lobby-selector`, `profile-menu`, `player-hider`, `premium-lobby`, `custom-items`, `double-jump`, `protection`, `void-teleport`, `spawn-on-join`, `lobby-distribution`, `sidebar`, `join-title`, `nick-tool`, `silent-lobby`, `leaderboards`, `navigator-queue`, `cosmetics` |
+| `worlds` | the world of the first spawn, else the main world | lobby worlds; the worlds of the enabled lobbies below and every world with a spawn always count |
+| `protection.spawning.allow-entities` | `ARMOR_STAND`, `MANNEQUIN` | entity types that spawn in lobby worlds despite the protection, as Bukkit (`IRON_GOLEM`) or Minecraft (`minecraft:iron_golem`) writes them. Names this server does not know are logged on start |
+| `protection.spawning.allow-reasons` | `CUSTOM`, `COMMAND` | spawn reasons that pass the protection: `CUSTOM` is a spawn by another plugin through the Bukkit API (NPC plugins such as SimpleCloud NPC or Citizens, pets), `COMMAND` is `/summon`; all names are in Paper's `CreatureSpawnEvent.SpawnReason`. With both lists empty only the entities of PRISMARIN cosmetics spawn |
+| `lobbies.distribution` | `least-players` | how joining players are spread over the world lobbies: `least-players`, `fill-first` or `random` |
+| `lobbies.premium-auto-join` | `false` | `false` keeps premium lobbies out of the distribution |
+| `lobbies.worlds.<id>` | `main` (on), `premium` (off) | `enabled`, `world`, `display-name`, `icon`, `soft-max-players` (0 means no limit), `permission` (makes the lobby premium) |
+| `items.<item>` | see below | `enabled`, `slot` (0 to 8), `material`; `player-hider` also has `hidden-material`, `silent-lobby` `active-material` and `permission`, `nick-tool` `permission` and `premium-lobby` `target` (a lobby id or server name, empty picks one) |
+| `custom-items.<id>` | a switched off `example` | own hotbar items: `enabled`, `slot`, `material`, `name`, `lore`, `glow`, `custom-model-data`, `permission` and `actions` per click (`player:`, `console:`, `message:`, `actionbar:`, `menu:`, `server:`, `group:`, `lobby:`, `sound:`, with `%player%` (the name on this server, so the nick of a nicked player), `%uuid%` and `%world%`) |
+| `profile.head` | `currencies`, `level` | lore of the profile item: `currencies`, `currency: <id>`, `level`, `rank`, `clan`, `empty`, `text: <text>`, `attribute: <key>`, `attributes` |
+| `profile.menu.*` | 5 rows | `rows`, `head-slot`, `entry-row`, `action-row`, `back-slot`, `close-slot` (-1 hides), `language-click` (`menu` or `toggle`) and `entries.<entry>` (`auto`, a slot or `off`) |
 
-`locations.yml` (Seed aus dem Jar, per `/setspawn` überschrieben):
+The section `protection.spawning` is new in 1.1.1; an older `config.yml` gets it on the next start.
 
-| Key | Default | Bedeutung |
-| --- | --- | --- |
-| `spawn.world` | `world` | Lobby-Welt; definiert zugleich, wo Schutz/Double-Jump greifen |
-| `spawn.x` / `y` / `z` | `0.5` / `4.0` / `0.5` | Spawn-Koordinaten |
-| `spawn.yaw` / `pitch` | `0.0` / `0.0` | Blickrichtung |
-| `void-teleport-y` | `0.0` | Unterhalb dieser Höhe wird zum Spawn teleportiert |
+The built in items and their default slots: `navigator` 0 (compass), `lobby-selector` 1 (nether star, only with more than one lobby), `nick-tool` 2 (name tag, for players with a nick permission), `profile` 4 (player head), `cosmetics` 5 (chest), `silent-lobby` 6 (amethyst shard), `premium-lobby` 7 (TNT, only when a premium lobby exists) and `player-hider` 8 (lime dye).
 
-Anzeige-Keys (`lobby.join.*`, `lobby.item.*`, `lobby.navigator.*`, `lobby.profile.*`, `lobby.hider.*`, `lobby.build.*`, `lobby.setspawn.*`, `lobby.sidebar.*`) liegen in `core-paper/src/main/resources/messages_de.yml` / `messages_en.yml`.
+Spawns and void heights live in `locations.yml`, written by the commands: `spawns.<world>` (`x`, `y`, `z`, `yaw`, `pitch`) by `/setspawn` and `void-heights.<world>` by `/setvoid`. A file of an older version with a single `spawn` and `void-teleport-y` is moved to this layout on start.
+
+Texts: `lobby.join.*`, `lobby.item.*`, `lobby.navigator.*`, `lobby.profile.*`, `lobby.selector.*`, `lobby.premium.*`, `lobby.hider.*`, `lobby.silent.*`, `lobby.nick-tool.*`, `lobby.build.*`, `lobby.setspawn.*`, `lobby.setvoid.*` and `lobby.sidebar.*` in `core-paper/src/main/resources/messages_de.yml` and `messages_en.yml`, plus the keys named in the sections below.
 
 ## Tests
 
-- `SpawnRulesTest` (4) und `LobbySettingsTest`: Spawn-Ausnahmen, Schreibweisen, Tippfehler-Hinweise, Ergänzen alter Dateien.
-- `LocationsFileTest` (3): Seed, Roundtrip, Spawn-Update.
-- `MenuLayoutTest` (5): zentrierte Slots mit/ohne Lücken, Grenzfälle, Validierung.
-- `CooldownTrackerTest` (6): Erst-Nutzung, Sperrzeit, Restzeit, Ablauf, clear.
-- `XpProgressBarTest` (8): Segment-Berechnung inkl. Rändern, MiniMessage-Rendering.
-- `EntryRegistryTest` (7): Ids, Reihenfolge, Abmelden, Slot-Prüfung, Fehler-Schlucken der Plugin-API.
-- `LobbyModelTest` (3): `LobbyInfo`, Lobby-Events, `LobbyMenu` passt zu den Menü-Aktionen.
+Pure logic is tested with JUnit 5, the classes bound to Bukkit stay thin.
 
-## Erweiterungspunkte
+- `LobbySettingsTest` (12) and `SpawnRulesTest` (4): features, worlds, lobbies, items and own items, the profile layout, invalid values, the spawn exceptions and their spellings, hints for typos, completing older files.
+- `LocationsFileTest` (6): no file, older files (the spawn older versions seeded is ignored, one set by hand is moved), spawns and void heights per world, removing them.
+- `MenuLayoutTest` (6): centred slots with and without gaps, edge cases, validation.
+- `CooldownTrackerTest` (6): first use, lock time, remaining time, expiry, clear.
+- `XpProgressBarTest` (8): segments including the edges, MiniMessage rendering.
+- `EntryRegistryTest` (7): ids, order, unsubscribing, slot checks, the plugin API swallows failures.
+- `LobbyModelTest` (3): `LobbyInfo`, the lobby events, `LobbyMenu` matches the menu actions.
+- More unit tests: `ProfileLayoutTest`, `ProfileAttributeLinesTest`, `SocialEntriesSettingsTest`, `ItemActionTest`, `SocialMenuActionTest`, `SocialLayoutTest`, `LobbyArrangementTest`, `QueueBoardTest`, `VisibilityRuleTest` and `LanguagesTest`; the leaderboard tests are named in their section.
 
-- Hotbar-Items, Navigator-, Profil- und Lobby-Auswahl-Einträge anderer Plugins: `LobbyService` (siehe „Lobby API“).
-- Neue eingebaute Hotbar-Items: Konstante + Slot in `LobbyItems`, Zweig im `HotbarListener`, Keys in den Core-Locale-Dateien.
-- Neue Menüs über das Core-Framework (`Menu`, `PagedMenu`, `MenuService`); `MenuLayout.centeredRowSlots` für symmetrische Layouts.
-- `LobbySidebarProvider` läuft mit Priorität 0; ein anderes Plugin registriert über `SidebarService` einen eigenen `SidebarProvider` mit höherer Priorität, etwa nur für seine Welten.
-- `ServerConnector` ist der einzige Serverwechsel-Pfad; ein späterer Wechsel auf MessageBus-basierte Moves ersetzt nur diese Klasse.
+## Extension points
+
+- Hotbar items and entries of the navigator, the profile menu and the lobby selector from other plugins: `LobbyService`, see "Lobby API".
+- A new built in hotbar item: an entry in `LobbySettings.DEFAULT_ITEMS`, the item in `LobbyItems`, a branch in `HotbarListener` and its keys in the message files of the core.
+- New menus use the menu framework of the core (`Menu`, `PagedMenu`, `MenuService`); `MenuLayout.centeredRowSlots` keeps rows symmetric.
+- `LobbySidebarProvider` runs with priority 0. Another plugin registers its own `SidebarProvider` with a higher priority through `SidebarService`, for example only for its worlds.
 - Lines in the profile head from other plugins: register a `PlayerAttribute` with a `profileLine` through `PrismarinProvider.get().players().attributes()` (see the player section in `core-paper.md`). The lines follow the configured `profile.head` lines; `attribute: <key>` places one attribute, `attributes` places all that are not placed elsewhere. Parsing is tested in `ProfileAttributeLinesTest`.
 
 ## Queue in the navigator

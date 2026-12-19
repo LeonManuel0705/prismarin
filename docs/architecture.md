@@ -1,134 +1,131 @@
-# PRISMARIN — Architektur
+# Architecture
 
-Monorepo für das PRISMARIN-Netzwerk: ein Velocity-Proxy vor mehreren Paper-Backends, gemeinsame Dienste für Profile, Economy, Cross-Server-Messaging und Lokalisierung. Gradle 9 (Kotlin DSL), Java 21 (`options.release = 21`), Group `net.prismarin`, Version `0.2.0`.
+PRISMARIN is a Gradle 9 monorepo (Kotlin DSL) for Java 21 (`options.release = 21`), group `net.prismarin`. The version is set once in `gradle.properties`.
 
-## Modulübersicht
+## Modules
 
-| Modul | Rolle | Artefakt |
+| Module | Role | Ships as |
 | --- | --- | --- |
-| `:api` | Plattformneutrale Verträge (Interfaces, Records, Events) | wird in `PrismarinCore.jar` und `PrismarinVelocity.jar` eingebettet |
-| `:shared` | Implementierungen der API: Config, Storage, Messaging, Locale | dito |
-| `:core-paper` | Kern-Plugin für alle Paper-Backends | `dist/PrismarinCore.jar` |
-| `:core-velocity` | Kern-Plugin für den Velocity-Proxy | `dist/PrismarinVelocity.jar` (Shadow) |
-| `:lobby-paper` | Lobby-Gameplay, hängt zur Laufzeit an PrismarinCore | `dist/PrismarinLobby.jar` |
-| `build-logic` | Convention-Plugin `prismarin.java` (Java 21, JUnit 5, Integrationstest-Split) | included build |
+| `:api` | Platform neutral contracts: interfaces, records and events | embedded in `PrismarinCore.jar` and `PrismarinVelocity.jar` |
+| `:shared` | Implementations both platforms use: config, storage, message bus, locale, text, server status, moderation, social, stats and more | embedded the same way |
+| `:core-paper` | Core plugin for every Paper backend | `dist/PrismarinCore.jar` |
+| `:core-velocity` | Core plugin for the Velocity proxy | `dist/PrismarinVelocity.jar` |
+| `:lobby-paper` | Optional lobby, runs on top of PrismarinCore | `dist/PrismarinLobby.jar` |
+| `:example-paper` | Example plugin that uses only the API | built, not shipped |
+| `build-logic` | Convention plugin `prismarin.java`: Java 21, repositories, JUnit 5, the split into unit and integration tests | included build |
 
 ```mermaid
 graph BT
-    api["api<br/>(Adventure nur compileOnly)"]
-    shared["shared<br/>(Configurate, Lettuce, MongoDB)"]
-    corepaper["core-paper<br/>(Paper-API, Guice, LuckPerms compileOnly)"]
-    corevelocity["core-velocity<br/>(Velocity-API compileOnly, Shadow)"]
-    lobby["lobby-paper<br/>(Paper-API compileOnly)"]
+    api["api<br/>(Adventure and Gson compileOnly)"]
+    shared["shared<br/>(Configurate, storage drivers, Lettuce)"]
+    corepaper["core-paper<br/>(Paper API, Guice, LuckPerms, Vault, PlaceholderAPI compileOnly)"]
+    corevelocity["core-velocity<br/>(Velocity API compileOnly, Shadow)"]
+    lobby["lobby-paper<br/>(Paper API compileOnly)"]
+    example["example-paper<br/>(Paper API compileOnly)"]
 
     shared -->|api| api
-    corepaper -->|implementation + eingebettet| api
-    corepaper -->|implementation + eingebettet| shared
-    corevelocity -->|implementation + shadow| api
-    corevelocity -->|implementation + shadow| shared
+    corepaper -->|implementation, embedded| api
+    corepaper -->|implementation, embedded| shared
+    corevelocity -->|implementation, shaded| api
+    corevelocity -->|implementation, shaded| shared
     lobby -.->|compileOnly| api
     lobby -.->|compileOnly| shared
     lobby -.->|compileOnly| corepaper
+    example -.->|compileOnly| api
 ```
 
-Durchgezogene Kanten landen im Jar des abhängigen Moduls, gestrichelte Kanten sind reine Compile-Abhängigkeiten: `lobby-paper` bekommt alle Klassen zur Laufzeit vom PrismarinCore-Plugin-Classloader.
+Solid edges end up in the jar of the dependent module. Dashed edges are compile dependencies only: `lobby-paper` and `example-paper` get those classes at runtime from the PrismarinCore plugin classloader.
 
-## Laufzeit-Topologie
+## Runtime topology
 
-Velocity-Proxy plus drei Paper-Backends (Namen, Ports und Kategorien aus `core-paper/src/main/resources/servers.yml`):
+A Velocity proxy runs PrismarinVelocity, every Paper backend runs PrismarinCore, lobby servers add PrismarinLobby. Each server reads its own `config.yml`; `servers.yml` lists the servers, their groups and properties.
 
 ```mermaid
 graph TD
-    P((Spieler)) --> V["Velocity-Proxy<br/>PrismarinVelocity.jar<br/>MOTD, Wartung, /hub, /sendall,<br/>Lobby-Fallback bei Kick"]
+    P((Players)) --> V["Velocity proxy<br/>PrismarinVelocity.jar"]
 
-    subgraph Backends [Paper-Backends]
-        L["lobby · 127.0.0.1:25566 · LOBBY<br/>PrismarinCore + PrismarinLobby"]
-        C["creative · 127.0.0.1:25567 · BUILD<br/>PrismarinCore"]
-        M["minigame · 127.0.0.1:25568 · GAME<br/>PrismarinCore"]
+    subgraph Backends [Paper backends]
+        L["lobby<br/>PrismarinCore + PrismarinLobby"]
+        G["game servers<br/>PrismarinCore + any game plugin"]
     end
 
     V --> L
-    V --> C
-    V --> M
+    V --> G
 
-    subgraph LOCAL [Profil LOCAL — heutiger Live-Betrieb]
-        J["JSON-Dateien je Server<br/>plugins/PrismarinCore/profiles/&lt;uuid&gt;.json<br/>LocalMessageBus (nur In-Process)"]
-    end
+    DB[("Shared storage<br/>MySQL, MariaDB or MongoDB")]
+    R[("Redis<br/>message bus")]
 
-    subgraph MONGO [Profil MONGO + Redis — Ziel-Setup]
-        DB[("MongoDB<br/>Collection profiles")]
-        R[("Redis Pub/Sub<br/>RedisMessageBus")]
-    end
-
-    L -. storage.mode .-> J
-    L -. "storage.mode=MONGO<br/>redis.enabled=true" .-> DB
+    V -.-> DB
+    L -.-> DB
+    G -.-> DB
+    V -.-> R
     L -.-> R
-    C -.-> DB
-    M -.-> DB
-    C -.-> R
-    M -.-> R
+    G -.-> R
 ```
 
-Der Storage-Modus ist pro Server über `config.yml` wählbar (`shared/config/ConfigLoader`):
+`storage.mode` picks the storage per server (`shared/config/ConfigLoader`, classes in `shared/storage`):
 
-- **LOCAL** (Default): `JsonFileProfileRepository` schreibt Profile als JSON-Dateien mit Stripe-Locking und atomarem Move; `LocalMessageBus` verteilt Nachrichten nur innerhalb des Prozesses. Kein geteilter Zustand zwischen Servern.
-- **MONGO + Redis**: `MongoProfileRepository` (Collection `profiles`, atomare `findOneAndUpdate`-Inkremente) plus `RedisMessageBus` (Lettuce Pub/Sub, Gson-serialisierte `NetworkMessage`-Envelopes). Voraussetzung für jede Cross-Server-Funktion. Der Infrastruktur-Stack dafür liegt in `infra/docker-compose.yml` (MongoDB, Redis, MariaDB reserviert, Prometheus, Grafana).
+- **LOCAL** (default): `JsonFileProfileRepository` and `JsonFileDocumentStore` write JSON files in the plugin folder, with striped locks and atomic moves. Nothing is shared between servers.
+- **SQLITE**: `SqlProfileRepository` and `SqlDocumentStore` on one SQLite file per server. Nothing is shared.
+- **MYSQL** and **MARIADB**: the same SQL classes over a HikariCP pool. Shared by every server that points at the same database.
+- **MONGO**: `MongoProfileRepository` and `MongoDocumentStore`. Shared as well.
 
-Der Lobby-Navigator wechselt Server über Plugin-Messages auf dem `BungeeCord`-Channel (`lobby/server/ServerConnector`), den Velocity nativ versteht.
+The message bus is `LocalMessageBus` (in process only) or, with `redis.enabled: true`, `RedisMessageBus` (Lettuce pub/sub). Redis carries heartbeats with TPS, MSPT, memory and uptime, `/netexec` and network wide events. Most proxy features work without it: backends reach the proxy's services (reports, punishments, social and more) with `network-request` and `network-answer` messages, sent as plugin messages on the `prismarin:moderation` channel through an online player, or over Redis when it is enabled. The proxy marks every message on that channel as handled, so it is never forwarded, and reads it only when it comes from a backend connection.
 
-## Classloader-Strategie
+Game states travel in the heartbeat and in the backend's server list MOTD (`prismarin:<STATE>:<text>`, see `shared/status/GameStateParser`), so lobbies see them without Redis. Server switches go through the connector (`prismarin.connector()`, `shared/status/QueueingConnector`): a trip to a group or a full server goes into the proxy's queue when the queue runs, otherwise the backend picks the server itself and sends the player over the `BungeeCord` plugin channel, which Velocity understands (`core/network/PaperConnectorTransport`). The lobby navigator uses the same connector, only the staff menu `/network` connects directly.
 
-Drei unterschiedliche Mechanismen, damit keine Bibliothek doppelt oder inkompatibel geladen wird:
+## Libraries and classloaders
 
-1. **PrismarinCore als Library-Host (Paper).** `core-paper/src/main/resources/plugin.yml` deklariert unter `libraries:` mongodb-driver-sync, lettuce-core, HikariCP, mariadb-java-client und sqlite-jdbc; Guice und Configurate werden ins Jar gebündelt. Paper lädt diese Maven-Artefakte beim Serverstart in den Plugin-Classloader — sie stecken nicht im Jar. Die Projekte `:api` und `:shared` werden dagegen über die `includedProjects`-Configuration als `zipTree` direkt in `PrismarinCore.jar` eingebettet (`core-paper/build.gradle.kts`).
-2. **Abhängige Paper-Module (z. B. `lobby-paper`).** Deklarieren `depend: [PrismarinCore]` in ihrer `plugin.yml` und bauen gegen `compileOnly(project(":api"))`, `compileOnly(project(":shared"))`, `compileOnly(project(":core-paper"))`. Zur Laufzeit delegiert Papers `PluginClassLoader` an die Classloader der Abhängigkeiten, sodass `PrismarinLobby.jar` schlank bleibt und exakt dieselben Klasseninstanzen (Guice-Singletons, `CoreApi`) sieht wie der Core.
-3. **Velocity-Shadow.** `core-velocity` shadowt `api`, `shared` und alle Runtime-Bibliotheken in `prismarin-velocity.jar` und relociert sie nach `net.prismarin.libs.*` (configurate, geantyref, kyori-option, snakeyaml, lettuce, netty, reactor, reactivestreams), um Kollisionen mit den von Velocity gebündelten Versionen zu vermeiden. Seit 0.2.0 sind auch MongoDB, HikariCP und der MariaDB-Treiber enthalten (relociert), SQLite unrelociert; der Proxy nutzt Profile, Strafen und den Dokumentenspeicher.
+1. **Paper.** `core-paper/src/main/resources/plugin.yml` lists Guice, Configurate, the MongoDB driver, Lettuce, HikariCP, MariaDB Connector/J and sqlite-jdbc under `libraries:`. Paper downloads them from Maven Central on the first start and puts them on the plugin classloader, so they are not in the jar. `:api`, `:shared` and bStats (relocated to `net.prismarin.libs.bstats`) are embedded into `PrismarinCore.jar` through the `includedProjects` configuration of the shadow jar (`core-paper/build.gradle.kts`).
+2. **Plugins on top of PrismarinCore** (`lobby-paper`, `example-paper`). They declare `depend: [PrismarinCore]` and compile against the core modules with `compileOnly`. At runtime Paper's `PluginClassLoader` delegates to the classloaders of their dependencies, so the jars stay small and see exactly the same classes (Guice singletons, `CoreApi`) as the core.
+3. **Velocity.** The shadow jar contains `:api`, `:shared`, Configurate, HikariCP, MariaDB Connector/J, jar-relocator and bStats, relocated to `net.prismarin.libs.*` so they never clash with the libraries Velocity bundles. SQLite, the MongoDB driver and the Redis client (Lettuce with Netty, Reactor and Reactive Streams) are left out: `velocity/library/RuntimeLibraries` downloads only what the configuration needs into `plugins/prismarin-core/libraries/`, checks every file against the SHA-256 in `prismarin-libraries.txt` (generated at build time from the Gradle configurations `sqliteLibraries`, `mongoLibraries` and `redisLibraries`), and relocates the Redis client once into `libraries/relocated`, so it matches the relocated references in the jar. A mirror can be set with `-Dprismarin.libraryRepository` or `PRISMARIN_LIBRARY_REPOSITORY`.
 
-Der `dist`-Task im Root-Build sammelt die drei Jars unter `dist/` als `PrismarinCore.jar`, `PrismarinLobby.jar` und `PrismarinVelocity.jar`.
+The `dist` task of the root build collects the three jars in `dist/` as `PrismarinCore.jar`, `PrismarinLobby.jar` and `PrismarinVelocity.jar`.
 
-Service-Zugriff über Modulgrenzen läuft ausschließlich über `net.prismarin.core.CoreApi`: PrismarinCore registriert dort seinen Guice-Injector bei `onEnable` und entfernt ihn bei `onDisable`; abhängige Plugins bauen sich mit `CoreApi.get().injector().createChildInjector(...)` einen Child-Injector mit eigenen Bindings (siehe `lobby/LobbyPlugin` + `LobbyModule`).
+Other plugins reach every service through the public API, `PrismarinProvider.get()` (on Paper also through the `ServicesManager`). Plugins of this repo that need internal services use `net.prismarin.core.CoreApi`: PrismarinCore registers its Guice injector there in `onEnable` and removes it in `onDisable`, and a dependent plugin builds a child injector with its own bindings, `CoreApi.get().injector().createChildInjector(...)` (see `lobby/LobbyPlugin` and `LobbyModule`).
 
-## Threading-Modell
+## Threading
 
-- **Virtual-Thread-Executor.** `CoreModule` bindet einen Singleton `ExecutorService` aus `Executors.newVirtualThreadPerTaskExecutor()`. `ProfileServiceImpl` und `EconomyServiceImpl` erzeugen sich denselben Executor-Typ selbst. Jede Datenbank- und Datei-Operation läuft als `CompletableFuture` auf virtuellen Threads — nie auf dem Main-Thread.
-- **Main-Thread-Regeln.** Bukkit-API wird aus async Threads nicht angefasst; nach abgeschlossenen Futures wird mit `Bukkit.getScheduler().runTask(plugin, ...)` zurückgesprungen (Beispiele: `EconomyCommand.handleTransfer`, `LobbyMenus.switchLocale`, `SetSpawnCommand`). Einzige dokumentiert-sichere Ausnahmen: `AsyncPlayerPreLoginEvent` feuert auf dem Auth-Thread, dort ist blockierendes Warten (`get` mit 10 s Timeout) erlaubt; `Player#sendMessage`/Adventure-Audiences sind thread-sicher, `EconomyCommand.send` prüft dennoch `Bukkit.isPrimaryThread()`.
-- **Periodik.** `PeriodicSaveTask` läuft alle 5 Minuten (`20 * 60 * 5` Ticks) auf dem Main-Thread, stößt aber nur asynchrone `ProfileService.save`-Futures an. `SidebarManager` aktualisiert alle 10 Ticks, `TablistManager` alle 100 Ticks — beides reine Main-Thread-Arbeit auf gecachten Daten.
-- **Shutdown.** `PrismarinCorePlugin.onDisable` flusht alle Online-Profile mit 15 s Timeout, schließt danach `ProfileStorage`, `MessageBus` und den Executor. Velocity fährt in `onProxyShutdown` MessageBus und Executor herunter.
+- **Executor.** `CoreModule` binds one `ExecutorService` from `Executors.newVirtualThreadPerTaskExecutor()` as a singleton; the proxy creates its own in `PrismarinVelocityPlugin`. Storage and file work runs as `CompletableFuture` on it, never on the server main thread.
+- **Main thread.** The Bukkit API is not touched from async threads. After a future completes, code jumps back with `Bukkit.getScheduler().runTask(plugin, ...)`. Sending messages through Adventure audiences is thread safe.
+- **Login.** `AsyncPlayerPreLoginEvent` is the only place that blocks on a future: `ConnectionListener` waits up to 10 seconds for the profile and refuses the login with `join.profile-error` when it fails.
+- **Periodic work.** Online profiles are saved every 5 minutes (the task only starts async saves). The sidebar updates every 10 ticks and the tab list every 100 ticks, both from cached data on the main thread. The heartbeat goes out every 100 ticks, the server list ping refresh runs async every 200 ticks.
+- **Shutdown.** `PrismarinCorePlugin.onDisable` saves all online profiles with a 15 second timeout, then closes storage, message bus and executor. On Velocity, `onProxyShutdown` stops the platform the same way.
 
-## Profil-Datenfluss
+## Profile data flow
 
 ```mermaid
 sequenceDiagram
-    participant S as Spieler
-    participant A as Paper Auth-Thread
+    participant S as Player
+    participant A as Paper auth thread
     participant CL as ConnectionListener
     participant PS as ProfileServiceImpl
-    participant VT as Virtual Thread
-    participant R as ProfileRepository<br/>(JSON oder Mongo)
-    participant MT as Main-Thread
+    participant VT as Virtual thread
+    participant R as ProfileRepository<br/>(JSON, SQL or Mongo)
+    participant MT as Main thread
 
     S->>A: Login
     A->>CL: AsyncPlayerPreLoginEvent
     CL->>PS: load(uuid, name)
     PS->>VT: supplyAsync
     VT->>R: find(uuid)
-    alt Profil existiert nicht
+    alt No profile yet
         VT->>R: upsert(PlayerProfile.create)
-    else Profil existiert
+    else Profile exists
         VT->>VT: setName, setLastSeen
     end
     VT->>PS: cache.put(uuid, profile)
-    PS-->>CL: Future.get (Timeout 10 s)
-    Note over CL: Fehler/Timeout -> disallow mit<br/>"join.profile-error"
+    PS-->>CL: Future.get (10 s timeout)
+    Note over CL: Error or timeout: login refused<br/>with "join.profile-error"
     MT->>CL: PlayerJoinEvent
-    CL->>PS: getCached(uuid) — Locale aus Client übernehmen
-    Note over MT: Gameplay (Sidebar, Items, Menüs)<br/>liest nur den synchronen Cache
-    loop alle 5 Minuten
-        MT->>PS: PeriodicSaveTask -> save(profile) async
+    CL->>PS: getCached(uuid), take the client locale
+    Note over MT: Gameplay (sidebar, items, menus)<br/>reads only the cache
+    loop every 5 minutes
+        MT->>PS: save(profile) async
     end
     MT->>CL: PlayerQuitEvent
     CL->>PS: unload(uuid)
-    PS->>VT: setLastSeen + upsert + Cache-Eviction
+    PS->>VT: setLastSeen, upsert, evict from the cache
 ```
 
-Schreibzugriffe für Offline-Spieler laufen über `ProfileService.modify` (Cache-Hit oder Storage-Fallback, danach Upsert). Economy-Transaktionen umgehen den Profil-Cache und arbeiten atomar auf dem Repository (`incrementCurrency` mit `INSUFFICIENT_FUNDS`/`PROFILE_NOT_LOADED`-Semantik); `ProfileServiceImpl` hört auf `BalanceChangedEvent` und schreibt den neuen Stand in den Profil-Cache, egal welches Plugin gebucht hat.
+Writes for offline players go through `ProfileService.modify` (cache hit or storage fallback, then upsert). Economy transactions bypass the profile cache and work atomically on the repository (`incrementCurrency` with `INSUFFICIENT_FUNDS` and `PROFILE_NOT_LOADED` results); `ProfileServiceImpl` listens to `BalanceChangedEvent` and writes the new balance into the cache, whichever plugin booked it.
