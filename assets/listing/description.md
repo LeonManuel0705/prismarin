@@ -1,12 +1,14 @@
 ![PRISMARIN, a framework for Minecraft networks on Paper and Velocity](https://raw.githubusercontent.com/LeonManuel0705/prismarin/main/assets/listing/banner.png)
 
-PRISMARIN is a framework for Minecraft networks on Paper and Velocity. Installed on its own it is a complete network system: lobby, ranks, currencies, friends, parties, clans, nicks, reports and moderation. Next to your existing plugins it becomes the shared layer they connect to, so a BedWars plugin can pay out network coins, show its game state in the navigator and nick players per round.
+PRISMARIN is a framework for Minecraft networks on Paper and Velocity. With a Velocity proxy in front of Paper servers it is a complete network system without any other plugin: lobby, ranks, currencies, friends, parties, clans, nicks, reports and moderation. Next to your existing plugins it becomes the shared layer they connect to, so a BedWars plugin can pay out network coins, show its game state in the navigator and nick players per round.
 
 Every system can be switched off, every text lives in YAML with MiniMessage, `&` codes and hex colours, and every feature has a public API with events.
 
 ![Which jar goes in which plugins folder: PrismarinVelocity.jar on the proxy, PrismarinCore.jar and PrismarinLobby.jar on lobbies, PrismarinCore.jar next to your game plugin on game servers, nothing on old 1.8 servers](https://raw.githubusercontent.com/LeonManuel0705/prismarin/main/assets/listing/architecture.png)
 
 ## Installation
+
+To try it first, the [starter scripts](https://github.com/LeonManuel0705/prismarin/tree/main/starter) download Velocity, Paper and PRISMARIN and set up a proxy, a lobby and a game server that are ready to join, on Linux, macOS and Windows.
 
 1. Put `PrismarinVelocity.jar` on the Velocity proxy and `PrismarinCore.jar` on every Paper server.
 2. Lobby servers also get `PrismarinLobby.jar`, a separate download: the project **PRISMARIN Lobby**. The [GitHub releases](https://github.com/LeonManuel0705/prismarin/releases) have all three jars, also as one ZIP.
@@ -102,7 +104,7 @@ The pictures recreate the in-game views with PRISMARIN's default English texts.
 
 ![Staff mode message, staff list with a vanished member, staff chat and the vanish action bar](https://raw.githubusercontent.com/LeonManuel0705/prismarin/main/assets/listing/staff.png)
 
-* Vanish in the style of SuperVanish: hidden from the tab list, the player count and `/list`, silent chests, mobs ignore you, flight and no hunger
+* Vanish: hidden from the tab list, the player count and `/list`, silent chests, mobs ignore you, flight and no hunger
 * Right click a player while vanished to watch their inventory, armour and offhand live
 * `/mod` turns on staff mode with nick and vanish, and it stays on across server switches
 * Staff chat, `/team`, `/find`, `/goto`, `/send`, `/netexec` and maintenance per server or group
@@ -148,8 +150,8 @@ Add `depend: [PrismarinCore]` to your `plugin.yml`. The full list of services an
 
 | Part | Supported |
 |:---|:---|
-| Backends | Paper 1.21.7 to 1.21.11, 26.3 and 26.4.1 and forks based on them. Spigot, Bukkit and Folia are not supported. |
-| Proxy | Velocity 3.4, 4.3.1 and 4.4.1 |
+| Backends | Paper 1.21.7 to 1.21.11, 26.1.2, 26.2, 26.3 and 26.4.1 and forks based on them. Spigot, Bukkit and Folia are not supported. |
+| Proxy | Velocity 3.4, 3.5.1, 4.3.1 and 4.4.1. BungeeCord and Waterfall are not supported. |
 | Java | 21 or newer. Paper 26 and Velocity 4 need Java 25 themselves. |
 | Clients | Whatever the proxy accepts. With ViaVersion, ViaBackwards and ViaRewind, 26.1, 1.21 and 1.16.5 clients were tested. 1.8 clients need worlds between Y 0 and 255. |
 | Older backends | A 1.8 or 1.16 server behind the proxy keeps every proxy feature. Menus, nicks, vanish and the sidebar need PRISMARIN on the server itself. |
@@ -157,6 +159,8 @@ Add `depend: [PrismarinCore]` to your `plugin.yml`. The full list of services an
 
 ## Links
 
-* Source code and issues: [github.com/LeonManuel0705/prismarin](https://github.com/LeonManuel0705/prismarin)
+* Questions, ideas and setups: [GitHub Discussions](https://github.com/LeonManuel0705/prismarin/discussions)
+* Bugs: [GitHub issues](https://github.com/LeonManuel0705/prismarin/issues)
+* Source code: [github.com/LeonManuel0705/prismarin](https://github.com/LeonManuel0705/prismarin)
 * API reference: [docs/api.md](https://github.com/LeonManuel0705/prismarin/blob/main/docs/api.md)
 * License: MIT

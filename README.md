@@ -4,9 +4,22 @@
 
 **Download:** [Hangar](https://hangar.papermc.io/0CPSLeon/Prismarin) · [SpigotMC](https://www.spigotmc.org/resources/prismarin.140512/) · [GitHub Releases](https://github.com/LeonManuel0705/prismarin/releases/latest) · Lobby add-on on [Hangar](https://hangar.papermc.io/0CPSLeon/PRISMARIN-Lobby-Extension)
 
+**Help:** [Discussions](https://github.com/LeonManuel0705/prismarin/discussions) for questions and ideas, [issues](https://github.com/LeonManuel0705/prismarin/issues) for bugs
+
 A framework for Minecraft networks on Paper and Velocity. Profiles, currencies, localisation, events, a cross server message bus and a server directory live in one shared layer, and a network plugs its own game servers in behind it, whether that is an existing game plugin or a mode written from scratch.
 
 The point of the architecture is that a game mode never talks to a database. It asks the profile service for a player, the economy service for a balance, or the message bus to reach another server. The implementation behind those interfaces can be JSON files or SQLite on a laptop, or MySQL, MariaDB, MongoDB and Redis across a real network, without a single line changing in the game mode.
+
+## Try it in a few minutes
+
+The [starter scripts](starter/) download Velocity, Paper and the latest PRISMARIN release, check every checksum and set up a proxy, a lobby and a game server that are ready to join.
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/LeonManuel0705/prismarin/main/starter/setup.sh
+bash setup.sh
+```
+
+On Windows, download [`setup.ps1`](starter/setup.ps1) and run `powershell -ExecutionPolicy Bypass -File setup.ps1`. Java 21 is enough for the default Paper 1.21.11 and Velocity 3.5.1.
 
 ## Download and install
 
@@ -59,8 +72,8 @@ Taken on a test network running PRISMARIN 1.1.
 
 | Part | Supported |
 |:---|:---|
-| Backends | Paper 1.21.7 to 1.21.11, 26.3 and 26.4.1 and forks based on them, tested live on 1.21.11, 26.3 and 26.4.1. Spigot, Bukkit and Folia are not supported. |
-| Proxy | Velocity 3.4, 4.3.1 and 4.4.1 |
+| Backends | Paper 1.21.7 to 1.21.11, 26.1.2, 26.2, 26.3 and 26.4.1 and forks based on them, tested live on 1.21.11, 26.1.2, 26.2, 26.3 and 26.4.1. Spigot, Bukkit and Folia are not supported. |
+| Proxy | Velocity 3.4, 3.5.1, 4.3.1 and 4.4.1. BungeeCord and Waterfall are not supported. |
 | Java | 21 or newer. Paper 26 and Velocity 4 need Java 25 themselves. |
 | Clients | Whatever the proxy accepts. With ViaVersion, ViaBackwards and ViaRewind 26.1, 1.21 and 1.16.5 clients were tested with bots; 1.8 clients need worlds that stay between Y 0 and 255. |
 | Older backends | A 1.8 or 1.16 server can still run behind the proxy and gets every proxy feature (bans, mutes, reports as clickable chat, friends, parties, private messages, staff chat, maintenance), only the backend features such as menus, nicks, vanish and sidebar need PRISMARIN on the server itself. |
@@ -231,7 +244,11 @@ More than 1,400 unit tests run on every build. 5 more classes are integration te
 
 ## Status
 
-Version 1.1.1 is the current release and runs unchanged on Paper 1.21.11, 26.3 and 26.4.1 behind Velocity 3.4, 4.3.1 or 4.4.1. It lets NPC plugins such as SimpleCloud NPC spawn their mannequins in lobby worlds; which creatures may spawn there is set under `protection.spawning` in the lobby `config.yml`. On top of 1.0 the 1.1 releases bring clans with roles and a clan chat, network wide stats with weekly and monthly leaderboards, daily and vote rewards, a server queue with priorities and parties, JoinMe invites and 81 cosmetics. Every system has a public API, see `docs/api.md` and the example plugin in `example-paper`.
+Version 1.1.1 is the current release and runs unchanged on Paper 1.21.11, 26.1.2, 26.2, 26.3 and 26.4.1 behind Velocity 3.4, 3.5.1, 4.3.1 or 4.4.1. It lets NPC plugins such as SimpleCloud NPC spawn their mannequins in lobby worlds; which creatures may spawn there is set under `protection.spawning` in the lobby `config.yml`. On top of 1.0 the 1.1 releases bring clans with roles and a clan chat, network wide stats with weekly and monthly leaderboards, daily and vote rewards, a server queue with priorities and parties, JoinMe invites and 81 cosmetics. Every system has a public API, see `docs/api.md` and the example plugin in `example-paper`.
+
+## Help and contributing
+
+Questions, setups and ideas go to [Discussions](https://github.com/LeonManuel0705/prismarin/discussions), bugs to the [issues](https://github.com/LeonManuel0705/prismarin/issues) with the versions of Paper, Velocity and PRISMARIN. Pull requests are welcome, [CONTRIBUTING.md](CONTRIBUTING.md) explains how to build and test. Security problems please report privately as described in [SECURITY.md](SECURITY.md).
 
 ## License
 
