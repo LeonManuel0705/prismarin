@@ -1,5 +1,6 @@
 package net.prismarin.velocity.queue;
 
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -7,25 +8,33 @@ import java.util.concurrent.Executor;
 import net.prismarin.api.event.EventBus;
 import net.prismarin.api.event.Subscription;
 import net.prismarin.api.queue.QueueLeftEvent;
+import net.prismarin.api.queue.QueueTarget;
 import net.prismarin.shared.config.CoreConfig;
 import net.prismarin.shared.queue.QueuedTeleports;
 import net.prismarin.shared.storage.DocumentStore;
 import org.slf4j.Logger;
 
-public final class QueuedTeleportCleanup {
+public final class QueuedTeleportSync {
 
     private final DocumentStore documents;
     private final Executor executor;
     private final Logger logger;
+    private final Clock clock;
 
-    public QueuedTeleportCleanup(DocumentStore documents, Executor executor, Logger logger) {
+    public QueuedTeleportSync(DocumentStore documents, Executor executor, Logger logger, Clock clock) {
         this.documents = documents;
         this.executor = executor;
         this.logger = logger;
+        this.clock = clock;
     }
 
     public static boolean wanted(CoreConfig.StorageMode mode) {
         return mode == CoreConfig.StorageMode.MYSQL || mode == CoreConfig.StorageMode.MONGO;
+    }
+
+    public void attach(EventBus events, QueueManager queue) {
+        subscribe(events);
+        queue.onRequeue(this::requeued);
     }
 
     public Subscription subscribe(EventBus events) {
@@ -42,6 +51,20 @@ public final class QueuedTeleportCleanup {
                 } catch (RuntimeException e) {
                     logger.warn("Could not remove the pending teleport of {} through {}", player,
                             event.target().id(), e);
+                }
+            }
+        });
+    }
+
+    void requeued(QueueTarget target, List<UUID> players) {
+        long expiresAt = clock.millis() + QueuedTeleports.QUEUED_MILLIS;
+        List<UUID> unit = List.copyOf(players);
+        executor.execute(() -> {
+            for (UUID player : unit) {
+                try {
+                    QueuedTeleports.extend(documents, player, target, expiresAt);
+                } catch (RuntimeException e) {
+                    logger.warn("Could not keep the pending teleport of {} through {}", player, target.id(), e);
                 }
             }
         });

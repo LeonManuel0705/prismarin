@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import java.util.Optional;
 import java.util.UUID;
 import net.prismarin.api.queue.QueueTarget;
@@ -16,7 +17,7 @@ public final class PendingTeleports {
 
     public static final String COLLECTION = QueuedTeleports.COLLECTION;
     public static final long SENT_MILLIS = 60_000L;
-    public static final long QUEUED_MILLIS = 600_000L;
+    public static final long QUEUED_MILLIS = QueuedTeleports.QUEUED_MILLIS;
 
     private final DocumentStore documents;
 
@@ -68,7 +69,7 @@ public final class PendingTeleports {
         JsonObject object = new JsonObject();
         object.addProperty("kind", pending.kind().id());
         object.addProperty("name", pending.name());
-        object.addProperty("target", pending.target().id());
+        object.addProperty(QueuedTeleports.TARGET, pending.target().id());
         pending.location().ifPresent(location -> {
             JsonObject at = new JsonObject();
             LocationJson.write(at, location);
@@ -77,12 +78,15 @@ public final class PendingTeleports {
         object.addProperty("cost", pending.cost());
         object.addProperty("currency", pending.currency());
         object.addProperty("cooldown", pending.cooldownSeconds());
-        object.addProperty("expires", pending.expiresAt());
+        object.addProperty(QueuedTeleports.EXPIRES, pending.expiresAt());
         if (!pending.arrival().display().isEmpty()) {
             object.addProperty("display", pending.arrival().display());
         }
         if (!pending.arrival().owner().isEmpty()) {
             object.addProperty("owner", pending.arrival().owner());
+        }
+        if (pending.unsafe()) {
+            object.addProperty("unsafe", true);
         }
         return object.toString();
     }
@@ -99,8 +103,9 @@ public final class PendingTeleports {
             return Optional.empty();
         }
         Optional<TeleportKind> kind = LocationJson.string(object, "kind").flatMap(TeleportKind::byId);
-        Optional<QueueTarget> target = LocationJson.string(object, "target").flatMap(QueueTarget::parse);
-        Optional<Double> expires = LocationJson.number(object, "expires");
+        Optional<QueueTarget> target = LocationJson.string(object, QueuedTeleports.TARGET)
+                .flatMap(QueueTarget::parse);
+        Optional<Double> expires = LocationJson.number(object, QueuedTeleports.EXPIRES);
         if (kind.isEmpty() || target.isEmpty() || expires.isEmpty()) {
             return Optional.empty();
         }
@@ -117,6 +122,7 @@ public final class PendingTeleports {
                 LocationJson.string(object, "currency").orElse(""),
                 LocationJson.number(object, "cooldown").orElse(0d).intValue(), expires.get().longValue(),
                 new ArrivalText(LocationJson.string(object, "display").orElse(""),
-                        LocationJson.string(object, "owner").orElse(""))));
+                        LocationJson.string(object, "owner").orElse("")),
+                object.get("unsafe") instanceof JsonPrimitive unsafe && unsafe.isBoolean() && unsafe.getAsBoolean()));
     }
 }

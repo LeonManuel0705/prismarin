@@ -179,6 +179,37 @@ class SafeSpotsTest {
     }
 
     @Test
+    void theWorldSpawnOnABlockCornerCountsEveryColumnTheBodyTouches() {
+        World world = new World().floor(75, 4, STONE).set(-1, 76, -1, STONE).set(-1, 77, -1, STONE);
+
+        assertFalse(SafeSpots.safe(world, 0, 76, 0));
+        SafeSpots.Spot centre = SafeSpots.centred(0, 76, 0);
+        assertEquals(Optional.of(centre), SafeSpots.find(world, centre.x(), centre.y(), centre.z()));
+    }
+
+    @Test
+    void aSpotNearABlockEdgeOnlyMovesWhenTheBodyWouldTouchTheNeighbour() {
+        World walled = new World().floor(63, 4, STONE).set(-1, 64, 0, STONE).set(-1, 65, 0, STONE);
+
+        assertEquals(Optional.of(new SafeSpots.Spot(0.3, 64, 0.5)), SafeSpots.find(walled, 0.3, 64, 0.5));
+        assertFalse(SafeSpots.safe(walled, 0.2, 64, 0.5));
+        assertEquals(Optional.of(new SafeSpots.Spot(0.5, 64, 0.5)), SafeSpots.find(walled, 0.2, 64, 0.5));
+        assertTrue(SafeSpots.safe(new World().floor(63, 4, STONE), 0.1, 64, 0.1));
+    }
+
+    @Test
+    void dangerOrAHighBlockBesideTheBodyIsUnsafe() {
+        World fire = new World().floor(63, 4, STONE).set(-1, 64, 0, FIRE);
+        World fence = new World().floor(63, 4, STONE).set(-1, 63, 0, FENCE);
+
+        assertFalse(SafeSpots.safe(fire, 0.1, 64, 0.5));
+        assertTrue(SafeSpots.safe(fire, 0.5, 64, 0.5));
+        assertFalse(SafeSpots.safe(fence, 0.1, 64, 0.5));
+        assertTrue(SafeSpots.safe(fence, 0.5, 64, 0.5));
+        assertTrue(SafeSpots.safe(new World().floor(63, 4, STONE).set(-1, 64, 0, WATER), 0.1, 64, 0.5));
+    }
+
+    @Test
     void positionsThatAreNoNumbersAreNeverSafe() {
         assertFalse(SafeSpots.safe(new World().floor(63, 1, STONE), Double.NaN, 64, 0.5));
     }

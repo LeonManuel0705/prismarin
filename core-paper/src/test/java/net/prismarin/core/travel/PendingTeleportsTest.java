@@ -10,6 +10,7 @@ import java.util.UUID;
 import net.prismarin.api.queue.QueueTarget;
 import net.prismarin.api.teleport.NetworkLocation;
 import net.prismarin.api.teleport.TeleportKind;
+import net.prismarin.shared.queue.QueuedTeleports;
 import net.prismarin.shared.storage.JsonFileDocumentStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -114,6 +115,43 @@ class PendingTeleportsTest {
         assertTrue(pendings.extend(player, NOW + PendingTeleports.QUEUED_MILLIS));
         assertEquals(NOW + PendingTeleports.QUEUED_MILLIS, pendings.find(player).orElseThrow().expiresAt());
         assertTrue(pendings.take(player, "survival-1", "survival", NOW + 300_000L).isPresent());
+    }
+
+    @Test
+    void theProxyKeepsATeleportValidWhileThePlayerWaitsForAnotherTry() {
+        pendings.write(player, base());
+
+        assertTrue(QueuedTeleports.extend(documents, player, QueueTarget.server("survival-1"),
+                NOW + PendingTeleports.QUEUED_MILLIS));
+        assertEquals(Optional.of(base().expiringAt(NOW + PendingTeleports.QUEUED_MILLIS)), pendings.find(player));
+        assertTrue(pendings.take(player, "survival-1", "survival", NOW + 300_000L).isPresent());
+    }
+
+    @Test
+    void theUnsafeFlagOfTheSourceTravelsWithTheTeleport() {
+        QueueTarget survival = QueueTarget.group("survival");
+        TravelRequest spawn = new TravelRequest(TeleportKind.SPAWN, "", new TravelRequest.ServerSpawn(survival),
+                PAID, PlaceRules.EVERYWHERE, "", true, null, ArrivalText.PLAIN);
+        pendings.write(player, PendingTeleport.of(spawn, survival, PAID, NOW + 60_000L));
+
+        PendingTeleport found = pendings.find(player).orElseThrow();
+        assertTrue(found.unsafe());
+        assertEquals(Optional.empty(), found.location());
+        assertEquals(survival, found.target());
+        assertEquals(TeleportKind.SPAWN, found.kind());
+        assertTrue(found.expiringAt(NOW + 1L).unsafe());
+
+        TravelRequest home = new TravelRequest(TeleportKind.HOME, "base", new TravelRequest.Exact(HOME), PAID, null,
+                null, false, null, ArrivalText.ownedBy("Steve"));
+        pendings.write(player, PendingTeleport.of(home, QueueTarget.server("survival-1"), PAID.free(),
+                NOW + 60_000L));
+
+        found = pendings.find(player).orElseThrow();
+        assertFalse(found.unsafe());
+        assertEquals(Optional.of(HOME), found.location());
+        assertEquals(0L, found.cost());
+        assertEquals(ArrivalText.ownedBy("Steve"), found.arrival());
+        assertFalse(documents.find(PendingTeleports.COLLECTION, player.toString()).orElseThrow().contains("unsafe"));
     }
 
     @Test

@@ -70,7 +70,7 @@ net.prismarin.shared
 │   └── PlayerNames              collection "names": lowercase name -> UUID for lookup(name)
 ├── queue
 │   ├── QueueCodec, QueueEvents  JSON of the queue and its network events (see below)
-│   └── QueuedTeleports          collection "pending-teleports": removes a pending teleport through a left queue
+│   └── QueuedTeleports          collection "pending-teleports": removes a pending teleport through a left queue, keeps it valid for a retry
 ├── server
 │   └── YamlServerDirectory      servers.yml with servers, groups and properties
 ├── social
@@ -229,7 +229,7 @@ Unit (the default `test` task):
 - `NetworkCallsTest`, `PendingCallsTest`, `RouteTest`, `NetworkEventsTest`: wire format and refusal of broken messages, size limit, routes, time limit, event relay.
 - `RemoteRoundTripTest`: every service once over JSON from the game server to the `RemoteDispatcher` and back, with the fallback without a route, switched off modules, refused registrations, recovery after a proxy restart and cut lists.
 - `RemoteAltsTest`, `ClanCallsTest`, `QueueCallsTest`, `QueueEventsTest`: the other calls and events over JSON.
-- `QueuedTeleportsTest`: a pending teleport goes only with the queue it travels through, an unreadable one with any queue.
+- `QueuedTeleportsTest`: a pending teleport goes only with the queue it travels through, an unreadable one with any queue; a retry of that queue extends it to 10 minutes (never shortens it), another queue, a missing or unreadable one stay untouched.
 - More unit tests: `ProfileServiceImplTest`, `SimpleEventBusTest`, `DisabledEconomyServiceTest`, `ConfigLoaderTest`, `YamlCommentsTest`, `BrandingTagsTest`, `LanguageFileRefreshTest`, `TextFormatterTest`, `EscapedPlaceholderTest`, `LegacyColorsTest`, `PrefixStyleTest`, `NumbersTest`, `TimeAgoTest`, `AuditLogTest`, `ReportServiceTest`, `ReloadRegistryTest`, `DurationsTest`, `DocumentPunishmentServiceTest`, `AltStoreTest`, `ClanCodecTest`, `ClanChangesTest`, `ClanTagFormatTest`, `PartyCodecTest`, `PartyChangesTest`, `FriendDocumentsTest`, `PlayerSnapshotsTest`, `PlayerWireTest`, `YamlServerDirectoryTest`, `GameStateParserTest`, `MinecraftPingerTest`, `NetworkStatusServiceTest`, `ServerSelectorTest`, `LobbySelectorTest`, `QueueingConnectorTest`, `UpdateCheckerTest`, `DailyScheduleTest`, `RewardConfigTest`, `RewardPlaceholdersTest`, `VoteRulesTest`.
 
 Integration (`@Tag("integration")`, separate `integrationTest` task, CI only because Docker is not available locally):

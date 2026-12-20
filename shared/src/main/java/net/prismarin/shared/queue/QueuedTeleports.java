@@ -1,6 +1,7 @@
 package net.prismarin.shared.queue;
 
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
@@ -12,6 +13,9 @@ import net.prismarin.shared.storage.DocumentStore;
 public final class QueuedTeleports {
 
     public static final String COLLECTION = "pending-teleports";
+    public static final String TARGET = "target";
+    public static final String EXPIRES = "expires";
+    public static final long QUEUED_MILLIS = 600_000L;
 
     private QueuedTeleports() {
         throw new AssertionError();
@@ -21,20 +25,60 @@ public final class QueuedTeleports {
         return documents.deleteIf(COLLECTION, player.toString(), json -> through(json, target));
     }
 
+    public static boolean extend(DocumentStore documents, UUID player, QueueTarget target, long expiresAt) {
+        return documents.update(COLLECTION, player.toString(), current -> current == null ? null
+                        : extended(current, target, expiresAt).orElse(null))
+                .filter(json -> target(json).filter(stored -> stored.id().equals(target.id())).isPresent())
+                .flatMap(QueuedTeleports::expires)
+                .map(expires -> expires >= expiresAt)
+                .orElse(false);
+    }
+
     public static boolean through(String json, QueueTarget target) {
         return target(json).map(stored -> stored.id().equals(target.id())).orElse(true);
     }
 
+    static Optional<String> extended(String json, QueueTarget target, long expiresAt) {
+        Optional<JsonObject> object = object(json);
+        if (object.isEmpty() || target(object.get()).filter(stored -> stored.id().equals(target.id())).isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<Long> expires = expires(object.get());
+        if (expires.isEmpty() || expires.get() >= expiresAt) {
+            return Optional.empty();
+        }
+        object.get().addProperty(EXPIRES, expiresAt);
+        return Optional.of(object.get().toString());
+    }
+
     static Optional<QueueTarget> target(String json) {
+        return object(json).flatMap(QueuedTeleports::target);
+    }
+
+    private static Optional<QueueTarget> target(JsonObject object) {
+        if (object.get(TARGET) instanceof JsonPrimitive value && value.isString()) {
+            return QueueTarget.parse(value.getAsString());
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<Long> expires(String json) {
+        return object(json).flatMap(QueuedTeleports::expires);
+    }
+
+    private static Optional<Long> expires(JsonObject object) {
+        if (object.get(EXPIRES) instanceof JsonPrimitive value && value.isNumber()) {
+            return Optional.of(value.getAsLong());
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<JsonObject> object(String json) {
         try {
             JsonElement root = JsonParser.parseString(json);
-            if (root.isJsonObject() && root.getAsJsonObject().get("target") instanceof JsonPrimitive value
-                    && value.isString()) {
-                return QueueTarget.parse(value.getAsString());
-            }
+            return root.isJsonObject() ? Optional.of(root.getAsJsonObject()) : Optional.empty();
         } catch (JsonParseException | IllegalStateException e) {
             return Optional.empty();
         }
-        return Optional.empty();
     }
 }

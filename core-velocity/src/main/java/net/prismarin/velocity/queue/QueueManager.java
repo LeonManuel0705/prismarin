@@ -25,6 +25,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
@@ -65,6 +66,7 @@ public final class QueueManager implements QueueService {
     static final long FLIGHT_TIMEOUT_MILLIS = 30_000L;
     static final long EXPECT_MILLIS = 15_000L;
     static final long IDLE_REFRESH_MILLIS = 10_000L;
+    private static final BiConsumer<QueueTarget, List<UUID>> NOBODY = (target, players) -> { };
 
     private record Expected(String server, long until) {
     }
@@ -96,6 +98,7 @@ public final class QueueManager implements QueueService {
     private volatile QueueSettings settings;
     private volatile Predicate<String> blocked = server -> false;
     private volatile Predicate<String> follows = group -> false;
+    private volatile BiConsumer<QueueTarget, List<UUID>> requeueListener = NOBODY;
     private volatile boolean refreshed;
     private volatile long lastRefresh;
     private volatile long lastDisplay;
@@ -151,6 +154,10 @@ public final class QueueManager implements QueueService {
 
     public QueueSettings settings() {
         return settings;
+    }
+
+    public void onRequeue(BiConsumer<QueueTarget, List<UUID>> listener) {
+        requeueListener = listener == null ? NOBODY : listener;
     }
 
     @Override
@@ -573,7 +580,9 @@ public final class QueueManager implements QueueService {
         QueueSendEvent event = new QueueSendEvent(assignment.target(), name, assignment.owner(), assignment.party());
         events.publish(event);
         if (event.isCancelled()) {
-            book.retry(assignment.owner(), clock.millis(), settings.retryMillis());
+            if (book.retry(assignment.owner(), clock.millis(), settings.retryMillis())) {
+                requeued(assignment);
+            }
             return;
         }
         List<CompletableFuture<?>> moves = new ArrayList<>();
@@ -624,6 +633,9 @@ public final class QueueManager implements QueueService {
             announce(List.of(removal.get()));
             return;
         }
+        if (positionIn(assignment.owner(), assignment.target()).isPresent()) {
+            requeued(assignment);
+        }
         if (away) {
             announce(book.offline(assignment.owner(), now));
             return;
@@ -631,6 +643,14 @@ public final class QueueManager implements QueueService {
         if (server != null) {
             proxy.getPlayer(assignment.owner()).ifPresent(player -> messages.send(player, "queue.send-failed",
                     server(server)));
+        }
+    }
+
+    private void requeued(QueueBook.Assignment assignment) {
+        try {
+            requeueListener.accept(assignment.target(), assignment.players());
+        } catch (RuntimeException e) {
+            logger.warn("Queue retry hook for {} failed", assignment.owner(), e);
         }
     }
 

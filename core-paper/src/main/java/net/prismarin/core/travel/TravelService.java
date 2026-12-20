@@ -71,7 +71,7 @@ public final class TravelService {
     private final Cooldowns cooldowns = new Cooldowns(Clock.systemUTC());
     private final PendingWrites written = new PendingWrites();
     private final Map<UUID, CompletableFuture<Void>> storage = new ConcurrentHashMap<>();
-    private volatile Function<Player, Location> spawns = TravelService::worldSpawn;
+    private volatile Function<Player, Location> spawns = TravelService::mainWorldSpawn;
     private volatile Subscription queueLeft;
 
     @Inject
@@ -118,7 +118,7 @@ public final class TravelService {
     }
 
     public void spawns(Function<Player, Location> resolver) {
-        spawns = resolver == null ? TravelService::worldSpawn : resolver;
+        spawns = resolver == null ? TravelService::mainWorldSpawn : resolver;
     }
 
     public void start() {
@@ -214,11 +214,7 @@ public final class TravelService {
     }
 
     private void land(Player player, PendingTeleport pending, Charge charge) {
-        if (pending.location().isEmpty()) {
-            go(player, spawns.apply(player), pending.kind(), pending.name(), pending.arrival(), charge, true, false);
-            return;
-        }
-        NetworkLocation location = pending.location().get();
+        NetworkLocation location = pending.location().orElseGet(() -> located(spawns.apply(player)));
         World world = plugin.getServer().getWorld(location.world());
         if (world == null) {
             send(player, "teleport.world-missing", Placeholder.unparsed("world", location.world()));
@@ -226,6 +222,11 @@ public final class TravelService {
         }
         chunks(world, location).whenComplete((unused, error) -> main(() -> {
             if (!player.isOnline()) {
+                return;
+            }
+            if (pending.unsafe()) {
+                go(player, new Location(world, location.x(), location.y(), location.z(), location.yaw(),
+                        location.pitch()), pending.kind(), pending.name(), pending.arrival(), charge, true, false);
                 return;
             }
             Optional<SafeSpots.Spot> spot = SafeSpots.find(new BukkitBlockProbe(world), location.x(), location.y(),
@@ -240,19 +241,16 @@ public final class TravelService {
     }
 
     private void fallback(Player player, World world, PendingTeleport pending, Charge charge) {
-        Location spawn = world.getSpawnLocation();
-        SafeSpots.Spot centre = SafeSpots.centred(spawn.getX(), spawn.getY(), spawn.getZ());
-        NetworkLocation around = new NetworkLocation(serverId(), world.getName(), centre.x(), centre.y(), centre.z(),
-                spawn.getYaw(), spawn.getPitch());
+        Location centre = worldSpawn(world);
+        NetworkLocation around = located(centre);
         chunks(world, around).whenComplete((unused, error) -> main(() -> {
             if (!player.isOnline()) {
                 return;
             }
-            Location target = SafeSpots.find(new BukkitBlockProbe(world), centre.x(), centre.y(), centre.z(),
+            Location target = SafeSpots.find(new BukkitBlockProbe(world), around.x(), around.y(), around.z(),
                             maxDrop(player))
                     .map(spot -> at(world, spot, around))
-                    .orElseGet(() -> new Location(world, centre.x(), centre.y(), centre.z(), around.yaw(),
-                            around.pitch()));
+                    .orElse(centre);
             go(player, target, pending.kind(), pending.name(), pending.arrival(), charge, true, true);
         }));
     }
@@ -331,8 +329,7 @@ public final class TravelService {
             return;
         }
         switch (request.destination()) {
-            case TravelRequest.ServerSpawn ignored -> go(player, spawns.apply(player), request.kind(), request.name(),
-                    request.arrival(), charge, false, false);
+            case TravelRequest.ServerSpawn ignored -> here(player, request, located(spawns.apply(player)), charge);
             case TravelRequest.Exact exact -> here(player, request, exact.location(), charge);
         }
     }
@@ -366,11 +363,7 @@ public final class TravelService {
         UUID uuid = player.getUniqueId();
         TravelSettings settings = charge.currency() == null ? request.settings().free() : request.settings();
         long expires = System.currentTimeMillis() + PendingTeleports.SENT_MILLIS;
-        PendingTeleport pending = request.location()
-                .map(location -> PendingTeleport.to(request.kind(), request.name(), request.arrival(), location,
-                        settings, expires))
-                .orElseGet(() -> PendingTeleport.toSpawn(request.kind(), request.name(), request.arrival(), target,
-                        settings, expires));
+        PendingTeleport pending = PendingTeleport.of(request, target, settings, expires);
         written.remember(uuid, target, expires, System.currentTimeMillis());
         stored(uuid, () -> pendings.write(uuid, pending))
                 .thenCompose(unused -> connector.travel(uuid, target))
@@ -452,9 +445,7 @@ public final class TravelService {
                 }
             }));
         }
-        events.publish(new TeleportedEvent(uuid, kind, name, new NetworkLocation(serverId(),
-                target.getWorld().getName(), target.getX(), target.getY(), target.getZ(), target.getYaw(),
-                target.getPitch()), switched));
+        events.publish(new TeleportedEvent(uuid, kind, name, located(target), switched));
     }
 
     private void unsafe(Player player, Optional<String> retry) {
@@ -486,6 +477,17 @@ public final class TravelService {
         return new Location(world, spot.x(), spot.y(), spot.z(), original.yaw(), original.pitch());
     }
 
+    private NetworkLocation located(Location at) {
+        return new NetworkLocation(serverId(), at.getWorld().getName(), at.getX(), at.getY(), at.getZ(), at.getYaw(),
+                at.getPitch());
+    }
+
+    public static Location worldSpawn(World world) {
+        Location spawn = world.getSpawnLocation();
+        SafeSpots.Spot centre = SafeSpots.centred(spawn.getX(), spawn.getY(), spawn.getZ());
+        return new Location(world, centre.x(), centre.y(), centre.z(), spawn.getYaw(), spawn.getPitch());
+    }
+
     private void queueLeft(QueueLeftEvent event) {
         List<UUID> players = new ArrayList<>(event.party());
         players.add(event.player());
@@ -510,8 +512,8 @@ public final class TravelService {
         return maxDrop(player.getAllowFlight(), player.getGameMode());
     }
 
-    private static Location worldSpawn(Player player) {
-        return player.getServer().getWorlds().getFirst().getSpawnLocation();
+    private static Location mainWorldSpawn(Player player) {
+        return worldSpawn(player.getServer().getWorlds().getFirst());
     }
 
     private void send(Player player, String key, TagResolver... values) {

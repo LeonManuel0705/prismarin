@@ -129,7 +129,8 @@ public final class PaperSpawns implements SpawnService, Listener {
         if (SpawnChoice.remote(current.target(), travel.serverId(), travel.group())) {
             QueueTarget target = current.target().orElseThrow();
             travel.request(player, new TravelRequest(TeleportKind.SPAWN, "", new TravelRequest.ServerSpawn(target),
-                    current.teleport(), current.use(), PERMISSION_BYPASS_RULES, false, null, ArrivalText.PLAIN));
+                    current.teleport(), current.use(), PERMISSION_BYPASS_RULES, unsafe, retryCommand,
+                    ArrivalText.PLAIN));
             return;
         }
         Location at = resolve(player, player.getWorld().getName());
@@ -240,7 +241,7 @@ public final class PaperSpawns implements SpawnService, Listener {
 
     private Location vanilla(String name) {
         World world = plugin.getServer().getWorld(name);
-        return (world == null ? mainWorld() : world).getSpawnLocation();
+        return TravelService.worldSpawn(world == null ? mainWorld() : world);
     }
 
     private World mainWorld() {

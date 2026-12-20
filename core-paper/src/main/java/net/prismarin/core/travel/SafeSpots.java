@@ -9,6 +9,7 @@ public final class SafeSpots {
     public static final double ANY_DROP = Double.POSITIVE_INFINITY;
 
     private static final double BODY_HEIGHT = 1.8d;
+    private static final double HALF_WIDTH = 0.3d;
     private static final double EPSILON = 1.0E-4d;
 
     public interface BlockProbe {
@@ -20,6 +21,19 @@ public final class SafeSpots {
         double top(int x, int y, int z);
 
         boolean dangerous(int x, int y, int z);
+
+        default boolean blocks(int x, int y, int z, Body body) {
+            double top = top(x, y, z);
+            return top > 0d && y + top > body.minY() && y < body.maxY();
+        }
+    }
+
+    public record Body(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+
+        static Body at(double x, double y, double z) {
+            return new Body(x - HALF_WIDTH + EPSILON, y + EPSILON, z - HALF_WIDTH + EPSILON,
+                    x + HALF_WIDTH - EPSILON, y + BODY_HEIGHT - EPSILON, z + HALF_WIDTH - EPSILON);
+        }
     }
 
     public record Spot(double x, double y, double z) {
@@ -67,6 +81,9 @@ public final class SafeSpots {
             if (top > 0d && by + top > y + EPSILON) {
                 return false;
             }
+        }
+        if (!besideClear(probe, Body.at(x, y, z), bx, bz, feet, head)) {
+            return false;
         }
         if (inside(probe, feet)) {
             double top = probe.top(bx, feet, bz);
@@ -119,6 +136,25 @@ public final class SafeSpots {
             }
         }
         return Optional.ofNullable(best);
+    }
+
+    private static boolean besideClear(BlockProbe probe, Body body, int bx, int bz, int feet, int head) {
+        for (int cx = floor(body.minX()); cx <= floor(body.maxX()); cx++) {
+            for (int cz = floor(body.minZ()); cz <= floor(body.maxZ()); cz++) {
+                if (cx == bx && cz == bz) {
+                    continue;
+                }
+                for (int by = feet - 1; by <= head; by++) {
+                    if (!inside(probe, by)) {
+                        continue;
+                    }
+                    if (by >= feet && probe.dangerous(cx, by, cz) || probe.blocks(cx, by, cz, body)) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
     }
 
     private static boolean inside(BlockProbe probe, int y) {

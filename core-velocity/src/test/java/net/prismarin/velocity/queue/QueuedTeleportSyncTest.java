@@ -4,7 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.google.gson.JsonParser;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -24,9 +28,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.slf4j.helpers.NOPLogger;
 
-class QueuedTeleportCleanupTest {
+class QueuedTeleportSyncTest {
 
     private static final QueueTarget SURVIVAL = QueueTarget.server("survival-2");
+    private static final long NOW = 5_000_000L;
+    private static final Clock CLOCK = Clock.fixed(Instant.ofEpochMilli(NOW), ZoneOffset.UTC);
 
     @TempDir
     Path directory;
@@ -48,8 +54,7 @@ class QueuedTeleportCleanupTest {
         pending(player, "server:survival-2");
         pending(member, "group:survival");
         pending(stranger, "server:survival-2");
-        Subscription subscription = new QueuedTeleportCleanup(documents, Runnable::run, NOPLogger.NOP_LOGGER)
-                .subscribe(events);
+        Subscription subscription = sync(documents).subscribe(events);
 
         events.publish(new QueueLeftEvent(SURVIVAL, player, List.of(member), QueueLeftEvent.Reason.DISCONNECTED,
                 0));
@@ -70,8 +75,7 @@ class QueuedTeleportCleanupTest {
     void aStorageErrorDoesNotStopTheOthers() {
         pending(member, "server:survival-2");
         pending(player, "server:survival-2");
-        new QueuedTeleportCleanup(new FailingFor(documents, member.toString()), Runnable::run, NOPLogger.NOP_LOGGER)
-                .subscribe(events);
+        sync(new FailingFor(documents, member.toString())).subscribe(events);
 
         events.publish(new QueueLeftEvent(SURVIVAL, player, List.of(member), QueueLeftEvent.Reason.FAILED, 0));
 
@@ -80,11 +84,44 @@ class QueuedTeleportCleanupTest {
     }
 
     @Test
+    void aRetryOfTheSameQueueKeepsTheTeleportsOfTheUnitValid() {
+        pending(player, "server:survival-2");
+        pending(member, "server:survival-2");
+        pending(stranger, "group:survival");
+
+        sync(documents).requeued(SURVIVAL, List.of(player, member, stranger, UUID.randomUUID()));
+
+        assertEquals(NOW + QueuedTeleports.QUEUED_MILLIS, expires(player));
+        assertEquals(NOW + QueuedTeleports.QUEUED_MILLIS, expires(member));
+        assertEquals(1000L, expires(stranger));
+    }
+
+    @Test
+    void aStorageErrorDoesNotStopTheRetryOfTheOthers() {
+        pending(member, "server:survival-2");
+        pending(player, "server:survival-2");
+
+        sync(new FailingFor(documents, member.toString())).requeued(SURVIVAL, List.of(member, player));
+
+        assertEquals(1000L, expires(member));
+        assertEquals(NOW + QueuedTeleports.QUEUED_MILLIS, expires(player));
+    }
+
+    @Test
     void onlySharedStorageReachesTheBackends() {
-        assertTrue(QueuedTeleportCleanup.wanted(CoreConfig.StorageMode.MYSQL));
-        assertTrue(QueuedTeleportCleanup.wanted(CoreConfig.StorageMode.MONGO));
-        assertFalse(QueuedTeleportCleanup.wanted(CoreConfig.StorageMode.LOCAL));
-        assertFalse(QueuedTeleportCleanup.wanted(CoreConfig.StorageMode.SQLITE));
+        assertTrue(QueuedTeleportSync.wanted(CoreConfig.StorageMode.MYSQL));
+        assertTrue(QueuedTeleportSync.wanted(CoreConfig.StorageMode.MONGO));
+        assertFalse(QueuedTeleportSync.wanted(CoreConfig.StorageMode.LOCAL));
+        assertFalse(QueuedTeleportSync.wanted(CoreConfig.StorageMode.SQLITE));
+    }
+
+    private QueuedTeleportSync sync(DocumentStore store) {
+        return new QueuedTeleportSync(store, Runnable::run, NOPLogger.NOP_LOGGER, CLOCK);
+    }
+
+    private long expires(UUID uuid) {
+        String json = documents.find(QueuedTeleports.COLLECTION, uuid.toString()).orElseThrow();
+        return JsonParser.parseString(json).getAsJsonObject().get(QueuedTeleports.EXPIRES).getAsLong();
     }
 
     private static final class FailingFor implements DocumentStore {
@@ -137,6 +174,9 @@ class QueuedTeleportCleanupTest {
 
         @Override
         public Optional<String> update(String collection, String id, UnaryOperator<String> change) {
+            if (id.equals(failing)) {
+                throw new IllegalStateException("the database is gone");
+            }
             return delegate.update(collection, id, change);
         }
 
