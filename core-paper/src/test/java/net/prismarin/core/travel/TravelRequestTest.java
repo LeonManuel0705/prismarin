@@ -118,4 +118,22 @@ class TravelRequestTest {
         assertEquals(SafeSpots.ANY_DROP, TravelService.maxDrop(false, GameMode.CREATIVE));
         assertEquals(SafeSpots.ANY_DROP, TravelService.maxDrop(false, GameMode.SPECTATOR));
     }
+
+    @Test
+    void anArrivalWithoutSafeSpotKeepsTheSpawnButNotAHomeOrWarp() {
+        QueueTarget survival = QueueTarget.group("survival");
+        PendingTeleport spawn = PendingTeleport.of(spawn(survival), survival, SETTINGS, 60_000L);
+        PendingTeleport home = PendingTeleport.to(TeleportKind.HOME, "base", ArrivalText.PLAIN, HOME, SETTINGS,
+                60_000L);
+        PendingTeleport warp = PendingTeleport.to(TeleportKind.WARP, "market", ArrivalText.PLAIN, HOME, SETTINGS,
+                60_000L);
+        TravelRequest unsafeHome = new TravelRequest(TeleportKind.HOME, "base", new TravelRequest.Exact(HOME),
+                SETTINGS, null, null, true, null, null);
+
+        assertTrue(TravelService.keepsTargetWithoutSafeSpot(spawn));
+        assertFalse(TravelService.keepsTargetWithoutSafeSpot(home));
+        assertFalse(TravelService.keepsTargetWithoutSafeSpot(warp));
+        assertTrue(TravelService.keepsTargetWithoutSafeSpot(PendingTeleport.of(unsafeHome,
+                QueueTarget.server("survival-1"), SETTINGS, 60_000L)));
+    }
 }

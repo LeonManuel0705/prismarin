@@ -57,12 +57,11 @@ public final class QueuedTeleportSync {
     }
 
     void requeued(QueueTarget target, List<UUID> players) {
-        long expiresAt = clock.millis() + QueuedTeleports.QUEUED_MILLIS;
         List<UUID> unit = List.copyOf(players);
         executor.execute(() -> {
             for (UUID player : unit) {
                 try {
-                    QueuedTeleports.extend(documents, player, target, expiresAt);
+                    QueuedTeleports.extend(documents, player, target, clock.millis());
                 } catch (RuntimeException e) {
                     logger.warn("Could not keep the pending teleport of {} through {}", player, target.id(), e);
                 }

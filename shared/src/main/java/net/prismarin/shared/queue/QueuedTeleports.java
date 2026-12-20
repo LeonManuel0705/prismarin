@@ -25,9 +25,10 @@ public final class QueuedTeleports {
         return documents.deleteIf(COLLECTION, player.toString(), json -> through(json, target));
     }
 
-    public static boolean extend(DocumentStore documents, UUID player, QueueTarget target, long expiresAt) {
+    public static boolean extend(DocumentStore documents, UUID player, QueueTarget target, long now) {
+        long expiresAt = now + QUEUED_MILLIS;
         return documents.update(COLLECTION, player.toString(), current -> current == null ? null
-                        : extended(current, target, expiresAt).orElse(null))
+                        : extended(current, target, now).orElse(null))
                 .filter(json -> target(json).filter(stored -> stored.id().equals(target.id())).isPresent())
                 .flatMap(QueuedTeleports::expires)
                 .map(expires -> expires >= expiresAt)
@@ -38,13 +39,14 @@ public final class QueuedTeleports {
         return target(json).map(stored -> stored.id().equals(target.id())).orElse(true);
     }
 
-    static Optional<String> extended(String json, QueueTarget target, long expiresAt) {
+    static Optional<String> extended(String json, QueueTarget target, long now) {
         Optional<JsonObject> object = object(json);
         if (object.isEmpty() || target(object.get()).filter(stored -> stored.id().equals(target.id())).isEmpty()) {
             return Optional.empty();
         }
+        long expiresAt = now + QUEUED_MILLIS;
         Optional<Long> expires = expires(object.get());
-        if (expires.isEmpty() || expires.get() >= expiresAt) {
+        if (expires.isEmpty() || expires.get() <= now || expires.get() >= expiresAt) {
             return Optional.empty();
         }
         object.get().addProperty(EXPIRES, expiresAt);

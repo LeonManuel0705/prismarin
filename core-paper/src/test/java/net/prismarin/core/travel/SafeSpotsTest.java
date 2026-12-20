@@ -11,7 +11,16 @@ import org.junit.jupiter.api.Test;
 
 class SafeSpotsTest {
 
-    private record Block(double top, boolean dangerous) {
+    private record Block(double top, boolean dangerous, double minX, double minZ, double maxX, double maxZ) {
+
+        Block(double top, boolean dangerous) {
+            this(top, dangerous, 0d, 0d, 1d, 1d);
+        }
+
+        boolean under(SafeSpots.Body body, int x, int z) {
+            return top > 0d && minX < body.maxX() - x && maxX > body.minX() - x && minZ < body.maxZ() - z
+                    && maxZ > body.minZ() - z;
+        }
     }
 
     private static final Block STONE = new Block(1d, false);
@@ -21,8 +30,13 @@ class SafeSpotsTest {
     private static final Block FIRE = new Block(0d, true);
     private static final Block MAGMA = new Block(1d, true);
     private static final Block WATER = new Block(0d, false);
+    private static final Block LADDER = new Block(1d, false, 0d, 0d, 1d, 0.1875d);
+    private static final Block OPEN_DOOR = new Block(1d, false, 0d, 0d, 0.1875d, 1d);
+    private static final Block OPEN_TRAPDOOR = new Block(1d, false, 0d, 0.8125d, 1d, 1d);
+    private static final Block FENCE_POST = new Block(1.5d, false, 0.375d, 0.375d, 0.625d, 0.625d);
+    private static final Block CARPET = new Block(0.0625d, false);
 
-    private static final class World implements SafeSpots.BlockProbe {
+    private static class World implements SafeSpots.BlockProbe {
 
         private final Map<String, Block> blocks = new HashMap<>();
 
@@ -40,7 +54,7 @@ class SafeSpotsTest {
             return this;
         }
 
-        private Block at(int x, int y, int z) {
+        Block at(int x, int y, int z) {
             return blocks.getOrDefault(x + "," + y + "," + z, new Block(0d, false));
         }
 
@@ -62,6 +76,21 @@ class SafeSpotsTest {
         @Override
         public boolean dangerous(int x, int y, int z) {
             return at(x, y, z).dangerous();
+        }
+    }
+
+    private static final class Shaped extends World {
+
+        @Override
+        public boolean blocks(int x, int y, int z, SafeSpots.Body body) {
+            Block block = at(x, y, z);
+            return block.under(body, x, z) && y + block.top() > body.minY() && y < body.maxY();
+        }
+
+        @Override
+        public double topUnder(int x, int y, int z, SafeSpots.Body body) {
+            Block block = at(x, y, z);
+            return block.under(body, x, z) ? block.top() : 0d;
         }
     }
 
@@ -207,6 +236,81 @@ class SafeSpotsTest {
         assertFalse(SafeSpots.safe(fence, 0.1, 64, 0.5));
         assertTrue(SafeSpots.safe(fence, 0.5, 64, 0.5));
         assertTrue(SafeSpots.safe(new World().floor(63, 4, STONE).set(-1, 64, 0, WATER), 0.1, 64, 0.5));
+    }
+
+    @Test
+    void aLadderOrAnOpenDoorOrTrapdoorInTheColumnIsNoObstacle() {
+        World ladder = new Shaped().floor(63, 4, STONE).set(0, 64, 0, LADDER).set(0, 65, 0, LADDER);
+        World door = new Shaped().floor(63, 4, STONE).set(0, 64, 0, OPEN_DOOR).set(0, 65, 0, OPEN_DOOR);
+        World trapdoor = new Shaped().floor(63, 4, STONE).set(0, 64, 0, OPEN_TRAPDOOR);
+
+        assertEquals(Optional.of(new SafeSpots.Spot(0.5, 64, 0.5)), SafeSpots.find(ladder, 0.5, 64, 0.5));
+        assertEquals(Optional.of(new SafeSpots.Spot(0.5, 64, 0.4875)), SafeSpots.find(ladder, 0.5, 64, 0.4875));
+        assertFalse(SafeSpots.safe(ladder, 0.5, 64, 0.45));
+        assertEquals(Optional.of(new SafeSpots.Spot(0.5, 64, 0.5)), SafeSpots.find(door, 0.5, 64, 0.5));
+        assertFalse(SafeSpots.safe(door, 0.45, 64, 0.5));
+        assertEquals(Optional.of(new SafeSpots.Spot(0.5, 64, 0.5)), SafeSpots.find(trapdoor, 0.5, 64, 0.5));
+        assertFalse(SafeSpots.safe(new World().floor(63, 4, STONE).set(0, 64, 0, LADDER), 0.5, 64, 0.5));
+    }
+
+    @Test
+    void aBlockReachingIntoTheBodyFromBelowIsUnsafe() {
+        World world = new World().floor(63, 4, STONE).set(0, 63, 0, FENCE);
+
+        assertFalse(SafeSpots.safe(world, 0.5, 64, 0.5));
+        assertFalse(SafeSpots.safe(world, 0.5, 64.2, 0.5));
+        assertEquals(Optional.of(new SafeSpots.Spot(0.5, 64.5, 0.5)), SafeSpots.find(world, 0.5, 64, 0.5));
+    }
+
+    @Test
+    void sneakingOverAnEdgeStandsOnTheNeighbourColumn() {
+        World ledge = new World().set(0, 63, 0, STONE);
+
+        assertEquals(Optional.of(new SafeSpots.Spot(1.2, 64, 0.5)), SafeSpots.find(ledge, 1.2, 64, 0.5));
+        assertTrue(SafeSpots.safe(ledge, -0.25, 64, 1.25));
+        assertFalse(SafeSpots.safe(ledge, 1.35, 64, 0.5));
+        assertEquals(Optional.of(new SafeSpots.Spot(0.5, 64, 0.5)), SafeSpots.find(ledge, 1.35, 64, 0.5));
+        assertTrue(SafeSpots.safe(new World().set(0, 63, 0, STONE).set(1, 60, 0, STONE), 1.2, 64, 0.5));
+    }
+
+    @Test
+    void theBodyLandsOnTheHighestGroundBelowAnyPartOfIt() {
+        World steps = new World().set(0, 63, 0, STONE).set(-1, 61, 0, STONE);
+
+        assertTrue(SafeSpots.safe(steps, 0.1, 67, 0.5));
+        assertFalse(SafeSpots.safe(steps, 0.1, 67.5, 0.5));
+        assertTrue(SafeSpots.safe(steps, 0.1, 67.5, 0.5, SafeSpots.ANY_DROP));
+        assertTrue(SafeSpots.safe(new World().set(0, 63, 0, STONE).set(-1, 61, 0, STONE).set(-1, 62, 0, LAVA),
+                0.1, 66, 0.5));
+        assertFalse(SafeSpots.safe(new World().set(0, 63, 0, STONE).set(-1, 64, 0, LAVA), 0.1, 66, 0.5));
+        assertFalse(SafeSpots.safe(new World().set(0, 63, 0, STONE).set(-1, 64, 0, LAVA), 0.1, 66, 0.5,
+                SafeSpots.ANY_DROP));
+    }
+
+    @Test
+    void magmaOnlyHurtsWhenItCarriesThePlayer() {
+        World world = new World().floor(63, 4, STONE).set(-1, 63, 0, MAGMA);
+
+        assertTrue(SafeSpots.safe(world, 0.1, 64, 0.5));
+        assertFalse(SafeSpots.safe(world, -0.1, 64, 0.5));
+        assertFalse(SafeSpots.safe(world, 0, 64, 0.5));
+        assertFalse(SafeSpots.safe(new World().set(0, 63, 0, MAGMA), 1.2, 64, 0.5));
+    }
+
+    @Test
+    void aCarpetOnMagmaStillBurns() {
+        assertFalse(SafeSpots.safe(new World().set(0, 63, 0, MAGMA).set(0, 64, 0, CARPET), 0.5, 64.0625, 0.5));
+        assertTrue(SafeSpots.safe(new World().set(0, 63, 0, STONE).set(0, 64, 0, CARPET), 0.5, 64.0625, 0.5));
+        assertTrue(SafeSpots.safe(new World().set(0, 62, 0, MAGMA).set(0, 63, 0, STONE), 0.5, 64, 0.5));
+    }
+
+    @Test
+    void aThinBlockBesideTheBodyCarriesNothing() {
+        assertFalse(SafeSpots.safe(new Shaped().set(0, 63, 0, LADDER), 0.5, 64, 0.5));
+        assertFalse(SafeSpots.safe(new Shaped().set(0, 63, 0, FENCE_POST), 0.05, 64.5, 0.5));
+        assertTrue(SafeSpots.safe(new Shaped().set(0, 63, 0, FENCE_POST), 0.1, 64.5, 0.5));
+        assertTrue(SafeSpots.safe(new Shaped().set(0, 63, 0, FENCE_POST).set(0, 60, 0, STONE), 0.05, 64, 0.5));
+        assertFalse(SafeSpots.safe(new Shaped().set(0, 63, 0, FENCE_POST).set(0, 60, 0, STONE), 0.1, 64, 0.5));
     }
 
     @Test

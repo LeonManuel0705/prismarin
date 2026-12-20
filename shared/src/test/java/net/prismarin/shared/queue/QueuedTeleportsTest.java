@@ -52,29 +52,39 @@ class QueuedTeleportsTest {
     void aRetryOfTheSameQueueKeepsTheTeleportValid() {
         documents.save(QueuedTeleports.COLLECTION, player.toString(), TO_SURVIVAL);
 
-        assertTrue(QueuedTeleports.extend(documents, player, QueueTarget.server("Survival-2"), 601_000L));
+        assertTrue(QueuedTeleports.extend(documents, player, QueueTarget.server("Survival-2"), 500L));
         String stored = documents.find(QueuedTeleports.COLLECTION, player.toString()).orElseThrow();
         assertEquals("{\"kind\":\"home\",\"name\":\"base\",\"target\":\"server:survival-2\","
-                + "\"expires\":601000}", stored);
-        assertTrue(QueuedTeleports.extend(documents, player, QueueTarget.server("survival-2"), 500_000L));
+                + "\"expires\":600500}", stored);
+        assertTrue(QueuedTeleports.extend(documents, player, QueueTarget.server("survival-2"), 100L));
         assertEquals(Optional.of(stored), documents.find(QueuedTeleports.COLLECTION, player.toString()));
+    }
+
+    @Test
+    void aTeleportThatRanOutWhileThePlayerWaitedStaysExpired() {
+        documents.save(QueuedTeleports.COLLECTION, player.toString(), TO_SURVIVAL);
+
+        assertFalse(QueuedTeleports.extend(documents, player, QueueTarget.server("survival-2"), 1000L));
+        assertFalse(QueuedTeleports.extend(documents, player, QueueTarget.server("survival-2"), 5000L));
+        assertEquals(Optional.of(TO_SURVIVAL), documents.find(QueuedTeleports.COLLECTION, player.toString()));
+        assertTrue(QueuedTeleports.extend(documents, player, QueueTarget.server("survival-2"), 999L));
     }
 
     @Test
     void anotherQueueOrNoTeleportIsNotExtended() {
         documents.save(QueuedTeleports.COLLECTION, player.toString(), TO_SURVIVAL);
 
-        assertFalse(QueuedTeleports.extend(documents, player, QueueTarget.group("survival-2"), 601_000L));
-        assertFalse(QueuedTeleports.extend(documents, player, QueueTarget.server("lobby-1"), 601_000L));
+        assertFalse(QueuedTeleports.extend(documents, player, QueueTarget.group("survival-2"), 500L));
+        assertFalse(QueuedTeleports.extend(documents, player, QueueTarget.server("lobby-1"), 500L));
         assertEquals(Optional.of(TO_SURVIVAL), documents.find(QueuedTeleports.COLLECTION, player.toString()));
         UUID nobody = UUID.randomUUID();
-        assertFalse(QueuedTeleports.extend(documents, nobody, QueueTarget.server("survival-2"), 601_000L));
+        assertFalse(QueuedTeleports.extend(documents, nobody, QueueTarget.server("survival-2"), 500L));
         assertEquals(Optional.empty(), documents.find(QueuedTeleports.COLLECTION, nobody.toString()));
         documents.save(QueuedTeleports.COLLECTION, nobody.toString(), "not json");
-        assertFalse(QueuedTeleports.extend(documents, nobody, QueueTarget.server("survival-2"), 601_000L));
+        assertFalse(QueuedTeleports.extend(documents, nobody, QueueTarget.server("survival-2"), 500L));
         assertEquals(Optional.of("not json"), documents.find(QueuedTeleports.COLLECTION, nobody.toString()));
         documents.save(QueuedTeleports.COLLECTION, nobody.toString(), "{\"target\":\"server:survival-2\"}");
-        assertFalse(QueuedTeleports.extend(documents, nobody, QueueTarget.server("survival-2"), 601_000L));
+        assertFalse(QueuedTeleports.extend(documents, nobody, QueueTarget.server("survival-2"), 500L));
     }
 
     @Test

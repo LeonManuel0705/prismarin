@@ -57,6 +57,22 @@ public final class BukkitBlockProbe implements SafeSpots.BlockProbe {
     }
 
     @Override
+    public double topUnder(int x, int y, int z, SafeSpots.Body body) {
+        Block block = world.getBlockAt(x, y, z);
+        if (block.isPassable()) {
+            return 0d;
+        }
+        double top = 0d;
+        for (BoundingBox box : block.getCollisionShape().getBoundingBoxes()) {
+            if (box.getMinX() < body.maxX() - x && box.getMaxX() > body.minX() - x
+                    && box.getMinZ() < body.maxZ() - z && box.getMaxZ() > body.minZ() - z) {
+                top = Math.max(top, box.getMaxY());
+            }
+        }
+        return top;
+    }
+
+    @Override
     public boolean dangerous(int x, int y, int z) {
         return DANGEROUS.contains(world.getBlockAt(x, y, z).getType());
     }

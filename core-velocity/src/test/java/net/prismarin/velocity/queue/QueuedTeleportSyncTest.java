@@ -32,6 +32,7 @@ class QueuedTeleportSyncTest {
 
     private static final QueueTarget SURVIVAL = QueueTarget.server("survival-2");
     private static final long NOW = 5_000_000L;
+    private static final long SENT_EXPIRY = NOW + 60_000L;
     private static final Clock CLOCK = Clock.fixed(Instant.ofEpochMilli(NOW), ZoneOffset.UTC);
 
     @TempDir
@@ -93,7 +94,20 @@ class QueuedTeleportSyncTest {
 
         assertEquals(NOW + QueuedTeleports.QUEUED_MILLIS, expires(player));
         assertEquals(NOW + QueuedTeleports.QUEUED_MILLIS, expires(member));
-        assertEquals(1000L, expires(stranger));
+        assertEquals(SENT_EXPIRY, expires(stranger));
+    }
+
+    @Test
+    void aTeleportThatRanOutWhileTheUnitWaitedIsNotRevived() {
+        pending(player, "server:survival-2");
+        pending(member, "server:survival-2", NOW);
+        pending(stranger, "server:survival-2", NOW - 30_000L);
+
+        sync(documents).requeued(SURVIVAL, List.of(player, member, stranger));
+
+        assertEquals(NOW + QueuedTeleports.QUEUED_MILLIS, expires(player));
+        assertEquals(NOW, expires(member));
+        assertEquals(NOW - 30_000L, expires(stranger));
     }
 
     @Test
@@ -103,7 +117,7 @@ class QueuedTeleportSyncTest {
 
         sync(new FailingFor(documents, member.toString())).requeued(SURVIVAL, List.of(member, player));
 
-        assertEquals(1000L, expires(member));
+        assertEquals(SENT_EXPIRY, expires(member));
         assertEquals(NOW + QueuedTeleports.QUEUED_MILLIS, expires(player));
     }
 
@@ -192,7 +206,11 @@ class QueuedTeleportSyncTest {
     }
 
     private void pending(UUID uuid, String target) {
+        pending(uuid, target, SENT_EXPIRY);
+    }
+
+    private void pending(UUID uuid, String target, long expires) {
         documents.save(QueuedTeleports.COLLECTION, uuid.toString(), "{\"kind\":\"home\",\"name\":\"base\","
-                + "\"target\":\"" + target + "\",\"expires\":1000}");
+                + "\"target\":\"" + target + "\",\"expires\":" + expires + "}");
     }
 }

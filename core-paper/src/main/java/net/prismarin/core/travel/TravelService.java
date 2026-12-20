@@ -224,20 +224,21 @@ public final class TravelService {
             if (!player.isOnline()) {
                 return;
             }
-            if (pending.unsafe()) {
-                go(player, new Location(world, location.x(), location.y(), location.z(), location.yaw(),
-                        location.pitch()), pending.kind(), pending.name(), pending.arrival(), charge, true, false);
-                return;
-            }
-            Optional<SafeSpots.Spot> spot = SafeSpots.find(new BukkitBlockProbe(world), location.x(), location.y(),
-                    location.z(), maxDrop(player));
-            if (spot.isEmpty()) {
+            Optional<SafeSpots.Spot> spot = pending.unsafe() ? Optional.empty()
+                    : SafeSpots.find(new BukkitBlockProbe(world), location.x(), location.y(), location.z(),
+                            maxDrop(player));
+            if (spot.isEmpty() && !keepsTargetWithoutSafeSpot(pending)) {
                 fallback(player, world, pending, charge.free());
                 return;
             }
-            go(player, at(world, spot.get(), location), pending.kind(), pending.name(), pending.arrival(), charge,
-                    true, false);
+            Location target = spot.map(found -> at(world, found, location)).orElseGet(() -> new Location(world,
+                    location.x(), location.y(), location.z(), location.yaw(), location.pitch()));
+            go(player, target, pending.kind(), pending.name(), pending.arrival(), charge, true, false);
         }));
+    }
+
+    static boolean keepsTargetWithoutSafeSpot(PendingTeleport pending) {
+        return pending.unsafe() || pending.kind() == TeleportKind.SPAWN;
     }
 
     private void fallback(Player player, World world, PendingTeleport pending, Charge charge) {

@@ -121,8 +121,7 @@ class PendingTeleportsTest {
     void theProxyKeepsATeleportValidWhileThePlayerWaitsForAnotherTry() {
         pendings.write(player, base());
 
-        assertTrue(QueuedTeleports.extend(documents, player, QueueTarget.server("survival-1"),
-                NOW + PendingTeleports.QUEUED_MILLIS));
+        assertTrue(QueuedTeleports.extend(documents, player, QueueTarget.server("survival-1"), NOW));
         assertEquals(Optional.of(base().expiringAt(NOW + PendingTeleports.QUEUED_MILLIS)), pendings.find(player));
         assertTrue(pendings.take(player, "survival-1", "survival", NOW + 300_000L).isPresent());
     }
