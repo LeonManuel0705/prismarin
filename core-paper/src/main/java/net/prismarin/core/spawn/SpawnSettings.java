@@ -155,9 +155,10 @@ public record SpawnSettings(TravelSettings teleport, PlaceRules use, Optional<Qu
         comments.put("lobby-worlds", List.of(
                 "Worlds in which PrismarinLobby keeps the spawn, when it runs on this server. Every world the lobby",
                 "counts as a lobby world (its worlds, world lobbies and worlds with a lobby spawn) counts as well.",
-                "There /spawn leads to the lobby spawn, /setspawn sets the lobby spawn (with the permission",
-                "prismarin.lobby.setspawn of the lobby), join and respawn are left to the lobby.",
-                "Without PrismarinLobby this list does nothing."));
+                "There /spawn leads to the lobby spawn and /setspawn sets the lobby spawn (with the permission",
+                "prismarin.lobby.setspawn of the lobby). Join and respawn are left to the lobby only in its own",
+                "lobby worlds; in a world that is only listed here the join and respawn options above apply and",
+                "lead to the lobby spawn as well. Without PrismarinLobby this list does nothing."));
         comments.put("commands", List.of(
                 "false removes a single command everywhere: it neither runs nor shows up in suggestions.",
                 "Needs a restart, /prismarin reload does not add or remove commands. Without /setspawn here,",

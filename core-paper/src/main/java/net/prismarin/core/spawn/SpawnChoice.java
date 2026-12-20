@@ -27,6 +27,10 @@ public final class SpawnChoice {
         return provider && (handled || listed);
     }
 
+    public static boolean leftToLobby(boolean provider, boolean handled) {
+        return provider && handled;
+    }
+
     public static boolean takesJoin(boolean everyJoin, boolean firstJoinOption, boolean first, boolean lobbyWorld) {
         return (everyJoin || first && firstJoinOption) && !lobbyWorld;
     }

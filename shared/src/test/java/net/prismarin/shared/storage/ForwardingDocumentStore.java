@@ -3,6 +3,7 @@ package net.prismarin.shared.storage;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 
 public class ForwardingDocumentStore implements DocumentStore {
@@ -41,6 +42,11 @@ public class ForwardingDocumentStore implements DocumentStore {
     @Override
     public boolean delete(String collection, String id) {
         return delegate.delete(collection, id);
+    }
+
+    @Override
+    public boolean deleteIf(String collection, String id, Predicate<String> condition) {
+        return delegate.deleteIf(collection, id, condition);
     }
 
     @Override

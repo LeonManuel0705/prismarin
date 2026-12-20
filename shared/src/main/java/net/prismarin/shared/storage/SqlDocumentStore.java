@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 
@@ -119,6 +120,31 @@ public final class SqlDocumentStore implements DocumentStore {
         DocumentKeys.collection(collection);
         byte[] key = key(id);
         return database.execute(connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(DELETE)) {
+                statement.setString(1, collection);
+                statement.setBytes(2, key);
+                return statement.executeUpdate() > 0;
+            }
+        });
+    }
+
+    @Override
+    public boolean deleteIf(String collection, String id, Predicate<String> condition) {
+        DocumentKeys.collection(collection);
+        byte[] key = key(id);
+        Objects.requireNonNull(condition, "condition");
+        return database.transaction(connection -> {
+            String current;
+            try (PreparedStatement statement = connection.prepareStatement(lock)) {
+                statement.setString(1, collection);
+                statement.setBytes(2, key);
+                try (ResultSet rows = statement.executeQuery()) {
+                    current = rows.next() ? rows.getString(1) : null;
+                }
+            }
+            if (current == null || !condition.test(current)) {
+                return false;
+            }
             try (PreparedStatement statement = connection.prepareStatement(DELETE)) {
                 statement.setString(1, collection);
                 statement.setBytes(2, key);

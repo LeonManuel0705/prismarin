@@ -3,6 +3,7 @@ package net.prismarin.shared.storage;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 
 public interface DocumentStore extends AutoCloseable {
@@ -18,6 +19,8 @@ public interface DocumentStore extends AutoCloseable {
     List<String> findBy(String collection, String field, String value);
 
     boolean delete(String collection, String id);
+
+    boolean deleteIf(String collection, String id, Predicate<String> condition);
 
     Optional<String> update(String collection, String id, UnaryOperator<String> change);
 

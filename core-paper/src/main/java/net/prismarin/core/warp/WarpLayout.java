@@ -2,6 +2,7 @@ package net.prismarin.core.warp;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import net.prismarin.api.warp.Warp;
 
@@ -39,6 +40,10 @@ public final class WarpLayout {
         }
         tabs.addFirst(ALL);
         return List.copyOf(tabs.subList(0, Math.min(tabs.size(), room)));
+    }
+
+    public static boolean adminList(boolean wanted, BooleanSupplier manages) {
+        return wanted && manages.getAsBoolean();
     }
 
     public static String tab(String requested, List<String> tabs) {

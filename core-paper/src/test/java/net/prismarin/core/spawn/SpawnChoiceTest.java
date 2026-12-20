@@ -100,6 +100,23 @@ class SpawnChoiceTest {
     }
 
     @Test
+    void joinAndRespawnAreLeftToTheLobbyOnlyInItsOwnWorlds() {
+        assertTrue(SpawnChoice.leftToLobby(true, true));
+        assertFalse(SpawnChoice.leftToLobby(true, false));
+        assertFalse(SpawnChoice.leftToLobby(false, true));
+
+        boolean listedOnly = SpawnChoice.lobbyWorld(true, false, true);
+        boolean leftToLobby = SpawnChoice.leftToLobby(true, false);
+        Function<String, Optional<String>> lobby = world -> listedOnly ? Optional.of("lobby spawn")
+                : Optional.empty();
+        assertTrue(SpawnChoice.takesRespawn(true, false, false, leftToLobby));
+        assertTrue(SpawnChoice.takesJoin(true, false, false, leftToLobby));
+        assertEquals(Optional.of("lobby spawn"), SpawnChoice.set("world", "lobby", lobby,
+                stored(Map.of("world", "own world"))));
+        assertEquals("lobby spawn", SpawnChoice.forWorld("world", "lobby", lobby, stored(Map.of()), VANILLA));
+    }
+
+    @Test
     void joinMovesOnlyWhenWantedAndNeverInALobbyWorld() {
         assertTrue(SpawnChoice.takesJoin(true, false, false, false));
         assertTrue(SpawnChoice.takesJoin(false, true, true, false));

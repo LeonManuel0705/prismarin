@@ -227,22 +227,26 @@ public final class PaperWarps implements WarpService {
     }
 
     public CompletableFuture<WarpStore.RenameOutcome> rename(String name, String to, UUID actor) {
-        return CompletableFuture.supplyAsync(() -> new Names(store.find(name), store.find(to)), executor)
+        return CompletableFuture.supplyAsync(() -> new Names(store.snapshot(name), store.find(to)), executor)
                 .thenApplyAsync(found -> {
                     if (found.from().isEmpty()) {
-                        return WarpStore.RenameOutcome.of(WarpStore.RenameResult.NOT_FOUND, Optional.empty());
+                        return new Renaming(WarpStore.RenameOutcome.of(WarpStore.RenameResult.NOT_FOUND,
+                                Optional.empty()), null);
                     }
-                    Warp before = found.from().get();
+                    WarpStore.Snapshot from = found.from().get();
+                    Warp before = from.warp();
                     if (found.to().isPresent() || before.named(to)) {
-                        return WarpStore.RenameOutcome.of(WarpStore.RenameResult.NAME_TAKEN, found.from());
+                        return new Renaming(WarpStore.RenameOutcome.of(WarpStore.RenameResult.NAME_TAKEN,
+                                Optional.of(before)), from);
                     }
                     WarpSetEvent event = new WarpSetEvent(WarpStore.renamed(before, to, actor), before, actor);
                     events.publish(event);
-                    return WarpStore.RenameOutcome.of(event.isCancelled() ? WarpStore.RenameResult.CANCELLED
-                            : WarpStore.RenameResult.RENAMED, found.from());
+                    return new Renaming(WarpStore.RenameOutcome.of(event.isCancelled()
+                            ? WarpStore.RenameResult.CANCELLED : WarpStore.RenameResult.RENAMED,
+                            Optional.of(before)), from);
                 }, main)
-                .thenApplyAsync(planned -> planned.result() == WarpStore.RenameResult.RENAMED
-                        ? store.rename(name, to, actor) : planned, executor)
+                .thenApplyAsync(planned -> planned.outcome().result() == WarpStore.RenameResult.RENAMED
+                        ? store.rename(planned.from(), to, actor) : planned.outcome(), executor)
                 .thenApplyAsync(outcome -> {
                     if (outcome.result() == WarpStore.RenameResult.RENAMED) {
                         events.publish(new WarpDeletedEvent(outcome.before().orElseThrow(),
@@ -253,7 +257,10 @@ public final class PaperWarps implements WarpService {
                 .whenComplete((outcome, error) -> changed(error));
     }
 
-    private record Names(Optional<Warp> from, Optional<Warp> to) {
+    private record Names(Optional<WarpStore.Snapshot> from, Optional<Warp> to) {
+    }
+
+    private record Renaming(WarpStore.RenameOutcome outcome, WarpStore.Snapshot from) {
     }
 
     @Override

@@ -69,7 +69,8 @@ net.prismarin.shared
 │   ├── ProfileServiceImpl       ConcurrentHashMap cache, load/save/unload/modify on virtual threads
 │   └── PlayerNames              collection "names": lowercase name -> UUID for lookup(name)
 ├── queue
-│   └── QueueCodec, QueueEvents  JSON of the queue and its network events (see below)
+│   ├── QueueCodec, QueueEvents  JSON of the queue and its network events (see below)
+│   └── QueuedTeleports          collection "pending-teleports": removes a pending teleport through a left queue
 ├── server
 │   └── YamlServerDirectory      servers.yml with servers, groups and properties
 ├── social
@@ -98,7 +99,8 @@ net.prismarin.shared
     ├── JsonFileProfileRepository  profiles/<uuid>.json, 64 lock stripes, atomic move of a temp file
     ├── MongoProfileRepository     collection "profiles", findOneAndUpdate with a $gte filter against negative balances
     ├── SqlProfileRepository       tables prismarin_profiles + prismarin_balances, row lock per player
-    ├── DocumentStore            save / find / findAll / entries / findBy(field, value) / delete / update / collections
+    ├── DocumentStore            save / find / findAll / entries / findBy(field, value) / delete / deleteIf /
+    │                            update / collections
     ├── PluginDataStorage        the DataStorage of the API: namespaces of other plugins on the DocumentStore
     ├── PluginCollections        physical name ext_<namespace>_<collection>, owned(), in(store)
     ├── JsonFileDocumentStore      documents/<collection>/<hex(id)>.json; ids over 100 bytes as h<sha256>.json,
@@ -126,7 +128,9 @@ All implementations keep the same semantics. The SQL classes and every `Document
 - Without a profile `incrementCurrency` and `setCurrency` answer `PROFILE_NOT_LOADED` and create nothing.
 - Collection names follow `[a-z0-9_-]{1,64}`, document ids have 1 to 128 characters and are exact and case sensitive. `findBy` compares a top level field whose primitive value, read as a string, equals the wanted value; `findAll` and `findBy` sort by the UTF-8 bytes of the id.
 
-`update(collection, id, change)` is the only atomic change of a document: `change` gets the stored text or `null` and returns the new text, or `null` for "write nothing"; the result is the text stored afterwards. JSON locks within the process, SQLite runs with `BEGIN IMMEDIATE`, MySQL/MariaDB lock the row with `SELECT ... FOR UPDATE` and create it with a plain `INSERT` (a key conflict when two servers create the document at the same moment is retried and then sees the new row), MongoDB replaces only while the text is still the one it read and otherwise tries again, up to 16 times. `change` can therefore run more than once and must not have side effects; whoever needs the result keeps the one from the last call. Stats, daily rewards and votes build on this, and `DocumentStoreContract` checks parallel counters and exactly one winner for parallel claims.
+`update(collection, id, change)` is the atomic change of a document: `change` gets the stored text or `null` and returns the new text, or `null` for "write nothing"; the result is the text stored afterwards. JSON locks within the process, SQLite runs with `BEGIN IMMEDIATE`, MySQL/MariaDB lock the row with `SELECT ... FOR UPDATE` and create it with a plain `INSERT` (a key conflict when two servers create the document at the same moment is retried and then sees the new row), MongoDB replaces only while the text is still the one it read and otherwise tries again, up to 16 times. `change` can therefore run more than once and must not have side effects; whoever needs the result keeps the one from the last call. Stats, daily rewards and votes build on this, and `DocumentStoreContract` checks parallel counters and exactly one winner for parallel claims.
+
+`deleteIf(collection, id, condition)` is the atomic removal: it deletes the document only when `condition` accepts the stored text and returns whether it did, with the same locks as `update` (MongoDB deletes only while the text is still the one it read and otherwise reads again, up to 16 times). `update` cannot delete, so whoever must not remove a document another server changed in the meantime uses this, for example a warp rename (the old name goes only while it is unchanged) or the proxy removing a pending teleport only while it still goes through the queue that was left. `DocumentStoreContract` checks that exactly one of several parallel `deleteIf` wins.
 
 `collections()` names every collection with at least one document, sorted (JSON: the subfolders of `documents/`, SQL: `SELECT DISTINCT collection`, Mongo: collections with the prefix `documents_`). `StorageMigration` copies every collection `collections()` names, which includes the data of other plugins (`ext_`) from `Prismarin.storage()`.
 
@@ -218,13 +222,14 @@ Unit (the default `test` task):
 - `LocalMessageBusTest`: publish/subscribe, envelope fields, channel isolation, close.
 - `JsonFileProfileRepositoryTest`: round trip, upsert, atomic increments, protection against negative balances, missing profile.
 - `SqliteProfileRepositoryTest`: `ProfileRepositoryContract` against SQLite plus reopening the file and an idempotent schema.
-- `JsonFileDocumentStoreTest` and `SqliteDocumentStoreTest`: `DocumentStoreContract` (round trip, replacing, sorting, `findBy` rules, special characters, exact ids, validation) plus cases of each store (for JSON also long ids in `entries`).
+- `JsonFileDocumentStoreTest` and `SqliteDocumentStoreTest`: `DocumentStoreContract` (round trip, replacing, sorting, `findBy` rules, special characters, exact ids, validation, `update` and `deleteIf`) plus cases of each store (for JSON also long ids in `entries`).
 - `ProfileStorageTest`: choice of the implementations and one shared SQLite file for profiles and documents.
 - `StorageMigrationTest`: profiles, balances and every collection from JSON to SQLite, also documents with long ids.
 - `PluginDataStorageTest`: physical names fit every store and never hit core collections, namespaces are separate, lists and `findBy` raw and typed, validation before every access, migration takes `ext_` collections along.
 - `NetworkCallsTest`, `PendingCallsTest`, `RouteTest`, `NetworkEventsTest`: wire format and refusal of broken messages, size limit, routes, time limit, event relay.
 - `RemoteRoundTripTest`: every service once over JSON from the game server to the `RemoteDispatcher` and back, with the fallback without a route, switched off modules, refused registrations, recovery after a proxy restart and cut lists.
 - `RemoteAltsTest`, `ClanCallsTest`, `QueueCallsTest`, `QueueEventsTest`: the other calls and events over JSON.
+- `QueuedTeleportsTest`: a pending teleport goes only with the queue it travels through, an unreadable one with any queue.
 - More unit tests: `ProfileServiceImplTest`, `SimpleEventBusTest`, `DisabledEconomyServiceTest`, `ConfigLoaderTest`, `YamlCommentsTest`, `BrandingTagsTest`, `LanguageFileRefreshTest`, `TextFormatterTest`, `EscapedPlaceholderTest`, `LegacyColorsTest`, `PrefixStyleTest`, `NumbersTest`, `TimeAgoTest`, `AuditLogTest`, `ReportServiceTest`, `ReloadRegistryTest`, `DurationsTest`, `DocumentPunishmentServiceTest`, `AltStoreTest`, `ClanCodecTest`, `ClanChangesTest`, `ClanTagFormatTest`, `PartyCodecTest`, `PartyChangesTest`, `FriendDocumentsTest`, `PlayerSnapshotsTest`, `PlayerWireTest`, `YamlServerDirectoryTest`, `GameStateParserTest`, `MinecraftPingerTest`, `NetworkStatusServiceTest`, `ServerSelectorTest`, `LobbySelectorTest`, `QueueingConnectorTest`, `UpdateCheckerTest`, `DailyScheduleTest`, `RewardConfigTest`, `RewardPlaceholdersTest`, `VoteRulesTest`.
 
 Integration (`@Tag("integration")`, separate `integrationTest` task, CI only because Docker is not available locally):

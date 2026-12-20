@@ -2,17 +2,22 @@ package net.prismarin.core.warp;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 import net.prismarin.api.teleport.NetworkLocation;
 import net.prismarin.api.warp.Warp;
 import net.prismarin.api.warp.WarpCost;
 import net.prismarin.api.warp.WarpRules;
 import net.prismarin.api.warp.WarpSetResult;
+import net.prismarin.shared.storage.DocumentStore;
 import net.prismarin.shared.storage.JsonFileDocumentStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -95,6 +100,70 @@ class WarpStoreTest {
         assertEquals(Optional.of(farm), store.find("farm"));
         assertEquals(farm.location(), WarpStore.renamed(farm, "fields", other).location());
         assertEquals("fields", WarpStore.renamed(farm, "fields", other).name());
+    }
+
+    @Test
+    void aRenameNeverLosesAnEditMadeMeanwhile() {
+        store.set(Warp.of("shop", SPAWN, admin));
+        WarpStore.Snapshot seen = store.snapshot("SHOP").orElseThrow();
+        store.change("shop", warp -> warp.withIcon("DIAMOND"));
+
+        WarpStore.RenameOutcome outcome = store.rename(seen, "market", other);
+
+        assertEquals(WarpStore.RenameResult.CHANGED, outcome.result());
+        assertEquals(Optional.empty(), outcome.after());
+        assertEquals("DIAMOND", store.find("shop").orElseThrow().icon());
+        assertEquals(Optional.empty(), store.find("market"));
+        assertEquals(Optional.empty(), store.snapshot("market"));
+    }
+
+    @Test
+    void anEditBetweenWritingTheNewNameAndRemovingTheOldOneStopsTheRename() {
+        store.set(Warp.of("shop", SPAWN, admin));
+        WarpStore racing = new WarpStore(new Racing(new JsonFileDocumentStore(directory),
+                () -> store.change("shop", warp -> warp.withCategory("shops"))));
+
+        assertEquals(WarpStore.RenameResult.CHANGED, racing.rename("shop", "market", other).result());
+
+        assertEquals("shops", store.find("shop").orElseThrow().category());
+        assertEquals(List.of("shop"), store.all().stream().map(Warp::name).toList());
+    }
+
+    @Test
+    void aStorageErrorWhileRemovingTheOldNameTakesTheNewOneBack() {
+        store.set(Warp.of("shop", SPAWN, admin));
+        WarpStore failing = new WarpStore(new Racing(new JsonFileDocumentStore(directory), () -> {
+            throw new IllegalStateException("connection lost");
+        }));
+
+        assertThrows(IllegalStateException.class, () -> failing.rename("shop", "market", other));
+
+        assertEquals(List.of("shop"), store.all().stream().map(Warp::name).toList());
+    }
+
+    @Test
+    void ofTwoParallelRenamesOnlyOneWins() {
+        store.set(Warp.of("shop", SPAWN, admin));
+        WarpStore.RenameOutcome[] first = new WarpStore.RenameOutcome[1];
+        WarpStore racing = new WarpStore(new Racing(new JsonFileDocumentStore(directory),
+                () -> first[0] = store.rename("shop", "store", admin)));
+
+        WarpStore.RenameOutcome second = racing.rename("shop", "market", other);
+
+        assertEquals(WarpStore.RenameResult.RENAMED, first[0].result());
+        assertEquals(WarpStore.RenameResult.CHANGED, second.result());
+        assertEquals(List.of("store"), store.all().stream().map(Warp::name).toList());
+    }
+
+    @Test
+    void aWarpDeletedMeanwhileDoesNotComeBackUnderTheNewName() {
+        store.set(Warp.of("shop", SPAWN, admin));
+        WarpStore racing = new WarpStore(new Racing(new JsonFileDocumentStore(directory),
+                () -> store.delete("shop")));
+
+        assertEquals(WarpStore.RenameResult.CHANGED, racing.rename("shop", "market", other).result());
+
+        assertEquals(List.of(), store.all());
     }
 
     @Test
@@ -189,5 +258,71 @@ class WarpStoreTest {
         assertEquals(Optional.empty(), WarpStore.decode("not json"));
         assertEquals(Optional.empty(), WarpStore.decode("[]"));
         assertEquals(partly, WarpStore.decode(WarpStore.encode(warp)));
+    }
+
+    private static final class Racing implements DocumentStore {
+
+        private final DocumentStore delegate;
+        private Runnable otherServer;
+
+        private Racing(DocumentStore delegate, Runnable otherServer) {
+            this.delegate = delegate;
+            this.otherServer = otherServer;
+        }
+
+        @Override
+        public boolean deleteIf(String collection, String id, Predicate<String> condition) {
+            if (otherServer != null) {
+                Runnable race = otherServer;
+                otherServer = null;
+                race.run();
+            }
+            return delegate.deleteIf(collection, id, condition);
+        }
+
+        @Override
+        public void save(String collection, String id, String json) {
+            delegate.save(collection, id, json);
+        }
+
+        @Override
+        public Optional<String> find(String collection, String id) {
+            return delegate.find(collection, id);
+        }
+
+        @Override
+        public List<String> findAll(String collection) {
+            return delegate.findAll(collection);
+        }
+
+        @Override
+        public Map<String, String> entries(String collection) {
+            return delegate.entries(collection);
+        }
+
+        @Override
+        public List<String> findBy(String collection, String field, String value) {
+            return delegate.findBy(collection, field, value);
+        }
+
+        @Override
+        public boolean delete(String collection, String id) {
+            return delegate.delete(collection, id);
+        }
+
+        @Override
+        public Optional<String> update(String collection, String id, UnaryOperator<String> change) {
+            return delegate.update(collection, id, change);
+        }
+
+        @Override
+        public List<String> collections() {
+            return delegate.collections();
+        }
+
+        @Override
+        public void close() {
+            delegate.close();
+        }
     }
 }

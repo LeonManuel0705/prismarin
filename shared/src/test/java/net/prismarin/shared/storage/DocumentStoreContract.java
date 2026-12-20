@@ -226,6 +226,45 @@ abstract class DocumentStoreContract {
     }
 
     @Test
+    void deleteIfRemovesOnlyAMatchingDocument() {
+        store().save(collection, "kept", "{\"n\":1}");
+        store().save(collection, "gone", "{\"n\":2}");
+
+        assertFalse(store().deleteIf(collection, "kept", "{\"n\":2}"::equals));
+        assertFalse(store().deleteIf(collection, "absent", current -> true));
+        assertTrue(store().deleteIf(collection, "gone", "{\"n\":2}"::equals));
+        assertFalse(store().deleteIf(collection, "gone", current -> true));
+
+        assertEquals(Optional.of("{\"n\":1}"), store().find(collection, "kept"));
+        assertTrue(store().find(collection, "gone").isEmpty());
+        assertTrue(store().find(collection, "absent").isEmpty());
+    }
+
+    @Test
+    void onlyOneOfManyConditionalDeletesWins() {
+        int threads = 6;
+        store().save(collection, "once", "{\"n\":1}");
+        AtomicInteger winners = new AtomicInteger();
+        ExecutorService executor = Executors.newFixedThreadPool(threads);
+        try {
+            CompletableFuture<?>[] work = new CompletableFuture<?>[threads];
+            for (int thread = 0; thread < threads; thread++) {
+                work[thread] = CompletableFuture.runAsync(() -> {
+                    if (store().deleteIf(collection, "once", "{\"n\":1}"::equals)) {
+                        winners.incrementAndGet();
+                    }
+                }, executor);
+            }
+            CompletableFuture.allOf(work).join();
+        } finally {
+            executor.shutdown();
+        }
+
+        assertEquals(1, winners.get());
+        assertTrue(store().find(collection, "once").isEmpty());
+    }
+
+    @Test
     void concurrentUpdatesNeverLoseAChange() {
         int threads = 6;
         int rounds = 20;

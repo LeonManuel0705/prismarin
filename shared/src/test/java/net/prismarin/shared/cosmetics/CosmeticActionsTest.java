@@ -19,6 +19,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import net.prismarin.api.cosmetics.Cosmetic;
 import net.prismarin.api.cosmetics.CosmeticEquipEvent;
@@ -99,6 +100,11 @@ class CosmeticActionsTest {
         @Override
         public boolean delete(String collection, String id) {
             return delegate.delete(collection, id);
+        }
+
+        @Override
+        public boolean deleteIf(String collection, String id, Predicate<String> condition) {
+            return delegate.deleteIf(collection, id, condition);
         }
 
         @Override

@@ -21,6 +21,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import org.bson.Document;
 import org.bson.conversions.Bson;
@@ -85,6 +86,25 @@ public final class MongoDocumentStore implements DocumentStore {
     public boolean delete(String collection, String id) {
         MongoCollection<Document> target = collectionFor(collection);
         return target.deleteOne(Filters.eq("_id", DocumentKeys.id(id))).getDeletedCount() > 0;
+    }
+
+    @Override
+    public boolean deleteIf(String collection, String id, Predicate<String> condition) {
+        MongoCollection<Document> target = collectionFor(collection);
+        String key = DocumentKeys.id(id);
+        Objects.requireNonNull(condition, "condition");
+        for (int attempt = 0; attempt < UPDATE_ATTEMPTS; attempt++) {
+            Document found = target.find(Filters.eq("_id", key)).projection(Projections.include(BODY)).first();
+            String current = found == null ? null : found.getString(BODY);
+            if (current == null || !condition.test(current)) {
+                return false;
+            }
+            if (target.deleteOne(Filters.and(Filters.eq("_id", key), Filters.eq(BODY, current)))
+                    .getDeletedCount() > 0) {
+                return true;
+            }
+        }
+        throw new StorageException("the document " + key + " in " + collection + " changed too often", null);
     }
 
     @Override

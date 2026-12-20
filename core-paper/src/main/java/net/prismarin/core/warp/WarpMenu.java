@@ -90,7 +90,8 @@ public final class WarpMenu {
         }, () -> busy.remove(uuid)));
     }
 
-    private void render(Player viewer, List<Warp> all, boolean admin, String tab, int page) {
+    private void render(Player viewer, List<Warp> all, boolean wanted, String tab, int page) {
+        boolean admin = WarpLayout.adminList(wanted, () -> editor.manages(viewer));
         Locale target = texts.language(viewer);
         WarpSettings settings = warps.settings();
         WarpMenuLayout layout = settings.menu();

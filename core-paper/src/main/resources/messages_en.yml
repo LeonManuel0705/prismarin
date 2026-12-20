@@ -1405,6 +1405,7 @@ warps:
     unknown-currency: "%error_prefix%There is no currency <white>%value%</white>.</gray>"
     bad-place: "%error_prefix%<white>%value%</white> is no place. Examples: <white>lobby-1</white>, <white>group:survival</white>, <white>survival-1/world_nether</white>, <white>*/world_nether</white>.</gray>"
     too-long: "%error_prefix%The text is too long, %max% characters are allowed.</gray>"
+    changed: "%error_prefix%Someone changed <color:#22D3EE>%warp%</color> at the same time, so nothing was renamed. Please try again.</gray>"
   prompt:
     name: "%brand_prefix%Type the display name for <color:#22D3EE>%warp%</color> in the chat, MiniMessage colours work. <white>-</white> shows the name again, <white>%cancel%</white> stops.</gray>"
     description: "%brand_prefix%Type the description for <color:#22D3EE>%warp%</color> in the chat, <white>\\<newline></white> starts a new line. <white>-</white> removes it, <white>%cancel%</white> stops.</gray>"

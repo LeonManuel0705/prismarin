@@ -118,6 +118,12 @@ public final class PaperSpawns implements SpawnService, Listener {
                 settings.lobbyWorld(world.getName())));
     }
 
+    private boolean leftToLobby(World world) {
+        return world != null && lobbies.provider()
+                .filter(provider -> SpawnChoice.leftToLobby(true, provider.handles(world)))
+                .isPresent();
+    }
+
     public void teleport(Player player, boolean unsafe, String retryCommand) {
         SpawnSettings current = settings;
         if (SpawnChoice.remote(current.target(), travel.serverId(), travel.group())) {
@@ -185,7 +191,7 @@ public final class PaperSpawns implements SpawnService, Listener {
         Player player = event.getPlayer();
         boolean respawnPoint = player.getRespawnLocation(false) != null && !event.isMissingRespawnBlock();
         if (!SpawnChoice.takesRespawn(settings.respawnAtSpawn(), event.isBedSpawn() || event.isAnchorSpawn(),
-                respawnPoint, lobby(player.getWorld()).isPresent())) {
+                respawnPoint, leftToLobby(player.getWorld()))) {
             return;
         }
         String world = event.getRespawnReason() == PlayerRespawnEvent.RespawnReason.END_PORTAL
@@ -196,7 +202,7 @@ public final class PaperSpawns implements SpawnService, Listener {
     private void joined(Player player, boolean first) {
         SpawnSettings current = settings;
         if (!SpawnChoice.takesJoin(current.teleportOnJoin(), current.teleportOnFirstJoin(), first,
-                lobby(player.getWorld()).isPresent())) {
+                leftToLobby(player.getWorld()))) {
             return;
         }
         setSpawn(player, player.getWorld().getName()).ifPresent(location ->

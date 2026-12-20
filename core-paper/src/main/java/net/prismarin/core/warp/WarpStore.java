@@ -38,6 +38,7 @@ public final class WarpStore {
         RENAMED,
         NOT_FOUND,
         NAME_TAKEN,
+        CHANGED,
         CANCELLED
     }
 
@@ -46,6 +47,9 @@ public final class WarpStore {
         public static RenameOutcome of(RenameResult result, Optional<Warp> before) {
             return new RenameOutcome(result, before, Optional.empty());
         }
+    }
+
+    public record Snapshot(String id, String json, Warp warp) {
     }
 
     private final DocumentStore documents;
@@ -64,6 +68,11 @@ public final class WarpStore {
 
     public Optional<Warp> find(String name) {
         return Warp.normalize(name).flatMap(id -> documents.find(COLLECTION, id)).flatMap(WarpStore::decode);
+    }
+
+    public Optional<Snapshot> snapshot(String name) {
+        return Warp.normalize(name).flatMap(id -> documents.find(COLLECTION, id)
+                .flatMap(json -> decode(json).map(warp -> new Snapshot(id, json, warp))));
     }
 
     public SetOutcome set(Warp warp) {
@@ -116,25 +125,44 @@ public final class WarpStore {
     }
 
     public RenameOutcome rename(String name, String to, UUID actor) {
-        Optional<String> from = Warp.normalize(name);
+        return snapshot(name).map(found -> rename(found, to, actor))
+                .orElseGet(() -> RenameOutcome.of(RenameResult.NOT_FOUND, Optional.empty()));
+    }
+
+    public RenameOutcome rename(Snapshot expected, String to, UUID actor) {
+        Optional<Warp> before = Optional.of(expected.warp());
         Optional<String> id = Warp.normalize(to);
-        Optional<Warp> before = from.flatMap(this::find);
-        if (before.isEmpty() || id.isEmpty()) {
+        if (id.isEmpty()) {
             return RenameOutcome.of(RenameResult.NOT_FOUND, before);
         }
-        if (id.get().equals(from.get())) {
+        if (id.get().equals(expected.id())) {
             return RenameOutcome.of(RenameResult.NAME_TAKEN, before);
         }
-        Warp after = renamed(before.get(), id.get(), actor);
-        boolean[] written = {false};
+        Warp after = renamed(expected.warp(), id.get(), actor);
+        String written = encode(after);
+        boolean[] inserted = {false};
         documents.update(COLLECTION, id.get(), current -> {
-            written[0] = current == null;
-            return written[0] ? encode(after) : null;
+            inserted[0] = current == null;
+            return inserted[0] ? written : null;
         });
-        if (!written[0]) {
+        if (!inserted[0]) {
             return RenameOutcome.of(RenameResult.NAME_TAKEN, before);
         }
-        documents.delete(COLLECTION, from.get());
+        boolean moved;
+        try {
+            moved = documents.deleteIf(COLLECTION, expected.id(), expected.json()::equals);
+        } catch (RuntimeException e) {
+            try {
+                documents.deleteIf(COLLECTION, id.get(), written::equals);
+            } catch (RuntimeException rollback) {
+                e.addSuppressed(rollback);
+            }
+            throw e;
+        }
+        if (!moved) {
+            documents.deleteIf(COLLECTION, id.get(), written::equals);
+            return RenameOutcome.of(RenameResult.CHANGED, before);
+        }
         return new RenameOutcome(RenameResult.RENAMED, before, Optional.of(after));
     }
 

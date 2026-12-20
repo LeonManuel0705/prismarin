@@ -1405,6 +1405,7 @@ warps:
     unknown-currency: "%error_prefix%Die Währung <white>%value%</white> gibt es nicht.</gray>"
     bad-place: "%error_prefix%<white>%value%</white> ist kein Ort. Beispiele: <white>lobby-1</white>, <white>group:survival</white>, <white>survival-1/world_nether</white>, <white>*/world_nether</white>.</gray>"
     too-long: "%error_prefix%Der Text ist zu lang, erlaubt sind %max% Zeichen.</gray>"
+    changed: "%error_prefix%Jemand hat <color:#22D3EE>%warp%</color> gleichzeitig geändert, deshalb wurde nichts umbenannt. Versuch es bitte noch mal.</gray>"
   prompt:
     name: "%brand_prefix%Schreib den Anzeigenamen für <color:#22D3EE>%warp%</color> in den Chat, MiniMessage-Farben gehen. <white>-</white> nimmt wieder den Namen, <white>%cancel%</white> bricht ab.</gray>"
     description: "%brand_prefix%Schreib die Beschreibung für <color:#22D3EE>%warp%</color> in den Chat, <white>\\<newline></white> beginnt eine neue Zeile. <white>-</white> entfernt sie, <white>%cancel%</white> bricht ab.</gray>"

@@ -840,8 +840,8 @@ prismarin.events().subscribe(WarpSetEvent.class, event -> {
 
 | Event | Fires |
 |:---|:---|
-| `WarpSetEvent` (cancellable) | on the main thread before a warp is created, moved or changed, also through `/warp edit` and the menu; `previous()` is the warp before, empty for a new one, `actor()` the player who changed it, empty for the console (for `set` the `updatedBy` of the warp). For a rename `warp()` has the new name and `previous()` the old one; cancelling stops the rename |
-| `WarpDeletedEvent` | on the main thread after a warp was deleted, with `actor()`; after a rename for the old name |
+| `WarpSetEvent` (cancellable) | on the main thread before a warp is created, moved or changed, also through `/warp edit` and the menu; `previous()` is the warp before, empty for a new one, `actor()` the player who changed it, empty for the console (for `set` the `updatedBy` of the warp). For a rename `warp()` has the new name and `previous()` the old one; cancelling stops the rename. A rename that nobody cancelled can still fail when another server took the new name or changed, renamed or deleted the warp right after the event: then nothing is stored and no `WarpDeletedEvent` follows, so for a rename the `WarpDeletedEvent` of the old name confirms it. Likewise a change to a warp that another server deleted right after the event is not stored |
+| `WarpDeletedEvent` | on the main thread after a warp was deleted, with `actor()`; after a rename for the old name, only once the rename was stored |
 
 Teleports to warps fire `TeleportStartEvent` and `TeleportedEvent` with `kind()` `WARP`, see [Homes and teleports](#homes-and-teleports). Details and every setting: [`core-paper.md`](modules/core-paper.md#warps).
 

@@ -94,6 +94,7 @@ import net.prismarin.velocity.platform.ProxyPlatform;
 import net.prismarin.velocity.player.ProxyPlayers;
 import net.prismarin.velocity.queue.QueueManager;
 import net.prismarin.velocity.queue.QueueModule;
+import net.prismarin.velocity.queue.QueuedTeleportCleanup;
 import net.prismarin.velocity.server.LobbyBalancer;
 import net.prismarin.velocity.server.ProxyConnectorTransport;
 import net.prismarin.velocity.server.ProxyServerDirectory;
@@ -210,6 +211,9 @@ public final class PrismarinVelocityPlugin {
         if (queue != null) {
             QueueModule.start(queue, this, proxy, logger, messages,
                     serverMaintenance == null ? null : serverMaintenance::blocked, social, platform.reloads());
+            if (QueuedTeleportCleanup.wanted(coreConfig.storageMode())) {
+                new QueuedTeleportCleanup(services.documents(), executor, logger).subscribe(services.events());
+            }
         }
         if (coreConfig.moduleEnabled(ProxyModules.JOINME)) {
             JoinMeModule.register(this, logger, admin, players, executor, dataDirectory);

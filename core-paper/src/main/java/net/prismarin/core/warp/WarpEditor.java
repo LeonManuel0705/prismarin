@@ -138,6 +138,7 @@ public final class WarpEditor {
             switch (outcome.result()) {
                 case NOT_FOUND -> texts.send(sender, "warps.not-found", Placeholder.unparsed("warp", name));
                 case NAME_TAKEN -> texts.send(sender, "warps.name-taken", Placeholder.unparsed("warp", to));
+                case CHANGED -> texts.send(sender, "warps.edit.changed", Placeholder.unparsed("warp", name));
                 case CANCELLED -> {
                 }
                 case RENAMED -> {

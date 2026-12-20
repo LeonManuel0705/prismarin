@@ -30,6 +30,17 @@ class WarpLayoutTest {
     private final List<Warp> warps = List.of(iron, old, spawn, wheat);
 
     @Test
+    void theAdminListAsksForThePermissionEveryTimeAndFallsBackToThePlayerList() {
+        int[] asked = {0};
+
+        assertTrue(WarpLayout.adminList(true, () -> ++asked[0] > 0));
+        assertFalse(WarpLayout.adminList(true, () -> ++asked[0] < 0));
+        assertEquals(2, asked[0]);
+        assertFalse(WarpLayout.adminList(false, () -> ++asked[0] > 0));
+        assertEquals(2, asked[0]);
+    }
+
+    @Test
     void theMenuShowsTwentyEightWarpsPerPageByDefault() {
         List<Integer> slots = WarpLayout.slots();
         WarpMenuLayout.ListMenu list = WarpMenuLayout.DEFAULT.list();

@@ -9,11 +9,12 @@ import java.util.UUID;
 import net.prismarin.api.queue.QueueTarget;
 import net.prismarin.api.teleport.NetworkLocation;
 import net.prismarin.api.teleport.TeleportKind;
+import net.prismarin.shared.queue.QueuedTeleports;
 import net.prismarin.shared.storage.DocumentStore;
 
 public final class PendingTeleports {
 
-    public static final String COLLECTION = "pending-teleports";
+    public static final String COLLECTION = QueuedTeleports.COLLECTION;
     public static final long SENT_MILLIS = 60_000L;
     public static final long QUEUED_MILLIS = 600_000L;
 
@@ -60,14 +61,7 @@ public final class PendingTeleports {
     }
 
     public boolean cancel(UUID player, QueueTarget target) {
-        Optional<String> stored = documents.find(COLLECTION, player.toString());
-        if (stored.isEmpty()) {
-            return false;
-        }
-        boolean matches = decode(stored.get())
-                .map(pending -> pending.target().id().equalsIgnoreCase(target.id()))
-                .orElse(true);
-        return matches && documents.delete(COLLECTION, player.toString());
+        return QueuedTeleports.cancel(documents, player, target);
     }
 
     static String encode(PendingTeleport pending) {

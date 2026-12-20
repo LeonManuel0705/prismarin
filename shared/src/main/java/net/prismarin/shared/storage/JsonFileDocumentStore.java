@@ -16,7 +16,9 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import java.util.logging.Logger;
 import java.util.regex.Pattern;
@@ -124,6 +126,16 @@ public final class JsonFileDocumentStore implements DocumentStore {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    @Override
+    public synchronized boolean deleteIf(String collection, String id, Predicate<String> condition) {
+        Objects.requireNonNull(condition, "condition");
+        Path file = fileFor(collection, id);
+        if (Files.notExists(file) || !condition.test(read(file))) {
+            return false;
+        }
+        return delete(collection, id);
     }
 
     @Override

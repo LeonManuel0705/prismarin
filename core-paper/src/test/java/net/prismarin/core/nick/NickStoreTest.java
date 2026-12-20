@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import net.prismarin.api.nick.NickService;
 import net.prismarin.shared.storage.DocumentStore;
@@ -278,6 +279,11 @@ class NickStoreTest {
         @Override
         public boolean delete(String collection, String id) {
             return delegate.delete(collection, id);
+        }
+
+        @Override
+        public boolean deleteIf(String collection, String id, Predicate<String> condition) {
+            return delegate.deleteIf(collection, id, condition);
         }
 
         @Override
