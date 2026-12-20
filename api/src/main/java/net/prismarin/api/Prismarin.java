@@ -16,6 +16,8 @@ import net.prismarin.api.cosmetics.CosmeticApi;
 import net.prismarin.api.cosmetics.CosmeticService;
 import net.prismarin.api.economy.EconomyService;
 import net.prismarin.api.event.EventBus;
+import net.prismarin.api.home.HomeApi;
+import net.prismarin.api.home.HomeService;
 import net.prismarin.api.joinme.JoinMeApi;
 import net.prismarin.api.joinme.JoinMeService;
 import net.prismarin.api.level.LevelApi;
@@ -179,6 +181,10 @@ public interface Prismarin {
 
     default Optional<SkinFaces> skinFaces() {
         return SkinFaceApi.service();
+    }
+
+    default Optional<HomeService> homes() {
+        return HomeApi.service();
     }
 
     default DataStorage storage() {

@@ -3,6 +3,8 @@ package net.prismarin.core;
 import com.google.inject.Inject;
 import com.google.inject.Provider;
 import com.google.inject.Singleton;
+import net.prismarin.api.home.HomeApi;
+import net.prismarin.api.home.HomeService;
 import net.prismarin.api.level.LevelApi;
 import net.prismarin.api.level.LevelService;
 import net.prismarin.api.mention.MentionApi;
@@ -27,6 +29,7 @@ import net.prismarin.core.chat.ChatDecorations;
 import net.prismarin.core.chatfilter.PaperChatFilter;
 import net.prismarin.core.gui.MenuService;
 import net.prismarin.core.gui.MenuStyle;
+import net.prismarin.core.home.PaperHomes;
 import net.prismarin.core.level.PaperLevels;
 import net.prismarin.core.mention.MentionPreferences;
 import net.prismarin.core.playtime.PaperPlaytime;
@@ -59,6 +62,7 @@ public final class PaperApis {
     private final Provider<MentionPreferences> mentions;
     private final Provider<PaperPlaytime> playtime;
     private final PaperPlayerSettings settings;
+    private final Provider<PaperHomes> homes;
 
     @Inject
     public PaperApis(PrismarinCorePlugin plugin, ModuleState modules, PaperLevels levels,
@@ -67,7 +71,8 @@ public final class PaperApis {
                      Provider<ChatDecorations> chat, Provider<PaperChatFilter> chatFilter, MenuService menus,
                      MenuStyle menuStyle, Provider<PaperStats> stats, Provider<PaperDailyRewards> daily,
                      Provider<MentionPreferences> mentions,
-                     Provider<PaperPlaytime> playtime, PaperPlayerSettings settings) {
+                     Provider<PaperPlaytime> playtime, PaperPlayerSettings settings,
+                     Provider<PaperHomes> homes) {
         this.plugin = plugin;
         this.modules = modules;
         this.levels = levels;
@@ -84,6 +89,7 @@ public final class PaperApis {
         this.mentions = mentions;
         this.playtime = playtime;
         this.settings = settings;
+        this.homes = homes;
     }
 
     public void register() {
@@ -137,6 +143,11 @@ public final class PaperApis {
             PlaytimeApi.register(service);
             services.register(PlaytimeService.class, service, plugin, ServicePriority.Normal);
         }
+        if (modules.enabled(CoreModules.HOMES)) {
+            HomeService service = homes.get();
+            HomeApi.register(service);
+            services.register(HomeService.class, service, plugin, ServicePriority.Normal);
+        }
         services.register(PlayerSettingsService.class, settings, plugin, ServicePriority.Normal);
         services.register(MenuService.class, menus, plugin, ServicePriority.Normal);
         services.register(MenuStyle.class, menuStyle, plugin, ServicePriority.Normal);
@@ -151,5 +162,6 @@ public final class PaperApis {
         StatsApi.unregister();
         RewardApi.registerDaily(null);
         PlaytimeApi.unregister();
+        HomeApi.unregister();
     }
 }

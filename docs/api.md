@@ -120,6 +120,7 @@ public final class MyPlugin {
 | `joinMe()` | `Optional<JoinMeService>` | when `modules.joinme` is on: the command side, handlers, calls to the proxy | when `modules.joinme` is on: the JoinMes, cooldowns and broadcast |
 | `skinFaces()` | `Optional<SkinFaces>` | when `modules.joinme` is on | when `modules.joinme` is on |
 | `cosmetics()` | `Optional<CosmeticService>` | when `modules.cosmetics` is on: catalogue, ownership, menus, particles, hats, effects, tags | empty |
+| `homes()` | `Optional<HomeService>` | when `modules.homes` is on: the homes of this server's scope, set, delete, teleport | empty |
 | `storage()` | `DataStorage` | yes | yes |
 | `audit()` | `AuditService` | yes | yes |
 | `maintenance()` | `Optional<MaintenanceService>` | forwarded to the proxy | when `maintenance` or `server-maintenance` is on |
@@ -760,6 +761,50 @@ prismarin.events().subscribe(MentionEvent.class, event -> {
 
 Players with mentions off, the writer and players who do not get the message never cause an event. Details and every setting: [`core-paper.md`](modules/core-paper.md#chat-mentions).
 
+## Homes and teleports
+
+```java
+prismarin.homes().ifPresent(homes -> homes.homes(player.getUniqueId()).thenAccept(list ->
+        log(player.getName() + " has " + list.size() + " homes")));
+
+prismarin.events().subscribe(TeleportStartEvent.class, event -> {
+    if (arenas.playing(event.player())) {
+        event.setCancelled(true);
+    }
+});
+
+prismarin.events().subscribe(HomeSetEvent.class, event -> {
+    if (event.home().location().world().equals("arena")) {
+        event.setCancelled(true);
+    }
+});
+```
+
+`HomeService` (package `net.prismarin.api.home`) lives on the backends while `modules.homes` is on. Every call works within the `scope` of `homes.yml` on this server (network, group or server) and does its storage work off the main thread. `homes`, `home` and `set` complete on a worker thread, `delete` (after `HomeDeletedEvent`), `limit` (it reads the player's permissions) and `teleport` on the main thread; switch to the main thread yourself before touching Bukkit after the first three.
+
+| Call | What it does |
+|:---|:---|
+| `homes(uuid)` | the player's homes in this server's scope, sorted by name, also for offline players |
+| `home(uuid, name)` | one home, the name is case-insensitive |
+| `set(uuid, home)` | creates or moves a home. `HomeSetResult`: `CREATED`, `REPLACED` (a home with that name was moved, its icon stays when the new one has none), `LIMIT_REACHED`, `CANCELLED` (by a `HomeSetEvent` listener). The limit is read from the permissions of an online player, `default-limit` otherwise |
+| `delete(uuid, name)` | `true` when a home was removed |
+| `limit(uuid)` | the limit, empty for `prismarin.homes.limit.unlimited`; read from the permissions of an online player, `default-limit` otherwise |
+| `teleport(uuid, name)` | starts the teleport for an online player with warmup, cooldown, cost, rules and the safe arrival check, like `/home`; `false` when the player is offline or has no such home. The teleport may still be cancelled or fail after that |
+| `PERMISSION_USE`, `PERMISSION_OTHERS`, `PERMISSION_BYPASS_RULES`, `LIMIT_PREFIX`, `PERMISSION_UNLIMITED` | the permission nodes |
+
+`Home` is a record of `name` (lowercase, `a` to `z`, `0` to `9`, `_`, `-`, at most 24 characters, starting with a letter or digit; `Home.normalize(text)` and `Home.validName(text)` check a name), `location` and `icon` (a material name, empty for the default). `NetworkLocation` (package `net.prismarin.api.teleport`) is a place in the network: `server`, `world`, `x`, `y`, `z`, `yaw`, `pitch`, with `blockX()` and friends.
+
+Events of homes and teleports, all on the local `EventBus`:
+
+| Event | Fires |
+|:---|:---|
+| `TeleportStartEvent` (cancellable) | before every home teleport, later also warps and spawn: on the main thread of the server the player stands on, before rules, cooldown, cost and warmup. `kind()` is `HOME`, `WARP` or `SPAWN`, `name()` the home or warp, `destination()` empty for the spawn of another server |
+| `TeleportedEvent` | after the teleport on the main thread of the server the player arrived on, with the real `location()` and `switchedServer()` |
+| `HomeSetEvent` (cancellable) | on the main thread before a home is created, moved, renamed or gets another icon; `previous()` is the home before the change, empty for a new one |
+| `HomeDeletedEvent` | on the main thread after a home was deleted |
+
+Details and every setting: [`core-paper.md`](modules/core-paper.md#homes) and [Teleport basics](modules/core-paper.md#teleport-basics).
+
 ## Alt accounts
 
 ```java
@@ -1088,6 +1133,8 @@ Subscribe with `prismarin.events().subscribe(Type.class, handler)` and keep the 
 | `JoinMePreviewEvent` | `joinme` | the backend of the creator, then the proxy |
 | `CosmeticPurchaseEvent`, `CosmeticEquipEvent`, `CosmeticEffectEvent` (cancellable) | `cosmetics` | the backend, main thread, before the change or the effect |
 | `CosmeticUnlockedEvent`, `CosmeticUnequippedEvent` | `cosmetics` | the backend that stored the change |
+| `TeleportStartEvent` (cancellable), `TeleportedEvent` | `teleport` | the backend, main thread: before a home, warp or spawn teleport on the source server, after it on the server the player arrived on |
+| `HomeSetEvent` (cancellable), `HomeDeletedEvent` | `home` | the backend, main thread, before a home is created or changed and after it was deleted |
 | `LobbyNpcClickEvent` (cancellable) | `net.prismarin.lobby.api` of PrismarinLobby | the lobby server, main thread, before the actions of the clicked NPC |
 | `ParkourStartEvent` (cancellable), `ParkourCheckpointEvent`, `ParkourFinishEvent`, `ParkourCancelEvent`, `JumpPadLaunchEvent` (cancellable) | `net.prismarin.lobby.api` (PrismarinLobby) | the lobby backend, main thread, see [Lobby parkour and jump pads](#lobby-parkour-and-jump-pads) |
 

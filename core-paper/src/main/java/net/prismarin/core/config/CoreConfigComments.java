@@ -49,6 +49,8 @@ public final class CoreConfigComments {
             Map.entry("modules.cosmetics", List.of("Trails, auras, hats and game effects with /cosmetics,",
                     "see cosmetics.yml. Steps aside when another cosmetics plugin is installed.")),
             Map.entry("modules.staff-mode", List.of("/mod for staff, see staff-mode below.")),
+            Map.entry("modules.homes", List.of("/home, /sethome, /delhome and /homes with a menu, across the network,",
+                    "see homes.yml. Steps aside when EssentialsX, CMI or HuskHomes is installed.")),
             Map.entry("vanish", List.of("Vanish hides staff completely, like SuperVanish, instead of an invisibility effect.")),
             Map.entry("vanish.silent-containers", List.of("Open chests and other containers without animation or sound.")),
             Map.entry("vanish.silent-blocks", List.of("Break blocks without sound and particles for other players.")),

@@ -31,11 +31,14 @@ public final class CoreModules {
     public static final String COSMETICS = "cosmetics";
     public static final String PLAYTIME = "playtime";
     public static final String SETTINGS = "settings";
+    public static final String HOMES = "homes";
 
     public static final List<String> ALL = List.of(CHAT, MENTIONS, TABLIST, SIDEBAR, JOIN_MESSAGES, ECONOMY_COMMANDS,
             NETWORK_MENU, PLAY_COMMAND, VANISH, MUTE_ENFORCEMENT, NETEXEC, VAULT, PLACEHOLDER_API, LEVEL_COMMANDS,
             RANK_COMMANDS, NICK, STAFF_MODE, ESSENTIALS, CHAT_FILTER, STATS, DAILY_REWARDS, VOTE_REWARDS, QUEUE, JOINME,
-            COSMETICS, PLAYTIME, SETTINGS);
+            COSMETICS, PLAYTIME, SETTINGS, HOMES);
+
+    public static final List<String> TRAVEL = List.of(HOMES);
 
     private CoreModules() {
         throw new AssertionError();

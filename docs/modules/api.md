@@ -30,7 +30,7 @@ net.prismarin.api
 │                            players, friends, parties, clans, reports, punishmentTemplates, nicks, mentions, storage,
 │                            audit, maintenance, notifications, reloads, updates, levels, vanish, staffMode,
 │                            chatFilter, alts, stats, playtime, dailyRewards, votes, queue, announcements, joinMe,
-│                            skinFaces, cosmetics (default methods over the holders below)
+│                            skinFaces, cosmetics, homes (default methods over the holders below)
 ├── PrismarinSystems         ECONOMY, LEVELS, NETWORK_STATUS
 ├── PrismarinProvider        get(), isAvailable(); register/unregister only by the core plugins
 ├── admin
@@ -78,6 +78,14 @@ net.prismarin.api
 │   ├── LevelChangedEvent    level went up or down (any cause)
 │   ├── XpGainedEvent        XP was added (before, after, reason)
 │   └── LevelApi             holder behind Prismarin.levels()
+├── home
+│   ├── HomeService          homes, home, set, delete, limit, teleport; PERMISSION_USE, PERMISSION_OTHERS,
+│   │                        PERMISSION_BYPASS_RULES, LIMIT_PREFIX, PERMISSION_UNLIMITED
+│   ├── Home                 Record (name, location, icon), normalize, validName, named, with...; DEFAULT_NAME
+│   ├── HomeSetResult        CREATED, REPLACED, LIMIT_REACHED, CANCELLED
+│   ├── HomeSetEvent         cancellable, main thread, before a home is created or changed
+│   ├── HomeDeletedEvent     main thread, after a home was deleted
+│   └── HomeApi              holder behind Prismarin.homes()
 ├── locale
 │   └── LocaleService        render(key, locale, resolvers), raw(key, locale), format(text, resolvers)
 ├── mention
@@ -206,6 +214,11 @@ net.prismarin.api
 │   ├── TypedCollection      Gson mapping on top of a DataCollection
 │   ├── StorageNames         rules for namespaces, collections and ids
 │   └── StorageApi           holder behind Prismarin.storage()
+├── teleport
+│   ├── NetworkLocation      Record (server, world, x, y, z, yaw, pitch), onServer, blockX/Y/Z, withPosition
+│   ├── TeleportKind         HOME, WARP, SPAWN; id(), byId
+│   ├── TeleportStartEvent   cancellable, main thread of the source server, before rules, cost and warmup
+│   └── TeleportedEvent      Record (player, kind, name, location, switchedServer), main thread of the target
 └── vanish
     ├── VanishService        vanished, vanishedPlayers, level, canSee, vanish, reveal, toggle
     ├── VanishChangedEvent   Record (player, vanished, level, cause COMMAND/STAFF_MODE/JOIN/PLUGIN)
@@ -278,7 +291,11 @@ Both are platform neutral interfaces with the Paper implementation of `Prismarin
 
 ## Tests
 
-`StatModelTest`, `StatGameTest` (fallback names, game metadata, guessed formats, lambda sources), `PlayerProfileTest`, `CurrencyTest`, `BrandingTest`, `ViewerRulesTest`, `NetworkPlayerTest`, `PlayerAttributesTest`, `PlayerProfileProgressTest` (progress listener rules), `LevelProgressTest`, `VanishApiTest` (holders, toggle defaults, event level), `StorageNamesTest`, `TypedCollectionTest`, `NoticeTextTest`, `AdminModelTest`, `QueueTargetTest` (targets, ids, results), `PlaytimeModelTest` (group order, milestones, events, holder), `AnnouncementModelTest` (normalising, text fallback, targets, negated permissions, options, events, toggle), `ProfileSettingChangedEventTest`, `MentionApiTest`, `ChatFilterModelTest`, `PunishmentTest`, `ReportModelTest`, `RewardModelTest`, `RankSourcesTest`, `ClanRulesTest`, `PartyRulesTest`.
+`StatModelTest`, `StatGameTest` (fallback names, game metadata, guessed formats, lambda sources), `PlayerProfileTest`, `CurrencyTest`, `BrandingTest`, `ViewerRulesTest`, `NetworkPlayerTest`, `PlayerAttributesTest`, `PlayerProfileProgressTest` (progress listener rules), `LevelProgressTest`, `VanishApiTest` (holders, toggle defaults, event level), `StorageNamesTest`, `TypedCollectionTest`, `NoticeTextTest`, `AdminModelTest`, `QueueTargetTest` (targets, ids, results), `PlaytimeModelTest` (group order, milestones, events, holder), `AnnouncementModelTest` (normalising, text fallback, targets, negated permissions, options, events, toggle), `ProfileSettingChangedEventTest`, `MentionApiTest`, `ChatFilterModelTest`, `PunishmentTest`, `ReportModelTest`, `RewardModelTest`, `RankSourcesTest`, `ClanRulesTest`, `PartyRulesTest`, `HomeModelTest` (home names, locations, home and teleport events, holder).
+
+## Homes and teleports
+
+`net.prismarin.api.home`: `HomeService` (behind `Prismarin.homes()`, holder `HomeApi`, only on Paper while `modules.homes` is on), `Home`, `HomeSetResult` and the events `HomeSetEvent` (cancellable) and `HomeDeletedEvent`, both on the main thread. `net.prismarin.api.teleport`: `NetworkLocation`, `TeleportKind` and the events `TeleportStartEvent` (cancellable) and `TeleportedEvent`, shared by homes and later warps and spawn. Usage in [`docs/api.md`](../api.md#homes-and-teleports). Tests: `HomeModelTest`.
 
 ## JoinMe and skin faces
 

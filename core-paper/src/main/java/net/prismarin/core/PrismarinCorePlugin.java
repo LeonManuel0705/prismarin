@@ -39,7 +39,11 @@ import net.prismarin.core.cosmetics.CosmeticsCommand;
 import net.prismarin.core.cosmetics.PaperCosmetics;
 import net.prismarin.core.platform.PlatformFeatures;
 import net.prismarin.core.essentials.EssentialsCommands;
+import net.prismarin.core.gui.ChatPrompt;
 import net.prismarin.core.gui.MenuService;
+import net.prismarin.core.home.HomeCommand;
+import net.prismarin.core.home.HomeSettings;
+import net.prismarin.core.home.PaperHomes;
 import net.prismarin.core.joinme.JoinMeCommand;
 import net.prismarin.core.joinme.PaperJoinMe;
 import net.prismarin.core.mention.MentionCommand;
@@ -80,6 +84,9 @@ import net.prismarin.core.social.ClanTags;
 import net.prismarin.core.social.SocialClient;
 import net.prismarin.core.tablist.TablistManager;
 import net.prismarin.core.task.PeriodicSaveTask;
+import net.prismarin.core.travel.TravelArrivals;
+import net.prismarin.core.travel.TravelService;
+import net.prismarin.core.travel.Warmups;
 import net.prismarin.core.staff.StaffModeCommand;
 import net.prismarin.core.staff.StaffModeService;
 import net.prismarin.core.stats.PaperStats;
@@ -123,6 +130,8 @@ public final class PrismarinCorePlugin extends JavaPlugin {
     private VoteRewards voteRewards;
     private PaperJoinMe joinMe;
     private PaperCosmetics cosmetics;
+    private PaperHomes homes;
+    private TravelService travel;
 
     @Override
     public void onLoad() {
@@ -149,6 +158,7 @@ public final class PrismarinCorePlugin extends JavaPlugin {
         }
         pluginManager.registerEvents(injector.getInstance(ConnectionListener.class), this);
         pluginManager.registerEvents(injector.getInstance(MenuService.class), this);
+        pluginManager.registerEvents(injector.getInstance(ChatPrompt.class), this);
 
         if (modules.enabled(CoreModules.ECONOMY_COMMANDS)) {
             registerCommand("economy", injector.getInstance(EconomyCommand.class));
@@ -269,6 +279,27 @@ public final class PrismarinCorePlugin extends JavaPlugin {
         } else {
             removeCommand("daily");
         }
+        if (modules.travelEnabled()) {
+            travel = injector.getInstance(TravelService.class);
+            travel.start();
+            pluginManager.registerEvents(injector.getInstance(Warmups.class), this);
+            pluginManager.registerEvents(injector.getInstance(TravelArrivals.class), this);
+        }
+        if (modules.enabled(CoreModules.HOMES)) {
+            homes = injector.getInstance(PaperHomes.class);
+            homes.start();
+            pluginManager.registerEvents(homes, this);
+            HomeCommand homeCommand = injector.getInstance(HomeCommand.class);
+            for (String name : HomeSettings.COMMANDS) {
+                if (homes.settings().command(name)) {
+                    registerCommand(name, homeCommand);
+                } else {
+                    removeCommand(name);
+                }
+            }
+        } else {
+            HomeSettings.COMMANDS.forEach(this::removeCommand);
+        }
         if (config.systemEnabled(PrismarinSystems.NETWORK_STATUS)) {
             pluginManager.registerEvents(injector.getInstance(GameStateMotdListener.class), this);
             NetworkStatusService status = injector.getInstance(NetworkStatusService.class);
@@ -341,6 +372,9 @@ public final class PrismarinCorePlugin extends JavaPlugin {
         }
         if (playtime != null) {
             PlatformApi.reloads().ifPresent(reloads -> reloads.register("playtime", playtime::reload));
+        }
+        if (homes != null) {
+            PlatformApi.reloads().ifPresent(reloads -> reloads.register("homes", homes::reload));
         }
         PlatformApi.reloads().ifPresent(reloads -> reloads.register("settings", settings::reload));
         CoreConfigComments.apply(getDataFolder().toPath().resolve("config.yml"));
@@ -415,6 +449,17 @@ public final class PrismarinCorePlugin extends JavaPlugin {
         if (dailyRewards != null) {
             dailyRewards.stop();
             dailyRewards = null;
+        }
+        if (homes != null) {
+            homes.stop();
+            homes = null;
+        }
+        if (travel != null) {
+            travel.stop();
+            travel = null;
+        }
+        if (injector != null) {
+            injector.getInstance(ChatPrompt.class).stop();
         }
         if (playtime != null) {
             playtime.stop();

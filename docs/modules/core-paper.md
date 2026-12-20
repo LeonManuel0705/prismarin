@@ -21,7 +21,7 @@ net.prismarin.core
 ├── CoreApi                    static service locator (the only one allowed), sidebar(), tablist(), chat(), menus(),
 │                              menuStyle(), settings()
 ├── PaperApis                  registers vanish, staff mode, levels, sidebar, tab list, chat, chat filter, mentions,
-│                              stats, daily rewards, playtime, menus and player settings as API
+│                              stats, daily rewards, playtime, homes, menus and player settings as API
 ├── api                        stable Paper API: SidebarService/SidebarProvider, TablistService/TablistContributor,
 │                              ChatService/ChatDecorator; api.settings: PlayerSettingsService, PlayerSetting,
 │                              SettingGroup, SettingStore, SettingText, SettingLabel, SettingIcon,
@@ -44,6 +44,7 @@ net.prismarin.core
 │   ├── Menu / PagedMenu       button grid of 1 to 6 rows; PagedMenu with a navigation row
 │   ├── MenuButton / ClickContext / MenuHolder / MenuService (listener, click sound, open/refresh/close)
 │   ├── MenuStyle              one look: glass filler, accent, back and close buttons
+│   ├── ChatPrompt             one line of chat input for a menu (rename), cancel word, 30 s timeout
 │   └── ItemBuilder / ItemText fluent item API, names never turn italic
 ├── display
 │   ├── PriorityRegistry       registrations with a priority, failures are logged once
@@ -69,7 +70,7 @@ net.prismarin.core
     └── PeriodicSaveTask       saves every online profile every 5 minutes, off the main thread
 ```
 
-`YamlServerDirectory` in `:shared` reads `servers.yml`, `ProfileStorage` in `:shared/storage` picks the storage. The other packages (`nick`, `vanish`, `staff`, `essentials`, `mention`, `settings`, `chatfilter`, `moderation`, `network`, `player`, `remote` and the modules) are described in the sections below.
+`YamlServerDirectory` in `:shared` reads `servers.yml`, `ProfileStorage` in `:shared/storage` picks the storage. The other packages (`nick`, `vanish`, `staff`, `essentials`, `mention`, `settings`, `chatfilter`, `moderation`, `network`, `player`, `remote`, `travel`, `home` and the modules) are described in the sections below.
 
 ## Events
 
@@ -103,6 +104,9 @@ Commands of the core. The modules (essentials, mentions, stats, cosmetics and th
 | `/realname [<nick>]` | who is behind a nick, without an argument every nick on this server | `prismarin.nick.realname` |
 | `/network` (`/servers`) | live overview of every server | `prismarin.admin.network` |
 | `/play <group>` | a free server of a group, through the queue of the proxy | `prismarin.command.play` |
+| `/home [name]`, `/home <player>:<name>` | teleports to a home, without a name to the only one or into the menu (see [Homes](#homes)) | `prismarin.homes.use`, others `prismarin.homes.others` |
+| `/sethome [name]`, `/delhome <name>` | sets or moves a home here, deletes one; `/delhome <player>:<name>` for staff | `prismarin.homes.use`, others `prismarin.homes.others` |
+| `/homes [player]` | the homes menu, with a player his homes | `prismarin.homes.use`, others `prismarin.homes.others` |
 | `/prismarin [info]`, `/prismarin migrate <from> <to>`, `/prismarin reload` | status, moving data between storages (console only), reload | `prismarin.admin.info`, reload `prismarin.admin.reload` |
 
 ## Permissions
@@ -116,6 +120,12 @@ Commands of the core. The modules (essentials, mentions, stats, cosmetics and th
 | `prismarin.admin.rank` | `op` | `/rank` |
 | `prismarin.admin.network` | `op` | `/network` |
 | `prismarin.command.play` | `true` | `/play` |
+| `prismarin.homes.use` | `true` | `/home`, `/sethome`, `/delhome`, `/homes` |
+| `prismarin.homes.others` | `op` | homes of other players, also offline |
+| `prismarin.homes.bypass-rules` | `op` | sets and uses homes where the `use` and `set` rules of `homes.yml` forbid it |
+| `prismarin.homes.limit.<n>`, `prismarin.homes.limit.unlimited` | not declared | another home limit, the highest wins, or none |
+| `prismarin.teleport.instant` | `op` | no warmup for homes, warps and spawn |
+| `prismarin.teleport.bypass-cooldown` | `op` | no teleport cooldown |
 | `prismarin.admin.info` | `op` | `/prismarin` and `/prismarin migrate` |
 | `prismarin.admin.reload` | `op` | `/prismarin reload` |
 | `prismarin.admin.update` | `op` | a note about a new version on join |
@@ -136,6 +146,7 @@ Commands of the core. The modules (essentials, mentions, stats, cosmetics and th
 - `config.yml`: every `CoreConfig` key (see `docs/modules/shared.md`), plus `menu.click-sound` (`minecraft:ui.button.click`), `menu.click-volume` (`0.6`), `menu.click-pitch` (`1.2`), `game-state.*` (the game state from a placeholder, the MOTD), `rank-display.*` (see [How the rank appears](#how-the-rank-appears)), `vanish.*`, `staff-mode.nick` and `.vanish`, and `essentials.*`. Every section is commented in the file.
 - `servers.yml`: `servers.<name>.display-name` (MiniMessage or `&` codes), `.host`, `.port`, `.group`, `.icon` and any further key as a property; optionally `groups.<group>` with an own name and icon. Older files with `.category` (`LOBBY`, `GAME`, `BUILD`) are read as the groups `lobby`, `game` and `build`. Default seed: `lobby` (25566, group `lobby`), `creative` (25567, `build`), `minigame` (25568, `game`).
 - `settings.yml`: sound, group order and hidden entries of the settings menu, see [Player settings](#player-settings).
+- `homes.yml`: scope, limit, teleport settings, rules, icons and command switches of the homes, see [Homes](#homes).
 - `messages_de.yml` and `messages_en.yml`: complete language files with the same keys, including every `lobby.*` key, because the lobby reads its texts through the `LocaleService` of the core.
 
 ## Tests
@@ -147,7 +158,7 @@ Commands of the core. The modules (essentials, mentions, stats, cosmetics and th
 - `PriorityRegistryTest` (9): priority, order on a tie, unsubscribing, failing plugins.
 - `DisplayPartsTest` (7): prefix and suffix parts, extra lines, chat placeholders.
 - `VanishRulesTest` (6): visibility by level and permission, the level from permissions.
-- `ModuleStateTest` (9): switches, conflicting plugins, systems and the modules that depend on them (playtime on stats), reward and cosmetic plugins that take over, staff mode.
+- `ModuleStateTest` (10): switches, conflicting plugins, systems and the modules that depend on them (playtime on stats), reward, cosmetic and home plugins that take over, staff mode.
 - Nicks: `NickStoreTest` (17, also two servers claiming the same nick at once and a login that must not take back a nick another server claimed after its check), `NickSettingsTest`, `NickPolicyTest`, `NickNamesTest`, `NickWorldsTest`, `NickPlaceholdersTest`, `FakeRankResolverTest`, `NickMessagesTest`.
 - `LoginPermissionsTest` (6) and `QueueBypassListenerTest` (5): permissions before a `Player` exists, an explicit denial beating operator status, the bypass nodes for server and group, a full server opened only for them.
 - `RankDisplayProviderTest`, `RankDisplaysTest`, `ReportsViewTest`, `NetworkLayoutTest`, `UptimeFormatTest`, `PrismarinPlaceholdersTest`, `VaultAmountsTest`, `SocialViewTest`, `SocialTextsTest`, `AdminResourcesTest` (permissions of `/prismarin`, `/economy` and `/network` in `plugin.yml`).
@@ -205,6 +216,7 @@ Everything PRISMARIN shows or switches on a backend can be used by other plugins
 | Chat mentions | `net.prismarin.api.mention.MentionService` | `PrismarinProvider.get().mentions()` | module `mentions` is off |
 | Menus | `net.prismarin.core.gui.MenuService`, `MenuStyle` | `CoreApi.get().menus()`, `CoreApi.get().menuStyle()` | never |
 | Player settings | `net.prismarin.core.api.settings.PlayerSettingsService` | `CoreApi.get().settings()` (see [Player settings](#player-settings)) | never |
+| Homes | `net.prismarin.api.home.HomeService` | `PrismarinProvider.get().homes()` (see [Homes](#homes)) | module `homes` is off |
 | Lobby | `net.prismarin.lobby.api.LobbyService` | `LobbyApi.service()` (see `lobby.md`) | PrismarinLobby is not installed |
 
 Every type is also registered in the Bukkit `ServicesManager` while it is available, for example `Bukkit.getServicesManager().load(SidebarService.class)`. Registrations return a `Subscription`; call `unsubscribe()` in `onDisable`. A provider, contributor or decorator that throws is skipped and logged once, it never breaks the PRISMARIN output. Without registrations everything looks and behaves exactly as before.
@@ -1332,3 +1344,154 @@ Resolved by `CosmeticPlaceholders` from the cache (tested in `CosmeticPlaceholde
 Under `cosmetics.*` in the PrismarinCore message files: `category.<slot>` (`category.tag` is "Titel" and "Tags"), `rarity.<id>`, `price.<currency>` and `wallet.<currency>` (with `.currency` as fallback, so a new currency still shows), `hat-lore`, the results `purchased`, `already-owned`, `not-enough-money` (`%missing%`), `not-for-sale`, `locked-rank`, `locked-reward`, `equipped`, `equipped-elsewhere`, `already-equipped`, `unequipped`, `unequipped-all`, `nothing-equipped`, `nothing-equipped-all`, `not-owned`, `category-off`, `cancelled`, `failed`, `unknown`, `preview`, `hide-on`, `hide-off`, `unlocked`, `unlocked-owned`, `given`, `given-already`, `taken`, `taken-none`, `usage-give`, `usage-take`, `usage-play`, `played` (`%cosmetic%`, `%player%`), `play-none` (`%player%`, `%category%`), `play-offline`, `play-slot` (`%category%`, `%categories%`), `help-*` and `menu.*` (for tags `menu.tag-preview` above the preview line, `menu.tag-message` the sample message in it, `menu.tag-nicked` for nicked players). `%cosmetic%` is the name in the rarity colour, `%price%` the price in the currency's colour. The names and descriptions of the default cosmetics stand in `cosmetics.yml`, in English and German. `reward.cosmetic` names a cosmetic in reward summaries, `lobby.item.cosmetics.*` is the lobby hotbar item. `CosmeticMessages` maps every result to its text (tested with every status in `CosmeticMessagesTest`).
 
 Classes: `cosmetics/PaperCosmetics`, `CosmeticSettings`, `CosmeticMenus`, `CosmeticsCommand`, `CosmeticSubCommands`, `PlayArguments`, `CosmeticMessages`, `CosmeticTexts`, `CosmeticLayout`, `CosmeticPlaceholders`, `CosmeticReward`, `CosmeticTags`, `TagDisplay`, `TagPosition`, `ParticleTicker`, `ParticleSpawner`, `HatService`, `AutoTriggers`, `PaperEffects`, `EffectRun`, `BuiltInEffects`, `EffectEntities`; in `:shared` `CosmeticCatalog`, `CosmeticCategory`, `CosmeticLedger`, `CosmeticActions`, `CosmeticShapes`, `ActiveSlots`, `ViewRules`, `HatTextures`, `HatSafety`, `EffectScheduler`, `ProjectileTrails`, `ParticleBudget`, `TickClock`, `KillTrigger`, `EffectEntityRegistry`. Tests: `CosmeticSettingsTest`, `CosmeticSubCommandsTest`, `PlayArgumentsTest`, `CosmeticPlaceholdersTest`, `CosmeticRewardTest`, `CosmeticMessagesTest`, `CosmeticLayoutTest`, `TagDisplayTest`, `TagPositionTest` and the shared tests (`EffectSchedulerTest`, `ProjectileTrailsTest`, `KillTriggerTest`, `EffectEntityRegistryTest`, `HatSafetyTest`, `EffectShapesTest` among them).
+
+## Teleport basics
+
+Package `net.prismarin.core.travel` holds what homes, and later warps and spawn, share: where a teleport is allowed, warmup, cooldown, cost, the safe arrival check and teleports to another server. A feature describes one teleport as a `TravelRequest` (kind `HOME`, `WARP` or `SPAWN`, name, destination, `TravelSettings`, `PlaceRules`, bypass permission) and hands it to `TravelService.request(player, request)` on the main thread. The destination is either an exact `NetworkLocation` (server, world, position, rotation) or the spawn of a server or group. The travel basics (`TravelService`, `Warmups`, `TravelArrivals`) start when any module of `CoreModules.TRAVEL` is on (`ModuleState.travelEnabled()`), today `homes`.
+
+### The order of a teleport
+
+1. A pending teleport of the player to another server (see below) is removed, a new request always replaces an older one. Then `TeleportStartEvent` fires on the main thread of the server the player stands on. A listener can cancel it, the player then gets no message from PRISMARIN.
+2. The `use` rules of the feature: the place the player stands on (server, group, world) must be allowed, otherwise `teleport.blocked-here`. The bypass permission of the feature skips this.
+3. The cooldown of this kind (`teleport.cooldown` with the time left). `prismarin.teleport.bypass-cooldown` skips it.
+4. The cost: with a cost above 0 the player needs the amount before the warmup starts (`teleport.not-enough-money` with `%amount%`, `%missing%`, `%currency%`). He pays only after the arrival (`teleport.paid`), so a cancelled or failed teleport costs nothing. With the economy system off or a currency that does not exist, costs are ignored and the console gets one note per file at the start.
+5. The warmup with a countdown in the action bar. Moving to another block (looking around is fine), also when another plugin or command teleports the player, or taking damage cancels it when `cancel-on-move` and `cancel-on-damage` say so; leaving the server cancels it silently. A new teleport replaces a running warmup. `prismarin.teleport.instant` skips the warmup. At the end of the warmup the balance is checked once more, so spending the money during the warmup stops the teleport with `teleport.not-enough-money`.
+6. The teleport itself.
+
+On the same server the chunks around the target are loaded off the main thread, then the target is checked. A spot is safe when the player has room for his whole body (no solid blocks, no lava, fire, magma, cactus, campfires or powder snow at feet and head), and ground at most 3 blocks below the feet: not the void, and no lava or fire between the feet and the ground. Players who may fly or are in creative or spectator mode at that moment may drop any height. When the exact spot is not safe, the nearest safe spot within 3 blocks is taken. When there is none, nothing happens and the player gets `teleport.unsafe` with a clickable `teleport.unsafe-anyway`, which runs the same command again with the hidden flag `--unsafe` and skips the check. A world that is gone gives `teleport.world-missing`; the home or warp stays.
+
+### Teleports to another server
+
+A destination on another server needs shared storage (`storage.mode` `MYSQL` or `MONGO` in `config.yml`) and the PRISMARIN proxy. After the warmup the source server writes a pending teleport for the player into the storage (collection `pending-teleports`) and sends him through the queue of the proxy, exactly like `/play`: the queue, full servers, maintenance and the bypass permissions apply. `teleport.connecting` names the server. When the proxy answers that the server is unknown, offline or full, the player gets `teleport.unknown-server`, `teleport.server-offline` or `teleport.server-full` and the pending teleport is removed. While he waits in the queue it stays valid for 10 minutes, otherwise for 60 seconds. When he leaves the queue for any reason (`/queue leave`, another queue, the send failed for good), the server he stands on removes it, so a later send through that queue does not teleport him any more. Without the queue module a refused connect is answered at once and removes it too.
+
+When the player joins the target server, `TravelArrivals` takes the pending teleport off the main thread (only the target server takes it, and only once), loads the chunks, checks the spot and teleports him half a second after the join. On arrival an unsafe spot without a safe one nearby sends him to the spawn of that world with `teleport.spawn-fallback`; he does not pay for such a teleport, the cooldown still starts. Otherwise the cooldown starts and the cost is charged on the target server, as stored with the pending teleport. Without a pending teleport nothing happens on join.
+
+### Rule lists
+
+Every feature has a `use` list (where a player may stand to start the teleport) and homes have a `set` list (where `/sethome` works). Each list has a `mode` and a `list` of places:
+
+| Entry | Means |
+| --- | --- |
+| `lobby-1` | the server `lobby-1` |
+| `group:survival` | every server of the group `survival` |
+| `survival-1/world_nether` | only the world `world_nether` on `survival-1` |
+| `group:survival/world` | the world `world` on every server of the group `survival` |
+| `*/world_nether` | the world `world_nether` on every server |
+| `*` | everywhere |
+
+Server names are the keys of `servers.yml`, groups come from `servers.<name>.group` in `servers.yml`, which the admin sets. Case does not matter. `mode: blacklist` allows everywhere except the listed places (an empty blacklist allows everywhere, the default), `mode: whitelist` allows only the listed places (an empty whitelist allows nowhere). An entry that cannot be read (`a/b/c`, `group:` without a name, `/world` without a server) is logged and left out, the rest of the list still counts. An unknown mode is logged and read as `blacklist`.
+
+Example: homes only in the survival worlds, not in the nether:
+
+```yaml
+rules:
+  use:
+    mode: blacklist
+    list:
+    - group:lobby
+  set:
+    mode: whitelist
+    list:
+    - group:survival/world
+    - group:survival/world_the_end
+```
+
+### Shared settings
+
+Each feature file (for example `homes.yml`) has a `teleport` section:
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `warmup-seconds` | `3` | 0 to 300, `0` teleports right away |
+| `cooldown-seconds` | `0` | 0 to 86400 per player and kind, kept in memory on each server; `0` turns it off |
+| `cancel-on-move` | `true` | moving to another block cancels the warmup |
+| `cancel-on-damage` | `true` | damage cancels the warmup |
+| `cost.amount` | `0` | 0 to 1000000000, charged after the arrival |
+| `cost.currency` | the primary currency | any currency id of `economy.currencies` in `config.yml` (`coins`, `gems` or your own) |
+
+### Permissions and texts
+
+| Permission | Default | Effect |
+| --- | --- | --- |
+| `prismarin.teleport.instant` | `op` | no warmup |
+| `prismarin.teleport.bypass-cooldown` | `op` | no cooldown |
+
+Texts under `teleport` in `messages_de.yml` and `messages_en.yml`: `warmup` and `warmup-still` (action bar, `%seconds%`), `cancelled-move`, `cancelled-damage`, `cooldown` (`%time%`), `not-enough-money` (`%amount%`, `%missing%`, `%currency%`), `blocked-here`, `world-missing` (`%world%`), `unsafe`, `unsafe-anyway`, `unsafe-hover`, `spawn-fallback`, `connecting`, `unknown-server`, `server-offline`, `server-full` (each `%server%`), `failed`, `paid` (`%amount%`, `%currency%`) and `arrived.home`, `arrived.warp` (`%name%`) and `arrived.spawn`. The chat prompt of the menus (rename) uses `menu.prompt.cancel-word`, `menu.prompt.cancelled` and `menu.prompt.timeout`; the player can always also type `cancel`, and the prompt ends after 30 seconds.
+
+### API
+
+`TeleportStartEvent` (cancellable) fires on the main thread of the source server before the rules are checked. `TeleportedEvent` (record) fires on the main thread of the server the player arrived on, after the teleport, with `switchedServer()` for teleports across servers. Both live in `net.prismarin.api.teleport`, see [`api.md`](../api.md#homes-and-teleports).
+
+Classes: `travel/TravelService` (the flow), `Warmups` (listener, action bar), `TravelArrivals` (join listener), `BukkitBlockProbe`; pure and tested: `PlaceRules` (`PlaceRulesTest`), `TravelSettings` and `TravelYaml` (through `HomeSettingsTest`), `Cooldowns` (`CooldownsTest`), `SafeSpots` (`SafeSpotsTest`), `TravelRequest` and the queue answers (`TravelRequestTest`), `PendingTeleport` and `PendingTeleports` on a real file storage (`PendingTeleportsTest`); `gui/ChatPrompt` (`ChatPromptTest`).
+
+## Homes
+
+Module `homes` in `config.yml`, on by default. Players save places with `/sethome` and return with `/home` or the menu of `/homes`, also on other servers of the network. With EssentialsX, CMI or HuskHomes installed the module steps aside (`compatibility.auto-detect: false` keeps it on). Homes are stored per player in the PRISMARIN storage (collection `homes`). Homes on other servers need shared storage (`storage.mode` `MYSQL` or `MONGO`) and the PRISMARIN proxy, see [Teleports to another server](#teleports-to-another-server); with `LOCAL` storage every server only knows its own homes.
+
+### Behaviour
+
+- Names are `a` to `z`, `0` to `9`, `_` and `-`, at most 24 characters and starting with a letter or digit, case does not matter (`Base` and `base` are the same home). `/sethome` without a name uses `home`.
+- `/sethome <name>` with a name that exists moves that home to the current position and says so (`homes.moved`), it never counts against the limit. A new home needs a free place below the limit (`homes.limit`).
+- `/home` without a name: no home gives `homes.none`, one home teleports right away, several open the menu.
+- Texts never point to a command that is switched off: without `/sethome` the player gets `homes.none-short` and the empty menu shows `menu.empty.lore-short`, without `/delhome` a full limit gives `homes.limit-short`.
+- The limit is `default-limit`, a permission `prismarin.homes.limit.<n>` sets another one (the highest wins, also when it is below the default), `prismarin.homes.limit.unlimited` removes it. The limit is read from the player's permissions on the server where he sets the home.
+- `scope` decides which homes count on a server. `network`: all homes of the player on every server. `group`: the homes on the servers of this server's group. `server`: only the homes on this server. Names and the limit count within the scope, so with `server` a player can have a `base` and 3 homes on every server.
+- Staff with `prismarin.homes.others` open `/homes <player>`, teleport with `/home <player>:<name>` and delete with `/delhome <player>:<name>`, also for offline players. Teleports to other players' homes are free, the cooldown still applies.
+- `/sethome` and "move here" check the `set` rules, `/home` and the menu check the `use` rules, see [Rule lists](#rule-lists). `prismarin.homes.bypass-rules` ignores both. By default `set` is a blacklist of `group:lobby` and `group:game`, the groups of the default `servers.yml`: homes were unknown in 1.1, so after an update nobody should set homes inside lobbies or minigame arenas. Networks with other group names put theirs there; `use` allows everywhere by default.
+
+### The menu
+
+`/homes` (or `/home` with several homes) opens the list, by default six rows (the layout is set under `menu` in `homes.yml`). Each home shows its icon (the chosen one or `default-icon`), its name and in the lore the server, world, block position and, when teleports cost something, the price. The title shows the count and the limit (`Homes 2/3`); with more homes than home slots (28 by default), arrows turn the pages. A left click closes the menu and teleports, a right click opens the edit menu of that home, other clicks (middle, drop, number keys) do nothing:
+
+- **Change icon**: one of the `icons` of `homes.yml`, the current one glows.
+- **Rename**: the menu closes and the player types the new name in the chat. The localized cancel word (`abbrechen` or `cancel`) or `cancel` stops it, after 30 seconds the prompt ends. Chat messages typed for the prompt are never sent to other players, also not for muted players. The answer still passes the proxy, so it stays in the proxy's chat history that reports use as evidence, and plugins that listen to the old `AsyncPlayerChatEvent` see it before PRISMARIN takes it out of the chat.
+- **Move here**: moves the home to the current position, with the `set` rules.
+- **Delete**: asks once more in a small confirm menu.
+
+### `homes.yml`
+
+Written with comments on the first start, missing keys are added on every start, mistakes are logged and replaced by the default. A file that is no valid YAML stays as it is, the problem is logged and the defaults apply until it is fixed. `/prismarin reload` reads the file again (part `homes`). In the `menu` section a menu whose slots do not fit (a slot outside its rows, two buttons or a button and a home slot on the same slot, no home slot at all) is logged and keeps its default layout; a material name that is no item of the server is logged at the start and the default item shows.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `scope` | `network` | `network`, `group` or `server`, see above |
+| `default-limit` | `3` | 0 to 10000 homes without a limit permission; `0` allows none |
+| `teleport.*` | warmup 3, cooldown 0, cost 0 in the primary currency, cancel on move and damage | see [Shared settings](#shared-settings) |
+| `rules.use.mode`, `rules.use.list` | `blacklist`, `[]` | where a player may stand to use a home |
+| `rules.set.mode`, `rules.set.list` | `blacklist`, `[group:lobby, group:game]` | where `/sethome` and "move here" work, see above why lobbies and game servers are left out |
+| `default-icon` | `RED_BED` | material of a home without a chosen icon |
+| `icons` | 21 materials, from `RED_BED` to `TNT` | the icons the menu offers, material names; at most 28, the rest is logged and left out; names the server does not know are skipped in the menu |
+| `menu.filler` | `BLACK_STAINED_GLASS_PANE` | item in the empty slots of every homes menu, `none` leaves them empty |
+| `menu.list.rows` | `6` | 1 to 6 rows of the list |
+| `menu.list.home-slots` | `[10-16, 19-25, 28-34, 37-43]` | slots of the homes, single slots or ranges; the number of slots is the page size |
+| `menu.list.empty`, `.previous`, `.next`, `.close` | `22` `LIGHT_GRAY_DYE`, `45` `ARROW`, `53` `ARROW`, `49` `BARRIER` | `slot` and `material` of the item without homes and of the buttons |
+| `menu.edit.rows`, `menu.edit.preview` | `3`, `4` | rows of the edit menu and the slot of the home in it |
+| `menu.edit.icon`, `.rename`, `.move`, `.delete`, `.back`, `.close` | `10` `PAINTING`, `12` `NAME_TAG`, `14` `ENDER_PEARL`, `16` `BARRIER`, `18` `ARROW`, `26` `BARRIER` | `slot` and `material` of the buttons; `back` and `close` also serve the icon picker |
+| `menu.confirm.rows`, `menu.confirm.preview` | `3`, `13` | rows of the delete question and the slot of the home in it |
+| `menu.confirm.confirm`, `.cancel` | `11` `LIME_DYE`, `15` `RED_DYE` | `slot` and `material` of the two answers |
+| `commands.home`, `.sethome`, `.delhome`, `.homes` | `true` | `false` removes that command everywhere, it neither runs nor shows up in suggestions; needs a restart |
+
+### Commands, permissions and texts
+
+| Command | Effect | Permission |
+| --- | --- | --- |
+| `/home [name]`, `/home <player>:<name>` | teleports to a home; without a name see above | `prismarin.homes.use`, others `prismarin.homes.others` |
+| `/sethome [name]` | sets or moves a home at the current position | `prismarin.homes.use` |
+| `/delhome <name>`, `/delhome <player>:<name>` | deletes a home | `prismarin.homes.use`, others `prismarin.homes.others` |
+| `/homes [player]` | opens the menu | `prismarin.homes.use`, others `prismarin.homes.others` |
+
+| Permission | Default | Effect |
+| --- | --- | --- |
+| `prismarin.homes.use` | `true` | the four commands and the menu |
+| `prismarin.homes.others` | `op` | homes of other players |
+| `prismarin.homes.bypass-rules` | `op` | ignores the `use` and `set` rules |
+| `prismarin.homes.limit.<n>` | not declared | another limit, the highest wins |
+| `prismarin.homes.limit.unlimited` | not declared | no limit |
+
+Tab completion offers the player's home names, and `<player>:` with the online players for staff. With the module off all four commands are removed. Texts under `homes` in `messages_de.yml` and `messages_en.yml`: `usage.home`, `usage.sethome`, `usage.delhome`, `usage.homes`, `none`, `not-found` (`%home%`), `not-found-other` (`%player%`, `%home%`), `invalid-name`, `set`, `moved`, `limit` (`%limit%`), `set-blocked`, `deleted`, `deleted-other` (`%player%`), `renamed` (`%old%`, `%home%`), `name-taken`, `rename-prompt` (`%home%`, `%cancel%`), `failed` and `none-short`, `limit-short` and `menu.empty.lore-short` (the same without a hint to a switched off command), `menu.*` (titles with `%count%`, `%limit%` and `%player%`, the home item with `%server%`, `%world%`, `%x%`, `%y%`, `%z%`, `%amount%`, `%currency%`, the edit, icon and delete menus).
+
+### API
+
+`PaperHomes` is the `HomeService` behind `Prismarin.homes()` and in the `ServicesManager` while the module is on (see [`api.md`](../api.md#homes-and-teleports)). Every method works with the scope of this server, returns a `CompletableFuture` and does the storage work off the main thread; `homes`, `home` and `set` complete on a worker thread, `delete`, `limit` and `teleport` on the main thread. `HomeSetEvent` (cancellable) fires on the main thread before a home is created, moved, renamed or gets another icon; `HomeDeletedEvent` (record) fires on the main thread after a home was deleted.
+
+Classes: `home/PaperHomes` (service, cache for tab completion), `HomeCommand`, `HomeMenu`, `HomeStore`, `HomeSettings`, `HomeMenuLayout`; pure and tested: `HomeCommandParser` (`HomeCommandParserTest`), `HomeLimits`, `HomeScope`, `HomeLayout` and the slot lists of `HomeMenuLayout` (`HomeRulesTest`), `HomeStore` on a real file storage (`HomeStoreTest`), `HomeSettingsTest`, `HomeResourcesTest` for both languages and `plugin.yml`, and the conflict check in `ModuleStateTest`.

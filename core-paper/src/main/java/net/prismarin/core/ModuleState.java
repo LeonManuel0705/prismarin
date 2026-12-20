@@ -9,17 +9,19 @@ import net.prismarin.shared.config.CoreConfig;
 
 public final class ModuleState {
 
-    private static final Map<String, List<String>> CONFLICTS = Map.of(
-            CoreModules.TABLIST, List.of("TAB"),
-            CoreModules.SIDEBAR, List.of("FeatherBoard", "AnimatedScoreboard", "SimpleScore"),
-            CoreModules.CHAT, List.of("EssentialsChat", "ChatControl", "ChatControlRed", "VentureChat", "LPC",
-                    "DeluxeChat", "CarbonChat", "ChatManager"),
-            CoreModules.NICK, List.of("EazyNick", "NickNamer", "BetterNick"),
-            CoreModules.ESSENTIALS, List.of("Essentials", "CMI"),
-            CoreModules.CHAT_FILTER, List.of("ChatSentry", "ChatControl", "ChatControlRed"),
-            CoreModules.DAILY_REWARDS, List.of("DailyRewards", "DailyRewardsPlus"),
-            CoreModules.VOTE_REWARDS, List.of("VotingPlugin", "SuperbVote"),
-            CoreModules.COSMETICS, List.of("UltraCosmetics", "ProCosmetics", "GadgetsMenu", "HMCCosmetics"));
+    private static final Map<String, List<String>> CONFLICTS = Map.ofEntries(
+            Map.entry(CoreModules.TABLIST, List.of("TAB")),
+            Map.entry(CoreModules.SIDEBAR, List.of("FeatherBoard", "AnimatedScoreboard", "SimpleScore")),
+            Map.entry(CoreModules.CHAT, List.of("EssentialsChat", "ChatControl", "ChatControlRed", "VentureChat",
+                    "LPC", "DeluxeChat", "CarbonChat", "ChatManager")),
+            Map.entry(CoreModules.NICK, List.of("EazyNick", "NickNamer", "BetterNick")),
+            Map.entry(CoreModules.ESSENTIALS, List.of("Essentials", "CMI")),
+            Map.entry(CoreModules.CHAT_FILTER, List.of("ChatSentry", "ChatControl", "ChatControlRed")),
+            Map.entry(CoreModules.DAILY_REWARDS, List.of("DailyRewards", "DailyRewardsPlus")),
+            Map.entry(CoreModules.VOTE_REWARDS, List.of("VotingPlugin", "SuperbVote")),
+            Map.entry(CoreModules.COSMETICS, List.of("UltraCosmetics", "ProCosmetics", "GadgetsMenu",
+                    "HMCCosmetics")),
+            Map.entry(CoreModules.HOMES, List.of("Essentials", "CMI", "HuskHomes")));
 
     private static final Map<String, String> REQUIRED_SYSTEMS = Map.of(
             CoreModules.ECONOMY_COMMANDS, PrismarinSystems.ECONOMY,
@@ -71,6 +73,10 @@ public final class ModuleState {
 
     public Map<String, String> disabledReasons() {
         return disabled;
+    }
+
+    public boolean travelEnabled() {
+        return CoreModules.TRAVEL.stream().anyMatch(this::enabled);
     }
 
     public List<String> enabledModules() {

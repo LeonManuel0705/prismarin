@@ -1,0 +1,493 @@
+package net.prismarin.core.travel;
+
+import com.google.inject.Inject;
+import com.google.inject.Singleton;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.function.Function;
+import java.util.logging.Level;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.event.HoverEvent;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
+import net.prismarin.api.economy.Currency;
+import net.prismarin.api.economy.EconomyService;
+import net.prismarin.api.event.EventBus;
+import net.prismarin.api.event.Subscription;
+import net.prismarin.api.locale.LocaleService;
+import net.prismarin.api.profile.ProfileService;
+import net.prismarin.api.queue.QueueLeftEvent;
+import net.prismarin.api.queue.QueueResult;
+import net.prismarin.api.queue.QueueStatus;
+import net.prismarin.api.queue.QueueTarget;
+import net.prismarin.api.server.NetworkServer;
+import net.prismarin.api.server.ServerDirectory;
+import net.prismarin.api.teleport.NetworkLocation;
+import net.prismarin.api.teleport.TeleportKind;
+import net.prismarin.api.teleport.TeleportStartEvent;
+import net.prismarin.api.teleport.TeleportedEvent;
+import net.prismarin.core.PrismarinCorePlugin;
+import net.prismarin.core.command.CurrencyNames;
+import net.prismarin.core.locale.PlayerLocales;
+import net.prismarin.shared.config.CoreConfig;
+import net.prismarin.shared.status.QueueingConnector;
+import net.prismarin.shared.text.Numbers;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.World;
+import org.bukkit.entity.Player;
+import org.bukkit.event.player.PlayerTeleportEvent;
+
+@Singleton
+public final class TravelService {
+
+    public static final String PERMISSION_INSTANT = "prismarin.teleport.instant";
+    public static final String PERMISSION_BYPASS_COOLDOWN = "prismarin.teleport.bypass-cooldown";
+    public static final String UNSAFE_FLAG = "--unsafe";
+
+    private final PrismarinCorePlugin plugin;
+    private final CoreConfig config;
+    private final ServerDirectory directory;
+    private final QueueingConnector connector;
+    private final EconomyService economy;
+    private final EventBus events;
+    private final LocaleService locale;
+    private final ProfileService profiles;
+    private final ExecutorService executor;
+    private final PendingTeleports pendings;
+    private final Warmups warmups;
+    private final Cooldowns cooldowns = new Cooldowns(Clock.systemUTC());
+    private final Map<UUID, CompletableFuture<Void>> storage = new ConcurrentHashMap<>();
+    private volatile Function<Player, Location> spawns = TravelService::worldSpawn;
+    private volatile Subscription queueLeft;
+
+    @Inject
+    public TravelService(PrismarinCorePlugin plugin, CoreConfig config, ServerDirectory directory,
+                         QueueingConnector connector, EconomyService economy, EventBus events, LocaleService locale,
+                         ProfileService profiles, ExecutorService executor, PendingTeleports pendings,
+                         Warmups warmups) {
+        this.plugin = plugin;
+        this.config = config;
+        this.directory = directory;
+        this.connector = connector;
+        this.economy = economy;
+        this.events = events;
+        this.locale = locale;
+        this.profiles = profiles;
+        this.executor = executor;
+        this.pendings = pendings;
+        this.warmups = warmups;
+    }
+
+    public String serverId() {
+        return config.serverId();
+    }
+
+    public String group() {
+        return groupOf(config.serverId()).orElse(NetworkServer.GROUP_DEFAULT);
+    }
+
+    public Optional<String> groupOf(String server) {
+        return directory.byName(server).map(NetworkServer::group);
+    }
+
+    public Component serverName(String server) {
+        return locale.format(directory.byName(server).map(NetworkServer::displayName).orElse(server));
+    }
+
+    public void spawns(Function<Player, Location> resolver) {
+        spawns = resolver == null ? TravelService::worldSpawn : resolver;
+    }
+
+    public void start() {
+        if (queueLeft == null) {
+            queueLeft = events.subscribe(QueueLeftEvent.class, this::queueLeft);
+        }
+    }
+
+    public void stop() {
+        if (queueLeft != null) {
+            queueLeft.unsubscribe();
+            queueLeft = null;
+        }
+        warmups.stopAll();
+        cooldowns.clear();
+    }
+
+    public void left(UUID player) {
+        cooldowns.dropExpired(player);
+    }
+
+    public List<String> costNotes(String file, TravelSettings settings) {
+        List<String> notes = new ArrayList<>();
+        if (!settings.paid()) {
+            return notes;
+        }
+        if (!economy.enabled()) {
+            notes.add(file + " sets a teleport cost, but systems.economy is off, so these teleports are free");
+        } else if (economy.currency(settings.currency()).isEmpty()) {
+            notes.add(file + " charges " + settings.currency() + ", which is no currency of economy.currencies, "
+                    + "so these teleports are free");
+        }
+        return notes;
+    }
+
+    public Optional<Currency> charge(TravelSettings settings) {
+        if (!settings.paid() || !economy.enabled()) {
+            return Optional.empty();
+        }
+        return economy.currency(settings.currency());
+    }
+
+    public boolean allowedHere(Player player, PlaceRules rules, String bypassPermission) {
+        return (!bypassPermission.isEmpty() && player.hasPermission(bypassPermission))
+                || rules.allows(serverId(), group(), player.getWorld().getName());
+    }
+
+    public void request(Player player, TravelRequest request) {
+        UUID uuid = player.getUniqueId();
+        io(uuid, () -> pendings.delete(uuid));
+        TeleportStartEvent event = new TeleportStartEvent(uuid, request.kind(), request.name(),
+                request.location().orElse(null));
+        events.publish(event);
+        if (event.isCancelled()) {
+            return;
+        }
+        if (!allowedHere(player, request.rules(), request.bypassRulesPermission())) {
+            send(player, "teleport.blocked-here");
+            return;
+        }
+        Duration left = cooldowns.remaining(uuid, request.kind());
+        if (!left.isZero() && !player.hasPermission(PERMISSION_BYPASS_COOLDOWN)) {
+            send(player, "teleport.cooldown", Placeholder.unparsed("time", Cooldowns.text(left)));
+            return;
+        }
+        Optional<Currency> currency = charge(request.settings());
+        Charge charge = new Charge(currency.orElse(null), request.settings().cost(),
+                request.settings().cooldownSeconds());
+        affordable(player, charge, () -> warmup(player, request, charge));
+    }
+
+    public void arrive(Player player, PendingTeleport pending) {
+        Optional<Currency> currency = pending.cost() > 0L && economy.enabled()
+                ? economy.currency(pending.currency()) : Optional.empty();
+        Charge charge = new Charge(currency.orElse(null), pending.cost(), pending.cooldownSeconds());
+        if (pending.location().isEmpty()) {
+            go(player, spawns.apply(player), pending.kind(), pending.name(), charge, true, false);
+            return;
+        }
+        NetworkLocation location = pending.location().get();
+        World world = plugin.getServer().getWorld(location.world());
+        if (world == null) {
+            send(player, "teleport.world-missing", Placeholder.unparsed("world", location.world()));
+            return;
+        }
+        chunks(world, location).whenComplete((unused, error) -> main(() -> {
+            if (!player.isOnline()) {
+                return;
+            }
+            Optional<SafeSpots.Spot> spot = SafeSpots.find(new BukkitBlockProbe(world), location.x(), location.y(),
+                    location.z(), maxDrop(player));
+            if (spot.isEmpty()) {
+                go(player, world.getSpawnLocation(), pending.kind(), pending.name(), charge.free(), true, true);
+                return;
+            }
+            go(player, at(world, spot.get(), location), pending.kind(), pending.name(), charge, true, false);
+        }));
+    }
+
+    static Optional<String> statusKey(QueueStatus status) {
+        return switch (status) {
+            case SENT, QUEUED, ALREADY_QUEUED, ALREADY_THERE, NOT_LEADER -> Optional.empty();
+            case UNKNOWN_TARGET -> Optional.of("teleport.unknown-server");
+            case OFFLINE -> Optional.of("teleport.server-offline");
+            case NO_SERVER -> Optional.of("teleport.server-full");
+            case CANCELLED, DISABLED, FAILED -> Optional.of("teleport.failed");
+        };
+    }
+
+    private void affordable(Player player, Charge charge, Runnable next) {
+        if (charge.currency() == null || charge.amount() <= 0L) {
+            next.run();
+            return;
+        }
+        String name = player.getName();
+        economy.balance(player.getUniqueId(), charge.currency()).whenComplete((balance, error) -> main(() -> {
+            if (!player.isOnline()) {
+                return;
+            }
+            if (error != null || balance == null) {
+                plugin.getLogger().log(Level.WARNING, "Could not read the balance of " + name, error);
+                send(player, "teleport.failed");
+                return;
+            }
+            if (balance < charge.amount()) {
+                Locale target = language(player);
+                send(player, "teleport.not-enough-money",
+                        Placeholder.unparsed("amount", Numbers.format(charge.amount(), target)),
+                        Placeholder.unparsed("missing", Numbers.format(charge.amount() - balance, target)),
+                        Placeholder.component("currency", CurrencyNames.render(locale, charge.currency(), target)));
+                return;
+            }
+            next.run();
+        }));
+    }
+
+    private void warmup(Player player, TravelRequest request, Charge charge) {
+        TravelSettings settings = request.settings();
+        int seconds = player.hasPermission(PERMISSION_INSTANT) ? 0 : settings.warmupSeconds();
+        warmups.start(player, seconds, settings.cancelOnMove(), settings.cancelOnDamage(), () -> {
+            if (seconds <= 0) {
+                execute(player, request, charge);
+            } else {
+                affordable(player, charge, () -> execute(player, request, charge));
+            }
+        });
+    }
+
+    private void execute(Player player, TravelRequest request, Charge charge) {
+        if (!player.isOnline()) {
+            return;
+        }
+        if (!request.local(serverId(), group())) {
+            QueueTarget target = switch (request.destination()) {
+                case TravelRequest.Exact exact -> QueueTarget.server(exact.location().server());
+                case TravelRequest.ServerSpawn spawn -> spawn.target();
+            };
+            sendAway(player, request, target, charge);
+            return;
+        }
+        switch (request.destination()) {
+            case TravelRequest.ServerSpawn ignored ->
+                    go(player, spawns.apply(player), request.kind(), request.name(), charge, false, false);
+            case TravelRequest.Exact exact -> here(player, request, exact.location(), charge);
+        }
+    }
+
+    private void here(Player player, TravelRequest request, NetworkLocation location, Charge charge) {
+        World world = plugin.getServer().getWorld(location.world());
+        if (world == null) {
+            send(player, "teleport.world-missing", Placeholder.unparsed("world", location.world()));
+            return;
+        }
+        chunks(world, location).whenComplete((unused, error) -> main(() -> {
+            if (!player.isOnline()) {
+                return;
+            }
+            Location target = new Location(world, location.x(), location.y(), location.z(), location.yaw(),
+                    location.pitch());
+            if (!request.unsafe()) {
+                Optional<SafeSpots.Spot> spot = SafeSpots.find(new BukkitBlockProbe(world), location.x(),
+                        location.y(), location.z(), maxDrop(player));
+                if (spot.isEmpty()) {
+                    unsafe(player, request.retry());
+                    return;
+                }
+                target = at(world, spot.get(), location);
+            }
+            go(player, target, request.kind(), request.name(), charge, false, false);
+        }));
+    }
+
+    private void sendAway(Player player, TravelRequest request, QueueTarget target, Charge charge) {
+        UUID uuid = player.getUniqueId();
+        TravelSettings settings = charge.currency() == null ? request.settings().free() : request.settings();
+        long expires = System.currentTimeMillis() + PendingTeleports.SENT_MILLIS;
+        PendingTeleport pending = request.location()
+                .map(location -> PendingTeleport.to(request.kind(), request.name(), location, settings, expires))
+                .orElseGet(() -> PendingTeleport.toSpawn(request.kind(), request.name(), target, settings, expires));
+        stored(uuid, () -> pendings.write(uuid, pending))
+                .thenCompose(unused -> connector.travel(uuid, target))
+                .whenComplete((result, error) -> main(() -> answer(player, target, result, error)));
+    }
+
+    private void answer(Player player, QueueTarget target, QueueResult result, Throwable error) {
+        UUID uuid = player.getUniqueId();
+        if (error != null || result == null) {
+            plugin.getLogger().log(Level.WARNING, "Could not send " + player.getName() + " to " + target.id(), error);
+            io(uuid, () -> pendings.delete(uuid));
+            if (player.isOnline()) {
+                send(player, "teleport.failed");
+            }
+            return;
+        }
+        if (result.sent()) {
+            if (player.isOnline()) {
+                send(player, "teleport.connecting",
+                        Placeholder.component("server", serverName(result.server().orElse(target.name()))));
+            }
+            return;
+        }
+        if (result.waiting()) {
+            long expires = System.currentTimeMillis() + PendingTeleports.QUEUED_MILLIS;
+            io(uuid, () -> pendings.extend(uuid, expires));
+            return;
+        }
+        io(uuid, () -> pendings.delete(uuid));
+        if (player.isOnline()) {
+            statusKey(result.status()).ifPresent(key -> send(player, key,
+                    Placeholder.component("server", serverName(target.name()))));
+        }
+    }
+
+    private void go(Player player, Location target, TeleportKind kind, String name, Charge charge,
+                    boolean switched, boolean fallback) {
+        player.teleportAsync(target, PlayerTeleportEvent.TeleportCause.COMMAND).whenComplete((done, error) ->
+                main(() -> {
+                    if (!player.isOnline()) {
+                        return;
+                    }
+                    if (error != null || !Boolean.TRUE.equals(done)) {
+                        send(player, "teleport.failed");
+                        return;
+                    }
+                    arrived(player, target, kind, name, charge, switched, fallback);
+                }));
+    }
+
+    private void arrived(Player player, Location target, TeleportKind kind, String name, Charge charge,
+                         boolean switched, boolean fallback) {
+        UUID uuid = player.getUniqueId();
+        cooldowns.start(uuid, kind, Duration.ofSeconds(charge.cooldownSeconds()));
+        send(player, "teleport.arrived." + kind.id(), Placeholder.unparsed("name", name));
+        if (fallback) {
+            send(player, "teleport.spawn-fallback");
+        }
+        if (charge.currency() != null && charge.amount() > 0L) {
+            Currency currency = charge.currency();
+            String playerName = player.getName();
+            economy.withdraw(uuid, currency, charge.amount()).whenComplete((paid, error) -> main(() -> {
+                if (error != null || paid == null || !paid.success()) {
+                    plugin.getLogger().warning("Could not charge " + charge.amount() + " " + currency.id() + " from "
+                            + playerName + " for a teleport" + (error == null ? "" : ": " + error.getMessage()));
+                    return;
+                }
+                if (player.isOnline()) {
+                    Locale language = language(player);
+                    send(player, "teleport.paid", Placeholder.unparsed("amount",
+                                    Numbers.format(charge.amount(), language)),
+                            Placeholder.component("currency", CurrencyNames.render(locale, currency, language)));
+                }
+            }));
+        }
+        events.publish(new TeleportedEvent(uuid, kind, name, new NetworkLocation(serverId(),
+                target.getWorld().getName(), target.getX(), target.getY(), target.getZ(), target.getYaw(),
+                target.getPitch()), switched));
+    }
+
+    private void unsafe(Player player, Optional<String> retry) {
+        Locale language = language(player);
+        Component message = locale.render("teleport.unsafe", language);
+        if (retry.isPresent()) {
+            message = message.append(Component.space()).append(locale.render("teleport.unsafe-anyway", language)
+                    .clickEvent(ClickEvent.runCommand(retry.get()))
+                    .hoverEvent(HoverEvent.showText(locale.render("teleport.unsafe-hover", language))));
+        }
+        player.sendMessage(message);
+    }
+
+    private CompletableFuture<Void> chunks(World world, NetworkLocation location) {
+        int minX = (location.blockX() - SafeSpots.RADIUS) >> 4;
+        int maxX = (location.blockX() + SafeSpots.RADIUS) >> 4;
+        int minZ = (location.blockZ() - SafeSpots.RADIUS) >> 4;
+        int maxZ = (location.blockZ() + SafeSpots.RADIUS) >> 4;
+        List<CompletableFuture<?>> loads = new ArrayList<>();
+        for (int x = minX; x <= maxX; x++) {
+            for (int z = minZ; z <= maxZ; z++) {
+                loads.add(world.getChunkAtAsync(x, z));
+            }
+        }
+        return CompletableFuture.allOf(loads.toArray(CompletableFuture[]::new));
+    }
+
+    private static Location at(World world, SafeSpots.Spot spot, NetworkLocation original) {
+        return new Location(world, spot.x(), spot.y(), spot.z(), original.yaw(), original.pitch());
+    }
+
+    private void queueLeft(QueueLeftEvent event) {
+        List<UUID> players = new ArrayList<>(event.party());
+        players.add(event.player());
+        for (UUID uuid : players) {
+            if (plugin.getServer().getPlayer(uuid) != null) {
+                io(uuid, () -> pendings.cancel(uuid, event.target()));
+            }
+        }
+    }
+
+    static double maxDrop(boolean canFly, GameMode mode) {
+        return canFly || mode == GameMode.CREATIVE || mode == GameMode.SPECTATOR ? SafeSpots.ANY_DROP
+                : SafeSpots.MAX_DROP;
+    }
+
+    private static double maxDrop(Player player) {
+        return maxDrop(player.getAllowFlight(), player.getGameMode());
+    }
+
+    private static Location worldSpawn(Player player) {
+        return player.getServer().getWorlds().getFirst().getSpawnLocation();
+    }
+
+    private void send(Player player, String key, TagResolver... values) {
+        player.sendMessage(locale.render(key, language(player), values));
+    }
+
+    private Locale language(Player player) {
+        return PlayerLocales.of(player, profiles);
+    }
+
+    private void io(UUID player, Runnable task) {
+        stored(player, task).exceptionally(error -> {
+            plugin.getLogger().log(Level.WARNING, "A pending teleport could not be stored", error);
+            return null;
+        });
+    }
+
+    private CompletableFuture<Void> stored(UUID player, Runnable task) {
+        CompletableFuture<Void> next = new CompletableFuture<>();
+        CompletableFuture<Void> previous = storage.put(player, next);
+        (previous == null ? CompletableFuture.<Void>completedFuture(null) : previous)
+                .handle((unused, error) -> null)
+                .thenRunAsync(task, executor)
+                .whenComplete((unused, error) -> {
+                    storage.remove(player, next);
+                    if (error != null) {
+                        next.completeExceptionally(error);
+                    } else {
+                        next.complete(null);
+                    }
+                });
+        return next;
+    }
+
+    private void main(Runnable task) {
+        if (!plugin.isEnabled()) {
+            return;
+        }
+        if (plugin.getServer().isPrimaryThread()) {
+            task.run();
+            return;
+        }
+        plugin.getServer().getScheduler().runTask(plugin, task);
+    }
+
+    private record Charge(Currency currency, long amount, int cooldownSeconds) {
+
+        private Charge {
+            amount = currency == null ? 0L : Math.max(0L, amount);
+        }
+
+        private Charge free() {
+            return new Charge(null, 0L, cooldownSeconds);
+        }
+    }
+}

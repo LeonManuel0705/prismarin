@@ -28,6 +28,7 @@ import net.prismarin.core.config.RankDisplaySettings;
 import net.prismarin.shared.config.PlatformSettings;
 import net.prismarin.core.config.MenuSettings;
 import net.prismarin.core.config.VanishSettings;
+import net.prismarin.core.home.HomeStore;
 import net.prismarin.core.network.PaperConnectorTransport;
 import net.prismarin.core.nick.FakeRankFormat;
 import net.prismarin.core.nick.NickManager;
@@ -45,6 +46,7 @@ import net.prismarin.core.rank.RankDisplayProvider;
 import net.prismarin.core.rank.RankFormatProvider;
 import net.prismarin.core.reward.DailyRewardSettings;
 import net.prismarin.core.stats.StatsSettings;
+import net.prismarin.core.travel.PendingTeleports;
 import net.prismarin.shared.chatfilter.ChatFilterSettings;
 import net.prismarin.shared.config.ConfigLoader;
 import net.prismarin.shared.config.CoreConfig;
@@ -195,6 +197,18 @@ public final class CoreModule extends AbstractModule {
     @Singleton
     NickStore nickStore(CoreServices services) {
         return new NickStore(services.documents());
+    }
+
+    @Provides
+    @Singleton
+    HomeStore homeStore(CoreServices services) {
+        return new HomeStore(services.documents());
+    }
+
+    @Provides
+    @Singleton
+    PendingTeleports pendingTeleports(CoreServices services) {
+        return new PendingTeleports(services.documents());
     }
 
     @Provides

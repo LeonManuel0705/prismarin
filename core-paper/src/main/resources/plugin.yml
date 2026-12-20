@@ -179,6 +179,22 @@ commands:
     usage: /cosmetics [category|hide]
     aliases: [cosmetic]
     permission: prismarin.command.cosmetics
+  home:
+    description: Teleports you to one of your homes, several open the menu.
+    usage: /home [name]
+    permission: prismarin.homes.use
+  sethome:
+    description: Sets a home where you stand, an existing name is moved here.
+    usage: /sethome [name]
+    permission: prismarin.homes.use
+  delhome:
+    description: Deletes one of your homes.
+    usage: /delhome <name>
+    permission: prismarin.homes.use
+  homes:
+    description: Opens the menu with your homes.
+    usage: /homes
+    permission: prismarin.homes.use
 permissions:
   prismarin.command.coins:
     default: true
@@ -320,3 +336,13 @@ permissions:
     default: false
   prismarin.cosmetics.creator:
     default: false
+  prismarin.homes.use:
+    default: true
+  prismarin.homes.others:
+    default: op
+  prismarin.homes.bypass-rules:
+    default: op
+  prismarin.teleport.instant:
+    default: op
+  prismarin.teleport.bypass-cooldown:
+    default: op

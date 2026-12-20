@@ -98,4 +98,23 @@ class ModuleStateTest {
         assertTrue(own.enabled(CoreModules.COSMETICS));
         assertTrue(state.disabledReasons().get(CoreModules.COSMETICS).startsWith("UltraCosmetics is installed"));
     }
+
+    @Test
+    void otherHomePluginsTakeOverTheHomes() {
+        for (String plugin : List.of("Essentials", "CMI", "HuskHomes")) {
+            ModuleState state = ModuleState.compute(config(Map.of(), Map.of(), true), plugin::equals);
+
+            assertFalse(state.enabled(CoreModules.HOMES), plugin);
+            assertTrue(state.disabledReasons().get(CoreModules.HOMES).startsWith(plugin + " is installed"), plugin);
+        }
+        assertTrue(CoreModules.ALL.contains(CoreModules.HOMES));
+        assertTrue(CoreModules.ALL.containsAll(CoreModules.TRAVEL));
+        assertTrue(ModuleState.compute(config(Map.of(), Map.of(), true), name -> false).travelEnabled());
+        assertFalse(ModuleState.compute(config(Map.of("homes", false), Map.of(), true), name -> false)
+                .travelEnabled());
+        assertTrue(ModuleState.compute(config(Map.of(), Map.of(), false), "HuskHomes"::equals)
+                .enabled(CoreModules.HOMES));
+        assertFalse(ModuleState.compute(config(Map.of("homes", false), Map.of(), true), name -> false)
+                .enabled(CoreModules.HOMES));
+    }
 }
