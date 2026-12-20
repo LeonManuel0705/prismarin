@@ -24,6 +24,7 @@ import net.prismarin.api.locale.LocaleService;
 import net.prismarin.api.nick.NickService;
 import net.prismarin.api.profile.ProfileService;
 import net.prismarin.api.social.SocialApi;
+import net.prismarin.api.spawn.SpawnService;
 import net.prismarin.core.admin.PrismarinCommand;
 import net.prismarin.core.bridge.PlaceholderBridge;
 import net.prismarin.core.bridge.VaultBridge;
@@ -82,6 +83,9 @@ import net.prismarin.core.social.BackendSocial;
 import net.prismarin.core.social.ClanMirror;
 import net.prismarin.core.social.ClanTags;
 import net.prismarin.core.social.SocialClient;
+import net.prismarin.core.spawn.PaperSpawns;
+import net.prismarin.core.spawn.SpawnCommand;
+import net.prismarin.core.spawn.SpawnSettings;
 import net.prismarin.core.tablist.TablistManager;
 import net.prismarin.core.task.PeriodicSaveTask;
 import net.prismarin.core.travel.TravelArrivals;
@@ -132,6 +136,7 @@ public final class PrismarinCorePlugin extends JavaPlugin {
     private PaperCosmetics cosmetics;
     private PaperHomes homes;
     private TravelService travel;
+    private PaperSpawns spawn;
 
     @Override
     public void onLoad() {
@@ -300,6 +305,25 @@ public final class PrismarinCorePlugin extends JavaPlugin {
         } else {
             HomeSettings.COMMANDS.forEach(this::removeCommand);
         }
+        if (modules.enabled(CoreModules.SPAWN)) {
+            spawn = injector.getInstance(PaperSpawns.class);
+            spawn.start();
+            pluginManager.registerEvents(spawn, this);
+            SpawnCommand spawnCommand = injector.getInstance(SpawnCommand.class);
+            for (String name : SpawnSettings.COMMANDS) {
+                if (spawn.settings().command(name)) {
+                    registerCommand(name, spawnCommand);
+                } else {
+                    removeCommand(name);
+                }
+            }
+            PluginCommand setSpawn = getCommand("setspawn");
+            if (setSpawn != null && pluginManager.getPlugin("PrismarinLobby") == null) {
+                setSpawn.setPermission(SpawnService.PERMISSION_SET);
+            }
+        } else {
+            SpawnSettings.COMMANDS.forEach(this::removeCommand);
+        }
         if (config.systemEnabled(PrismarinSystems.NETWORK_STATUS)) {
             pluginManager.registerEvents(injector.getInstance(GameStateMotdListener.class), this);
             NetworkStatusService status = injector.getInstance(NetworkStatusService.class);
@@ -375,6 +399,9 @@ public final class PrismarinCorePlugin extends JavaPlugin {
         }
         if (homes != null) {
             PlatformApi.reloads().ifPresent(reloads -> reloads.register("homes", homes::reload));
+        }
+        if (spawn != null) {
+            PlatformApi.reloads().ifPresent(reloads -> reloads.register("spawn", spawn::reload));
         }
         PlatformApi.reloads().ifPresent(reloads -> reloads.register("settings", settings::reload));
         CoreConfigComments.apply(getDataFolder().toPath().resolve("config.yml"));
@@ -453,6 +480,10 @@ public final class PrismarinCorePlugin extends JavaPlugin {
         if (homes != null) {
             homes.stop();
             homes = null;
+        }
+        if (spawn != null) {
+            spawn.stop();
+            spawn = null;
         }
         if (travel != null) {
             travel.stop();

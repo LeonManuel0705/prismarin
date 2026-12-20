@@ -29,6 +29,7 @@ import net.prismarin.shared.config.PlatformSettings;
 import net.prismarin.core.config.MenuSettings;
 import net.prismarin.core.config.VanishSettings;
 import net.prismarin.core.home.HomeStore;
+import net.prismarin.core.spawn.SpawnStore;
 import net.prismarin.core.network.PaperConnectorTransport;
 import net.prismarin.core.nick.FakeRankFormat;
 import net.prismarin.core.nick.NickManager;
@@ -209,6 +210,12 @@ public final class CoreModule extends AbstractModule {
     @Singleton
     PendingTeleports pendingTeleports(CoreServices services) {
         return new PendingTeleports(services.documents());
+    }
+
+    @Provides
+    @Singleton
+    SpawnStore spawnStore(CoreServices services) {
+        return new SpawnStore(services.documents());
     }
 
     @Provides

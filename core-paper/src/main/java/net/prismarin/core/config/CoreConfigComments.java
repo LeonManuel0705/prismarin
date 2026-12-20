@@ -51,6 +51,8 @@ public final class CoreConfigComments {
             Map.entry("modules.staff-mode", List.of("/mod for staff, see staff-mode below.")),
             Map.entry("modules.homes", List.of("/home, /sethome, /delhome and /homes with a menu, across the network,",
                     "see homes.yml. Steps aside when EssentialsX, CMI or HuskHomes is installed.")),
+            Map.entry("modules.spawn", List.of("/spawn and /setspawn with one spawn per world, join and respawn at",
+                    "the spawn, see spawn.yml. Steps aside when EssentialsSpawn, CMI or HuskHomes is installed.")),
             Map.entry("vanish", List.of("Vanish hides staff completely, like SuperVanish, instead of an invisibility effect.")),
             Map.entry("vanish.silent-containers", List.of("Open chests and other containers without animation or sound.")),
             Map.entry("vanish.silent-blocks", List.of("Break blocks without sound and particles for other players.")),

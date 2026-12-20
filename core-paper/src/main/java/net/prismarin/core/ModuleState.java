@@ -21,7 +21,8 @@ public final class ModuleState {
             Map.entry(CoreModules.VOTE_REWARDS, List.of("VotingPlugin", "SuperbVote")),
             Map.entry(CoreModules.COSMETICS, List.of("UltraCosmetics", "ProCosmetics", "GadgetsMenu",
                     "HMCCosmetics")),
-            Map.entry(CoreModules.HOMES, List.of("Essentials", "CMI", "HuskHomes")));
+            Map.entry(CoreModules.HOMES, List.of("Essentials", "CMI", "HuskHomes")),
+            Map.entry(CoreModules.SPAWN, List.of("EssentialsSpawn", "CMI", "HuskHomes")));
 
     private static final Map<String, String> REQUIRED_SYSTEMS = Map.of(
             CoreModules.ECONOMY_COMMANDS, PrismarinSystems.ECONOMY,

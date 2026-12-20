@@ -15,6 +15,8 @@ import net.prismarin.api.playtime.PlaytimeApi;
 import net.prismarin.api.playtime.PlaytimeService;
 import net.prismarin.api.reward.DailyRewardService;
 import net.prismarin.api.reward.RewardApi;
+import net.prismarin.api.spawn.SpawnApi;
+import net.prismarin.api.spawn.SpawnService;
 import net.prismarin.api.staff.StaffModeApi;
 import net.prismarin.api.staff.StaffModeService;
 import net.prismarin.api.stats.StatsApi;
@@ -22,6 +24,7 @@ import net.prismarin.api.stats.StatsService;
 import net.prismarin.api.vanish.VanishApi;
 import net.prismarin.api.vanish.VanishService;
 import net.prismarin.core.api.ChatService;
+import net.prismarin.core.api.LobbySpawnService;
 import net.prismarin.core.api.SidebarService;
 import net.prismarin.core.api.TablistService;
 import net.prismarin.core.api.settings.PlayerSettingsService;
@@ -36,6 +39,8 @@ import net.prismarin.core.playtime.PaperPlaytime;
 import net.prismarin.core.reward.PaperDailyRewards;
 import net.prismarin.core.scoreboard.SidebarManager;
 import net.prismarin.core.settings.PaperPlayerSettings;
+import net.prismarin.core.spawn.LobbySpawnRegistry;
+import net.prismarin.core.spawn.PaperSpawns;
 import net.prismarin.core.staff.PaperStaffModeService;
 import net.prismarin.core.stats.PaperStats;
 import net.prismarin.core.tablist.TablistManager;
@@ -63,6 +68,8 @@ public final class PaperApis {
     private final Provider<PaperPlaytime> playtime;
     private final PaperPlayerSettings settings;
     private final Provider<PaperHomes> homes;
+    private final Provider<PaperSpawns> spawns;
+    private final LobbySpawnRegistry lobbySpawns;
 
     @Inject
     public PaperApis(PrismarinCorePlugin plugin, ModuleState modules, PaperLevels levels,
@@ -72,7 +79,8 @@ public final class PaperApis {
                      MenuStyle menuStyle, Provider<PaperStats> stats, Provider<PaperDailyRewards> daily,
                      Provider<MentionPreferences> mentions,
                      Provider<PaperPlaytime> playtime, PaperPlayerSettings settings,
-                     Provider<PaperHomes> homes) {
+                     Provider<PaperHomes> homes, Provider<PaperSpawns> spawns,
+                     LobbySpawnRegistry lobbySpawns) {
         this.plugin = plugin;
         this.modules = modules;
         this.levels = levels;
@@ -90,6 +98,8 @@ public final class PaperApis {
         this.playtime = playtime;
         this.settings = settings;
         this.homes = homes;
+        this.spawns = spawns;
+        this.lobbySpawns = lobbySpawns;
     }
 
     public void register() {
@@ -148,6 +158,12 @@ public final class PaperApis {
             HomeApi.register(service);
             services.register(HomeService.class, service, plugin, ServicePriority.Normal);
         }
+        if (modules.enabled(CoreModules.SPAWN)) {
+            SpawnService service = spawns.get();
+            SpawnApi.register(service);
+            services.register(SpawnService.class, service, plugin, ServicePriority.Normal);
+        }
+        services.register(LobbySpawnService.class, lobbySpawns, plugin, ServicePriority.Normal);
         services.register(PlayerSettingsService.class, settings, plugin, ServicePriority.Normal);
         services.register(MenuService.class, menus, plugin, ServicePriority.Normal);
         services.register(MenuStyle.class, menuStyle, plugin, ServicePriority.Normal);
@@ -163,5 +179,6 @@ public final class PaperApis {
         RewardApi.registerDaily(null);
         PlaytimeApi.unregister();
         HomeApi.unregister();
+        SpawnApi.unregister();
     }
 }

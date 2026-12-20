@@ -195,6 +195,13 @@ commands:
     description: Opens the menu with your homes.
     usage: /homes
     permission: prismarin.homes.use
+  spawn:
+    description: Teleports you to the spawn.
+    usage: /spawn
+    permission: prismarin.spawn.use
+  setspawn:
+    description: Sets or clears the spawn of the world you stand in.
+    usage: /setspawn [clear]
 permissions:
   prismarin.command.coins:
     default: true
@@ -345,4 +352,8 @@ permissions:
   prismarin.teleport.instant:
     default: op
   prismarin.teleport.bypass-cooldown:
+    default: op
+  prismarin.spawn.use:
+    default: true
+  prismarin.spawn.set:
     default: op

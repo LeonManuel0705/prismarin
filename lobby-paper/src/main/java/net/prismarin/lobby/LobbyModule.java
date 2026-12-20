@@ -59,6 +59,7 @@ import net.prismarin.lobby.server.ServerConnector;
 import net.prismarin.lobby.sidebar.LobbySidebarProvider;
 import net.prismarin.lobby.util.ConfigText;
 import net.prismarin.lobby.util.CurrencyDisplay;
+import net.prismarin.lobby.world.LobbySpawns;
 import net.prismarin.lobby.world.LobbyWorlds;
 import net.prismarin.shared.platform.CoreServices;
 import org.bukkit.World;
@@ -101,6 +102,7 @@ public final class LobbyModule extends AbstractModule {
         bind(DoubleJumpListener.class);
         bind(LobbyBuildCommand.class);
         bind(SetSpawnCommand.class);
+        bind(LobbySpawns.class);
         bind(SetVoidCommand.class);
         bind(LobbyExtensions.class);
         bind(PaperLobbyService.class);

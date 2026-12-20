@@ -3,6 +3,7 @@ package net.prismarin.core;
 import com.google.inject.Injector;
 import java.util.Optional;
 import net.prismarin.core.api.ChatService;
+import net.prismarin.core.api.LobbySpawnService;
 import net.prismarin.core.api.SidebarService;
 import net.prismarin.core.api.TablistService;
 import net.prismarin.core.api.settings.PlayerSettingsService;
@@ -11,6 +12,7 @@ import net.prismarin.core.gui.MenuService;
 import net.prismarin.core.gui.MenuStyle;
 import net.prismarin.core.scoreboard.SidebarManager;
 import net.prismarin.core.settings.PaperPlayerSettings;
+import net.prismarin.core.spawn.LobbySpawnRegistry;
 import net.prismarin.core.tablist.TablistManager;
 
 public final class CoreApi {
@@ -65,6 +67,10 @@ public final class CoreApi {
 
     public MenuStyle menuStyle() {
         return service(MenuStyle.class);
+    }
+
+    public LobbySpawnService lobbySpawns() {
+        return service(LobbySpawnRegistry.class);
     }
 
     private boolean enabled(String module) {
