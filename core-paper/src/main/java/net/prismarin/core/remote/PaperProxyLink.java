@@ -60,8 +60,9 @@ public final class PaperProxyLink implements ProxyLink, Listener {
     }
 
     @Override
-    public CompletableFuture<JsonObject> callAs(UUID carrier, NetworkCalls.Action action, JsonObject body) {
-        return send(action, body, carrier, null);
+    public CompletableFuture<JsonObject> callAs(UUID carrier, NetworkCalls.Action action, JsonObject body,
+                                                UUID avoid) {
+        return send(action, body, carrier, avoid);
     }
 
     private CompletableFuture<JsonObject> send(NetworkCalls.Action action, JsonObject body, UUID preferred,

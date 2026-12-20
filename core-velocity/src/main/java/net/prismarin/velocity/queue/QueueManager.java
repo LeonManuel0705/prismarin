@@ -59,6 +59,7 @@ import net.prismarin.api.social.SocialApi;
 import net.prismarin.shared.status.NetworkStatusService;
 import net.prismarin.velocity.admin.ProxyRemote;
 import net.prismarin.velocity.locale.ProxyMessages;
+import net.prismarin.velocity.server.LobbyRescue;
 import org.slf4j.Logger;
 
 public final class QueueManager implements QueueService {
@@ -99,6 +100,7 @@ public final class QueueManager implements QueueService {
     private volatile Predicate<String> blocked = server -> false;
     private volatile Predicate<String> follows = group -> false;
     private volatile BiConsumer<QueueTarget, List<UUID>> requeueListener = NOBODY;
+    private volatile LobbyRescue rescue;
     private volatile boolean refreshed;
     private volatile long lastRefresh;
     private volatile long lastDisplay;
@@ -158,6 +160,10 @@ public final class QueueManager implements QueueService {
 
     public void onRequeue(BiConsumer<QueueTarget, List<UUID>> listener) {
         requeueListener = listener == null ? NOBODY : listener;
+    }
+
+    public void rescueWith(LobbyRescue lobbyRescue) {
+        rescue = lobbyRescue;
     }
 
     @Override
@@ -496,8 +502,9 @@ public final class QueueManager implements QueueService {
         String name = registered.get().getServerInfo().getName();
         expect(player.getUniqueId(), name);
         player.createConnectionRequest(registered.get()).connect().whenComplete((result, error) -> {
-            if (error != null || result.getStatus() == ConnectionRequestBuilder.Status.SERVER_DISCONNECTED) {
+            if (LobbyRescue.refused(result, error)) {
                 messages.send(player, "queue.connect-failed", server(name));
+                rescue(player, name, result, error);
             }
         });
         return QueueResult.sent(name);
@@ -593,7 +600,10 @@ public final class QueueManager implements QueueService {
                 }
                 display.hide(id, true);
                 if (!id.equals(assignment.owner())) {
-                    moves.add(player.createConnectionRequest(server.get()).connect().exceptionally(error -> null));
+                    moves.add(player.createConnectionRequest(server.get()).connect().handle((result, error) -> {
+                        rescue(player, name, result, error);
+                        return null;
+                    }));
                 }
             });
         }
@@ -606,6 +616,7 @@ public final class QueueManager implements QueueService {
                             landed(assignment, name);
                         } else {
                             failed(assignment, name);
+                            rescue(owner.get(), name, result, error);
                         }
                     } catch (RuntimeException e) {
                         logger.warn("Queue send of {} failed", assignment.owner(), e);
@@ -643,6 +654,18 @@ public final class QueueManager implements QueueService {
         if (server != null) {
             proxy.getPlayer(assignment.owner()).ifPresent(player -> messages.send(player, "queue.send-failed",
                     server(server)));
+        }
+    }
+
+    private void rescue(Player player, String server, ConnectionRequestBuilder.Result result, Throwable error) {
+        LobbyRescue current = rescue;
+        if (current == null) {
+            return;
+        }
+        try {
+            current.after(player, server, result, error);
+        } catch (RuntimeException e) {
+            logger.warn("Could not bring {} back to a lobby", player.getUsername(), e);
         }
     }
 

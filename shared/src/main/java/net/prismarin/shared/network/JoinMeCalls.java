@@ -90,7 +90,9 @@ public final class JoinMeCalls {
         if (creator != null) {
             body.addProperty("creator", creator.toString());
         }
-        return link.call(NetworkCalls.Action.JOINME_CANCEL, body).thenApply(answer -> {
+        CompletableFuture<JsonObject> sent = creator == null ? link.call(NetworkCalls.Action.JOINME_CANCEL, body)
+                : link.callAs(creator, NetworkCalls.Action.JOINME_CANCEL, body);
+        return sent.thenApply(answer -> {
             JsonElement cancelled = answer.get("cancelled");
             return cancelled != null && cancelled.isJsonPrimitive() && cancelled.getAsBoolean();
         });

@@ -1158,6 +1158,7 @@ Forwarded services (reports, templates, maintenance, notifications, the audit lo
 - Every body is validated on the proxy (names, lengths, permissions, scopes); a refused call answers with a readable error that ends up as the future's exception.
 - Messages stay below 30 000 bytes. Long lists (`open()`, `latest`) are cut and carry `truncated: true`.
 - Calls time out after five seconds. Punishing a player prefers another player as carrier, because a ban disconnects the target.
+- A call about one player (joining or leaving a queue, his votes, clan lookups and actions, filing a report, his JoinMes) travels through that player himself, so another player who switches servers cannot take it with him. When that player leaves the server before the answer arrives, the call fails with a `CarrierLeftException`; `QueueService.join` answers `FAILED` then.
 - A backend without players and without Redis cannot reach the proxy: notifications return `NO_ROUTE`, audit entries stay local, the other calls fail with `NoRouteException`.
 
 ## Events

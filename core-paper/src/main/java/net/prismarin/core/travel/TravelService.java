@@ -40,6 +40,7 @@ import net.prismarin.core.PrismarinCorePlugin;
 import net.prismarin.core.command.CurrencyNames;
 import net.prismarin.core.locale.PlayerLocales;
 import net.prismarin.shared.config.CoreConfig;
+import net.prismarin.shared.network.ProxyLink;
 import net.prismarin.shared.status.QueueingConnector;
 import net.prismarin.shared.text.Numbers;
 import org.bukkit.GameMode;
@@ -373,34 +374,48 @@ public final class TravelService {
 
     private void answer(Player player, QueueTarget target, QueueResult result, Throwable error) {
         UUID uuid = player.getUniqueId();
-        if (error != null || result == null) {
-            plugin.getLogger().log(Level.WARNING, "Could not send " + player.getName() + " to " + target.id(), error);
-            written.forget(uuid);
-            io(uuid, () -> pendings.delete(uuid));
-            if (player.isOnline()) {
-                send(player, "teleport.failed");
+        switch (pendingFate(result, error)) {
+            case EXTEND -> {
+                long expires = System.currentTimeMillis() + PendingTeleports.QUEUED_MILLIS;
+                written.extend(uuid, expires);
+                io(uuid, () -> pendings.extend(uuid, expires));
             }
-            return;
+            case KEEP -> {
+                if (ProxyLink.carrierLeft(error)) {
+                    plugin.getLogger().info("Keeping the pending teleport of " + player.getName() + " to "
+                            + target.id() + ": the player left before the proxy answered and may have been sent");
+                } else if (player.isOnline()) {
+                    send(player, "teleport.connecting",
+                            Placeholder.component("server", serverName(result.server().orElse(target.name()))));
+                }
+            }
+            case DROP -> {
+                if (result == null) {
+                    plugin.getLogger().log(Level.WARNING, "Could not send " + player.getName() + " to "
+                            + target.id(), error);
+                }
+                written.forget(uuid);
+                io(uuid, () -> pendings.delete(uuid));
+                if (player.isOnline()) {
+                    (result == null ? Optional.of("teleport.failed") : statusKey(result.status()))
+                            .ifPresent(key -> send(player, key,
+                                    Placeholder.component("server", serverName(target.name()))));
+                }
+            }
+        }
+    }
+
+    static PendingFate pendingFate(QueueResult result, Throwable error) {
+        if (ProxyLink.carrierLeft(error)) {
+            return PendingFate.KEEP;
+        }
+        if (error != null || result == null) {
+            return PendingFate.DROP;
         }
         if (result.sent()) {
-            if (player.isOnline()) {
-                send(player, "teleport.connecting",
-                        Placeholder.component("server", serverName(result.server().orElse(target.name()))));
-            }
-            return;
+            return PendingFate.KEEP;
         }
-        if (result.waiting()) {
-            long expires = System.currentTimeMillis() + PendingTeleports.QUEUED_MILLIS;
-            written.extend(uuid, expires);
-            io(uuid, () -> pendings.extend(uuid, expires));
-            return;
-        }
-        written.forget(uuid);
-        io(uuid, () -> pendings.delete(uuid));
-        if (player.isOnline()) {
-            statusKey(result.status()).ifPresent(key -> send(player, key,
-                    Placeholder.component("server", serverName(target.name()))));
-        }
+        return result.waiting() ? PendingFate.EXTEND : PendingFate.DROP;
     }
 
     private void go(Player player, Location target, TeleportKind kind, String name, ArrivalText arrival,
@@ -558,6 +573,12 @@ public final class TravelService {
             return;
         }
         plugin.getServer().getScheduler().runTask(plugin, task);
+    }
+
+    enum PendingFate {
+        KEEP,
+        EXTEND,
+        DROP
     }
 
     private record Charge(Currency currency, long amount, int cooldownSeconds) {

@@ -85,7 +85,7 @@ public final class RemoteReports implements ReportService {
         body.addProperty("reporter-name", reporterName == null ? "" : reporterName);
         body.addProperty("target", Objects.requireNonNull(target, "target").toString());
         body.addProperty("reason", Objects.requireNonNull(reason, "reason"));
-        return link.call(NetworkCalls.Action.REPORT_FILE, body, target)
+        return link.callAs(reporter, NetworkCalls.Action.REPORT_FILE, body, target)
                 .thenApply(answer -> ApiJson.read(answer.get("submission"), ReportSubmission.class));
     }
 

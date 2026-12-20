@@ -546,13 +546,11 @@ public final class PartyService {
         for (UUID uuid : plan.move()) {
             context.proxy().getPlayer(uuid).ifPresent(member -> {
                 context.send(member, key, Placeholder.unparsed("server", name));
-                member.createConnectionRequest(server).connect().thenAccept(result -> {
-                    if (!result.isSuccessful()) {
+                member.createConnectionRequest(server).connect().whenComplete((result, error) -> {
+                    if (error != null || !result.isSuccessful()) {
                         context.send(member, "party.follow-failed", Placeholder.unparsed("server", name));
+                        context.moved(member, name, result, error);
                     }
-                }).exceptionally(error -> {
-                    context.send(member, "party.follow-failed", Placeholder.unparsed("server", name));
-                    return null;
                 });
             });
         }

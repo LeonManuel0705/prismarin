@@ -47,7 +47,8 @@ net.prismarin.shared
 ├── network                    calls from game servers to the proxy (see below)
 │   ├── NetworkCalls             wire format network-request/-answer, actions, 30 000 byte limit, within(...)
 │   ├── ApiJson                  Gson for API records (Duration as milliseconds), field readers with clear errors
-│   ├── ProxyLink                call(action, body, avoid); orNoRoute(...) as fallback
+│   ├── ProxyLink                call(action, body, avoid), callAs(player, ...) for calls about a player;
+│   │                            orNoRoute(...) as fallback, noRoute(...) and carrierLeft(...) for errors
 │   ├── Route                    picks the carrier: another player, then Redis, then the avoided player
 │   ├── PendingCalls             open calls per route, time limit, cancelled when the carrier leaves
 │   ├── RemoteDispatcher         proxy side: action -> API service -> answer, NoticeSink with the origin server
@@ -57,7 +58,7 @@ net.prismarin.shared
 │   ├── ModerationCatalog        cache of reasons, templates and the claim time; sends own entries again
 │   ├── NetworkEvents            proxy events (reports, votes, queue, clans, JoinMe, profile settings) as
 │   │                            network-event to the game servers
-│   └── NoRouteException, RemoteCallException
+│   └── NoRouteException, CarrierLeftException, RemoteCallException
 ├── platform
 │   ├── CoreServices             builds storage, event bus, locale, profiles, economy, message bus, punishments,
 │   │                            reports, audit and DataStorage for Paper and the proxy
@@ -152,7 +153,7 @@ Drivers: MySQL and MariaDB both run through MariaDB Connector/J (`jdbc:mariadb:/
 
 ## Calls from game servers to the proxy
 
-The packages `network` and `admin` bring the API services that live on the proxy to the game servers: the audit log, maintenance, staff alerts, broadcasts, reports and punishment templates. A game server sends `network-request` (`id`, `action`, `body`) over `prismarin:moderation` with a player as carrier or, when nobody is online and Redis runs, over the bus channel `prismarin:network`. The proxy answers with `network-answer` (`id`, `ok`, `error` or `body`) through the same carrier, or over `prismarin:network-answer` with `to` set to the sender.
+The packages `network` and `admin` bring the API services that live on the proxy to the game servers: the audit log, maintenance, staff alerts, broadcasts, reports and punishment templates. A game server sends `network-request` (`id`, `action`, `body`) over `prismarin:moderation` with a player as carrier or, when nobody is online and Redis runs, over the bus channel `prismarin:network`. The proxy answers with `network-answer` (`id`, `ok`, `error` or `body`) through the same carrier, or over `prismarin:network-answer` with `to` set to the sender. A call about one player goes through `ProxyLink.callAs(player, ...)` and `Route.prefer`, so that player carries it himself while he is online on the server: the queue calls `queue-join`, `queue-leave` and `queue-positions`, the votes of a player (`vote-cast` by UUID, `vote-stats`, `vote-pending`, `vote-claim`), `clan-lookup` and `clan-act`, `report-file` (the reporter, never the reported player), the announcement choice and the JoinMe calls of the creator or the clicking player. Otherwise a player switching servers would take the call with him: the proxy answers through the carrier's current server, where nobody waits for it. When the carrier leaves before the answer, the call fails with `CarrierLeftException` (`ProxyLink.carrierLeft(error)`).
 
 | Action | Body | Answer |
 | --- | --- | --- |
@@ -172,7 +173,7 @@ The packages `network` and `admin` bring the API services that live on the proxy
 
 Every message stays below 30 000 bytes, longer lists are cut and carry `truncated`. Records are written with `ApiJson` and checked by their own constructors when they are read; errors go back as readable text and become a `RemoteCallException` for the caller. Without a way to the proxy the link throws `NoRouteException`: notifications then answer `Delivery.NO_ROUTE`, audit entries stay local.
 
-The queue (`queue`): `QueueCalls` is the `QueueService` of the game servers and at the same time the dispatcher on the proxy, `QueueCodec` writes targets (`group:<name>`, `server:<name>`), positions, entries, overviews and results as JSON by hand, and `QueueEvents` carries `QueueJoinedEvent`, `QueueLeftEvent`, `QueueSentEvent` and `QueuePausedEvent` as `network-event` (through `NetworkEvents`). `QueueingConnector` (package `status`) wraps the `SelectingConnector`: `travel(player, target)` asks the queue and connects directly when the queue is off (`DISABLED`) or does not answer; `connectToGroup` returns the server only when the player was sent right away.
+The queue (`queue`): `QueueCalls` is the `QueueService` of the game servers and at the same time the dispatcher on the proxy, `QueueCodec` writes targets (`group:<name>`, `server:<name>`), positions, entries, overviews and results as JSON by hand, and `QueueEvents` carries `QueueJoinedEvent`, `QueueLeftEvent`, `QueueSentEvent` and `QueuePausedEvent` as `network-event` (through `NetworkEvents`). `QueueingConnector` (package `status`) wraps the `SelectingConnector`: `travel(player, target)` asks the queue and connects directly when the queue is off (`DISABLED`) or does not answer, but fails with the `CarrierLeftException` when the player left the server before the proxy answered (the proxy may have sent him already, see `QueueCalls.travel`; `QueueCalls.join` answers `FAILED` then); `connectToGroup` returns the server only when the player was sent right away.
 
 ## Events
 
@@ -229,6 +230,7 @@ Unit (the default `test` task):
 - `NetworkCallsTest`, `PendingCallsTest`, `RouteTest`, `NetworkEventsTest`: wire format and refusal of broken messages, size limit, routes, time limit, event relay.
 - `RemoteRoundTripTest`: every service once over JSON from the game server to the `RemoteDispatcher` and back, with the fallback without a route, switched off modules, refused registrations, recovery after a proxy restart and cut lists.
 - `RemoteAltsTest`, `ClanCallsTest`, `QueueCallsTest`, `QueueEventsTest`: the other calls and events over JSON.
+- `PlayerCarriedCallsTest`: every call about one player names that player as carrier (queue, votes, clans, reports, JoinMe cancels), calls about nobody in particular do not.
 - `QueuedTeleportsTest`: a pending teleport goes only with the queue it travels through, an unreadable one with any queue; a retry of that queue extends it to 10 minutes from the retry (never shortens it), one that already ran out, another queue, a missing or unreadable one stay untouched.
 - More unit tests: `ProfileServiceImplTest`, `SimpleEventBusTest`, `DisabledEconomyServiceTest`, `ConfigLoaderTest`, `YamlCommentsTest`, `BrandingTagsTest`, `LanguageFileRefreshTest`, `TextFormatterTest`, `EscapedPlaceholderTest`, `LegacyColorsTest`, `PrefixStyleTest`, `NumbersTest`, `TimeAgoTest`, `AuditLogTest`, `ReportServiceTest`, `ReloadRegistryTest`, `DurationsTest`, `DocumentPunishmentServiceTest`, `AltStoreTest`, `ClanCodecTest`, `ClanChangesTest`, `ClanTagFormatTest`, `PartyCodecTest`, `PartyChangesTest`, `FriendDocumentsTest`, `PlayerSnapshotsTest`, `PlayerWireTest`, `YamlServerDirectoryTest`, `GameStateParserTest`, `MinecraftPingerTest`, `NetworkStatusServiceTest`, `ServerSelectorTest`, `LobbySelectorTest`, `QueueingConnectorTest`, `UpdateCheckerTest`, `DailyScheduleTest`, `RewardConfigTest`, `RewardPlaceholdersTest`, `VoteRulesTest`.
 
@@ -306,7 +308,7 @@ Tests: `StatUpdatesTest` (also mirroring), `TopListTest`, `StatPeriodsTest`, `Do
 
 ## JoinMe and skin faces
 
-`joinme/JoinMeCodec` writes `JoinMe`, `JoinMeSpot`, `JoinMeAudience`, `JoinMeDraft` (the game server's side of a creation), `JoinMeTerms` (the proxy's answer to a check), `JoinMeLook` (skin texture and face rows) and `JoinMeResult` as JSON and checks everything it reads: ids `[a-z0-9]{4,16}`, at most 16 placeholders with keys `[a-z0-9_]{1,32}` and values up to 96 characters without control characters, face rows 1 to 16 with up to 256 characters. `network/JoinMeCalls` carries the seven JoinMe calls: `joinme-preview` sends a draft and answers a result without a JoinMe, and a creation and a click travel through the acting player (`ProxyLink.callAs` and `Route.prefer`). `NetworkEvents` relays `joinme-created` and `joinme-expired`. `JoinMeHandlerRegistry` picks handlers, `JoinMeRoute` and `ArrivalPlan` decide integration first, then the fallbacks, `JoinMePlaceholders` fills the placeholders (the standard ones cannot be overwritten by an integration).
+`joinme/JoinMeCodec` writes `JoinMe`, `JoinMeSpot`, `JoinMeAudience`, `JoinMeDraft` (the game server's side of a creation), `JoinMeTerms` (the proxy's answer to a check), `JoinMeLook` (skin texture and face rows) and `JoinMeResult` as JSON and checks everything it reads: ids `[a-z0-9]{4,16}`, at most 16 placeholders with keys `[a-z0-9_]{1,32}` and values up to 96 characters without control characters, face rows 1 to 16 with up to 256 characters. `network/JoinMeCalls` carries the seven JoinMe calls: `joinme-preview` sends a draft and answers a result without a JoinMe, and a creation, a click and a cancel by the creator travel through the acting player (`ProxyLink.callAs` and `Route.prefer`). `NetworkEvents` relays `joinme-created` and `joinme-expired`. `JoinMeHandlerRegistry` picks handlers, `JoinMeRoute` and `ArrivalPlan` decide integration first, then the fallbacks, `JoinMePlaceholders` fills the placeholders (the standard ones cannot be overwritten by an integration).
 
 `skin/SkinTextures` decodes a `textures` property and accepts only `textures.minecraft.net/texture/<hash>`, `FacePixels` reads the 8 x 8 face and blends the hat by alpha (an opaque hat on an old 64 x 32 skin is ignored, double size skins are scaled), `DefaultFaces` holds Steve and Alex, `SkinFaceService` downloads with `HttpClient`, caches by hash in memory and in `skin-faces/`, shares parallel downloads and falls back to the default face, `FaceRows` lays texts next to the face. Tests: `JoinMeCodecTest`, `JoinMeCallsTest` (also the preview call), `JoinMeHandlerRegistryTest`, `JoinMeFallbackTest`, `JoinMePlaceholdersTest`, `FacePixelsTest` (generated skins in `src/test/resources/skins`), `SkinTexturesTest`, `SkinFaceServiceTest`, `FaceRowsTest`.
 

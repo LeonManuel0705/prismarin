@@ -6,11 +6,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletionException;
 import net.prismarin.api.economy.Currency;
+import net.prismarin.api.queue.QueuePosition;
+import net.prismarin.api.queue.QueueResult;
 import net.prismarin.api.queue.QueueStatus;
 import net.prismarin.api.queue.QueueTarget;
 import net.prismarin.api.teleport.NetworkLocation;
 import net.prismarin.api.teleport.TeleportKind;
+import net.prismarin.shared.network.CarrierLeftException;
+import net.prismarin.shared.network.NoRouteException;
 import org.bukkit.GameMode;
 import org.junit.jupiter.api.Test;
 
@@ -72,6 +78,25 @@ class TravelRequestTest {
             assertEquals(status.waiting() || status == QueueStatus.SENT || status == QueueStatus.ALREADY_THERE
                     || status == QueueStatus.NOT_LEADER, TravelService.statusKey(status).isEmpty(), status.id());
         }
+    }
+
+    @Test
+    void aPendingTeleportStaysWhenThePlayerMayAlreadyBeOnHisWay() {
+        QueueTarget arena = QueueTarget.server("arena");
+        QueuePosition position = new QueuePosition(arena, UUID.randomUUID(), List.of(), 1, 1, 1, 0, false, 1L, true);
+
+        assertEquals(TravelService.PendingFate.KEEP, TravelService.pendingFate(null,
+                new CompletionException(new CarrierLeftException())));
+        assertEquals(TravelService.PendingFate.KEEP, TravelService.pendingFate(QueueResult.sent("arena"), null));
+        assertEquals(TravelService.PendingFate.EXTEND, TravelService.pendingFate(
+                QueueResult.waiting(QueueStatus.QUEUED, position), null));
+        assertEquals(TravelService.PendingFate.DROP, TravelService.pendingFate(null,
+                new CompletionException(new NoRouteException())));
+        assertEquals(TravelService.PendingFate.DROP, TravelService.pendingFate(null, null));
+        assertEquals(TravelService.PendingFate.DROP, TravelService.pendingFate(
+                QueueResult.of(QueueStatus.FAILED), null));
+        assertEquals(TravelService.PendingFate.DROP, TravelService.pendingFate(
+                QueueResult.of(QueueStatus.NO_SERVER), null));
     }
 
     @Test

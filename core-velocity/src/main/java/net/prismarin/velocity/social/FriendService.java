@@ -363,13 +363,11 @@ public final class FriendService {
         }
         context.send(player, "friends.jumping", Placeholder.unparsed("player", name),
                 Placeholder.unparsed("server", serverName));
-        player.createConnectionRequest(server.get().getServer()).connect().thenAccept(result -> {
-            if (!result.isSuccessful()) {
+        player.createConnectionRequest(server.get().getServer()).connect().whenComplete((result, error) -> {
+            if (error != null || !result.isSuccessful()) {
                 context.send(player, "friends.jump-failed", Placeholder.unparsed("server", serverName));
+                context.moved(player, serverName, result, error);
             }
-        }).exceptionally(error -> {
-            context.send(player, "friends.jump-failed", Placeholder.unparsed("server", serverName));
-            return null;
         });
         return SocialResult.SUCCESS;
     }

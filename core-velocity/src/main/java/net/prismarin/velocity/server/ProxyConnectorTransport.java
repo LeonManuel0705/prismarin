@@ -11,9 +11,11 @@ import net.prismarin.shared.status.SelectingConnector;
 public final class ProxyConnectorTransport implements SelectingConnector.Transport {
 
     private final ProxyServer proxy;
+    private final LobbyRescue rescue;
 
-    public ProxyConnectorTransport(ProxyServer proxy) {
+    public ProxyConnectorTransport(ProxyServer proxy, LobbyRescue rescue) {
         this.proxy = proxy;
+        this.rescue = rescue;
     }
 
     @Override
@@ -23,8 +25,14 @@ public final class ProxyConnectorTransport implements SelectingConnector.Transpo
         if (player.isEmpty() || target.isEmpty()) {
             return CompletableFuture.completedFuture(false);
         }
-        return player.get().createConnectionRequest(target.get()).connect()
-                .thenApply(result -> result.isSuccessful())
-                .exceptionally(error -> false);
+        return player.get().createConnectionRequest(target.get()).connect().handle((result, error) -> {
+            if (error == null && result.isSuccessful()) {
+                return true;
+            }
+            if (rescue != null) {
+                rescue.after(player.get(), target.get().getServerInfo().getName(), result, error);
+            }
+            return false;
+        });
     }
 }
