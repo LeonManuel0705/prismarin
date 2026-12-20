@@ -55,7 +55,7 @@ class PlayerCarriedCallsTest {
     }
 
     @Test
-    void votesOfAPlayerTravelThroughHimButAClaimAvoidsHim() {
+    void votesOfAPlayerTravelThroughHimButAClaimTakesAnyCarrier() {
         RemoteVotes votes = new RemoteVotes(link);
 
         votes.stats(player);
@@ -66,7 +66,7 @@ class PlayerCarriedCallsTest {
 
         assertEquals(List.of(new Sent(NetworkCalls.Action.VOTE_STATS, player, null),
                 new Sent(NetworkCalls.Action.VOTE_PENDING, player, null),
-                new Sent(NetworkCalls.Action.VOTE_CLAIM, null, player),
+                new Sent(NetworkCalls.Action.VOTE_CLAIM, null, null),
                 new Sent(NetworkCalls.Action.VOTE_CAST, player, null),
                 new Sent(NetworkCalls.Action.VOTE_CAST, null, null)), sent);
     }

@@ -7,11 +7,14 @@ import com.velocitypowered.api.proxy.ProxyServer;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Predicate;
 import net.prismarin.api.admin.AdminApi;
 import net.prismarin.api.admin.MaintenanceService;
 import net.prismarin.api.announcement.AnnouncementApi;
 import net.prismarin.api.event.PrismarinEvent;
 import net.prismarin.api.joinme.JoinMeApi;
+import net.prismarin.api.messaging.MessageBus;
 import net.prismarin.api.messaging.NetworkMessage;
 import net.prismarin.api.moderation.ModerationApi;
 import net.prismarin.api.moderation.ReportFiledEvent;
@@ -84,12 +87,19 @@ public final class ProxyRemote {
     }
 
     private void busRequest(NetworkMessage message) {
+        busRequest(message, player -> context.proxy().getPlayer(player).isPresent(), dispatcher,
+                context.services().messageBus(), logger);
+    }
+
+    static void busRequest(NetworkMessage message, Predicate<UUID> connectedHere, RemoteDispatcher dispatcher,
+                           MessageBus bus, Logger logger) {
         try {
             JsonObject payload = JsonParser.parseString(message.payloadJson()).getAsJsonObject();
-            NetworkCalls.parseRequest(payload).ifPresent(request -> dispatcher.dispatch(request,
-                    message.sourceServer()).thenAccept(answer -> {
+            NetworkCalls.parseRequest(payload)
+                    .filter(request -> NetworkCalls.subject(request).map(connectedHere::test).orElse(true))
+                    .ifPresent(request -> dispatcher.dispatch(request, message.sourceServer()).thenAccept(answer -> {
                         answer.addProperty("to", message.sourceServer());
-                        context.services().messageBus().publish(NetworkCalls.BUS_ANSWERS, answer.toString());
+                        bus.publish(NetworkCalls.BUS_ANSWERS, answer.toString());
                     }));
         } catch (RuntimeException e) {
             logger.warn("Ignoring malformed network request from {}: {}", message.sourceServer(), e.getMessage());

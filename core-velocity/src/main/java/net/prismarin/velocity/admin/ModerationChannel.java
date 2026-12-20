@@ -17,6 +17,7 @@ import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
 import net.prismarin.shared.network.NetworkCalls;
 import net.prismarin.shared.player.PlayerWire;
 import net.prismarin.velocity.locale.PlayerLocaleRegistry;
+import net.prismarin.velocity.server.ServerVisits;
 
 public final class ModerationChannel {
 
@@ -70,6 +71,7 @@ public final class ModerationChannel {
 
     private final VanishRegistry vanish;
     private final PlayerLocaleRegistry locales;
+    private final ServerVisits visits;
     private volatile OperatorRegistry operators;
     private volatile ReportHandler reports;
     private volatile PunishHandler punishments;
@@ -80,8 +82,17 @@ public final class ModerationChannel {
     private volatile ViolationHandler violations;
 
     public ModerationChannel(VanishRegistry vanish, PlayerLocaleRegistry locales) {
+        this(vanish, locales, new ServerVisits());
+    }
+
+    public ModerationChannel(VanishRegistry vanish, PlayerLocaleRegistry locales, ServerVisits visits) {
         this.vanish = vanish;
         this.locales = locales;
+        this.visits = visits;
+    }
+
+    public ServerVisits visits() {
+        return visits;
     }
 
     public void handleReports(ReportHandler reports) {
@@ -205,8 +216,7 @@ public final class ModerationChannel {
         JsonObject message = new JsonObject();
         message.addProperty("type", "arrival");
         message.addProperty("uuid", event.getPlayer().getUniqueId().toString());
-        message.addProperty("from", event.getPreviousServer() == null ? ""
-                : event.getPreviousServer().getServerInfo().getName());
+        message.addProperty("from", visits.from(event));
         send(event.getPlayer(), message);
     }
 

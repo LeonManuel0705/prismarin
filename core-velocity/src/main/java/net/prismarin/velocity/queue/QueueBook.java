@@ -33,7 +33,7 @@ public final class QueueBook {
     }
 
     public record Assignment(QueueTarget target, UUID owner, List<UUID> party, String server, int priority,
-                             long joinedAt) {
+                             long joinedAt, boolean announced) {
 
         public Assignment {
             party = List.copyOf(party);
@@ -93,6 +93,7 @@ public final class QueueBook {
         private final long sequence;
         private long notBefore;
         private int failures;
+        private boolean announced;
 
         private Entry(QueueTarget target, UUID owner, List<UUID> party, int priority, long joinedAt, long sequence) {
             this.target = target;
@@ -414,19 +415,24 @@ public final class QueueBook {
             return Optional.of(new Removal(entry.target, owner, entry.party, QueueLeftEvent.Reason.FAILED));
         }
         entry.notBefore = now + retryMillis;
+        entry.announced = false;
         queues.computeIfAbsent(entry.target, key -> new TreeSet<>(ORDER)).add(entry);
         return Optional.empty();
     }
 
-    public synchronized boolean retry(UUID owner, long now, long delayMillis) {
+    public synchronized Optional<Removal> retry(UUID owner, long now, long delayMillis, boolean announced) {
         InFlight flight = flights.remove(owner);
-        if (flight == null || !entriesOf(owner).isEmpty()) {
-            return false;
+        if (flight == null) {
+            return Optional.empty();
         }
         Entry entry = flight.entry();
+        if (!entriesOf(owner).isEmpty()) {
+            return Optional.of(new Removal(entry.target, owner, entry.party, QueueLeftEvent.Reason.FAILED));
+        }
         entry.notBefore = now + delayMillis;
+        entry.announced = announced;
         queues.computeIfAbsent(entry.target, key -> new TreeSet<>(ORDER)).add(entry);
-        return true;
+        return Optional.empty();
     }
 
     public synchronized List<Flight> stale(long now, long timeoutMillis) {
@@ -519,7 +525,8 @@ public final class QueueBook {
     private Assignment take(Entry entry, String server, long now) {
         detach(entry);
         flights.put(entry.owner, new InFlight(entry, server, now));
-        return new Assignment(entry.target, entry.owner, entry.party, server, entry.priority, entry.joinedAt);
+        return new Assignment(entry.target, entry.owner, entry.party, server, entry.priority, entry.joinedAt,
+                entry.announced);
     }
 
     private Removal removePlayer(Entry entry, UUID player, QueueLeftEvent.Reason reason) {

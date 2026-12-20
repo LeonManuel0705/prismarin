@@ -308,9 +308,40 @@ class QueueBookTest {
     void heldBackSendsReturnWithoutCountingAsFailure() {
         book.join(BEDWARS, anna, List.of(), 0, true, 100L);
         book.plan(slots(Map.of(BEDWARS, List.of(slot("bw-1", 1)))), target -> true, 1_000L);
-        assertTrue(book.retry(anna, 1_000L, 5_000L));
+        assertEquals(Optional.empty(), book.retry(anna, 1_000L, 5_000L, false));
+        assertTrue(book.queued(anna));
         assertTrue(book.plan(slots(Map.of(BEDWARS, List.of(slot("bw-1", 1)))), target -> true, 2_000L).isEmpty());
-        assertEquals(1, book.plan(slots(Map.of(BEDWARS, List.of(slot("bw-1", 1)))), target -> true, 6_000L).size());
+        List<QueueBook.Assignment> again = book.plan(slots(Map.of(BEDWARS, List.of(slot("bw-1", 1)))),
+                target -> true, 6_000L);
+        assertEquals(1, again.size());
+        assertFalse(again.getFirst().announced());
+        assertEquals(Optional.empty(), book.retry(ben, 6_000L, 5_000L, false));
+    }
+
+    @Test
+    void aRetryAfterABusySendIsAnnouncedUntilASendReallyFails() {
+        book.join(BEDWARS, anna, List.of(), 0, true, 100L);
+        assertFalse(book.plan(slots(Map.of(BEDWARS, List.of(slot("bw-1", 1)))), target -> true, 1_000L)
+                .getFirst().announced());
+        book.retry(anna, 1_000L, 1_000L, true);
+        assertTrue(book.plan(slots(Map.of(BEDWARS, List.of(slot("bw-1", 1)))), target -> true, 2_000L)
+                .getFirst().announced());
+        assertEquals(Optional.empty(), book.failed(anna, 2_000L, 1_000L, 3));
+        assertFalse(book.plan(slots(Map.of(BEDWARS, List.of(slot("bw-1", 1)))), target -> true, 3_000L)
+                .getFirst().announced());
+    }
+
+    @Test
+    void aRetryOfAPlayerWaitingInAnotherQueueTooRemovesThisPlaceLikeAFailure() {
+        book.join(BEDWARS, anna, List.of(ben), 0, false, 100L);
+        book.plan(slots(Map.of(BEDWARS, List.of(slot("bw-1", 2)))), target -> true, 1_000L);
+        book.join(SKYWARS, anna, List.of(), 0, false, 1_500L);
+
+        QueueBook.Removal removal = book.retry(anna, 2_000L, 5_000L, true).orElseThrow();
+
+        assertEquals(new QueueBook.Removal(BEDWARS, anna, List.of(ben), QueueLeftEvent.Reason.FAILED), removal);
+        assertTrue(book.flightOf(anna).isEmpty());
+        assertEquals(List.of(SKYWARS), book.positions(anna).stream().map(QueuePosition::target).toList());
     }
 
     @Test

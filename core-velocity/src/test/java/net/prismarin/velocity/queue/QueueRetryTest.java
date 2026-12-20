@@ -17,23 +17,34 @@ import com.velocitypowered.api.proxy.ProxyServer;
 import com.velocitypowered.api.proxy.ServerConnection;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
 import com.velocitypowered.api.proxy.server.ServerInfo;
+import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.prismarin.api.locale.LocaleService;
+import net.prismarin.api.queue.QueuePosition;
 import net.prismarin.api.queue.QueueResult;
 import net.prismarin.api.queue.QueueStatus;
 import net.prismarin.api.queue.QueueTarget;
 import net.prismarin.api.server.ServerDirectory;
+import net.prismarin.api.social.Party;
+import net.prismarin.api.social.PartyMember;
+import net.prismarin.api.social.PartyRole;
+import net.prismarin.api.social.PartyService;
+import net.prismarin.api.social.PartySettings;
+import net.prismarin.api.social.SocialApi;
 import net.prismarin.shared.event.SimpleEventBus;
 import net.prismarin.shared.messaging.LocalMessageBus;
 import net.prismarin.shared.queue.QueuedTeleports;
@@ -42,6 +53,7 @@ import net.prismarin.shared.storage.JsonFileDocumentStore;
 import net.prismarin.velocity.locale.PlayerLocaleRegistry;
 import net.prismarin.velocity.locale.ProxyMessages;
 import net.prismarin.velocity.server.LobbyRescue;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -58,16 +70,17 @@ class QueueRetryTest {
 
     private final UUID uuid = UUID.randomUUID();
     private final Player player = mock(Player.class);
+    private final ProxyServer proxy = mock(ProxyServer.class);
     private final RegisteredServer game = server("game");
     private final RegisteredServer lobby = server("lobby");
     private final AtomicReference<Optional<ServerConnection>> connected = new AtomicReference<>(Optional.empty());
     private final ProxyMessages messages = new ProxyMessages(new Keys(), Locale.ENGLISH, new PlayerLocaleRegistry());
+    private final Clock clock = Clock.fixed(Instant.ofEpochMilli(NOW), ZoneOffset.UTC);
     private JsonFileDocumentStore documents;
     private QueueManager queue;
 
     @BeforeEach
     void setUp() {
-        ProxyServer proxy = mock(ProxyServer.class);
         when(proxy.getServer("game")).thenReturn(Optional.of(game));
         when(proxy.getPlayer(uuid)).thenReturn(Optional.of(player));
         when(player.getUniqueId()).thenReturn(uuid);
@@ -78,17 +91,31 @@ class QueueRetryTest {
         when(request.connect()).thenReturn(CompletableFuture.completedFuture(full));
         when(player.createConnectionRequest(game)).thenReturn(request);
 
-        ServerDirectory servers = mock(ServerDirectory.class);
-        SimpleEventBus events = new SimpleEventBus();
-        Clock clock = Clock.fixed(Instant.ofEpochMilli(NOW), ZoneOffset.UTC);
-        queue = new QueueManager(new Object(), proxy, NOPLogger.NOP_LOGGER, servers,
-                new NetworkStatusService(servers, new LocalMessageBus("proxy"), Runnable::run),
-                messages, events,
-                QueueSettings.standard(), directory.resolve(QueueSettings.FILE_NAME), clock);
         documents = new JsonFileDocumentStore(directory.resolve("storage"));
-        new QueuedTeleportSync(documents, Runnable::run, NOPLogger.NOP_LOGGER, clock).attach(events, queue);
+        queue = start(QueueSettings.standard());
         documents.save(QueuedTeleports.COLLECTION, uuid.toString(), "{\"kind\":\"warp\",\"name\":\"arena\","
                 + "\"target\":\"server:game\",\"cost\":25,\"currency\":\"coins\",\"expires\":" + SENT_EXPIRY + "}");
+    }
+
+    @AfterEach
+    void tearDown() {
+        SocialApi.unregister();
+    }
+
+    private QueueManager start(QueueSettings settings) {
+        ServerDirectory servers = mock(ServerDirectory.class);
+        SimpleEventBus events = new SimpleEventBus();
+        QueueManager manager = new QueueManager(new Object(), proxy, NOPLogger.NOP_LOGGER, servers,
+                new NetworkStatusService(servers, new LocalMessageBus("proxy"), Runnable::run),
+                messages, events, settings, directory.resolve(QueueSettings.FILE_NAME), clock);
+        new QueuedTeleportSync(documents, Runnable::run, NOPLogger.NOP_LOGGER, clock).attach(events, manager);
+        return manager;
+    }
+
+    private QueueSettings settings(String yaml) throws IOException {
+        Path file = directory.resolve("custom-" + QueueSettings.FILE_NAME);
+        Files.writeString(file, yaml);
+        return QueueSettings.load(file);
     }
 
     @Test
@@ -180,20 +207,80 @@ class QueueRetryTest {
 
     @Test
     void aSendThatMeetsAnotherConnectStillRunningWaitsWithoutCountingAnAttempt() {
-        ConnectionRequestBuilder.Result inProgress = result(ConnectionRequestBuilder.Status.CONNECTION_IN_PROGRESS);
-        ConnectionRequestBuilder busy = mock(ConnectionRequestBuilder.class);
-        when(busy.connect()).thenReturn(CompletableFuture.completedFuture(inProgress));
-        when(player.createConnectionRequest(game)).thenReturn(busy);
+        ConnectionRequestBuilder busy = busy();
+        int retries = QueueSettings.standard().maxSendAttempts() + 1;
 
         assertEquals(QueueStatus.SENT, queue.join(uuid, GAME).join().status());
-        for (int attempt = 0; attempt < QueueSettings.standard().maxSendAttempts() + 1; attempt++) {
+        for (int attempt = 0; attempt < retries; attempt++) {
             queue.sendNext(GAME).join();
         }
 
+        verify(busy, times(retries + 1)).connect();
+        verify(player, never()).sendMessage(Component.text("queue.sending"));
         verify(player, never()).sendMessage(Component.text("queue.send-failed"));
         verify(player, never()).sendMessage(Component.text("queue.left-failed"));
         assertEquals(1, queue.positions(uuid).join().size());
         assertEquals(Optional.of(NOW + QueuedTeleports.QUEUED_MILLIS), expires());
+    }
+
+    @Test
+    void aRetryAfterABusySendStaysQuietUntilASendReallyFails() {
+        ConnectionRequestBuilder busy = busy();
+        queue.join(uuid, GAME).join();
+        queue.sendNext(GAME).join();
+        queue.sendNext(GAME).join();
+        verify(player, never()).sendMessage(Component.text("queue.sending"));
+
+        ConnectionRequestBuilder.Result full = result(ConnectionRequestBuilder.Status.SERVER_DISCONNECTED);
+        when(busy.connect()).thenReturn(CompletableFuture.completedFuture(full));
+        queue.sendNext(GAME).join();
+        verify(player, never()).sendMessage(Component.text("queue.sending"));
+        verify(player).sendMessage(Component.text("queue.send-failed"));
+
+        queue.sendNext(GAME).join();
+        verify(player).sendMessage(Component.text("queue.sending"));
+        verify(busy, times(5)).connect();
+    }
+
+    @Test
+    void aBusyRetryOfAPlayerWaitingInAnotherQueueTooLeavesThisQueueWithAMessage() throws IOException {
+        queue = start(settings("one-queue-per-player: false\n"));
+        RegisteredServer other = server("other");
+        when(proxy.getServer("other")).thenReturn(Optional.of(other));
+        busy();
+
+        assertEquals(QueueStatus.SENT, queue.join(uuid, GAME).join().status());
+        assertTrue(queue.joinable("other", false).join());
+        assertEquals(QueueStatus.QUEUED, queue.join(uuid, QueueTarget.server("other")).join().status());
+        queue.sendNext(GAME).join();
+
+        verify(player).sendMessage(Component.text("queue.left-failed"));
+        assertEquals(List.of(QueueTarget.server("other")),
+                queue.positions(uuid).join().stream().map(QueuePosition::target).toList());
+        assertEquals(Optional.empty(), expires());
+    }
+
+    @Test
+    void aPartyMemberWhoAsksForHisQueueAgainKeepsHisPlaceAndHisWarp() throws IOException {
+        queue = start(settings("party:\n  members-queue-alone: false\n"));
+        when(proxy.getServer("lobby")).thenReturn(Optional.of(lobby));
+        queue.join(uuid, GAME).join();
+        assertEquals(Optional.of(NOW + QueuedTeleports.QUEUED_MILLIS), expires());
+        UUID leader = UUID.randomUUID();
+        PartyService parties = mock(PartyService.class);
+        when(parties.partyOf(uuid)).thenReturn(Optional.of(new Party(UUID.randomUUID(), leader,
+                List.of(new PartyMember(leader, "Alex", PartyRole.LEADER),
+                        new PartyMember(uuid, "Steve", PartyRole.MEMBER)), Set.of(), PartySettings.DEFAULT)));
+        SocialApi.register(null, parties);
+
+        QueueResult again = queue.join(uuid, GAME).join();
+
+        assertEquals(QueueStatus.ALREADY_QUEUED, again.status());
+        verify(player, never()).sendMessage(Component.text("queue.not-leader"));
+        verify(player).sendMessage(Component.text("queue.already"));
+        assertEquals(1, queue.positions(uuid).join().size());
+        assertEquals(Optional.of(NOW + QueuedTeleports.QUEUED_MILLIS), expires());
+        assertEquals(QueueStatus.NOT_LEADER, queue.join(uuid, QueueTarget.server("lobby")).join().status());
     }
 
     @Test
@@ -205,6 +292,14 @@ class QueueRetryTest {
 
         assertEquals(QueueStatus.ALREADY_THERE, queue.join(uuid, GAME).join().status());
         assertEquals(Optional.empty(), expires());
+    }
+
+    private ConnectionRequestBuilder busy() {
+        ConnectionRequestBuilder.Result inProgress = result(ConnectionRequestBuilder.Status.CONNECTION_IN_PROGRESS);
+        ConnectionRequestBuilder busy = mock(ConnectionRequestBuilder.class);
+        when(busy.connect()).thenReturn(CompletableFuture.completedFuture(inProgress));
+        when(player.createConnectionRequest(game)).thenReturn(busy);
+        return busy;
     }
 
     private static RegisteredServer server(String name) {

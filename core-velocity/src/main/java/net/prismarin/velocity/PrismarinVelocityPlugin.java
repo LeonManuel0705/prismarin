@@ -99,6 +99,7 @@ import net.prismarin.velocity.server.LobbyBalancer;
 import net.prismarin.velocity.server.LobbyRescue;
 import net.prismarin.velocity.server.ProxyConnectorTransport;
 import net.prismarin.velocity.server.ProxyServerDirectory;
+import net.prismarin.velocity.server.ServerVisits;
 import net.prismarin.velocity.social.SocialModule;
 import net.prismarin.velocity.vote.VoteModule;
 import net.prismarin.velocity.social.SocialSettings;
@@ -148,8 +149,10 @@ public final class PrismarinVelocityPlugin {
         platform.start(BuildConstants.VERSION);
         ProxyConfigStore configStore = new ProxyConfigStore(dataDirectory.resolve("proxy.yml"), executor, logger);
         VanishRegistry vanish = new VanishRegistry();
-        ModerationChannel moderationChannel = new ModerationChannel(vanish, playerLocales);
+        ServerVisits visits = new ServerVisits();
+        ModerationChannel moderationChannel = new ModerationChannel(vanish, playerLocales, visits);
         proxy.getChannelRegistrar().register(ModerationChannel.ID);
+        proxy.getEventManager().register(this, visits);
         proxy.getEventManager().register(this, vanish);
         proxy.getEventManager().register(this, moderationChannel);
         ServerDirectory directory = new ProxyServerDirectory(proxy,

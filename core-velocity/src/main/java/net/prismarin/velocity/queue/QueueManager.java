@@ -433,12 +433,23 @@ public final class QueueManager implements QueueService {
         if (!rules.enabled() || bypass) {
             return direct(player, target, current, bypass);
         }
+        Optional<QueueResult> already = alreadyQueued(player, target);
+        if (already.isPresent()) {
+            return already.get();
+        }
         Unit unit = unit(player, target, group);
         if (unit.refused()) {
             messages.send(player, "queue.not-leader");
             return QueueResult.of(QueueStatus.NOT_LEADER);
         }
         return enqueue(player, target, unit.party(), rules, true);
+    }
+
+    private Optional<QueueResult> alreadyQueued(Player player, QueueTarget target) {
+        return positionIn(player.getUniqueId(), target).map(position -> {
+            messages.send(player, "queue.already", display.resolvers(position));
+            return QueueResult.waiting(QueueStatus.ALREADY_QUEUED, position);
+        });
     }
 
     private boolean intercept(Player player, String server) {
@@ -473,10 +484,9 @@ public final class QueueManager implements QueueService {
     private QueueResult enqueue(Player player, QueueTarget target, List<UUID> party, QueueRules rules,
                                 boolean sendNow) {
         UUID id = player.getUniqueId();
-        Optional<QueuePosition> existing = positionIn(id, target);
-        if (existing.isPresent()) {
-            messages.send(player, "queue.already", display.resolvers(existing.get()));
-            return QueueResult.waiting(QueueStatus.ALREADY_QUEUED, existing.get());
+        Optional<QueueResult> already = alreadyQueued(player, target);
+        if (already.isPresent()) {
+            return already.get();
         }
         if (!rules.queueWhenOffline() && !anyOnline(target)) {
             return QueueResult.of(QueueStatus.NO_SERVER);
@@ -606,13 +616,13 @@ public final class QueueManager implements QueueService {
         QueueSendEvent event = new QueueSendEvent(assignment.target(), name, assignment.owner(), assignment.party());
         events.publish(event);
         if (event.isCancelled()) {
-            retryLater(assignment);
+            retryLater(assignment, false);
             return;
         }
         List<CompletableFuture<?>> moves = new ArrayList<>();
         for (UUID id : assignment.players()) {
             proxy.getPlayer(id).ifPresent(player -> {
-                if (!quiet || !id.equals(assignment.owner())) {
+                if (!assignment.announced() && (!quiet || !id.equals(assignment.owner()))) {
                     messages.send(player, "queue.sending", server(name));
                 }
                 display.hide(id, true);
@@ -632,7 +642,7 @@ public final class QueueManager implements QueueService {
                                 || result.getStatus() == ConnectionRequestBuilder.Status.ALREADY_CONNECTED)) {
                             landed(assignment, name);
                         } else if (busy(result, error) && proxy.getPlayer(assignment.owner()).isPresent()) {
-                            retryLater(assignment);
+                            retryLater(assignment, true);
                         } else {
                             failed(assignment, name);
                             rescue(owner.get(), name, result, error);
@@ -659,8 +669,12 @@ public final class QueueManager implements QueueService {
                 && result.getStatus() == ConnectionRequestBuilder.Status.CONNECTION_IN_PROGRESS;
     }
 
-    private void retryLater(QueueBook.Assignment assignment) {
-        if (book.retry(assignment.owner(), clock.millis(), settings.retryMillis())) {
+    private void retryLater(QueueBook.Assignment assignment, boolean announced) {
+        Optional<QueueBook.Removal> removal = book.retry(assignment.owner(), clock.millis(), settings.retryMillis(),
+                announced);
+        if (removal.isPresent()) {
+            announce(List.of(removal.get()));
+        } else if (positionIn(assignment.owner(), assignment.target()).isPresent()) {
             requeued(assignment);
         }
     }
@@ -709,7 +723,7 @@ public final class QueueManager implements QueueService {
 
     private void settle(QueueBook.Flight flight) {
         QueueBook.Assignment assignment = new QueueBook.Assignment(flight.target(), flight.owner(),
-                flight.players().subList(1, flight.players().size()), flight.server(), 0, flight.since());
+                flight.players().subList(1, flight.players().size()), flight.server(), 0, flight.since(), false);
         boolean there = proxy.getPlayer(flight.owner()).map(this::current)
                 .filter(server -> server.equalsIgnoreCase(flight.server())).isPresent();
         if (there) {
