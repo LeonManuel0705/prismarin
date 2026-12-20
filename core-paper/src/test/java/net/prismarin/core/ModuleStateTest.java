@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -110,11 +111,28 @@ class ModuleStateTest {
         assertTrue(CoreModules.ALL.contains(CoreModules.HOMES));
         assertTrue(CoreModules.ALL.containsAll(CoreModules.TRAVEL));
         assertTrue(ModuleState.compute(config(Map.of(), Map.of(), true), name -> false).travelEnabled());
-        assertFalse(ModuleState.compute(config(Map.of("homes", false), Map.of(), true), name -> false)
-                .travelEnabled());
+        Map<String, Boolean> travelOff = new HashMap<>();
+        CoreModules.TRAVEL.forEach(module -> travelOff.put(module, false));
+        assertFalse(ModuleState.compute(config(travelOff, Map.of(), true), name -> false).travelEnabled());
         assertTrue(ModuleState.compute(config(Map.of(), Map.of(), false), "HuskHomes"::equals)
                 .enabled(CoreModules.HOMES));
         assertFalse(ModuleState.compute(config(Map.of("homes", false), Map.of(), true), name -> false)
                 .enabled(CoreModules.HOMES));
+    }
+
+    @Test
+    void otherHomePluginsTakeOverTheWarps() {
+        for (String plugin : List.of("Essentials", "CMI", "HuskHomes")) {
+            ModuleState state = ModuleState.compute(config(Map.of(), Map.of(), true), plugin::equals);
+
+            assertFalse(state.enabled(CoreModules.WARPS), plugin);
+            assertTrue(state.disabledReasons().get(CoreModules.WARPS).startsWith(plugin + " is installed"), plugin);
+        }
+        assertTrue(CoreModules.ALL.contains(CoreModules.WARPS));
+        assertTrue(CoreModules.TRAVEL.contains(CoreModules.WARPS));
+        assertTrue(ModuleState.compute(config(Map.of("homes", false), Map.of(), true), name -> false)
+                .travelEnabled());
+        assertFalse(ModuleState.compute(config(Map.of("warps", false), Map.of(), true), name -> false)
+                .enabled(CoreModules.WARPS));
     }
 }

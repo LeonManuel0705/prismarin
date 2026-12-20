@@ -195,6 +195,22 @@ commands:
     description: Opens the menu with your homes.
     usage: /homes
     permission: prismarin.homes.use
+  warp:
+    description: Teleports you to a warp, without a name opens the menu.
+    usage: /warp [name]
+    permission: prismarin.warps.use
+  setwarp:
+    description: Sets a warp where you stand, an existing name is moved here.
+    usage: /setwarp <name>
+    permission: prismarin.warps.manage
+  delwarp:
+    description: Deletes a warp after a confirmation.
+    usage: /delwarp <name>
+    permission: prismarin.warps.manage
+  warps:
+    description: Opens the warps menu.
+    usage: /warps
+    permission: prismarin.warps.use
 permissions:
   prismarin.command.coins:
     default: true
@@ -341,6 +357,12 @@ permissions:
   prismarin.homes.others:
     default: op
   prismarin.homes.bypass-rules:
+    default: op
+  prismarin.warps.use:
+    default: true
+  prismarin.warps.manage:
+    default: op
+  prismarin.warps.bypass-rules:
     default: op
   prismarin.teleport.instant:
     default: op

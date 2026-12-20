@@ -21,6 +21,8 @@ import net.prismarin.api.stats.StatsApi;
 import net.prismarin.api.stats.StatsService;
 import net.prismarin.api.vanish.VanishApi;
 import net.prismarin.api.vanish.VanishService;
+import net.prismarin.api.warp.WarpApi;
+import net.prismarin.api.warp.WarpService;
 import net.prismarin.core.api.ChatService;
 import net.prismarin.core.api.SidebarService;
 import net.prismarin.core.api.TablistService;
@@ -40,6 +42,7 @@ import net.prismarin.core.staff.PaperStaffModeService;
 import net.prismarin.core.stats.PaperStats;
 import net.prismarin.core.tablist.TablistManager;
 import net.prismarin.core.vanish.PaperVanishService;
+import net.prismarin.core.warp.PaperWarps;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.ServicesManager;
 
@@ -63,6 +66,7 @@ public final class PaperApis {
     private final Provider<PaperPlaytime> playtime;
     private final PaperPlayerSettings settings;
     private final Provider<PaperHomes> homes;
+    private final Provider<PaperWarps> warps;
 
     @Inject
     public PaperApis(PrismarinCorePlugin plugin, ModuleState modules, PaperLevels levels,
@@ -72,7 +76,8 @@ public final class PaperApis {
                      MenuStyle menuStyle, Provider<PaperStats> stats, Provider<PaperDailyRewards> daily,
                      Provider<MentionPreferences> mentions,
                      Provider<PaperPlaytime> playtime, PaperPlayerSettings settings,
-                     Provider<PaperHomes> homes) {
+                     Provider<PaperHomes> homes,
+                     Provider<PaperWarps> warps) {
         this.plugin = plugin;
         this.modules = modules;
         this.levels = levels;
@@ -90,6 +95,7 @@ public final class PaperApis {
         this.playtime = playtime;
         this.settings = settings;
         this.homes = homes;
+        this.warps = warps;
     }
 
     public void register() {
@@ -148,6 +154,11 @@ public final class PaperApis {
             HomeApi.register(service);
             services.register(HomeService.class, service, plugin, ServicePriority.Normal);
         }
+        if (modules.enabled(CoreModules.WARPS)) {
+            WarpService service = warps.get();
+            WarpApi.register(service);
+            services.register(WarpService.class, service, plugin, ServicePriority.Normal);
+        }
         services.register(PlayerSettingsService.class, settings, plugin, ServicePriority.Normal);
         services.register(MenuService.class, menus, plugin, ServicePriority.Normal);
         services.register(MenuStyle.class, menuStyle, plugin, ServicePriority.Normal);
@@ -163,5 +174,6 @@ public final class PaperApis {
         RewardApi.registerDaily(null);
         PlaytimeApi.unregister();
         HomeApi.unregister();
+        WarpApi.unregister();
     }
 }

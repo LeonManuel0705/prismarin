@@ -62,6 +62,8 @@ import net.prismarin.api.storage.DataStorage;
 import net.prismarin.api.storage.StorageApi;
 import net.prismarin.api.vanish.VanishApi;
 import net.prismarin.api.vanish.VanishService;
+import net.prismarin.api.warp.WarpApi;
+import net.prismarin.api.warp.WarpService;
 
 public interface Prismarin {
 
@@ -185,6 +187,10 @@ public interface Prismarin {
 
     default Optional<HomeService> homes() {
         return HomeApi.service();
+    }
+
+    default Optional<WarpService> warps() {
+        return WarpApi.service();
     }
 
     default DataStorage storage() {

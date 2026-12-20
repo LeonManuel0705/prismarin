@@ -121,6 +121,7 @@ public final class MyPlugin {
 | `skinFaces()` | `Optional<SkinFaces>` | when `modules.joinme` is on | when `modules.joinme` is on |
 | `cosmetics()` | `Optional<CosmeticService>` | when `modules.cosmetics` is on: catalogue, ownership, menus, particles, hats, effects, tags | empty |
 | `homes()` | `Optional<HomeService>` | when `modules.homes` is on: the homes of this server's scope, set, delete, teleport | empty |
+| `warps()` | `Optional<WarpService>` | when `modules.warps` is on: the warps of the network, set, delete, teleport | empty |
 | `storage()` | `DataStorage` | yes | yes |
 | `audit()` | `AuditService` | yes | yes |
 | `maintenance()` | `Optional<MaintenanceService>` | forwarded to the proxy | when `maintenance` or `server-maintenance` is on |
@@ -798,12 +799,50 @@ Events of homes and teleports, all on the local `EventBus`:
 
 | Event | Fires |
 |:---|:---|
-| `TeleportStartEvent` (cancellable) | before every home teleport, later also warps and spawn: on the main thread of the server the player stands on, before rules, cooldown, cost and warmup. `kind()` is `HOME`, `WARP` or `SPAWN`, `name()` the home or warp, `destination()` empty for the spawn of another server |
+| `TeleportStartEvent` (cancellable) | before every home and warp teleport, later also spawn: on the main thread of the server the player stands on, before rules, cooldown, cost and warmup. `kind()` is `HOME`, `WARP` or `SPAWN`, `name()` the home or warp, `destination()` empty for the spawn of another server |
 | `TeleportedEvent` | after the teleport on the main thread of the server the player arrived on, with the real `location()` and `switchedServer()` |
 | `HomeSetEvent` (cancellable) | on the main thread before a home is created, moved, renamed or gets another icon; `previous()` is the home before the change, empty for a new one |
 | `HomeDeletedEvent` | on the main thread after a home was deleted |
 
 Details and every setting: [`core-paper.md`](modules/core-paper.md#homes) and [Teleport basics](modules/core-paper.md#teleport-basics).
+
+## Warps
+
+```java
+prismarin.warps().ifPresent(warps -> warps.warps().thenAccept(list ->
+        log(list.size() + " warps in the network")));
+
+prismarin.warps().ifPresent(warps -> warps.set(Warp.of("arena", location, null)
+        .withDisplayName("<red>Arena")
+        .withCategory("games")
+        .withCost(new WarpCost(25, "coins"))));
+
+prismarin.events().subscribe(WarpSetEvent.class, event -> {
+    if (event.warp().location().world().equals("build")) {
+        event.setCancelled(true);
+    }
+});
+```
+
+`WarpService` (package `net.prismarin.api.warp`) lives on the backends while `modules.warps` is on. Warps belong to the whole network: with `MYSQL` or `MONGO` storage every server sees the same ones. Every call does its storage work off the main thread. `warps`, `warp` and `set` complete on a worker thread, `delete` (after `WarpDeletedEvent`) and `teleport` on the main thread; switch to the main thread yourself before touching Bukkit after the first three.
+
+| Call | What it does |
+|:---|:---|
+| `warps()` | every warp, sorted by name |
+| `warp(name)` | one warp, the name is case-insensitive |
+| `set(warp)` | creates a warp or replaces the one with that name; the creator of the existing one stays. `WarpSetResult`: `CREATED`, `REPLACED`, `CANCELLED` (by a `WarpSetEvent` listener) |
+| `delete(name)` | `true` when a warp was removed |
+| `teleport(uuid, name)` | starts the teleport for an online player with warmup, cooldown, price and rules of the warp and the safe arrival check, like `/warp`; the warp's own permission is not checked, that is up to the caller. `false` when the player is offline or there is no such warp. The teleport may still be cancelled or fail after that |
+| `PERMISSION_USE`, `PERMISSION_MANAGE`, `PERMISSION_BYPASS_RULES` | the permission nodes |
+
+`Warp` is a record of `name` (the rules of home names, `Warp.normalize(text)`, `Warp.validName(text)`, `Warp.reserved(text)` for `edit`), `displayName` (MiniMessage, empty shows the name, `shownName()`), `description`, `location` (`NetworkLocation`), `icon` (material name, empty for the default), `category` (an id of `warps.yml`, empty for none), `permission` (empty for none, `restricted()`), `cost` (`Optional<WarpCost>`: `amount`, `currency`; empty uses `teleport.cost`), `rules` (`Optional<WarpRules>`: `mode` `WHITELIST` or `BLACKLIST` and `places` such as `group:lobby` or `*/world_nether`; empty uses the general rules), `createdBy` and `updatedBy`. `Warp.of(name, location, creator)` starts a warp, the `with...` methods change one part.
+
+| Event | Fires |
+|:---|:---|
+| `WarpSetEvent` (cancellable) | on the main thread before a warp is created, moved or changed, also through `/warp edit` and the menu; `previous()` is the warp before, empty for a new one, `actor()` the player who changed it, empty for the console (for `set` the `updatedBy` of the warp) |
+| `WarpDeletedEvent` | on the main thread after a warp was deleted, with `actor()` |
+
+Teleports to warps fire `TeleportStartEvent` and `TeleportedEvent` with `kind()` `WARP`, see [Homes and teleports](#homes-and-teleports). Details and every setting: [`core-paper.md`](modules/core-paper.md#warps).
 
 ## Alt accounts
 
@@ -1135,6 +1174,7 @@ Subscribe with `prismarin.events().subscribe(Type.class, handler)` and keep the 
 | `CosmeticUnlockedEvent`, `CosmeticUnequippedEvent` | `cosmetics` | the backend that stored the change |
 | `TeleportStartEvent` (cancellable), `TeleportedEvent` | `teleport` | the backend, main thread: before a home, warp or spawn teleport on the source server, after it on the server the player arrived on |
 | `HomeSetEvent` (cancellable), `HomeDeletedEvent` | `home` | the backend, main thread, before a home is created or changed and after it was deleted |
+| `WarpSetEvent` (cancellable), `WarpDeletedEvent` | `warp` | the backend that changes the warp, main thread, before a warp is created or changed and after it was deleted |
 | `LobbyNpcClickEvent` (cancellable) | `net.prismarin.lobby.api` of PrismarinLobby | the lobby server, main thread, before the actions of the clicked NPC |
 | `ParkourStartEvent` (cancellable), `ParkourCheckpointEvent`, `ParkourFinishEvent`, `ParkourCancelEvent`, `JumpPadLaunchEvent` (cancellable) | `net.prismarin.lobby.api` (PrismarinLobby) | the lobby backend, main thread, see [Lobby parkour and jump pads](#lobby-parkour-and-jump-pads) |
 

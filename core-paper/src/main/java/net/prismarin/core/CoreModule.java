@@ -47,6 +47,7 @@ import net.prismarin.core.rank.RankFormatProvider;
 import net.prismarin.core.reward.DailyRewardSettings;
 import net.prismarin.core.stats.StatsSettings;
 import net.prismarin.core.travel.PendingTeleports;
+import net.prismarin.core.warp.WarpStore;
 import net.prismarin.shared.chatfilter.ChatFilterSettings;
 import net.prismarin.shared.config.ConfigLoader;
 import net.prismarin.shared.config.CoreConfig;
@@ -209,6 +210,12 @@ public final class CoreModule extends AbstractModule {
     @Singleton
     PendingTeleports pendingTeleports(CoreServices services) {
         return new PendingTeleports(services.documents());
+    }
+
+    @Provides
+    @Singleton
+    WarpStore warpStore(CoreServices services) {
+        return new WarpStore(services.documents());
     }
 
     @Provides

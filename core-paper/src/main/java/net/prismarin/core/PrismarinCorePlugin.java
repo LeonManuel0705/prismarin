@@ -44,6 +44,9 @@ import net.prismarin.core.gui.MenuService;
 import net.prismarin.core.home.HomeCommand;
 import net.prismarin.core.home.HomeSettings;
 import net.prismarin.core.home.PaperHomes;
+import net.prismarin.core.warp.PaperWarps;
+import net.prismarin.core.warp.WarpCommand;
+import net.prismarin.core.warp.WarpSettings;
 import net.prismarin.core.joinme.JoinMeCommand;
 import net.prismarin.core.joinme.PaperJoinMe;
 import net.prismarin.core.mention.MentionCommand;
@@ -131,6 +134,8 @@ public final class PrismarinCorePlugin extends JavaPlugin {
     private PaperJoinMe joinMe;
     private PaperCosmetics cosmetics;
     private PaperHomes homes;
+    private PaperWarps warps;
+    private WarpCommand warpCommand;
     private TravelService travel;
 
     @Override
@@ -300,6 +305,20 @@ public final class PrismarinCorePlugin extends JavaPlugin {
         } else {
             HomeSettings.COMMANDS.forEach(this::removeCommand);
         }
+        if (modules.enabled(CoreModules.WARPS)) {
+            warps = injector.getInstance(PaperWarps.class);
+            warps.start();
+            warpCommand = injector.getInstance(WarpCommand.class);
+            for (String name : WarpSettings.COMMANDS) {
+                if (warps.settings().command(name)) {
+                    registerCommand(name, warpCommand);
+                } else {
+                    removeCommand(name);
+                }
+            }
+        } else {
+            WarpSettings.COMMANDS.forEach(this::removeCommand);
+        }
         if (config.systemEnabled(PrismarinSystems.NETWORK_STATUS)) {
             pluginManager.registerEvents(injector.getInstance(GameStateMotdListener.class), this);
             NetworkStatusService status = injector.getInstance(NetworkStatusService.class);
@@ -375,6 +394,9 @@ public final class PrismarinCorePlugin extends JavaPlugin {
         }
         if (homes != null) {
             PlatformApi.reloads().ifPresent(reloads -> reloads.register("homes", homes::reload));
+        }
+        if (warps != null) {
+            PlatformApi.reloads().ifPresent(reloads -> reloads.register("warps", warps::reload));
         }
         PlatformApi.reloads().ifPresent(reloads -> reloads.register("settings", settings::reload));
         CoreConfigComments.apply(getDataFolder().toPath().resolve("config.yml"));
@@ -453,6 +475,14 @@ public final class PrismarinCorePlugin extends JavaPlugin {
         if (homes != null) {
             homes.stop();
             homes = null;
+        }
+        if (warps != null) {
+            warps.stop();
+            warps = null;
+        }
+        if (warpCommand != null) {
+            warpCommand.stop();
+            warpCommand = null;
         }
         if (travel != null) {
             travel.stop();

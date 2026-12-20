@@ -21,7 +21,7 @@ net.prismarin.core
 ├── CoreApi                    static service locator (the only one allowed), sidebar(), tablist(), chat(), menus(),
 │                              menuStyle(), settings()
 ├── PaperApis                  registers vanish, staff mode, levels, sidebar, tab list, chat, chat filter, mentions,
-│                              stats, daily rewards, playtime, homes, menus and player settings as API
+│                              stats, daily rewards, playtime, homes, warps, menus and player settings as API
 ├── api                        stable Paper API: SidebarService/SidebarProvider, TablistService/TablistContributor,
 │                              ChatService/ChatDecorator; api.settings: PlayerSettingsService, PlayerSetting,
 │                              SettingGroup, SettingStore, SettingText, SettingLabel, SettingIcon,
@@ -70,7 +70,7 @@ net.prismarin.core
     └── PeriodicSaveTask       saves every online profile every 5 minutes, off the main thread
 ```
 
-`YamlServerDirectory` in `:shared` reads `servers.yml`, `ProfileStorage` in `:shared/storage` picks the storage. The other packages (`nick`, `vanish`, `staff`, `essentials`, `mention`, `settings`, `chatfilter`, `moderation`, `network`, `player`, `remote`, `travel`, `home` and the modules) are described in the sections below.
+`YamlServerDirectory` in `:shared` reads `servers.yml`, `ProfileStorage` in `:shared/storage` picks the storage. The other packages (`nick`, `vanish`, `staff`, `essentials`, `mention`, `settings`, `chatfilter`, `moderation`, `network`, `player`, `remote`, `travel`, `home`, `warp` and the modules) are described in the sections below.
 
 ## Events
 
@@ -107,6 +107,8 @@ Commands of the core. The modules (essentials, mentions, stats, cosmetics and th
 | `/home [name]`, `/home <player>:<name>` | teleports to a home, without a name to the only one or into the menu (see [Homes](#homes)) | `prismarin.homes.use`, others `prismarin.homes.others` |
 | `/sethome [name]`, `/delhome <name>` | sets or moves a home here, deletes one; `/delhome <player>:<name>` for staff | `prismarin.homes.use`, others `prismarin.homes.others` |
 | `/homes [player]` | the homes menu, with a player his homes | `prismarin.homes.use`, others `prismarin.homes.others` |
+| `/warp [name]`, `/warps` | teleports to a warp, without a name or with `/warps` the menu (see [Warps](#warps)) | `prismarin.warps.use` |
+| `/setwarp <name>`, `/delwarp <name>`, `/warp edit [name] ...` | sets or moves a warp here, deletes one after a question, changes icon, category, permission, price, rules, name or description | `prismarin.warps.manage` |
 | `/prismarin [info]`, `/prismarin migrate <from> <to>`, `/prismarin reload` | status, moving data between storages (console only), reload | `prismarin.admin.info`, reload `prismarin.admin.reload` |
 
 ## Permissions
@@ -124,6 +126,9 @@ Commands of the core. The modules (essentials, mentions, stats, cosmetics and th
 | `prismarin.homes.others` | `op` | homes of other players, also offline |
 | `prismarin.homes.bypass-rules` | `op` | sets and uses homes where the `use` and `set` rules of `homes.yml` forbid it |
 | `prismarin.homes.limit.<n>`, `prismarin.homes.limit.unlimited` | not declared | another home limit, the highest wins, or none |
+| `prismarin.warps.use` | `true` | `/warp`, `/warps` |
+| `prismarin.warps.manage` | `op` | `/setwarp`, `/delwarp`, `/warp edit`; sees and uses every warp |
+| `prismarin.warps.bypass-rules` | `op` | uses warps where the general or the warp's own rules forbid it |
 | `prismarin.teleport.instant` | `op` | no warmup for homes, warps and spawn |
 | `prismarin.teleport.bypass-cooldown` | `op` | no teleport cooldown |
 | `prismarin.admin.info` | `op` | `/prismarin` and `/prismarin migrate` |
@@ -147,6 +152,7 @@ Commands of the core. The modules (essentials, mentions, stats, cosmetics and th
 - `servers.yml`: `servers.<name>.display-name` (MiniMessage or `&` codes), `.host`, `.port`, `.group`, `.icon` and any further key as a property; optionally `groups.<group>` with an own name and icon. Older files with `.category` (`LOBBY`, `GAME`, `BUILD`) are read as the groups `lobby`, `game` and `build`. Default seed: `lobby` (25566, group `lobby`), `creative` (25567, `build`), `minigame` (25568, `game`).
 - `settings.yml`: sound, group order and hidden entries of the settings menu, see [Player settings](#player-settings).
 - `homes.yml`: scope, limit, teleport settings, rules, icons and command switches of the homes, see [Homes](#homes).
+- `warps.yml`: teleport settings, rules, categories, menus and command switches of the warps, see [Warps](#warps).
 - `messages_de.yml` and `messages_en.yml`: complete language files with the same keys, including every `lobby.*` key, because the lobby reads its texts through the `LocaleService` of the core.
 
 ## Tests
@@ -158,7 +164,7 @@ Commands of the core. The modules (essentials, mentions, stats, cosmetics and th
 - `PriorityRegistryTest` (9): priority, order on a tie, unsubscribing, failing plugins.
 - `DisplayPartsTest` (7): prefix and suffix parts, extra lines, chat placeholders.
 - `VanishRulesTest` (6): visibility by level and permission, the level from permissions.
-- `ModuleStateTest` (10): switches, conflicting plugins, systems and the modules that depend on them (playtime on stats), reward, cosmetic and home plugins that take over, staff mode.
+- `ModuleStateTest` (11): switches, conflicting plugins, systems and the modules that depend on them (playtime on stats), reward, cosmetic and home plugins that take over (homes and warps), staff mode.
 - Nicks: `NickStoreTest` (17, also two servers claiming the same nick at once and a login that must not take back a nick another server claimed after its check), `NickSettingsTest`, `NickPolicyTest`, `NickNamesTest`, `NickWorldsTest`, `NickPlaceholdersTest`, `FakeRankResolverTest`, `NickMessagesTest`.
 - `LoginPermissionsTest` (6) and `QueueBypassListenerTest` (5): permissions before a `Player` exists, an explicit denial beating operator status, the bypass nodes for server and group, a full server opened only for them.
 - `RankDisplayProviderTest`, `RankDisplaysTest`, `ReportsViewTest`, `NetworkLayoutTest`, `UptimeFormatTest`, `PrismarinPlaceholdersTest`, `VaultAmountsTest`, `SocialViewTest`, `SocialTextsTest`, `AdminResourcesTest` (permissions of `/prismarin`, `/economy` and `/network` in `plugin.yml`).
@@ -217,6 +223,7 @@ Everything PRISMARIN shows or switches on a backend can be used by other plugins
 | Menus | `net.prismarin.core.gui.MenuService`, `MenuStyle` | `CoreApi.get().menus()`, `CoreApi.get().menuStyle()` | never |
 | Player settings | `net.prismarin.core.api.settings.PlayerSettingsService` | `CoreApi.get().settings()` (see [Player settings](#player-settings)) | never |
 | Homes | `net.prismarin.api.home.HomeService` | `PrismarinProvider.get().homes()` (see [Homes](#homes)) | module `homes` is off |
+| Warps | `net.prismarin.api.warp.WarpService` | `PrismarinProvider.get().warps()` (see [Warps](#warps)) | module `warps` is off |
 | Lobby | `net.prismarin.lobby.api.LobbyService` | `LobbyApi.service()` (see `lobby.md`) | PrismarinLobby is not installed |
 
 Every type is also registered in the Bukkit `ServicesManager` while it is available, for example `Bukkit.getServicesManager().load(SidebarService.class)`. Registrations return a `Subscription`; call `unsubscribe()` in `onDisable`. A provider, contributor or decorator that throws is skipped and logged once, it never breaks the PRISMARIN output. Without registrations everything looks and behaves exactly as before.
@@ -1347,7 +1354,7 @@ Classes: `cosmetics/PaperCosmetics`, `CosmeticSettings`, `CosmeticMenus`, `Cosme
 
 ## Teleport basics
 
-Package `net.prismarin.core.travel` holds what homes, and later warps and spawn, share: where a teleport is allowed, warmup, cooldown, cost, the safe arrival check and teleports to another server. A feature describes one teleport as a `TravelRequest` (kind `HOME`, `WARP` or `SPAWN`, name, destination, `TravelSettings`, `PlaceRules`, bypass permission) and hands it to `TravelService.request(player, request)` on the main thread. The destination is either an exact `NetworkLocation` (server, world, position, rotation) or the spawn of a server or group. The travel basics (`TravelService`, `Warmups`, `TravelArrivals`) start when any module of `CoreModules.TRAVEL` is on (`ModuleState.travelEnabled()`), today `homes`.
+Package `net.prismarin.core.travel` holds what homes and warps, and later spawn, share: where a teleport is allowed, warmup, cooldown, cost, the safe arrival check and teleports to another server. A feature describes one teleport as a `TravelRequest` (kind `HOME`, `WARP` or `SPAWN`, name, destination, `TravelSettings`, `PlaceRules`, bypass permission) and hands it to `TravelService.request(player, request)` on the main thread. The destination is either an exact `NetworkLocation` (server, world, position, rotation) or the spawn of a server or group. The travel basics (`TravelService`, `Warmups`, `TravelArrivals`) start when any module of `CoreModules.TRAVEL` is on (`ModuleState.travelEnabled()`), today `homes` and `warps`.
 
 ### The order of a teleport
 
@@ -1368,7 +1375,7 @@ When the player joins the target server, `TravelArrivals` takes the pending tele
 
 ### Rule lists
 
-Every feature has a `use` list (where a player may stand to start the teleport) and homes have a `set` list (where `/sethome` works). Each list has a `mode` and a `list` of places:
+Every feature has a `use` list (where a player may stand to start the teleport) and homes have a `set` list (where `/sethome` works). A warp can have its own `use` list, see [Warps](#warps). Each list has a `mode` and a `list` of places:
 
 | Entry | Means |
 | --- | --- |
@@ -1422,7 +1429,7 @@ Texts under `teleport` in `messages_de.yml` and `messages_en.yml`: `warmup` and 
 
 `TeleportStartEvent` (cancellable) fires on the main thread of the source server before the rules are checked. `TeleportedEvent` (record) fires on the main thread of the server the player arrived on, after the teleport, with `switchedServer()` for teleports across servers. Both live in `net.prismarin.api.teleport`, see [`api.md`](../api.md#homes-and-teleports).
 
-Classes: `travel/TravelService` (the flow), `Warmups` (listener, action bar), `TravelArrivals` (join listener), `BukkitBlockProbe`; pure and tested: `PlaceRules` (`PlaceRulesTest`), `TravelSettings` and `TravelYaml` (through `HomeSettingsTest`), `Cooldowns` (`CooldownsTest`), `SafeSpots` (`SafeSpotsTest`), `TravelRequest` and the queue answers (`TravelRequestTest`), `PendingTeleport` and `PendingTeleports` on a real file storage (`PendingTeleportsTest`); `gui/ChatPrompt` (`ChatPromptTest`).
+Classes: `travel/TravelService` (the flow), `Warmups` (listener, action bar), `TravelArrivals` (join listener), `BukkitBlockProbe`; pure and tested: `PlaceRules` (`PlaceRulesTest`), `TravelSettings` and `TravelYaml` (through `HomeSettingsTest` and `WarpSettingsTest`), `Cooldowns` (`CooldownsTest`), `SafeSpots` (`SafeSpotsTest`), `TravelRequest` and the queue answers (`TravelRequestTest`), `PendingTeleport` and `PendingTeleports` on a real file storage (`PendingTeleportsTest`); `gui/ChatPrompt` (`ChatPromptTest`).
 
 ## Homes
 
@@ -1495,3 +1502,99 @@ Tab completion offers the player's home names, and `<player>:` with the online p
 `PaperHomes` is the `HomeService` behind `Prismarin.homes()` and in the `ServicesManager` while the module is on (see [`api.md`](../api.md#homes-and-teleports)). Every method works with the scope of this server, returns a `CompletableFuture` and does the storage work off the main thread; `homes`, `home` and `set` complete on a worker thread, `delete`, `limit` and `teleport` on the main thread. `HomeSetEvent` (cancellable) fires on the main thread before a home is created, moved, renamed or gets another icon; `HomeDeletedEvent` (record) fires on the main thread after a home was deleted.
 
 Classes: `home/PaperHomes` (service, cache for tab completion), `HomeCommand`, `HomeMenu`, `HomeStore`, `HomeSettings`, `HomeMenuLayout`; pure and tested: `HomeCommandParser` (`HomeCommandParserTest`), `HomeLimits`, `HomeScope`, `HomeLayout` and the slot lists of `HomeMenuLayout` (`HomeRulesTest`), `HomeStore` on a real file storage (`HomeStoreTest`), `HomeSettingsTest`, `HomeResourcesTest` for both languages and `plugin.yml`, and the conflict check in `ModuleStateTest`.
+
+## Warps
+
+Module `warps` in `config.yml`, on by default. Staff set warps with `/setwarp`, players teleport with `/warp <name>` or pick one in the menu of `/warps`, also on other servers of the network. With EssentialsX, CMI or HuskHomes installed the module steps aside (`compatibility.auto-detect: false` keeps it on). Warps belong to the whole network, not to a player: they are stored once in the PRISMARIN storage (collection `warps`, one document per warp, its name is the id). With shared storage (`storage.mode` `MYSQL` or `MONGO`) every server sees the same warps and a warp on another server sends the player there, see [Teleports to another server](#teleports-to-another-server); with `LOCAL` storage every server has its own warps.
+
+### Behaviour
+
+- Names follow the home rules: `a` to `z`, `0` to `9`, `_` and `-`, at most 24 characters, starting with a letter or digit, case does not matter. `edit` is taken by `/warp edit`. Besides its name a warp has a display name (MiniMessage, shown in the menu), a description, an icon, a category, and optionally its own permission, price and rules.
+- `/setwarp <name>` creates a warp at the current position. For a name that exists it moves that warp here and says so (`warps.moved`), everything else of the warp stays.
+- `/warp` without a name opens the menu, like `/warps`.
+- A warp with its own permission (`/warp edit <name> permission <node>`) is only for players with that node or `prismarin.warps.manage`. Others do not see it in the menu or the suggestions, and `/warp <name>` answers like for an unknown warp. With `show-locked: true` they see it in grey with a lock and get `warps.locked`.
+- `/warp` and the menu check the `use` rules of `warps.yml`, see [Rule lists](#rule-lists). A warp with its own rules (`/warp edit <name> rules ...`) uses them instead. The first rule change of a warp starts from a copy of the general list, so `rules add` extends it and `rules mode whitelist` keeps its places; `rules default` goes back to the general rules. `prismarin.warps.bypass-rules` ignores both. In the menu a warp that is blocked where the player stands shows in grey with the reason.
+- A warp with its own price (`/warp edit <name> cost <amount> [currency]`) costs that instead of `teleport.cost`, `cost 0` makes it free and `cost default` takes the default again. Warmup, cooldown and the cancel switches always come from `warps.yml`.
+- `/delwarp <name>` asks first: the player gets a clickable `[Delete]` in the chat, valid for 60 seconds. From the console a warp is deleted right away.
+- Texts never point to a command that is switched off: without `/setwarp` the empty menu shows `menu.empty.lore-short`, and the "teleport anyway" link after an unsafe spot only shows while `/warp` is on.
+- Every server keeps a copy of the warp list for the suggestions and refreshes it every minute and with every command and menu, so a warp set on another server shows up there within a minute.
+
+### The menu
+
+`/warps` opens the list, by default six rows (the layout is set under `menu` in `warps.yml`). The top row holds the category tabs: "All" first, then every category that holds a warp the player can see, in the order of `warps.yml`. Without categories, or with no warp in any of them, there are no tabs; warps without a category or with one that is not listed only show under "All". Each warp shows its icon (the chosen one or `default-icon`), its display name, the description and, when the teleport costs something, the price. With more warps than warp slots (28 by default), arrows turn the pages. A left click closes the menu and teleports, for players with `prismarin.warps.manage` a right click opens the edit menu of that warp.
+
+`/warp edit` without a name opens the same list for staff, with every warp, a tab for every category and the details of each warp in the lore (server, world, position, category, permission, price, rules). A click opens the edit menu of a warp, `/warp edit <name>` opens it directly:
+
+- **Icon from the hand**: takes the item in the main hand.
+- **Category**: a left click picks the next category, a right click the previous one; after the last comes none.
+- **Display name**, **Description**, **Permission**, **Price**: the menu closes and the player types the value in the chat, `-` removes it (for the price `default` takes the default price). The prompt works like the rename of homes: the cancel word stops it, it ends after 30 seconds and the answer never reaches other players.
+- **Rules**: a left click asks for a place in the chat and adds it, or removes it when it is listed already; a right click switches between whitelist and blacklist; a shift click goes back to the general rules.
+- **Move here**: moves the warp to the current position.
+- **Delete**: asks once more in a small confirm menu.
+
+### `warps.yml`
+
+Written with comments on the first start, missing keys are added on every start, mistakes are logged and replaced by the default. A file that is no valid YAML stays as it is, the problem is logged and the defaults apply until it is fixed. `/prismarin reload` reads the file again (part `warps`). In the `menu` section a menu whose slots do not fit (a slot outside its rows, two buttons, a tab and a warp slot or a button and a warp slot on the same slot, no warp slot at all) is logged and keeps its default layout; a material name that is no item of the server is logged at the start and the default item shows.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `teleport.*` | warmup 3, cooldown 0, cost 0 in the primary currency, cancel on move and damage | see [Shared settings](#shared-settings); `teleport.cost` is the price of every warp without its own |
+| `rules.use.mode`, `rules.use.list` | `blacklist`, `[]` | where a player may stand to use a warp, unless the warp has its own rules |
+| `show-locked` | `false` | `true` shows warps the player lacks the permission for in grey with a lock |
+| `default-icon` | `ENDER_EYE` | material of a warp without a chosen icon |
+| `categories.<id>.name` | `general`, `farms` and `shops` with an English and a German name | MiniMessage, one text or one per language (`en`, `de`, ...), `categories.<id>: <name>` is short for a name only; the id is `a` to `z`, `0` to `9`, `_` and `-`, at most 32 characters |
+| `categories.<id>.icon` | `COMPASS`, `WHEAT`, `EMERALD` | material of the tab, `BOOK` without one |
+| `menu.filler` | `BLACK_STAINED_GLASS_PANE` | item in the empty slots of every warps menu, `none` leaves them empty |
+| `menu.list.rows` | `6` | 1 to 6 rows of the list |
+| `menu.list.tab-slots` | `[1-7]` | slots of the tabs, "All" first; an empty list hides the tabs. Categories beyond the slots are logged and only show under "All" |
+| `menu.list.all-tab` | `NETHER_STAR` | material of the "All" tab |
+| `menu.list.warp-slots` | `[10-16, 19-25, 28-34, 37-43]` | slots of the warps, single slots or ranges; the number of slots is the page size |
+| `menu.list.unavailable` | `GRAY_DYE` | the grey item of a locked or blocked warp |
+| `menu.list.empty`, `.previous`, `.next`, `.close` | `22` `LIGHT_GRAY_DYE`, `45` `ARROW`, `53` `ARROW`, `49` `BARRIER` | `slot` and `material` of the item without warps and of the buttons |
+| `menu.edit.rows`, `menu.edit.preview` | `4`, `4` | rows of the edit menu and the slot of the warp in it |
+| `menu.edit.icon`, `.category`, `.name`, `.description`, `.permission`, `.cost`, `.rules` | `10` `ITEM_FRAME`, `11` `BOOKSHELF`, `12` `NAME_TAG`, `13` `WRITABLE_BOOK`, `14` `TRIPWIRE_HOOK`, `15` `GOLD_INGOT`, `16` `MAP` | `slot` and `material` of the buttons |
+| `menu.edit.move`, `.delete`, `.back`, `.close` | `21` `ENDER_PEARL`, `23` `BARRIER`, `27` `ARROW`, `35` `BARRIER` | `slot` and `material` of the buttons |
+| `menu.confirm.rows`, `menu.confirm.preview` | `3`, `13` | rows of the delete question and the slot of the warp in it |
+| `menu.confirm.confirm`, `.cancel` | `11` `LIME_DYE`, `15` `RED_DYE` | `slot` and `material` of the two answers |
+| `commands.warp`, `.setwarp`, `.delwarp`, `.warps` | `true` | `false` removes that command everywhere, it neither runs nor shows up in suggestions; needs a restart |
+
+Example: a VIP area only for players with `server.vip`, free, and only reachable from the lobbies:
+
+```
+/setwarp vip
+/warp edit vip name <gold>VIP Lounge
+/warp edit vip permission server.vip
+/warp edit vip cost 0
+/warp edit vip rules mode whitelist
+/warp edit vip rules add group:lobby
+```
+
+### Commands, permissions and texts
+
+| Command | Effect | Permission |
+| --- | --- | --- |
+| `/warp [name]` | teleports to a warp, without a name the menu | `prismarin.warps.use` |
+| `/warps` | opens the menu | `prismarin.warps.use` |
+| `/setwarp <name>` | creates a warp here or moves an existing one here | `prismarin.warps.manage` |
+| `/delwarp <name>` | deletes a warp after a clickable question | `prismarin.warps.manage` |
+| `/warp edit [name]` | without a name the staff list, with a name the edit menu | `prismarin.warps.manage` |
+| `/warp edit <name> icon [<material>\|hand]` | sets the icon, without a material or with `hand` the item in the main hand | `prismarin.warps.manage` |
+| `/warp edit <name> category <id>\|none` | one of the `categories` of `warps.yml` | `prismarin.warps.manage` |
+| `/warp edit <name> permission <node>\|none` | the permission the warp needs | `prismarin.warps.manage` |
+| `/warp edit <name> cost <amount> [currency]`, `cost default` | its own price, or the default again | `prismarin.warps.manage` |
+| `/warp edit <name> rules mode <whitelist\|blacklist>`, `add <place>`, `remove <place>`, `clear`, `default` | its own rules, `default` uses the general ones again | `prismarin.warps.manage` |
+| `/warp edit <name> name <text>\|none`, `description <text>\|none` | display name and description, MiniMessage; `<newline>` starts a new line of the description | `prismarin.warps.manage` |
+
+| Permission | Default | Effect |
+| --- | --- | --- |
+| `prismarin.warps.use` | `true` | `/warp`, `/warps` and the menu |
+| `prismarin.warps.manage` | `op` | `/setwarp`, `/delwarp`, `/warp edit`; sees and uses every warp, also those with their own permission |
+| `prismarin.warps.bypass-rules` | `op` | ignores the general and the own rules of every warp |
+
+Tab completion offers only what the sender may use: the warps the player may use, `edit` and its fields for staff, materials, categories, currencies and for rules the servers, groups and worlds of the network (for `remove` only the places of that warp). With the module off all four commands are removed. Texts under `warps` in `messages_de.yml` and `messages_en.yml`: `usage.*` (one per command and edit field), `not-found`, `locked`, `invalid-name`, `reserved`, `set`, `moved`, `deleted` (each `%warp%`), `failed`, `delete.*` (question, button, hover and `expired`), `word.*` (none, free, price with `%amount%` and `%currency%`, whitelist, blacklist), `edit.*` (the answers to `/warp edit` with `%warp%`, `%icon%`, `%category%`, `%categories%`, `%permission%`, `%cost%`, `%mode%`, `%place%`, `%name%`, `%value%` and `%max%`), `prompt.*` (the chat questions of the edit menu, `%warp%`, `%cancel%`) and `menu.*` (titles, tabs, the warp item with `%name%`, `%text%`, `%cost%`, `%server%`, `%world%`, `%x%`, `%y%`, `%z%`, `%category%`, `%permission%`, `%mode%`, `%places%`, the edit and delete menus). `menu.empty.lore-short` is the empty menu without a hint to `/setwarp`.
+
+### API
+
+`PaperWarps` is the `WarpService` behind `Prismarin.warps()` and in the `ServicesManager` while the module is on (see [`api.md`](../api.md#warps)). Every method returns a `CompletableFuture` and does the storage work off the main thread; `warps`, `warp` and `set` complete on a worker thread, `delete` and `teleport` on the main thread. `WarpSetEvent` (cancellable) fires on the main thread before a warp is created, moved or changed, also through `/warp edit` and the menu; `WarpDeletedEvent` (record) fires on the main thread after a warp was deleted. Both carry the acting player as `actor()`: empty for the console, for `WarpService.set` the `updatedBy` of the warp.
+
+Classes: `warp/PaperWarps` (service, cache for the suggestions), `WarpCommand`, `WarpMenu`, `WarpEditor` (applies an edit and answers), `WarpTexts`, `WarpStore`, `WarpSettings`, `WarpMenuLayout`, `WarpCategory`; `travel/MenuYaml` (slot and button reading shared by menu layouts); pure and tested: `WarpCommandParser` with every edit field (`WarpCommandParserTest`), `WarpChanges` and the rules and price of `WarpSettings` (`WarpRulesTest`), `WarpLayout`, `WarpAccess` and `DeleteConfirmations` (`WarpLayoutTest`), `WarpStore` on a real file storage (`WarpStoreTest`), `WarpSettingsTest` (defaults, categories, layout, broken files), `WarpResourcesTest` for both languages and `plugin.yml`, and the conflict check in `ModuleStateTest`.
