@@ -14,6 +14,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import net.prismarin.api.admin.AuditService;
 import net.prismarin.api.queue.QueueEntry;
 import net.prismarin.api.queue.QueueInfo;
@@ -65,6 +66,18 @@ class QueueCallsTest {
         QueueCalls lost = new QueueCalls((action, body, avoid) ->
                 CompletableFuture.failedFuture(new NoRouteException()));
         assertEquals(QueueStatus.FAILED, lost.join(leader, BEDWARS).join().status());
+    }
+
+    @Test
+    void aCarrierThatLeftIsReportedToTravelButFailsAPlainJoin() {
+        QueueCalls gone = new QueueCalls((action, body, avoid) ->
+                CompletableFuture.failedFuture(new CarrierLeftException()));
+        assertEquals(QueueStatus.FAILED, gone.join(leader, BEDWARS).join().status());
+        CompletionException left = assertThrows(CompletionException.class, gone.travel(leader, BEDWARS)::join);
+        assertTrue(ProxyLink.carrierLeft(left));
+        QueueCalls off = new QueueCalls((action, body, avoid) ->
+                CompletableFuture.failedFuture(new RemoteCallException("the queue is off on the proxy")));
+        assertEquals(QueueStatus.DISABLED, off.travel(leader, BEDWARS).join().status());
     }
 
     @Test

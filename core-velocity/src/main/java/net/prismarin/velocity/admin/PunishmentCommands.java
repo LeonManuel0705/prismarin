@@ -131,8 +131,10 @@ public final class PunishmentCommands {
 
             @Override
             public List<String> suggest(Invocation invocation) {
+                CommandSource source = invocation.source();
                 return invocation.arguments().length <= 1
-                        ? StaffCommands.playerNames(context, invocation.source(), invocation.arguments())
+                        && (source.hasPermission("prismarin.staff." + name) || source.hasPermission(fallback))
+                        ? StaffCommands.playerNames(context, source, invocation.arguments())
                         : List.of();
             }
         };
@@ -157,6 +159,7 @@ public final class PunishmentCommands {
             @Override
             public List<String> suggest(Invocation invocation) {
                 return invocation.arguments().length <= 1
+                        && invocation.source().hasPermission("prismarin.staff.history")
                         ? StaffCommands.playerNames(context, invocation.source(), invocation.arguments())
                         : List.of();
             }
@@ -181,8 +184,10 @@ public final class PunishmentCommands {
 
             @Override
             public List<String> suggest(Invocation invocation) {
-                return invocation.arguments().length <= 1
-                        ? StaffCommands.playerNames(context, invocation.source(), invocation.arguments())
+                CommandSource source = invocation.source();
+                return invocation.arguments().length <= 1 && (source.hasPermission("prismarin.staff.check")
+                        || source.hasPermission("prismarin.staff.history"))
+                        ? StaffCommands.playerNames(context, source, invocation.arguments())
                         : List.of();
             }
         };

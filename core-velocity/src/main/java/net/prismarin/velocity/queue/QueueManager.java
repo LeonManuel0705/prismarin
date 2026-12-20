@@ -31,6 +31,9 @@ import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.prismarin.api.event.EventBus;
 import net.prismarin.api.event.PrismarinEvent;
+import net.prismarin.api.player.NetworkPlayer;
+import net.prismarin.api.player.PlayerApi;
+import net.prismarin.api.player.PlayerService;
 import net.prismarin.api.queue.QueueEntry;
 import net.prismarin.api.queue.QueueInfo;
 import net.prismarin.api.queue.QueueJoinEvent;
@@ -55,6 +58,7 @@ import net.prismarin.api.social.SocialApi;
 import net.prismarin.shared.status.NetworkStatusService;
 import net.prismarin.velocity.admin.ProxyRemote;
 import net.prismarin.velocity.locale.ProxyMessages;
+import net.prismarin.velocity.server.LobbyRescue;
 import org.slf4j.Logger;
 
 public final class QueueManager implements QueueService {
@@ -87,11 +91,13 @@ public final class QueueManager implements QueueService {
     private final Set<String> closed = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Expected> expected = new ConcurrentHashMap<>();
     private final Map<UUID, String> names = new ConcurrentHashMap<>();
+    private final Map<UUID, String> publicNames = new ConcurrentHashMap<>();
     private final AtomicBoolean refreshing = new AtomicBoolean();
     private final AtomicBoolean pending = new AtomicBoolean();
     private volatile QueueSettings settings;
     private volatile Predicate<String> blocked = server -> false;
     private volatile Predicate<String> follows = group -> false;
+    private volatile LobbyRescue rescue;
     private volatile boolean refreshed;
     private volatile long lastRefresh;
     private volatile long lastDisplay;
@@ -147,6 +153,10 @@ public final class QueueManager implements QueueService {
 
     public QueueSettings settings() {
         return settings;
+    }
+
+    public void rescueWith(LobbyRescue lobbyRescue) {
+        rescue = lobbyRescue;
     }
 
     @Override
@@ -358,6 +368,22 @@ public final class QueueManager implements QueueService {
                 .orElseGet(() -> names.getOrDefault(player, player.toString().substring(0, 8)));
     }
 
+    String shownTo(UUID viewer, UUID player) {
+        Optional<PlayerService> players = PlayerApi.service();
+        if (players.isEmpty() || players.get().revealsRealName(viewer, player)) {
+            return nameOf(player);
+        }
+        return players.get().online(player).map(NetworkPlayer::shownName)
+                .orElseGet(() -> publicNames.getOrDefault(player, nameOf(player)));
+    }
+
+    private void remember(Player player) {
+        UUID id = player.getUniqueId();
+        names.put(id, player.getUsername());
+        publicNames.put(id, PlayerApi.service().flatMap(players -> players.online(id)).map(NetworkPlayer::shownName)
+                .orElse(player.getUsername()));
+    }
+
     boolean away(UUID player) {
         return book.away(player);
     }
@@ -381,12 +407,24 @@ public final class QueueManager implements QueueService {
         if (!rules.enabled() || bypass) {
             return direct(player, target, current, bypass);
         }
+        Optional<QueueResult> already = alreadyQueued(player, target);
+        if (already.isPresent()) {
+            return already.get();
+        }
         Unit unit = unit(player, target, group);
         if (unit.refused()) {
             messages.send(player, "queue.not-leader");
             return QueueResult.of(QueueStatus.NOT_LEADER);
         }
         return enqueue(player, target, unit.party(), rules, true);
+    }
+
+    private Optional<QueueResult> alreadyQueued(Player player, QueueTarget target) {
+        UUID id = player.getUniqueId();
+        return positionIn(id, target).or(() -> book.sending(id, target)).map(position -> {
+            messages.send(player, "queue.already", display.resolvers(position));
+            return QueueResult.waiting(QueueStatus.ALREADY_QUEUED, position);
+        });
     }
 
     private boolean intercept(Player player, String server) {
@@ -421,10 +459,9 @@ public final class QueueManager implements QueueService {
     private QueueResult enqueue(Player player, QueueTarget target, List<UUID> party, QueueRules rules,
                                 boolean sendNow) {
         UUID id = player.getUniqueId();
-        Optional<QueuePosition> existing = positionIn(id, target);
-        if (existing.isPresent()) {
-            messages.send(player, "queue.already", display.resolvers(existing.get()));
-            return QueueResult.waiting(QueueStatus.ALREADY_QUEUED, existing.get());
+        Optional<QueueResult> already = alreadyQueued(player, target);
+        if (already.isPresent()) {
+            return already.get();
         }
         if (!rules.queueWhenOffline() && !anyOnline(target)) {
             return QueueResult.of(QueueStatus.NO_SERVER);
@@ -434,8 +471,8 @@ public final class QueueManager implements QueueService {
         if (event.isCancelled()) {
             return QueueResult.of(QueueStatus.CANCELLED);
         }
-        names.put(id, player.getUsername());
-        party.forEach(member -> proxy.getPlayer(member).ifPresent(found -> names.put(member, found.getUsername())));
+        remember(player);
+        party.forEach(member -> proxy.getPlayer(member).ifPresent(this::remember));
         QueueSettings current = settings;
         QueueBook.Joined joined = book.join(target, id, party, current.priority(player::hasPermission),
                 current.onePerPlayer(), clock.millis());
@@ -469,8 +506,9 @@ public final class QueueManager implements QueueService {
         String name = registered.get().getServerInfo().getName();
         expect(player.getUniqueId(), name);
         player.createConnectionRequest(registered.get()).connect().whenComplete((result, error) -> {
-            if (error != null || result.getStatus() == ConnectionRequestBuilder.Status.SERVER_DISCONNECTED) {
+            if (LobbyRescue.refused(result, error)) {
                 messages.send(player, "queue.connect-failed", server(name));
+                rescue(player, name, result, error);
             }
         });
         return QueueResult.sent(name);
@@ -553,18 +591,21 @@ public final class QueueManager implements QueueService {
         QueueSendEvent event = new QueueSendEvent(assignment.target(), name, assignment.owner(), assignment.party());
         events.publish(event);
         if (event.isCancelled()) {
-            book.retry(assignment.owner(), clock.millis(), settings.retryMillis());
+            retryLater(assignment, false);
             return;
         }
         List<CompletableFuture<?>> moves = new ArrayList<>();
         for (UUID id : assignment.players()) {
             proxy.getPlayer(id).ifPresent(player -> {
-                if (!quiet || !id.equals(assignment.owner())) {
+                if (!assignment.announced() && (!quiet || !id.equals(assignment.owner()))) {
                     messages.send(player, "queue.sending", server(name));
                 }
                 display.hide(id, true);
                 if (!id.equals(assignment.owner())) {
-                    moves.add(player.createConnectionRequest(server.get()).connect().exceptionally(error -> null));
+                    moves.add(player.createConnectionRequest(server.get()).connect().handle((result, error) -> {
+                        rescue(player, name, result, error);
+                        return null;
+                    }));
                 }
             });
         }
@@ -575,8 +616,11 @@ public final class QueueManager implements QueueService {
                         if (error == null && (result.isSuccessful()
                                 || result.getStatus() == ConnectionRequestBuilder.Status.ALREADY_CONNECTED)) {
                             landed(assignment, name);
+                        } else if (busy(result, error) && proxy.getPlayer(assignment.owner()).isPresent()) {
+                            retryLater(assignment, true);
                         } else {
                             failed(assignment, name);
+                            rescue(owner.get(), name, result, error);
                         }
                     } catch (RuntimeException e) {
                         logger.warn("Queue send of {} failed", assignment.owner(), e);
@@ -595,13 +639,25 @@ public final class QueueManager implements QueueService {
         }
     }
 
+    private static boolean busy(ConnectionRequestBuilder.Result result, Throwable error) {
+        return error == null && result != null
+                && result.getStatus() == ConnectionRequestBuilder.Status.CONNECTION_IN_PROGRESS;
+    }
+
+    private void retryLater(QueueBook.Assignment assignment, boolean announced) {
+        QueueSettings current = settings;
+        long quiet = announced ? current.retryMillis() + current.tickMillis() : 0L;
+        announce(book.retry(assignment.owner(), clock.millis(), current.retryMillis(), quiet,
+                current.onePerPlayer()));
+    }
+
     private void failed(QueueBook.Assignment assignment, String server) {
         long now = clock.millis();
         boolean away = proxy.getPlayer(assignment.owner()).isEmpty();
-        Optional<QueueBook.Removal> removal = book.failed(assignment.owner(), now, settings.retryMillis(),
-                settings.maxSendAttempts());
-        if (removal.isPresent()) {
-            announce(List.of(removal.get()));
+        QueueSettings current = settings;
+        announce(book.failed(assignment.owner(), now, current.retryMillis(), current.maxSendAttempts(),
+                current.onePerPlayer()));
+        if (positionIn(assignment.owner(), assignment.target()).isEmpty()) {
             return;
         }
         if (away) {
@@ -614,9 +670,21 @@ public final class QueueManager implements QueueService {
         }
     }
 
+    private void rescue(Player player, String server, ConnectionRequestBuilder.Result result, Throwable error) {
+        LobbyRescue current = rescue;
+        if (current == null) {
+            return;
+        }
+        try {
+            current.after(player, server, result, error);
+        } catch (RuntimeException e) {
+            logger.warn("Could not bring {} back to a lobby", player.getUsername(), e);
+        }
+    }
+
     private void settle(QueueBook.Flight flight) {
         QueueBook.Assignment assignment = new QueueBook.Assignment(flight.target(), flight.owner(),
-                flight.players().subList(1, flight.players().size()), flight.server(), 0, flight.since());
+                flight.players().subList(1, flight.players().size()), flight.server(), 0, flight.since(), false);
         boolean there = proxy.getPlayer(flight.owner()).map(this::current)
                 .filter(server -> server.equalsIgnoreCase(flight.server())).isPresent();
         if (there) {
@@ -828,13 +896,14 @@ public final class QueueManager implements QueueService {
             default -> null;
         };
         TagResolver target = Placeholder.component("target", targetName(removal.target()));
-        TagResolver player = Placeholder.unparsed("player", nameOf(removal.player()));
         if (own != null) {
-            proxy.getPlayer(removal.player()).ifPresent(online -> messages.send(online, own, target, player));
+            proxy.getPlayer(removal.player()).ifPresent(online -> messages.send(online, own, target,
+                    Placeholder.unparsed("player", nameOf(removal.player()))));
         }
         if (others != null) {
             for (UUID member : removal.party()) {
-                proxy.getPlayer(member).ifPresent(online -> messages.send(online, others, target, player));
+                proxy.getPlayer(member).ifPresent(online -> messages.send(online, others, target,
+                        Placeholder.unparsed("player", shownTo(member, removal.player()))));
             }
         }
     }
@@ -845,12 +914,12 @@ public final class QueueManager implements QueueService {
         if (position.paused()) {
             messages.send(player, "queue.joined-paused", resolvers);
         }
-        TagResolver leader = Placeholder.unparsed("player", player.getUsername());
         for (UUID member : position.party()) {
             proxy.getPlayer(member).ifPresent(online -> {
                 TagResolver[] memberResolvers = new TagResolver[resolvers.length + 1];
                 System.arraycopy(resolvers, 0, memberResolvers, 0, resolvers.length);
-                memberResolvers[resolvers.length] = leader;
+                memberResolvers[resolvers.length] = Placeholder.unparsed("player",
+                        shownTo(member, player.getUniqueId()));
                 messages.send(online, "queue.party-queued", memberResolvers);
             });
         }

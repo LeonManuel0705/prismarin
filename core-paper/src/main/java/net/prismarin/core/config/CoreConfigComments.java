@@ -16,7 +16,7 @@ public final class CoreConfigComments {
             Map.entry("game-state.write-motd", List.of("Puts the state into the server list MOTD so lobbies see it",
                     "without Redis.")),
             Map.entry("game-state.mapping", List.of("Words in the placeholder text that mean each state, compared",
-                    "without case.")),
+                    "without case and only as whole words, so \"wait\" does not match \"waiting\".")),
             Map.entry("rank-display", List.of(
                     "How the rank appears. %prefix% is the prefix as LuckPerms or a rank plugin sets it,",
                     "%rank% the rank on its own: the LuckPerms meta below, else the prefix without its separator.",

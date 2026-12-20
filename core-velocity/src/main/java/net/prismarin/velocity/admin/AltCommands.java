@@ -60,7 +60,7 @@ public final class AltCommands {
 
             @Override
             public List<String> suggest(Invocation invocation) {
-                return invocation.arguments().length <= 1
+                return invocation.arguments().length <= 1 && invocation.source().hasPermission(AltTracker.STAFF)
                         ? StaffCommands.playerNames(context, invocation.source(), invocation.arguments())
                         : List.of();
             }

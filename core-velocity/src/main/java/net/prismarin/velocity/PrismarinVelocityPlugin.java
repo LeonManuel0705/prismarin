@@ -93,8 +93,10 @@ import net.prismarin.velocity.player.ProxyPlayers;
 import net.prismarin.velocity.queue.QueueManager;
 import net.prismarin.velocity.queue.QueueModule;
 import net.prismarin.velocity.server.LobbyBalancer;
+import net.prismarin.velocity.server.LobbyRescue;
 import net.prismarin.velocity.server.ProxyConnectorTransport;
 import net.prismarin.velocity.server.ProxyServerDirectory;
+import net.prismarin.velocity.server.ServerVisits;
 import net.prismarin.velocity.social.SocialModule;
 import net.prismarin.velocity.vote.VoteModule;
 import net.prismarin.velocity.social.SocialSettings;
@@ -144,26 +146,29 @@ public final class PrismarinVelocityPlugin {
         platform.start(BuildConstants.VERSION);
         ProxyConfigStore configStore = new ProxyConfigStore(dataDirectory.resolve("proxy.yml"), executor, logger);
         VanishRegistry vanish = new VanishRegistry();
-        ModerationChannel moderationChannel = new ModerationChannel(vanish, playerLocales);
+        ServerVisits visits = new ServerVisits(proxy::getPlayer);
+        ModerationChannel moderationChannel = new ModerationChannel(vanish, playerLocales, visits);
         proxy.getChannelRegistrar().register(ModerationChannel.ID);
+        proxy.getEventManager().register(this, visits);
         proxy.getEventManager().register(this, vanish);
         proxy.getEventManager().register(this, moderationChannel);
         ServerDirectory directory = new ProxyServerDirectory(proxy,
                 new YamlServerDirectory(dataDirectory.resolve("servers.yml")), configStore.config().lobbyServer());
         LobbyBalancer lobbies = new LobbyBalancer(proxy, directory, configStore,
                 coreConfig.moduleEnabled(ProxyModules.LOBBY_BALANCING));
+        LobbyRescue rescue = new LobbyRescue(lobbies::pick, messages);
 
         if (coreConfig.moduleEnabled(ProxyModules.MOTD)) {
             proxy.getEventManager().register(this, new PingListener(configStore, new MotdBuilder(services.formatter())));
         }
         if (coreConfig.moduleEnabled(ProxyModules.LOBBY_FALLBACK)) {
-            proxy.getEventManager().register(this, new LobbyRedirectListener(lobbies, messages));
+            proxy.getEventManager().register(this, new LobbyRedirectListener(lobbies::pick, messages));
         }
 
         CommandManager commands = proxy.getCommandManager();
         if (coreConfig.moduleEnabled(ProxyModules.HUB_COMMAND)) {
             commands.register(commands.metaBuilder("hub").aliases("lobby").plugin(this).build(),
-                    new HubCommand(lobbies, messages));
+                    new HubCommand(lobbies, messages, rescue, logger));
         }
         if (coreConfig.moduleEnabled(ProxyModules.SENDALL_COMMAND)) {
             commands.register(commands.metaBuilder("sendall").plugin(this).build(),
@@ -187,7 +192,7 @@ public final class PrismarinVelocityPlugin {
         QueueManager queue = QueueModule.create(this, proxy, logger, coreConfig, directory, networkStatus, messages,
                 services.events(), dataDirectory);
         NetworkConnector connector = new QueueingConnector(new SelectingConnector(directory, networkStatus,
-                new ProxyConnectorTransport(proxy)), directory, QueueApi::service);
+                new ProxyConnectorTransport(proxy, rescue, logger)), directory, QueueApi::service);
         PrismarinProvider.register(services.prismarin(directory, networkStatus, new SimpleGameStateService(),
                 connector));
         if (coreConfig.systemEnabled(PrismarinSystems.LEVELS)) {
@@ -198,11 +203,13 @@ public final class PrismarinVelocityPlugin {
         registerAdmin(coreConfig, admin);
         ProxyRemote.register(admin, maintenance, logger);
         PlayerService players = ProxyPlayers.register(this, admin, executor);
-        SocialSettings social = SocialModule.register(this, logger, coreConfig, admin, executor, dataDirectory);
+        SocialSettings social = SocialModule.register(this, logger, coreConfig, admin, executor, dataDirectory,
+                rescue);
         if (coreConfig.moduleEnabled(ProxyModules.VOTES)) {
             VoteModule.register(this, logger, admin, executor, dataDirectory);
         }
         if (queue != null) {
+            queue.rescueWith(rescue);
             QueueModule.start(queue, this, proxy, logger, messages,
                     serverMaintenance == null ? null : serverMaintenance::blocked, social, platform.reloads());
         }

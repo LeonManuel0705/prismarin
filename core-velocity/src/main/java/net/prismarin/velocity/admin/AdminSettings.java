@@ -97,7 +97,7 @@ public record AdminSettings(String discordWebhook, int reportCooldownSeconds, in
             Map.entry("reports.cooldown-seconds", List.of("How long a player has to wait between two reports. Staff skip it.")),
             Map.entry("reports.allow-custom-reason", List.of("Allows /report <player> <any text> besides the listed reasons.")),
             Map.entry("reports.reasons", List.of("Reason id, item icon, colour and one name per language tag. Add a line like",
-                    "fr: \"Triche\" to support another language. The first name is used when a language is missing.",
+                    "fr: \"Triche\" to support another language. A missing language uses en, otherwise the first name.",
                     "Names accept MiniMessage tags such as <bold> and classic codes such as &l or &c.",
                     "color: a colour name such as red, gold, aqua, light_purple or orange, a hex value such as",
                     "#FF8C00 or a code such as &c. It colours the reason in the report menu, the chat and /reports.")),

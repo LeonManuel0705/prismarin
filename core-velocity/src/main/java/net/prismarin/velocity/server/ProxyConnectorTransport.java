@@ -7,13 +7,18 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import net.prismarin.shared.status.SelectingConnector;
+import org.slf4j.Logger;
 
 public final class ProxyConnectorTransport implements SelectingConnector.Transport {
 
     private final ProxyServer proxy;
+    private final LobbyRescue rescue;
+    private final Logger logger;
 
-    public ProxyConnectorTransport(ProxyServer proxy) {
+    public ProxyConnectorTransport(ProxyServer proxy, LobbyRescue rescue, Logger logger) {
         this.proxy = proxy;
+        this.rescue = rescue;
+        this.logger = logger;
     }
 
     @Override
@@ -23,8 +28,18 @@ public final class ProxyConnectorTransport implements SelectingConnector.Transpo
         if (player.isEmpty() || target.isEmpty()) {
             return CompletableFuture.completedFuture(false);
         }
-        return player.get().createConnectionRequest(target.get()).connect()
-                .thenApply(result -> result.isSuccessful())
-                .exceptionally(error -> false);
+        return player.get().createConnectionRequest(target.get()).connect().handle((result, error) -> {
+            if (error == null && result.isSuccessful()) {
+                return true;
+            }
+            if (rescue != null) {
+                try {
+                    rescue.after(player.get(), target.get().getServerInfo().getName(), result, error);
+                } catch (RuntimeException e) {
+                    logger.warn("Could not bring {} back to a lobby", player.get().getUsername(), e);
+                }
+            }
+            return false;
+        });
     }
 }

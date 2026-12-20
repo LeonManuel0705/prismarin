@@ -26,6 +26,7 @@ maintenance:
 kick:
   redirected: "%brand_prefix%Deine Verbindung wurde getrennt. Du bist jetzt in der Lobby.</gray>"
   redirected-reason: "%brand_prefix%Deine Verbindung wurde getrennt. Du bist jetzt in der Lobby.</gray><newline><dark_gray>Grund:</dark_gray> <gray>%reason%</gray>"
+  no-lobby: "%brand%<newline><newline><color:#FBBF24><b>Gerade kann dich keine Lobby aufnehmen</b></color><newline><newline><gray>Der Server, auf den du wolltest, hat dich abgewiesen.</gray><newline><gray>Komm gleich noch einmal rein.</gray>"
 staff:
   chat-usage: "%brand_prefix%Verwendung: <color:#22D3EE>/sc \\<Nachricht></color></gray>"
   chat: "<dark_gray>[</dark_gray><color:#FBBF24>Team</color><dark_gray>]</dark_gray> <gray>%server%</gray> <white>%player%</white><dark_gray>:</dark_gray> <gray>%message%</gray>"
@@ -194,6 +195,8 @@ info:
   profile: " <gray>Erster Join</gray> <white>%first%</white> <dark_gray>·</dark_gray> <gray>Level</gray> <white>%level%</white> <dark_gray>·</dark_gray> <gray>Sprache</gray> <white>%locale%</white>"
   balances: " <gray>Konten:</gray> <white>%balances%</white>"
   punishments: " <gray>Strafen:</gray> <white>%count%</white> <dark_gray>·</dark_gray> <gray>gesperrt</gray> <white>%banned%</white> <dark_gray>·</dark_gray> <gray>stumm</gray> <white>%muted%</white>"
+  "yes": "ja"
+  "no": "nein"
   alts: " <gray>Zweitkonten:</gray> %alts%"
 audit:
   header: "%brand_prefix%Letzte Aktionen: <white>%count%</white></gray>"

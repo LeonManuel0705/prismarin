@@ -21,7 +21,7 @@ The notes of every version are on the [releases page](https://github.com/LeonMan
 | 0.3.0 | Game states and the connector with `/play`, MySQL, MariaDB and SQLite, the staff tools on the proxy (bans, mutes, kicks, warnings, reports, alerts, maintenance, audit log) and vanish |
 | 0.4.0 | `/prismarin migrate` between storage backends, silent containers in vanish, operators of a backend trusted on the proxy |
 | 1.0 | Friends, parties and `/msg`, nicks with skins, reports with evidence, punishment templates that escalate, essentials, several lobbies, an API for every system and the example plugin; 1.0.1 to 1.0.4 added the rank display, coloured feedback and much smaller jars |
-| 1.1.0 | Clans, the chat filter, alt accounts, `/prismarin reload`, an update check, stats with leaderboards, daily and vote rewards, the server queue, JoinMe and 81 cosmetics; 1.1.1 lets NPC plugins such as SimpleCloud place their NPCs in a protected lobby |
+| 1.1.0 | Clans, the chat filter, alt accounts, `/prismarin reload`, an update check, stats with leaderboards, daily and vote rewards, the server queue, JoinMe and 81 cosmetics; 1.1.1 lets NPC plugins such as SimpleCloud place their NPCs in a protected lobby; 1.1.2 brings players back to a lobby when a full server turns them away, keeps `/play` working while other players switch servers and fixes vanish, nick and operator leaks on the proxy |
 
 ## Next: 1.2.0
 

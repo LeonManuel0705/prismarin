@@ -193,7 +193,7 @@ public final class ProxyPlayerService implements PlayerService, ModerationChanne
     @Subscribe
     public void onServerConnected(ServerPostConnectEvent event) {
         Player player = event.getPlayer();
-        String previous = event.getPreviousServer() == null ? "" : event.getPreviousServer().getServerInfo().getName();
+        String previous = channel.visits().from(event);
         String current = player.getCurrentServer().map(connection -> connection.getServerInfo().getName()).orElse("");
         services.events().publish(new ServerChangedEvent(player.getUniqueId(), previous, current));
         refreshLevel(player.getUniqueId());

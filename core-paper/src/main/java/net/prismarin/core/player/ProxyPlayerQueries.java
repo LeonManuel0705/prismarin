@@ -3,9 +3,10 @@ package net.prismarin.core.player;
 import com.google.gson.JsonObject;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
-import java.util.Iterator;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -14,6 +15,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.prismarin.core.PrismarinCorePlugin;
 import net.prismarin.core.moderation.ModerationChannel;
+import net.prismarin.core.remote.PaperProxyLink;
 import net.prismarin.shared.player.PlayerWire;
 import org.bukkit.entity.Player;
 
@@ -53,12 +55,12 @@ public final class ProxyPlayerQueries {
         });
         JsonObject message = new PlayerWire.Query(id, players, names).toJson();
         Runnable send = () -> {
-            Iterator<? extends Player> online = plugin.getServer().getOnlinePlayers().iterator();
-            if (!online.hasNext()) {
-                future.completeExceptionally(new IllegalStateException("no player online to carry the query"));
+            Optional<Player> found = carrier(plugin.getServer().getOnlinePlayers());
+            if (found.isEmpty()) {
+                future.completeExceptionally(new IllegalStateException("no player online can carry the query"));
                 return;
             }
-            Player carrier = online.next();
+            Player carrier = found.get();
             if (future.isDone()) {
                 return;
             }
@@ -75,6 +77,11 @@ public final class ProxyPlayerQueries {
             plugin.getServer().getScheduler().runTask(plugin, send);
         }
         return future;
+    }
+
+    static Optional<Player> carrier(Collection<? extends Player> online) {
+        List<Player> players = List.copyOf(online);
+        return players.stream().filter(PaperProxyLink::canCarry).findFirst();
     }
 
     public void answer(Player carrier, JsonObject message) {

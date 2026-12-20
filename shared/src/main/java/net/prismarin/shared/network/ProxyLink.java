@@ -16,7 +16,12 @@ public interface ProxyLink {
     }
 
     default CompletableFuture<JsonObject> callAs(UUID carrier, NetworkCalls.Action action, JsonObject body) {
-        return call(action, body, null);
+        return callAs(carrier, action, body, null);
+    }
+
+    default CompletableFuture<JsonObject> callAs(UUID carrier, NetworkCalls.Action action, JsonObject body,
+                                                 UUID avoid) {
+        return call(action, body, avoid);
     }
 
     static <T> CompletableFuture<T> orNoRoute(CompletableFuture<T> remote, Supplier<CompletableFuture<T>> fallback) {
@@ -25,10 +30,18 @@ public interface ProxyLink {
     }
 
     static boolean noRoute(Throwable error) {
+        return cause(error) instanceof NoRouteException;
+    }
+
+    static boolean carrierLeft(Throwable error) {
+        return cause(error) instanceof CarrierLeftException;
+    }
+
+    private static Throwable cause(Throwable error) {
         Throwable cause = error;
         while (cause instanceof CompletionException && cause.getCause() != null) {
             cause = cause.getCause();
         }
-        return cause instanceof NoRouteException;
+        return cause;
     }
 }

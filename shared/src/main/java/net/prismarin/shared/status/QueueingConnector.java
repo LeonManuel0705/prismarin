@@ -11,6 +11,8 @@ import net.prismarin.api.queue.QueueTarget;
 import net.prismarin.api.server.NetworkConnector;
 import net.prismarin.api.server.NetworkServer;
 import net.prismarin.api.server.ServerDirectory;
+import net.prismarin.shared.network.ProxyLink;
+import net.prismarin.shared.network.QueueCalls;
 
 public final class QueueingConnector implements NetworkConnector {
 
@@ -38,8 +40,11 @@ public final class QueueingConnector implements NetworkConnector {
     @Override
     public CompletableFuture<Optional<NetworkServer>> connectToGroup(UUID player, String group) {
         return travel(player, QueueTarget.group(group)).thenApply(result -> result.sent()
-                ? result.server().flatMap(directory::byName)
-                : Optional.<NetworkServer>empty());
+                        ? result.server().flatMap(directory::byName)
+                        : Optional.<NetworkServer>empty())
+                .exceptionallyCompose(error -> ProxyLink.carrierLeft(error)
+                        ? CompletableFuture.completedFuture(Optional.<NetworkServer>empty())
+                        : CompletableFuture.failedFuture(error));
     }
 
     public CompletableFuture<QueueResult> travel(UUID player, QueueTarget target) {
@@ -47,8 +52,12 @@ public final class QueueingConnector implements NetworkConnector {
         if (service.isEmpty()) {
             return fallback(player, target);
         }
-        return service.get().join(player, target)
-                .exceptionally(error -> QueueResult.of(QueueStatus.DISABLED))
+        CompletableFuture<QueueResult> joined = service.get() instanceof QueueCalls calls
+                ? calls.travel(player, target)
+                : service.get().join(player, target);
+        return joined
+                .exceptionallyCompose(error -> ProxyLink.carrierLeft(error) ? CompletableFuture.failedFuture(error)
+                        : CompletableFuture.completedFuture(QueueResult.of(QueueStatus.DISABLED)))
                 .thenCompose(result -> result.status() == QueueStatus.DISABLED
                         ? fallback(player, target)
                         : CompletableFuture.completedFuture(result));

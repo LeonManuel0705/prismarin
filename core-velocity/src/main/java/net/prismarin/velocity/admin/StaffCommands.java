@@ -84,6 +84,9 @@ public final class StaffCommands {
 
             @Override
             public List<String> suggest(Invocation invocation) {
+                if (!invocation.source().hasPermission("prismarin.staff.find")) {
+                    return List.of();
+                }
                 return playerNames(context, invocation.source(), invocation.arguments());
             }
         };
@@ -121,6 +124,9 @@ public final class StaffCommands {
 
             @Override
             public List<String> suggest(Invocation invocation) {
+                if (!invocation.source().hasPermission("prismarin.staff.goto")) {
+                    return List.of();
+                }
                 return playerNames(context, invocation.source(), invocation.arguments());
             }
         };
@@ -139,7 +145,7 @@ public final class StaffCommands {
                     context.send(source, "staff.send-usage");
                     return;
                 }
-                Collection<Player> players = selectPlayers(context, args[0]);
+                Collection<Player> players = selectPlayers(context, source, args[0]);
                 if (players.isEmpty()) {
                     context.send(source, "staff.not-online", Placeholder.unparsed("player", args[0]));
                     return;
@@ -165,6 +171,9 @@ public final class StaffCommands {
 
             @Override
             public List<String> suggest(Invocation invocation) {
+                if (!invocation.source().hasPermission("prismarin.staff.send")) {
+                    return List.of();
+                }
                 String[] args = invocation.arguments();
                 if (args.length <= 1) {
                     List<String> options = new ArrayList<>(List.of("all"));
@@ -181,7 +190,7 @@ public final class StaffCommands {
         };
     }
 
-    static Collection<Player> selectPlayers(AdminContext context, String selector) {
+    static Collection<Player> selectPlayers(AdminContext context, CommandSource source, String selector) {
         if (selector.equalsIgnoreCase("all")) {
             return context.proxy().getAllPlayers();
         }
@@ -190,7 +199,8 @@ public final class StaffCommands {
                     .map(RegisteredServer::getPlayersConnected)
                     .orElse(List.of());
         }
-        return context.proxy().getPlayer(selector).map(List::of).orElse(List.of());
+        return context.proxy().getPlayer(selector).filter(player -> context.vanish().canSee(source, player))
+                .map(List::of).orElse(List.of());
     }
 
     static String serverOf(Player player) {

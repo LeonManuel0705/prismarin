@@ -1,6 +1,8 @@
 package net.prismarin.shared.status;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -13,6 +15,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import net.prismarin.api.queue.QueuePosition;
 import net.prismarin.api.queue.QueueResult;
 import net.prismarin.api.queue.QueueService;
@@ -21,6 +24,9 @@ import net.prismarin.api.queue.QueueTarget;
 import net.prismarin.api.server.NetworkConnector;
 import net.prismarin.api.server.NetworkServer;
 import net.prismarin.api.server.ServerDirectory;
+import net.prismarin.shared.network.CarrierLeftException;
+import net.prismarin.shared.network.ProxyLink;
+import net.prismarin.shared.network.QueueCalls;
 import org.junit.jupiter.api.Test;
 
 class QueueingConnectorTest {
@@ -91,5 +97,18 @@ class QueueingConnectorTest {
         assertEquals(QueueResult.sent("bw-1"), connector.travel(player, QueueTarget.server("bw-1")).join());
         when(direct.connect(player, "bw-1")).thenReturn(CompletableFuture.completedFuture(true));
         assertEquals(true, connector.connect(player, "bw-1").join());
+    }
+
+    @Test
+    void aPlayerWhoLeftWhileJoiningIsNotSentAgainDirectly() {
+        QueueCalls gone = new QueueCalls((action, body, avoid) ->
+                CompletableFuture.failedFuture(new CarrierLeftException()));
+        QueueingConnector connector = new QueueingConnector(direct, directory, () -> Optional.of(gone));
+        CompletionException left = assertThrows(CompletionException.class,
+                connector.travel(player, QueueTarget.server("bw-1"))::join);
+        assertTrue(ProxyLink.carrierLeft(left));
+        assertEquals(Optional.empty(), connector.connectToGroup(player, "bedwars").join());
+        verify(direct, never()).connect(any(), anyString());
+        verify(direct, never()).connectToGroup(any(), anyString());
     }
 }

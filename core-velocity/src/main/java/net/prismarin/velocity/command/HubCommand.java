@@ -1,20 +1,27 @@
 package net.prismarin.velocity.command;
 
 import com.velocitypowered.api.command.SimpleCommand;
+import com.velocitypowered.api.proxy.ConnectionRequestBuilder;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
 import java.util.Optional;
 import net.prismarin.velocity.locale.ProxyMessages;
 import net.prismarin.velocity.server.LobbyBalancer;
+import net.prismarin.velocity.server.LobbyRescue;
+import org.slf4j.Logger;
 
 public final class HubCommand implements SimpleCommand {
 
     private final LobbyBalancer lobbies;
     private final ProxyMessages messages;
+    private final LobbyRescue rescue;
+    private final Logger logger;
 
-    public HubCommand(LobbyBalancer lobbies, ProxyMessages messages) {
+    public HubCommand(LobbyBalancer lobbies, ProxyMessages messages, LobbyRescue rescue, Logger logger) {
         this.lobbies = lobbies;
         this.messages = messages;
+        this.rescue = rescue;
+        this.logger = logger;
     }
 
     @Override
@@ -36,15 +43,32 @@ public final class HubCommand implements SimpleCommand {
             return;
         }
         player.createConnectionRequest(lobby.get()).connect().whenComplete((result, throwable) -> {
-            if (throwable != null || result == null) {
-                messages.send(player, "hub.unreachable");
-                return;
+            if (throwable == null && result != null) {
+                switch (result.getStatus()) {
+                    case SUCCESS -> {
+                        messages.send(player, "hub.connected");
+                        return;
+                    }
+                    case ALREADY_CONNECTED -> {
+                        messages.send(player, "hub.already-there");
+                        return;
+                    }
+                    default -> {
+                    }
+                }
             }
-            switch (result.getStatus()) {
-                case SUCCESS -> messages.send(player, "hub.connected");
-                case ALREADY_CONNECTED -> messages.send(player, "hub.already-there");
-                default -> messages.send(player, "hub.unreachable");
+            if (!rescued(player, lobby.get().getServerInfo().getName(), result, throwable)) {
+                messages.send(player, "hub.unreachable");
             }
         });
+    }
+
+    private boolean rescued(Player player, String server, ConnectionRequestBuilder.Result result, Throwable error) {
+        try {
+            return rescue.after(player, server, result, error);
+        } catch (RuntimeException e) {
+            logger.warn("Could not bring {} back to a lobby", player.getUsername(), e);
+            return false;
+        }
     }
 }

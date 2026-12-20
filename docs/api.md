@@ -16,7 +16,7 @@ repositories {
 }
 
 dependencies {
-    compileOnly("com.github.LeonManuel0705:prismarin:v1.1.1")
+    compileOnly("com.github.LeonManuel0705:prismarin:v1.1.2")
 }
 ```
 
@@ -33,7 +33,7 @@ With Maven:
 <dependency>
     <groupId>com.github.LeonManuel0705</groupId>
     <artifactId>prismarin</artifactId>
-    <version>v1.1.1</version>
+    <version>v1.1.2</version>
     <scope>provided</scope>
 </dependency>
 ```
@@ -44,7 +44,7 @@ With Maven:
 ./gradlew :api:publishToMavenLocal
 ```
 
-Then use `mavenLocal()` and `net.prismarin:prismarin-api:1.1.1`. The publication contains the jar, a sources jar and a POM with the MIT license.
+Then use `mavenLocal()` and `net.prismarin:prismarin-api:1.1.2`. The publication contains the jar, a sources jar and a POM with the MIT license.
 
 ## Getting the API
 
@@ -782,9 +782,9 @@ The queue runs on the proxy, one per server and one per server group of `servers
 
 | Call | What it does |
 |:---|:---|
-| `join(player, target)` | gets the player onto a server or group: `SENT` (with `server`) when there is room, `QUEUED` or `ALREADY_QUEUED` (with `position`) when he waits. `ALREADY_THERE`, `NOT_LEADER` (a party member while `members-queue-alone` is false), `UNKNOWN_TARGET`, `NO_SERVER` (nothing online), `OFFLINE`, `CANCELLED` (a plugin cancelled `QueueJoinEvent`), `DISABLED`, `FAILED`. The proxy tells the player about waiting, the caller about everything else. Bypass and switched off targets connect directly |
-| `leave(player)`, `leave(player, target)` | leaves every queue or one, `true` when the player was in it |
-| `positions(player)`, `position(player)` | `QueuePosition`: target, owner of the unit, party, place, size, players, weight, paused, joined, online |
+| `join(player, target)` | gets the player onto a server or group: `SENT` (with `server`) when there is room, `QUEUED` or `ALREADY_QUEUED` (with `position`) when he waits; `ALREADY_QUEUED` with place 1 also while the queue is sending him to that target, so a second click adds no second place. `ALREADY_THERE`, `NOT_LEADER` (a party member while `members-queue-alone` is false, unless he already waits in that queue), `UNKNOWN_TARGET`, `NO_SERVER` (nothing online), `OFFLINE`, `CANCELLED` (a plugin cancelled `QueueJoinEvent`), `DISABLED`, `FAILED`. The proxy tells the player about waiting, the caller about everything else. Bypass and switched off targets connect directly |
+| `leave(player)`, `leave(player, target)` | leaves every queue or one, `true` when the player was in it; a unit the queue is already sending cannot be left (see `positions`) |
+| `positions(player)`, `position(player)` | `QueuePosition`: target, owner of the unit, party, place, size, players, weight, paused, joined, online. A unit the queue is already sending is not listed and cannot be left; a second `join` for that target answers `ALREADY_QUEUED` meanwhile, and the send then lands, or the unit comes back to the queue or leaves it with a `QueueLeftEvent` |
 | `size(target)`, `queues()`, `queue(target)` | `QueueInfo` with display name, units, players, paused and, for one queue, its `QueueEntry`s (on Paper cut to the message size) |
 | `pause(target, actor)`, `resume(target, actor)` | holds a queue, players keep their places; works on empty queues too |
 | `clear(target)` | removes everyone, returns how many units |
@@ -813,6 +813,7 @@ Forwarded services (reports, templates, maintenance, notifications, the audit lo
 - Every body is validated on the proxy (names, lengths, permissions, scopes); a refused call answers with a readable error that ends up as the future's exception.
 - Messages stay below 30 000 bytes. Long lists (`open()`, `latest`) are cut and carry `truncated: true`.
 - Calls time out after five seconds. Punishing a player prefers another player as carrier, because a ban disconnects the target.
+- A call about one player (joining or leaving a queue, his vote stats, pending votes and votes cast for him, clan lookups and actions, his JoinMes) travels through that player himself, and filing a report travels through the reporter, so another player who switches servers cannot take it with him. When that player leaves the server before the answer arrives, the call fails with a `CarrierLeftException`; `QueueService.join` answers `FAILED` then. A player who just joined (before the proxy registered `prismarin:moderation` for him) or who is quitting cannot carry anything, so his calls go through another player or the bus then, also from `PlayerJoinEvent` and `PlayerQuitEvent` handlers, and fail with `NoRouteException` when there is neither. `VoteService.claim` avoids the claimer and goes through another player or the bus, because the proxy marks the votes claimed before it answers and a claimer who switches servers or quits meanwhile would lose them; he carries it himself only when nobody else is online and Redis is off. A call that goes over the bus reaches every proxy; one that needs its player on the proxy (queue joins, leaves and positions, `VoteService.claim`, clan actions, JoinMe checks, creations, previews and joins) is answered only by the proxy that player is connected to (a queue leave or positions call also by a proxy he disconnected from that still keeps his place for `reconnect-grace-seconds`, so `QueueService.leave` from `PlayerQuitEvent` reaches such a place when it goes over the bus, while through another player on another proxy the place stays until `reconnect-grace-seconds` ends; when he reconnected through another proxy meanwhile, either proxy can answer such a call; without such a place, for example with `reconnect-grace-seconds: 0`, the call can run into the time limit) and runs into the time limit when he is on none, so the votes of a claim stay in the ledger then.
 - A backend without players and without Redis cannot reach the proxy: notifications return `NO_ROUTE`, audit entries stay local, the other calls fail with `NoRouteException`.
 
 ## Events

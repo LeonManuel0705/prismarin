@@ -11,10 +11,12 @@ import com.velocitypowered.api.proxy.ServerConnection;
 import com.velocitypowered.api.proxy.messages.MinecraftChannelIdentifier;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import net.prismarin.shared.network.NetworkCalls;
 import net.prismarin.shared.player.PlayerWire;
 import net.prismarin.velocity.locale.PlayerLocaleRegistry;
+import net.prismarin.velocity.server.ServerVisits;
 
 public final class ModerationChannel {
 
@@ -65,6 +67,7 @@ public final class ModerationChannel {
 
     private final VanishRegistry vanish;
     private final PlayerLocaleRegistry locales;
+    private final ServerVisits visits;
     private volatile OperatorRegistry operators;
     private volatile ReportHandler reports;
     private volatile PunishHandler punishments;
@@ -75,8 +78,17 @@ public final class ModerationChannel {
     private volatile ViolationHandler violations;
 
     public ModerationChannel(VanishRegistry vanish, PlayerLocaleRegistry locales) {
+        this(vanish, locales, new ServerVisits(uuid -> Optional.empty()));
+    }
+
+    public ModerationChannel(VanishRegistry vanish, PlayerLocaleRegistry locales, ServerVisits visits) {
         this.vanish = vanish;
         this.locales = locales;
+        this.visits = visits;
+    }
+
+    public ServerVisits visits() {
+        return visits;
     }
 
     public void handleReports(ReportHandler reports) {
@@ -204,8 +216,7 @@ public final class ModerationChannel {
         JsonObject message = new JsonObject();
         message.addProperty("type", "arrival");
         message.addProperty("uuid", event.getPlayer().getUniqueId().toString());
-        message.addProperty("from", event.getPreviousServer() == null ? ""
-                : event.getPreviousServer().getServerInfo().getName());
+        message.addProperty("from", visits.from(event));
         send(event.getPlayer(), message);
     }
 
@@ -222,12 +233,12 @@ public final class ModerationChannel {
             JsonObject message = JsonParser.parseString(new String(event.getData(), StandardCharsets.UTF_8))
                     .getAsJsonObject();
             String type = message.get("type").getAsString();
-            OperatorRegistry registry = operators;
-            if ("operator".equals(type) && registry != null) {
-                registry.update(UUID.fromString(message.get("uuid").getAsString()), message.get("op").getAsBoolean());
-            }
             UUID subject = UUID.fromString(message.get("uuid").getAsString());
             Player carrier = connection.getPlayer();
+            OperatorRegistry registry = operators;
+            if ("operator".equals(type) && registry != null && carrier.getUniqueId().equals(subject)) {
+                registry.update(subject, message.get("op").getAsBoolean());
+            }
             if ("locale".equals(type) && carrier.getUniqueId().equals(subject)) {
                 locales.update(subject, message.get("locale").getAsString(), connection.getServerInfo().getName());
             }
@@ -268,10 +279,9 @@ public final class ModerationChannel {
                     playerHandler.query(carrier, message);
                 }
             }
-            if ("vanish".equals(type)) {
-                vanish.update(UUID.fromString(message.get("uuid").getAsString()),
-                        message.get("vanished").getAsBoolean(), message.has("level")
-                                ? message.get("level").getAsInt() : 1);
+            if ("vanish".equals(type) && carrier.getUniqueId().equals(subject)) {
+                vanish.update(subject, message.get("vanished").getAsBoolean(), message.has("level")
+                        ? message.get("level").getAsInt() : 1);
             }
         } catch (RuntimeException ignored) {
             return;

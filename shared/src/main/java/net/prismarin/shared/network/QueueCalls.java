@@ -31,28 +31,35 @@ public final class QueueCalls implements QueueService {
 
     @Override
     public CompletableFuture<QueueResult> join(UUID player, QueueTarget target) {
+        return travel(player, target).exceptionally(error -> QueueResult.of(QueueStatus.FAILED));
+    }
+
+    public CompletableFuture<QueueResult> travel(UUID player, QueueTarget target) {
         JsonObject body = player(player);
         body.addProperty("target", target.id());
-        return link.call(NetworkCalls.Action.QUEUE_JOIN, body)
+        return link.callAs(player, NetworkCalls.Action.QUEUE_JOIN, body)
                 .thenApply(QueueCodec::result)
-                .exceptionally(error -> QueueResult.of(refused(error) ? QueueStatus.DISABLED : QueueStatus.FAILED));
+                .exceptionallyCompose(error -> ProxyLink.carrierLeft(error) ? CompletableFuture.failedFuture(error)
+                        : CompletableFuture.completedFuture(QueueResult.of(refused(error) ? QueueStatus.DISABLED
+                                : QueueStatus.FAILED)));
     }
 
     @Override
     public CompletableFuture<Boolean> leave(UUID player) {
-        return link.call(NetworkCalls.Action.QUEUE_LEAVE, player(player)).thenApply(answer -> flag(answer, "left"));
+        return link.callAs(player, NetworkCalls.Action.QUEUE_LEAVE, player(player))
+                .thenApply(answer -> flag(answer, "left"));
     }
 
     @Override
     public CompletableFuture<Boolean> leave(UUID player, QueueTarget target) {
         JsonObject body = player(player);
         body.addProperty("target", target.id());
-        return link.call(NetworkCalls.Action.QUEUE_LEAVE, body).thenApply(answer -> flag(answer, "left"));
+        return link.callAs(player, NetworkCalls.Action.QUEUE_LEAVE, body).thenApply(answer -> flag(answer, "left"));
     }
 
     @Override
     public CompletableFuture<List<QueuePosition>> positions(UUID player) {
-        return link.call(NetworkCalls.Action.QUEUE_POSITIONS, player(player)).thenApply(answer -> {
+        return link.callAs(player, NetworkCalls.Action.QUEUE_POSITIONS, player(player)).thenApply(answer -> {
             List<QueuePosition> positions = new ArrayList<>();
             JsonElement raw = answer.get("positions");
             if (raw != null && raw.isJsonArray()) {

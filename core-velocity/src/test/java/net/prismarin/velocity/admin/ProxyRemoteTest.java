@@ -1,0 +1,176 @@
+package net.prismarin.velocity.admin;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
+import net.prismarin.api.admin.AuditService;
+import net.prismarin.api.messaging.MessageBus;
+import net.prismarin.api.messaging.NetworkMessage;
+import net.prismarin.api.queue.QueueService;
+import net.prismarin.api.reward.Vote;
+import net.prismarin.api.reward.VoteService;
+import net.prismarin.api.reward.VoteSite;
+import net.prismarin.api.reward.VoteStats;
+import net.prismarin.shared.network.NetworkCalls;
+import net.prismarin.shared.network.RemoteDispatcher;
+import org.junit.jupiter.api.Test;
+import org.slf4j.helpers.NOPLogger;
+
+class ProxyRemoteTest {
+
+    private final UUID here = UUID.randomUUID();
+    private final UUID elsewhere = UUID.randomUUID();
+    private final UUID waiting = UUID.randomUUID();
+    private final QueueService queue = mock(QueueService.class);
+    private final List<String> calls = new ArrayList<>();
+    private final List<JsonObject> answers = new ArrayList<>();
+    private final MessageBus bus = new MessageBus() {
+        @Override
+        public void publish(String channel, String payloadJson) {
+            assertEquals(NetworkCalls.BUS_ANSWERS, channel);
+            answers.add(JsonParser.parseString(payloadJson).getAsJsonObject());
+        }
+
+        @Override
+        public void subscribe(String channel, Consumer<NetworkMessage> handler) {
+        }
+
+        @Override
+        public void close() {
+        }
+
+        @Override
+        public String serverId() {
+            return "proxy-a";
+        }
+    };
+    private final RemoteDispatcher dispatcher = new RemoteDispatcher(mock(AuditService.class), Optional::empty,
+            mock(RemoteDispatcher.NoticeSink.class), Optional::empty, Optional::empty, Optional::empty,
+            Optional::empty, () -> Optional.of(new Votes()), () -> Optional.of(queue), Optional::empty);
+
+    @Test
+    void aVoteClaimOverTheBusRunsOnlyOnTheProxyThatHoldsTheClaimer() {
+        receive(claim(1, elsewhere));
+
+        assertTrue(calls.isEmpty());
+        assertTrue(answers.isEmpty());
+
+        receive(claim(2, here));
+
+        assertEquals(List.of("claim " + here), calls);
+        assertEquals(1, answers.size());
+        assertEquals(2, answers.getFirst().get("id").getAsInt());
+        assertTrue(answers.getFirst().get("ok").getAsBoolean());
+        assertEquals("lobby-1", answers.getFirst().get("to").getAsString());
+    }
+
+    @Test
+    void aCallAboutNobodyInParticularRunsOnEveryProxy() {
+        receive(NetworkCalls.request(3, NetworkCalls.Action.VOTE_SITES, new JsonObject()));
+        JsonObject stats = new JsonObject();
+        stats.addProperty("player", elsewhere.toString());
+        receive(NetworkCalls.request(4, NetworkCalls.Action.VOTE_STATS, stats));
+
+        assertEquals(List.of("sites", "stats " + elsewhere), calls);
+        assertEquals(2, answers.size());
+    }
+
+    @Test
+    void aQueueLeaveOrPositionsCallAlsoRunsOnTheProxyThatStillKeepsHisPlace() {
+        when(queue.leave(waiting)).thenReturn(CompletableFuture.completedFuture(true));
+        when(queue.positions(waiting)).thenReturn(CompletableFuture.completedFuture(List.of()));
+
+        receive(queueCall(5, NetworkCalls.Action.QUEUE_LEAVE, waiting));
+        receive(queueCall(6, NetworkCalls.Action.QUEUE_POSITIONS, waiting));
+        receive(queueCall(7, NetworkCalls.Action.QUEUE_JOIN, waiting));
+        receive(queueCall(8, NetworkCalls.Action.QUEUE_LEAVE, elsewhere));
+
+        verify(queue).leave(waiting);
+        verify(queue).positions(waiting);
+        verify(queue, never()).join(any(), any());
+        verify(queue, never()).leave(elsewhere);
+        assertEquals(List.of(5, 6), answers.stream().map(answer -> answer.get("id").getAsInt()).toList());
+        assertTrue(answers.getFirst().getAsJsonObject("body").get("left").getAsBoolean());
+    }
+
+    @Test
+    void aMalformedRequestIsIgnored() {
+        ProxyRemote.busRequest(new NetworkMessage("m", NetworkCalls.BUS_REQUESTS, "lobby-1", 0L, "[1,2"),
+                Set.of(here)::contains, Set.of(waiting)::contains, dispatcher, bus, NOPLogger.NOP_LOGGER);
+
+        assertTrue(calls.isEmpty());
+        assertTrue(answers.isEmpty());
+    }
+
+    private void receive(JsonObject request) {
+        ProxyRemote.busRequest(new NetworkMessage("m", NetworkCalls.BUS_REQUESTS, "lobby-1", 0L, request.toString()),
+                Set.of(here)::contains, Set.of(waiting)::contains, dispatcher, bus, NOPLogger.NOP_LOGGER);
+    }
+
+    private static JsonObject queueCall(int id, NetworkCalls.Action action, UUID player) {
+        JsonObject body = new JsonObject();
+        body.addProperty("player", player.toString());
+        if (action == NetworkCalls.Action.QUEUE_JOIN) {
+            body.addProperty("target", "server:arena");
+        }
+        return NetworkCalls.request(id, action, body);
+    }
+
+    private static JsonObject claim(int id, UUID player) {
+        JsonObject body = new JsonObject();
+        body.addProperty("player", player.toString());
+        body.addProperty("name", "Leon");
+        body.addProperty("limit", 10);
+        return NetworkCalls.request(id, NetworkCalls.Action.VOTE_CLAIM, body);
+    }
+
+    private final class Votes implements VoteService {
+
+        @Override
+        public CompletableFuture<List<VoteSite>> sites() {
+            calls.add("sites");
+            return CompletableFuture.completedFuture(List.of());
+        }
+
+        @Override
+        public CompletableFuture<Vote> vote(String name, String service) {
+            return CompletableFuture.failedFuture(new UnsupportedOperationException());
+        }
+
+        @Override
+        public CompletableFuture<Vote> vote(UUID player, String service) {
+            return CompletableFuture.failedFuture(new UnsupportedOperationException());
+        }
+
+        @Override
+        public CompletableFuture<VoteStats> stats(UUID player) {
+            calls.add("stats " + player);
+            return CompletableFuture.failedFuture(new IllegalStateException("no stats here"));
+        }
+
+        @Override
+        public CompletableFuture<List<Vote>> pending(UUID player) {
+            return CompletableFuture.completedFuture(List.of());
+        }
+
+        @Override
+        public CompletableFuture<List<Vote>> claim(UUID player, String name, int limit) {
+            calls.add("claim " + player);
+            return CompletableFuture.completedFuture(List.of());
+        }
+    }
+}

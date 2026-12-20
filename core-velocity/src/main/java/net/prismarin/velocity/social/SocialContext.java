@@ -1,6 +1,7 @@
 package net.prismarin.velocity.social;
 
 import com.velocitypowered.api.command.CommandSource;
+import com.velocitypowered.api.proxy.ConnectionRequestBuilder;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
 import java.util.ArrayList;
@@ -30,6 +31,7 @@ import net.prismarin.velocity.admin.ModerationChannel;
 import net.prismarin.velocity.admin.NickDirectory;
 import net.prismarin.velocity.admin.VanishRegistry;
 import net.prismarin.velocity.locale.ProxyMessages;
+import net.prismarin.velocity.server.LobbyRescue;
 import org.slf4j.Logger;
 
 public final class SocialContext {
@@ -57,6 +59,7 @@ public final class SocialContext {
     private final Set<UUID> announced = ConcurrentHashMap.newKeySet();
     private final Set<UUID> spies = ConcurrentHashMap.newKeySet();
     private volatile Function<UUID, Optional<Clan>> clanLookup = uuid -> Optional.empty();
+    private volatile LobbyRescue rescue;
 
     public SocialContext(Object plugin, ProxyServer proxy, Logger logger, CoreServices services,
                          ProxyMessages messages, SocialSettings settings, SocialStore store, VanishRegistry vanish,
@@ -369,6 +372,22 @@ public final class SocialContext {
 
     public void clanLookup(Function<UUID, Optional<Clan>> lookup) {
         this.clanLookup = lookup == null ? uuid -> Optional.empty() : lookup;
+    }
+
+    public void rescueWith(LobbyRescue lobbyRescue) {
+        this.rescue = lobbyRescue;
+    }
+
+    public void moved(Player player, String server, ConnectionRequestBuilder.Result result, Throwable error) {
+        LobbyRescue current = rescue;
+        if (current == null) {
+            return;
+        }
+        try {
+            current.after(player, server, result, error);
+        } catch (RuntimeException e) {
+            logger.warn("Could not bring {} back to a lobby", player.getUsername(), e);
+        }
     }
 
     public Optional<Clan> clanOf(UUID player) {

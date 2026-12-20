@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -60,8 +61,9 @@ public final class PaperProxyLink implements ProxyLink, Listener {
     }
 
     @Override
-    public CompletableFuture<JsonObject> callAs(UUID carrier, NetworkCalls.Action action, JsonObject body) {
-        return send(action, body, carrier, null);
+    public CompletableFuture<JsonObject> callAs(UUID carrier, NetworkCalls.Action action, JsonObject body,
+                                                UUID avoid) {
+        return send(action, body, carrier, avoid);
     }
 
     private CompletableFuture<JsonObject> send(NetworkCalls.Action action, JsonObject body, UUID preferred,
@@ -94,8 +96,7 @@ public final class PaperProxyLink implements ProxyLink, Listener {
 
     private CompletableFuture<JsonObject> route(NetworkCalls.Action action, JsonObject body, UUID preferred,
                                                 UUID avoid) {
-        List<UUID> online = plugin.getServer().getOnlinePlayers().stream().map(Player::getUniqueId).toList();
-        Route route = Route.prefer(online, preferred, avoid, config.redisEnabled());
+        Route route = pick(plugin.getServer().getOnlinePlayers(), preferred, avoid, config.redisEnabled());
         if (!route.reachable()) {
             return CompletableFuture.failedFuture(new NoRouteException());
         }
@@ -110,6 +111,17 @@ public final class PaperProxyLink implements ProxyLink, Listener {
             bus.publish(NetworkCalls.BUS_REQUESTS, message.toString());
         }
         return ticket.future();
+    }
+
+    static Route pick(Collection<? extends Player> online, UUID preferred, UUID avoid, boolean busAvailable) {
+        List<UUID> carriers = online.stream().filter(PaperProxyLink::canCarry).map(Player::getUniqueId).toList();
+        return Route.prefer(carriers, preferred, avoid, busAvailable);
+    }
+
+    // Paper drops a plugin message to a player who does not listen on its channel: the proxy registers the channel
+    // only after the join, and while PlayerQuitEvent runs the player is already disconnected.
+    public static boolean canCarry(Player player) {
+        return player.isConnected() && player.getListeningPluginChannels().contains(ModerationChannel.ID);
     }
 
     private void answer(Player carrier, JsonObject message) {

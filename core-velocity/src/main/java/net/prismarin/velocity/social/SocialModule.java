@@ -15,6 +15,7 @@ import net.prismarin.velocity.ProxyModules;
 import net.prismarin.velocity.admin.AdminContext;
 import net.prismarin.velocity.admin.NickDirectory;
 import net.prismarin.velocity.admin.PlayerInfoLines;
+import net.prismarin.velocity.server.LobbyRescue;
 import org.slf4j.Logger;
 
 public final class SocialModule {
@@ -24,7 +25,7 @@ public final class SocialModule {
     }
 
     public static SocialSettings register(Object plugin, Logger logger, CoreConfig config, AdminContext admin,
-                                          Executor executor, Path dataDirectory) {
+                                          Executor executor, Path dataDirectory, LobbyRescue rescue) {
         boolean friendsOn = config.moduleEnabled(ProxyModules.FRIENDS);
         boolean partyOn = config.moduleEnabled(ProxyModules.PARTY);
         boolean messagesOn = config.moduleEnabled(ProxyModules.PRIVATE_MESSAGES);
@@ -38,6 +39,7 @@ public final class SocialModule {
                 settings, new SocialStore(admin.services().documents()), admin.vanish(),
                 new NickDirectory(admin.services().documents()), admin.channel(), executor, friendsOn, partyOn,
                 messagesOn, clansOn);
+        context.rescueWith(rescue);
         FriendService friends = new FriendService(context);
         PartyService party = new PartyService(context, new PartyManager(settings.party().defaults()),
                 admin.directory(), admin.status());

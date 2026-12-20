@@ -1,5 +1,5 @@
 group = "net.prismarin"
-version = "1.1.1"
+version = "1.1.2"
 
 tasks.register<Copy>("dist") {
     group = "distribution"

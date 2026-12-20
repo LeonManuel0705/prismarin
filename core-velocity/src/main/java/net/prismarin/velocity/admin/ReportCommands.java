@@ -88,6 +88,9 @@ public final class ReportCommands {
             @Override
             public List<String> suggest(Invocation invocation) {
                 String[] args = invocation.arguments();
+                if (!invocation.source().hasPermission(ReportFlow.STAFF_REPORTS)) {
+                    return List.of();
+                }
                 if (args.length <= 1) {
                     return StaffCommands.filter(List.of("list", "claim", "close", "chat"),
                             args.length == 0 ? "" : args[0]);

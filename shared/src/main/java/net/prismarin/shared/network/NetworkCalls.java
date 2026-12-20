@@ -114,6 +114,35 @@ public final class NetworkCalls {
         return Optional.of(new Request(id, action.get(), body == null ? new JsonObject() : body.getAsJsonObject()));
     }
 
+    public static Optional<UUID> subject(Request request) {
+        JsonObject body = request.body();
+        return switch (request.action()) {
+            case QUEUE_JOIN, QUEUE_LEAVE, QUEUE_POSITIONS, VOTE_CLAIM, JOINME_JOIN -> uuid(body, "player");
+            case CLAN_ACT -> uuid(body, "actor");
+            case JOINME_CHECK, JOINME_CREATE, JOINME_PREVIEW -> object(body, "draft")
+                    .flatMap(draft -> object(draft, "spot"))
+                    .flatMap(spot -> uuid(spot, "creator"));
+            default -> Optional.empty();
+        };
+    }
+
+    private static Optional<JsonObject> object(JsonObject parent, String key) {
+        JsonElement value = parent.get(key);
+        return value != null && value.isJsonObject() ? Optional.of(value.getAsJsonObject()) : Optional.empty();
+    }
+
+    private static Optional<UUID> uuid(JsonObject parent, String key) {
+        JsonElement value = parent.get(key);
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(UUID.fromString(value.getAsString()));
+        } catch (IllegalArgumentException e) {
+            return Optional.empty();
+        }
+    }
+
     public static JsonObject answer(int id, JsonObject body) {
         JsonObject message = new JsonObject();
         message.addProperty("id", id);

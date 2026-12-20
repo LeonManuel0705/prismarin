@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 import net.prismarin.api.server.GameState;
 
 public final class GameStateParser {
@@ -12,6 +13,9 @@ public final class GameStateParser {
     public static final String MOTD_PREFIX = "prismarin:";
 
     public static final Map<GameState, List<String>> DEFAULT_MAPPING = defaults();
+
+    private static final Pattern FORMATTING =
+            Pattern.compile("(?i)[§&]x(?:[§&][0-9a-f]){6}|&#[0-9a-f]{6}|[§&][0-9a-fk-or]|<[^<>]*>");
 
     private GameStateParser() {
         throw new AssertionError();
@@ -21,15 +25,27 @@ public final class GameStateParser {
         if (text == null || text.isBlank()) {
             return GameState.UNKNOWN;
         }
-        String lower = text.toLowerCase(Locale.ROOT);
+        String plain = FORMATTING.matcher(text).replaceAll("").toLowerCase(Locale.ROOT);
         for (Map.Entry<GameState, List<String>> entry : mapping.entrySet()) {
             for (String word : entry.getValue()) {
-                if (!word.isBlank() && lower.contains(word.toLowerCase(Locale.ROOT))) {
+                if (!word.isBlank() && containsWord(plain, word.strip().toLowerCase(Locale.ROOT))) {
                     return entry.getKey();
                 }
             }
         }
         return GameState.UNKNOWN;
+    }
+
+    private static boolean containsWord(String text, String word) {
+        for (int at = text.indexOf(word); at >= 0; at = text.indexOf(word, at + 1)) {
+            int end = at + word.length();
+            boolean startsWord = at == 0 || !Character.isLetter(text.codePointBefore(at));
+            boolean endsWord = end == text.length() || !Character.isLetter(text.codePointAt(end));
+            if (startsWord && endsWord) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static Parsed parseMotd(String description) {

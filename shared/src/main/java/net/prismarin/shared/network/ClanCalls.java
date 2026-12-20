@@ -30,7 +30,7 @@ public final class ClanCalls {
     public CompletableFuture<Optional<Clan>> lookup(UUID player) {
         JsonObject body = new JsonObject();
         body.addProperty("player", player.toString());
-        return link.call(NetworkCalls.Action.CLAN_LOOKUP, body).thenApply(ClanCalls::clan);
+        return link.callAs(player, NetworkCalls.Action.CLAN_LOOKUP, body).thenApply(ClanCalls::clan);
     }
 
     public CompletableFuture<Optional<Clan>> byId(UUID clanId) {
@@ -61,7 +61,7 @@ public final class ClanCalls {
         put(body, "name", name);
         put(body, "tag", tag);
         put(body, "value", value);
-        return link.call(NetworkCalls.Action.CLAN_ACT, body).thenApply(ClanCalls::result)
+        return link.callAs(actor, NetworkCalls.Action.CLAN_ACT, body).thenApply(ClanCalls::result)
                 .exceptionally(error -> ProxyLink.noRoute(error) ? SocialResult.UNAVAILABLE : SocialResult.FAILED);
     }
 

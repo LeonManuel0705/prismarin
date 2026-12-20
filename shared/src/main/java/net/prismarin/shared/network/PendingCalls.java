@@ -56,7 +56,7 @@ public final class PendingCalls {
     public void forget(String route) {
         pending.entrySet().removeIf(entry -> {
             if (entry.getValue().route().equals(route)) {
-                entry.getValue().future().completeExceptionally(new IllegalStateException("the carrier left"));
+                entry.getValue().future().completeExceptionally(new CarrierLeftException());
                 return true;
             }
             return false;

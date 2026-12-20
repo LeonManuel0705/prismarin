@@ -6,11 +6,15 @@ import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Predicate;
 import net.prismarin.api.admin.AdminApi;
 import net.prismarin.api.admin.MaintenanceService;
 import net.prismarin.api.event.PrismarinEvent;
 import net.prismarin.api.joinme.JoinMeApi;
+import net.prismarin.api.messaging.MessageBus;
 import net.prismarin.api.messaging.NetworkMessage;
 import net.prismarin.api.moderation.ModerationApi;
 import net.prismarin.api.moderation.ReportFiledEvent;
@@ -80,16 +84,43 @@ public final class ProxyRemote {
     }
 
     private void busRequest(NetworkMessage message) {
+        busRequest(message, player -> context.proxy().getPlayer(player).isPresent(), ProxyRemote::queuedHere,
+                dispatcher, context.services().messageBus(), logger);
+    }
+
+    static void busRequest(NetworkMessage message, Predicate<UUID> connectedHere, Predicate<UUID> queuedHere,
+                           RemoteDispatcher dispatcher, MessageBus bus, Logger logger) {
         try {
             JsonObject payload = JsonParser.parseString(message.payloadJson()).getAsJsonObject();
-            NetworkCalls.parseRequest(payload).ifPresent(request -> dispatcher.dispatch(request,
-                    message.sourceServer()).thenAccept(answer -> {
+            NetworkCalls.parseRequest(payload)
+                    .filter(request -> runsHere(request, connectedHere, queuedHere))
+                    .ifPresent(request -> dispatcher.dispatch(request, message.sourceServer()).thenAccept(answer -> {
                         answer.addProperty("to", message.sourceServer());
-                        context.services().messageBus().publish(NetworkCalls.BUS_ANSWERS, answer.toString());
+                        bus.publish(NetworkCalls.BUS_ANSWERS, answer.toString());
                     }));
         } catch (RuntimeException e) {
             logger.warn("Ignoring malformed network request from {}: {}", message.sourceServer(), e.getMessage());
         }
+    }
+
+    private static boolean runsHere(NetworkCalls.Request request, Predicate<UUID> connectedHere,
+                                    Predicate<UUID> queuedHere) {
+        Optional<UUID> subject = NetworkCalls.subject(request);
+        if (subject.isEmpty() || connectedHere.test(subject.get())) {
+            return true;
+        }
+        // A disconnected owner keeps his place for reconnect-grace-seconds on the proxy he left.
+        return switch (request.action()) {
+            case QUEUE_LEAVE, QUEUE_POSITIONS -> queuedHere.test(subject.get());
+            default -> false;
+        };
+    }
+
+    private static boolean queuedHere(UUID player) {
+        return QueueApi.service()
+                .map(queue -> queue.positions(player).exceptionally(error -> List.of()).getNow(List.of()))
+                .map(positions -> !positions.isEmpty())
+                .orElse(false);
     }
 
     private void relay(ReportFiledEvent event) {

@@ -19,6 +19,22 @@ class GameStateParserTest {
     }
 
     @Test
+    void wordsCountOnlyWhole() {
+        assertEquals(GameState.UNKNOWN, GameStateParser.parse("PRISMARIN game", GameStateParser.DEFAULT_MAPPING));
+        assertEquals(GameState.UNKNOWN, GameStateParser.parse("Welcome to Skyrunning", GameStateParser.DEFAULT_MAPPING));
+        assertEquals(GameState.UNKNOWN, GameStateParser.parseMotd("Replaying the best maps").state());
+        assertEquals(GameState.RUNNING, GameStateParser.parse("Round 2: running", GameStateParser.DEFAULT_MAPPING));
+        assertEquals(GameState.RUNNING, GameStateParser.parse("INGAME_3", GameStateParser.DEFAULT_MAPPING));
+    }
+
+    @Test
+    void formattingIsIgnored() {
+        assertEquals(GameState.WAITING, GameStateParser.parse("<green>Waiting</green>", GameStateParser.DEFAULT_MAPPING));
+        assertEquals(GameState.RUNNING, GameStateParser.parse("&aIn&fgame", GameStateParser.DEFAULT_MAPPING));
+        assertEquals(GameState.ENDING, GameStateParser.parse("&#FF5555Ending", GameStateParser.DEFAULT_MAPPING));
+    }
+
+    @Test
     void customMappingWins() {
         Map<GameState, List<String>> mapping = Map.of(GameState.RUNNING, List.of("kampf"));
         assertEquals(GameState.RUNNING, GameStateParser.parse("KAMPF läuft", mapping));

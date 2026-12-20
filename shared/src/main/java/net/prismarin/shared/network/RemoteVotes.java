@@ -44,18 +44,19 @@ public final class RemoteVotes implements VoteService {
         JsonObject body = new JsonObject();
         body.addProperty("player", Objects.requireNonNull(player, "player").toString());
         body.addProperty("service", service == null ? "" : service);
-        return cast(body);
+        return link.callAs(player, NetworkCalls.Action.VOTE_CAST, body)
+                .thenApply(answer -> ApiJson.read(answer.get("vote"), Vote.class));
     }
 
     @Override
     public CompletableFuture<VoteStats> stats(UUID player) {
-        return link.call(NetworkCalls.Action.VOTE_STATS, player(player))
+        return link.callAs(player, NetworkCalls.Action.VOTE_STATS, player(player))
                 .thenApply(answer -> ApiJson.read(answer.get("stats"), VoteStats.class));
     }
 
     @Override
     public CompletableFuture<List<Vote>> pending(UUID player) {
-        return link.call(NetworkCalls.Action.VOTE_PENDING, player(player))
+        return link.callAs(player, NetworkCalls.Action.VOTE_PENDING, player(player))
                 .thenApply(answer -> ApiJson.list(answer.get("votes"), Vote.class));
     }
 
@@ -73,7 +74,8 @@ public final class RemoteVotes implements VoteService {
         JsonObject body = player(player);
         body.addProperty("name", name);
         body.addProperty("limit", wanted);
-        return link.call(NetworkCalls.Action.VOTE_CLAIM, body).thenCompose(answer -> {
+        // The proxy marks the votes claimed before it answers: a claimer who leaves meanwhile would lose them.
+        return link.call(NetworkCalls.Action.VOTE_CLAIM, body, player).thenCompose(answer -> {
             List<Vote> batch = ApiJson.list(answer.get("votes"), Vote.class);
             claimed.addAll(batch);
             if (batch.isEmpty() || truncated(answer)) {

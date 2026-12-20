@@ -94,8 +94,8 @@ public final class VoteModule {
     public void onServerConnected(ServerPostConnectEvent event) {
         Player player = event.getPlayer();
         VoteSettings.Reminder reminder = votes.settings().reminder();
-        if (event.getPreviousServer() != null || !reminder.onJoin() || votes.settings().sites().isEmpty()
-                || !reminded.add(player.getUniqueId())) {
+        if (!context.channel().visits().from(event).isEmpty() || !reminder.onJoin()
+                || votes.settings().sites().isEmpty() || !reminded.add(player.getUniqueId())) {
             return;
         }
         context.proxy().getScheduler()

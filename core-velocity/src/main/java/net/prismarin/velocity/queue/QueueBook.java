@@ -33,7 +33,7 @@ public final class QueueBook {
     }
 
     public record Assignment(QueueTarget target, UUID owner, List<UUID> party, String server, int priority,
-                             long joinedAt) {
+                             long joinedAt, boolean announced) {
 
         public Assignment {
             party = List.copyOf(party);
@@ -93,6 +93,7 @@ public final class QueueBook {
         private final long sequence;
         private long notBefore;
         private int failures;
+        private long quietUntil = Long.MIN_VALUE;
 
         private Entry(QueueTarget target, UUID owner, List<UUID> party, int priority, long joinedAt, long sequence) {
             this.target = target;
@@ -134,6 +135,10 @@ public final class QueueBook {
             if (entry.target.equals(target)) {
                 return new Joined(QueueStatus.ALREADY_QUEUED, position(entry), List.of());
             }
+        }
+        Optional<QueuePosition> sending = sending(owner, target);
+        if (sending.isPresent()) {
+            return new Joined(QueueStatus.ALREADY_QUEUED, sending.get(), List.of());
         }
         List<UUID> members = new ArrayList<>();
         for (UUID member : party) {
@@ -214,6 +219,18 @@ public final class QueueBook {
         return shown;
     }
 
+    public synchronized Optional<QueuePosition> sending(UUID player, QueueTarget target) {
+        for (InFlight flight : flights.values()) {
+            Entry entry = flight.entry();
+            if (entry.target.equals(target) && entry.contains(player)) {
+                return Optional.of(new QueuePosition(target, entry.owner, entry.party, 1, size(target) + 1,
+                        players(target) + entry.size(), entry.priority, paused.contains(target), entry.joinedAt,
+                        !offline.containsKey(entry.owner)));
+            }
+        }
+        return Optional.empty();
+    }
+
     public synchronized boolean queued(UUID player) {
         return !entriesOf(player).isEmpty();
     }
@@ -276,6 +293,7 @@ public final class QueueBook {
         for (Entry entry : entriesOf(player)) {
             if (entry.owner.equals(player)) {
                 owner = true;
+                entry.quietUntil = Long.MIN_VALUE;
             } else {
                 removed.add(removePlayer(entry, player, QueueLeftEvent.Reason.DISCONNECTED));
             }
@@ -396,9 +414,13 @@ public final class QueueBook {
             return List.of();
         }
         List<Removal> removed = new ArrayList<>();
+        QueueTarget target = flight.entry().target;
         for (UUID player : flight.entry().players()) {
             for (Entry entry : entriesOf(player)) {
-                removed.add(removePlayer(entry, player, QueueLeftEvent.Reason.SENT_ELSEWHERE));
+                Removal removal = removePlayer(entry, player, QueueLeftEvent.Reason.SENT_ELSEWHERE);
+                if (!entry.target.equals(target)) {
+                    removed.add(removal);
+                }
             }
             if (entriesOf(player).isEmpty()) {
                 offline.remove(player);
@@ -407,30 +429,48 @@ public final class QueueBook {
         return removed;
     }
 
-    public synchronized Optional<Removal> failed(UUID owner, long now, long retryMillis, int maxAttempts) {
+    public synchronized List<Removal> failed(UUID owner, long now, long retryMillis, int maxAttempts,
+                                             boolean onePerPlayer) {
         InFlight flight = flights.remove(owner);
         if (flight == null) {
-            return Optional.empty();
+            return List.of();
         }
         Entry entry = flight.entry();
+        List<Entry> others = entriesOf(owner);
+        if (waitsFor(others, entry.target)) {
+            return membersLeft(entry);
+        }
+        if (onePerPlayer && !others.isEmpty()) {
+            return List.of(new Removal(entry.target, owner, entry.party, QueueLeftEvent.Reason.OTHER_QUEUE));
+        }
         entry.failures++;
-        if (entry.failures >= maxAttempts || !entriesOf(owner).isEmpty()) {
-            return Optional.of(new Removal(entry.target, owner, entry.party, QueueLeftEvent.Reason.FAILED));
+        if (entry.failures >= maxAttempts) {
+            return List.of(new Removal(entry.target, owner, entry.party, QueueLeftEvent.Reason.FAILED));
         }
         entry.notBefore = now + retryMillis;
+        entry.quietUntil = Long.MIN_VALUE;
         queues.computeIfAbsent(entry.target, key -> new TreeSet<>(ORDER)).add(entry);
-        return Optional.empty();
+        return List.of();
     }
 
-    public synchronized boolean retry(UUID owner, long now, long delayMillis) {
+    public synchronized List<Removal> retry(UUID owner, long now, long delayMillis, long quietMillis,
+                                            boolean onePerPlayer) {
         InFlight flight = flights.remove(owner);
-        if (flight == null || !entriesOf(owner).isEmpty()) {
-            return false;
+        if (flight == null) {
+            return List.of();
         }
         Entry entry = flight.entry();
+        List<Entry> others = entriesOf(owner);
+        if (waitsFor(others, entry.target)) {
+            return membersLeft(entry);
+        }
+        if (onePerPlayer && !others.isEmpty()) {
+            return List.of(new Removal(entry.target, owner, entry.party, QueueLeftEvent.Reason.OTHER_QUEUE));
+        }
         entry.notBefore = now + delayMillis;
+        entry.quietUntil = quietMillis > 0 ? entry.notBefore + quietMillis : Long.MIN_VALUE;
         queues.computeIfAbsent(entry.target, key -> new TreeSet<>(ORDER)).add(entry);
-        return true;
+        return List.of();
     }
 
     public synchronized List<Flight> stale(long now, long timeoutMillis) {
@@ -523,7 +563,27 @@ public final class QueueBook {
     private Assignment take(Entry entry, String server, long now) {
         detach(entry);
         flights.put(entry.owner, new InFlight(entry, server, now));
-        return new Assignment(entry.target, entry.owner, entry.party, server, entry.priority, entry.joinedAt);
+        return new Assignment(entry.target, entry.owner, entry.party, server, entry.priority, entry.joinedAt,
+                now <= entry.quietUntil);
+    }
+
+    private static boolean waitsFor(List<Entry> entries, QueueTarget target) {
+        for (Entry entry : entries) {
+            if (entry.target.equals(target)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private List<Removal> membersLeft(Entry entry) {
+        List<Removal> removed = new ArrayList<>(entry.party.size());
+        for (UUID member : entry.party) {
+            if (!waitsFor(entriesOf(member), entry.target)) {
+                removed.add(new Removal(entry.target, member, List.of(), QueueLeftEvent.Reason.PARTY_CHANGED));
+            }
+        }
+        return removed;
     }
 
     private Removal removePlayer(Entry entry, UUID player, QueueLeftEvent.Reason reason) {

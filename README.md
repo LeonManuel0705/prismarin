@@ -118,11 +118,11 @@ repositories {
 }
 
 dependencies {
-    compileOnly("com.github.LeonManuel0705:prismarin:v1.1.1")
+    compileOnly("com.github.LeonManuel0705:prismarin:v1.1.2")
 }
 ```
 
-To build it yourself, `./gradlew :api:publishToMavenLocal` puts `net.prismarin:prismarin-api:1.1.1` into `mavenLocal()`.
+To build it yourself, `./gradlew :api:publishToMavenLocal` puts `net.prismarin:prismarin-api:1.1.2` into `mavenLocal()`.
 
 Add `depend: [PrismarinCore]` to your `plugin.yml` (on Velocity a dependency on `prismarin-core`), then:
 
@@ -251,7 +251,7 @@ More than 1,400 unit tests run on every build. 5 more classes are integration te
 
 ## Status
 
-Version 1.1.1 is the current release and runs unchanged on Paper 1.21.11, 26.1.2, 26.2, 26.3 and 26.4.1 behind Velocity 3.4, 3.5.1, 4.3.1 or 4.4.1. It lets NPC plugins such as SimpleCloud NPC spawn their mannequins in lobby worlds; which creatures may spawn there is set under `protection.spawning` in the lobby `config.yml`. On top of 1.0 the 1.1 releases bring clans with roles and a clan chat, network wide stats with weekly and monthly leaderboards, daily and vote rewards, a server queue with priorities and parties, JoinMe invites and 81 cosmetics. Every system has a public API, see `docs/api.md` and the example plugin in `example-paper`.
+Version 1.1.2 is the current release and runs unchanged on Paper 1.21.11, 26.1.2, 26.2, 26.3 and 26.4.1 behind Velocity 3.4, 3.5.1, 4.3.1 or 4.4.1. It brings players back to a lobby when a full server turns them away, keeps `/play` and the lobby navigator working while other players switch servers, and fixes the proxy trusting a backend with the operator and vanish state of other players. 1.1.1 lets NPC plugins such as SimpleCloud NPC spawn their mannequins in lobby worlds; which creatures may spawn there is set under `protection.spawning` in the lobby `config.yml`. On top of 1.0 the 1.1 releases bring clans with roles and a clan chat, network wide stats with weekly and monthly leaderboards, daily and vote rewards, a server queue with priorities and parties, JoinMe invites and 81 cosmetics. Every system has a public API, see `docs/api.md` and the example plugin in `example-paper`.
 
 ## Help and contributing
 

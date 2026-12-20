@@ -49,6 +49,9 @@ class PendingCallsTest {
         calls.forget("carrier-a");
 
         assertTrue(leaving.future().isCompletedExceptionally());
+        CompletionException left = assertThrows(CompletionException.class, leaving.future()::join);
+        assertTrue(ProxyLink.carrierLeft(left));
+        assertFalse(ProxyLink.noRoute(left));
         assertFalse(staying.future().isDone());
         assertEquals(1, calls.size());
         assertNotEquals(leaving.id(), staying.id());

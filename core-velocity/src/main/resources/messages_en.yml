@@ -26,6 +26,7 @@ maintenance:
 kick:
   redirected: "%brand_prefix%Your connection was closed. You are now in the lobby.</gray>"
   redirected-reason: "%brand_prefix%Your connection was closed. You are now in the lobby.</gray><newline><dark_gray>Reason:</dark_gray> <gray>%reason%</gray>"
+  no-lobby: "%brand%<newline><newline><color:#FBBF24><b>No lobby can take you right now</b></color><newline><newline><gray>The server you were sent to turned you away.</gray><newline><gray>Please join again in a moment.</gray>"
 staff:
   chat-usage: "%brand_prefix%Usage: <color:#22D3EE>/sc \\<message></color></gray>"
   chat: "<dark_gray>[</dark_gray><color:#FBBF24>Staff</color><dark_gray>]</dark_gray> <gray>%server%</gray> <white>%player%</white><dark_gray>:</dark_gray> <gray>%message%</gray>"
@@ -194,6 +195,8 @@ info:
   profile: " <gray>First join</gray> <white>%first%</white> <dark_gray>·</dark_gray> <gray>Level</gray> <white>%level%</white> <dark_gray>·</dark_gray> <gray>Language</gray> <white>%locale%</white>"
   balances: " <gray>Balances:</gray> <white>%balances%</white>"
   punishments: " <gray>Punishments:</gray> <white>%count%</white> <dark_gray>·</dark_gray> <gray>banned</gray> <white>%banned%</white> <dark_gray>·</dark_gray> <gray>muted</gray> <white>%muted%</white>"
+  "yes": "yes"
+  "no": "no"
   alts: " <gray>Alts:</gray> %alts%"
 audit:
   header: "%brand_prefix%Latest actions: <white>%count%</white></gray>"

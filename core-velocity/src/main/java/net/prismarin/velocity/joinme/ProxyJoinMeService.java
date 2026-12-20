@@ -287,7 +287,7 @@ public final class ProxyJoinMeService implements JoinMeService, JoinMeEndpoint {
         String server = broadcaster.serverOf(player);
         arrivals.take(player.getUniqueId(), server, System.currentTimeMillis())
                 .ifPresent(pending -> executor.execute(() -> deliver(player, pending)));
-        if (event.getPreviousServer() != null && rules.settings().create().endWhenCreatorLeaves()) {
+        if (rules.settings().create().endWhenCreatorLeaves()) {
             registry.byCreator(player.getUniqueId())
                     .filter(entry -> !entry.joinMe().server().equalsIgnoreCase(server))
                     .ifPresent(entry -> executor.execute(() -> end(entry.joinMe().id(),
