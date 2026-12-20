@@ -1476,3 +1476,11 @@ warps:
       title: "<dark_gray>Löschen:</dark_gray> <color:#22D3EE>%warp%</color>"
       confirm: "<color:#2DD4BF>Ja, %warp% löschen</color>"
       cancel: "<red>Nein, behalten</red>"
+spawn:
+  usage:
+    spawn: "%brand_prefix%Verwendung: <color:#22D3EE>/spawn</color></gray>"
+    setspawn: "%brand_prefix%Verwendung: <color:#22D3EE>/setspawn [clear]</color></gray>"
+  set: "%success_prefix%Spawn gesetzt: <color:#22D3EE>%x% / %y% / %z%</color> <gray>in</gray> <color:#22D3EE>%world%</color><gray>.</gray>"
+  cleared: "%success_prefix%Spawn in <color:#22D3EE>%world%</color> entfernt.</gray>"
+  none: "%error_prefix%In <color:#22D3EE>%world%</color> ist kein Spawn gesetzt.</gray>"
+  failed: "%error_prefix%Das hat nicht geklappt, versuch es gleich nochmal.</gray>"

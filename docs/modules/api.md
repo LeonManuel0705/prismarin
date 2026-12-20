@@ -30,7 +30,7 @@ net.prismarin.api
 │                            players, friends, parties, clans, reports, punishmentTemplates, nicks, mentions, storage,
 │                            audit, maintenance, notifications, reloads, updates, levels, vanish, staffMode,
 │                            chatFilter, alts, stats, playtime, dailyRewards, votes, queue, announcements, joinMe,
-│                            skinFaces, cosmetics, homes, warps (default methods over the holders below)
+│                            skinFaces, cosmetics, homes, warps, spawn (default methods over the holders below)
 ├── PrismarinSystems         ECONOMY, LEVELS, NETWORK_STATUS
 ├── PrismarinProvider        get(), isAvailable(); register/unregister only by the core plugins
 ├── admin
@@ -202,6 +202,11 @@ net.prismarin.api
 │   ├── SocialResult         result of every action, success(), id(), byId(id)
 │   ├── friend, party and clan events after the change
 │   └── ClanCreateEvent, ClanJoinEvent, ClanDisbandEvent, ClanChatEvent  cancellable, on the proxy
+├── spawn
+│   ├── SpawnService         spawn(server, world), set, clear, teleport; PERMISSION_USE, PERMISSION_SET
+│   ├── SpawnSetEvent        Record (spawn), main thread, after a spawn was set
+│   ├── SpawnClearedEvent    Record (server, world), main thread, after a spawn was removed
+│   └── SpawnApi             holder behind Prismarin.spawn()
 ├── staff
 │   ├── StaffModeService     active, enter, leave, toggle, nickIncluded, vanishIncluded
 │   ├── StaffModeChangedEvent
@@ -302,15 +307,19 @@ Both are platform neutral interfaces with the Paper implementation of `Prismarin
 
 ## Tests
 
-`StatModelTest`, `StatGameTest` (fallback names, game metadata, guessed formats, lambda sources), `PlayerProfileTest`, `CurrencyTest`, `BrandingTest`, `ViewerRulesTest`, `NetworkPlayerTest`, `PlayerAttributesTest`, `PlayerProfileProgressTest` (progress listener rules), `LevelProgressTest`, `VanishApiTest` (holders, toggle defaults, event level), `StorageNamesTest`, `TypedCollectionTest`, `NoticeTextTest`, `AdminModelTest`, `QueueTargetTest` (targets, ids, results), `PlaytimeModelTest` (group order, milestones, events, holder), `AnnouncementModelTest` (normalising, text fallback, targets, negated permissions, options, events, toggle), `ProfileSettingChangedEventTest`, `MentionApiTest`, `ChatFilterModelTest`, `PunishmentTest`, `ReportModelTest`, `RewardModelTest`, `RankSourcesTest`, `ClanRulesTest`, `PartyRulesTest`, `HomeModelTest` (home names, locations, home and teleport events, holder), `WarpModelTest` (warp names, reserved names, prices, rules, events, holder).
+`StatModelTest`, `StatGameTest` (fallback names, game metadata, guessed formats, lambda sources), `PlayerProfileTest`, `CurrencyTest`, `BrandingTest`, `ViewerRulesTest`, `NetworkPlayerTest`, `PlayerAttributesTest`, `PlayerProfileProgressTest` (progress listener rules), `LevelProgressTest`, `VanishApiTest` (holders, toggle defaults, event level), `StorageNamesTest`, `TypedCollectionTest`, `NoticeTextTest`, `AdminModelTest`, `QueueTargetTest` (targets, ids, results), `PlaytimeModelTest` (group order, milestones, events, holder), `AnnouncementModelTest` (normalising, text fallback, targets, negated permissions, options, events, toggle), `ProfileSettingChangedEventTest`, `MentionApiTest`, `ChatFilterModelTest`, `PunishmentTest`, `ReportModelTest`, `RewardModelTest`, `RankSourcesTest`, `ClanRulesTest`, `PartyRulesTest`, `HomeModelTest` (home names, locations, home and teleport events, holder), `WarpModelTest` (warp names, reserved names, prices, rules, events, holder), `SpawnModelTest` (spawn events, holder, permissions).
 
 ## Homes and teleports
 
-`net.prismarin.api.home`: `HomeService` (behind `Prismarin.homes()`, holder `HomeApi`, only on Paper while `modules.homes` is on), `Home`, `HomeSetResult` and the events `HomeSetEvent` (cancellable) and `HomeDeletedEvent`, both on the main thread. `net.prismarin.api.teleport`: `NetworkLocation`, `TeleportKind` and the events `TeleportStartEvent` (cancellable) and `TeleportedEvent`, shared by homes and later warps and spawn. Usage in [`docs/api.md`](../api.md#homes-and-teleports). Tests: `HomeModelTest`.
+`net.prismarin.api.home`: `HomeService` (behind `Prismarin.homes()`, holder `HomeApi`, only on Paper while `modules.homes` is on), `Home`, `HomeSetResult` and the events `HomeSetEvent` (cancellable) and `HomeDeletedEvent`, both on the main thread. `net.prismarin.api.teleport`: `NetworkLocation`, `TeleportKind` and the events `TeleportStartEvent` (cancellable) and `TeleportedEvent`, shared by homes, warps and spawn. Usage in [`docs/api.md`](../api.md#homes-and-teleports). Tests: `HomeModelTest`.
 
 ## Warps
 
 `net.prismarin.api.warp`: `WarpService` (behind `Prismarin.warps()`, holder `WarpApi`, only on Paper while `modules.warps` is on), `Warp` with `WarpCost` and `WarpRules`, `WarpSetResult` and the events `WarpSetEvent` (cancellable) and `WarpDeletedEvent`, both on the main thread. Warps are shared by the whole network, teleports to them use `TeleportKind.WARP`. Usage in [`docs/api.md`](../api.md#warps). Tests: `WarpModelTest`.
+
+## Spawn
+
+`net.prismarin.api.spawn`: `SpawnService` (behind `Prismarin.spawn()`, holder `SpawnApi`, only on Paper while `modules.spawn` is on) with `spawn(server, world)`, `set`, `clear` and `teleport`, and the events `SpawnSetEvent` and `SpawnClearedEvent`, both on the main thread after the change. A spawn is a `NetworkLocation`, one per server and world. Usage in [`docs/api.md`](../api.md#spawn). Tests: `SpawnModelTest`.
 
 ## JoinMe and skin faces
 

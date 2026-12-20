@@ -111,9 +111,7 @@ class ModuleStateTest {
         assertTrue(CoreModules.ALL.contains(CoreModules.HOMES));
         assertTrue(CoreModules.ALL.containsAll(CoreModules.TRAVEL));
         assertTrue(ModuleState.compute(config(Map.of(), Map.of(), true), name -> false).travelEnabled());
-        Map<String, Boolean> travelOff = new HashMap<>();
-        CoreModules.TRAVEL.forEach(module -> travelOff.put(module, false));
-        assertFalse(ModuleState.compute(config(travelOff, Map.of(), true), name -> false).travelEnabled());
+        assertFalse(ModuleState.compute(config(travelOff(), Map.of(), true), name -> false).travelEnabled());
         assertTrue(ModuleState.compute(config(Map.of(), Map.of(), false), "HuskHomes"::equals)
                 .enabled(CoreModules.HOMES));
         assertFalse(ModuleState.compute(config(Map.of("homes", false), Map.of(), true), name -> false)
@@ -134,5 +132,32 @@ class ModuleStateTest {
                 .travelEnabled());
         assertFalse(ModuleState.compute(config(Map.of("warps", false), Map.of(), true), name -> false)
                 .enabled(CoreModules.WARPS));
+    }
+
+    @Test
+    void otherSpawnPluginsTakeOverTheSpawn() {
+        for (String plugin : List.of("EssentialsSpawn", "CMI", "HuskHomes")) {
+            ModuleState state = ModuleState.compute(config(Map.of(), Map.of(), true), plugin::equals);
+
+            assertFalse(state.enabled(CoreModules.SPAWN), plugin);
+            assertTrue(state.disabledReasons().get(CoreModules.SPAWN).startsWith(plugin + " is installed"), plugin);
+        }
+        ModuleState essentials = ModuleState.compute(config(Map.of(), Map.of(), true), "Essentials"::equals);
+        assertTrue(essentials.enabled(CoreModules.SPAWN));
+        assertFalse(essentials.enabled(CoreModules.HOMES));
+        assertTrue(CoreModules.ALL.contains(CoreModules.SPAWN));
+        assertTrue(CoreModules.TRAVEL.contains(CoreModules.SPAWN));
+        assertTrue(ModuleState.compute(config(Map.of("homes", false), Map.of(), true), name -> false)
+                .travelEnabled());
+        assertTrue(ModuleState.compute(config(Map.of(), Map.of(), false), "EssentialsSpawn"::equals)
+                .enabled(CoreModules.SPAWN));
+        assertFalse(ModuleState.compute(config(Map.of("spawn", false), Map.of(), true), name -> false)
+                .enabled(CoreModules.SPAWN));
+    }
+
+    private static Map<String, Boolean> travelOff() {
+        Map<String, Boolean> modules = new HashMap<>();
+        CoreModules.TRAVEL.forEach(module -> modules.put(module, false));
+        return modules;
     }
 }

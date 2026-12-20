@@ -211,6 +211,13 @@ commands:
     description: Opens the warps menu.
     usage: /warps
     permission: prismarin.warps.use
+  spawn:
+    description: Teleports you to the spawn.
+    usage: /spawn
+    permission: prismarin.spawn.use
+  setspawn:
+    description: Sets or clears the spawn of the world you stand in.
+    usage: /setspawn [clear]
 permissions:
   prismarin.command.coins:
     default: true
@@ -363,6 +370,10 @@ permissions:
   prismarin.warps.manage:
     default: op
   prismarin.warps.bypass-rules:
+    default: op
+  prismarin.spawn.use:
+    default: true
+  prismarin.spawn.set:
     default: op
   prismarin.teleport.instant:
     default: op

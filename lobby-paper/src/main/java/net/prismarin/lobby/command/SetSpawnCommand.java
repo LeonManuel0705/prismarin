@@ -30,7 +30,6 @@ import org.bukkit.entity.Player;
 public final class SetSpawnCommand implements TabExecutor {
 
     public static final String PERMISSION = "prismarin.lobby.setspawn";
-    private static final List<String> CLEAR = List.of("clear", "remove");
 
     private final LobbyPlugin plugin;
     private final LocationsFile locations;
@@ -64,22 +63,27 @@ public final class SetSpawnCommand implements TabExecutor {
                     Locale.forLanguageTag(config.defaultLocale())));
             return true;
         }
+        run(player, args);
+        return true;
+    }
+
+    public void run(Player player, String[] args) {
         Locale playerLocale = PlayerLocales.of(player, profiles);
         if (!player.hasPermission(PERMISSION)) {
             player.sendMessage(locale.render("general.no-permission", playerLocale));
-            return true;
+            return;
         }
         String world = player.getWorld().getName();
-        if (args.length > 0 && CLEAR.contains(args[0].toLowerCase(Locale.ROOT))) {
+        if (SetSpawnArguments.clears(args)) {
             if (!locations.removeSpawn(world)) {
                 player.sendMessage(locale.render("lobby.setspawn.none", playerLocale,
                         Placeholder.unparsed("world", world)));
-                return true;
+                return;
             }
             refreshWorld(player.getWorld());
             save(player, locale.render("lobby.setspawn.cleared", playerLocale, Placeholder.unparsed("world", world)),
                     playerLocale);
-            return true;
+            return;
         }
         Location location = player.getLocation();
         SpawnPoint point = new SpawnPoint(world, location.getX(), location.getY(), location.getZ(),
@@ -98,7 +102,6 @@ public final class SetSpawnCommand implements TabExecutor {
             player.sendMessage(locale.render("lobby.setspawn.below-void", playerLocale,
                     Placeholder.unparsed("y", coordinate(voidHeight.getAsDouble()))));
         }
-        return true;
     }
 
     private void refreshWorld(World world) {
@@ -134,11 +137,11 @@ public final class SetSpawnCommand implements TabExecutor {
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String label, String[] args) {
-        if (args.length != 1 || !sender.hasPermission(PERMISSION)) {
-            return List.of();
-        }
-        String prefix = args[0].toLowerCase(Locale.ROOT);
-        return CLEAR.stream().limit(1).filter(option -> option.startsWith(prefix)).toList();
+        return suggestions(sender, args);
+    }
+
+    public List<String> suggestions(CommandSender sender, String[] args) {
+        return sender.hasPermission(PERMISSION) ? SetSpawnArguments.suggestions(args) : List.of();
     }
 
     static String coordinate(double value) {

@@ -50,6 +50,8 @@ import net.prismarin.api.server.ServerDirectory;
 import net.prismarin.api.server.ServerStatusService;
 import net.prismarin.api.skin.SkinFaceApi;
 import net.prismarin.api.skin.SkinFaces;
+import net.prismarin.api.spawn.SpawnApi;
+import net.prismarin.api.spawn.SpawnService;
 import net.prismarin.api.social.ClanService;
 import net.prismarin.api.social.FriendService;
 import net.prismarin.api.social.PartyService;
@@ -191,6 +193,10 @@ public interface Prismarin {
 
     default Optional<WarpService> warps() {
         return WarpApi.service();
+    }
+
+    default Optional<SpawnService> spawn() {
+        return SpawnApi.service();
     }
 
     default DataStorage storage() {

@@ -15,6 +15,8 @@ import net.prismarin.api.playtime.PlaytimeApi;
 import net.prismarin.api.playtime.PlaytimeService;
 import net.prismarin.api.reward.DailyRewardService;
 import net.prismarin.api.reward.RewardApi;
+import net.prismarin.api.spawn.SpawnApi;
+import net.prismarin.api.spawn.SpawnService;
 import net.prismarin.api.staff.StaffModeApi;
 import net.prismarin.api.staff.StaffModeService;
 import net.prismarin.api.stats.StatsApi;
@@ -24,6 +26,7 @@ import net.prismarin.api.vanish.VanishService;
 import net.prismarin.api.warp.WarpApi;
 import net.prismarin.api.warp.WarpService;
 import net.prismarin.core.api.ChatService;
+import net.prismarin.core.api.LobbySpawnService;
 import net.prismarin.core.api.SidebarService;
 import net.prismarin.core.api.TablistService;
 import net.prismarin.core.api.settings.PlayerSettingsService;
@@ -38,6 +41,8 @@ import net.prismarin.core.playtime.PaperPlaytime;
 import net.prismarin.core.reward.PaperDailyRewards;
 import net.prismarin.core.scoreboard.SidebarManager;
 import net.prismarin.core.settings.PaperPlayerSettings;
+import net.prismarin.core.spawn.LobbySpawnRegistry;
+import net.prismarin.core.spawn.PaperSpawns;
 import net.prismarin.core.staff.PaperStaffModeService;
 import net.prismarin.core.stats.PaperStats;
 import net.prismarin.core.tablist.TablistManager;
@@ -67,6 +72,8 @@ public final class PaperApis {
     private final PaperPlayerSettings settings;
     private final Provider<PaperHomes> homes;
     private final Provider<PaperWarps> warps;
+    private final Provider<PaperSpawns> spawns;
+    private final LobbySpawnRegistry lobbySpawns;
 
     @Inject
     public PaperApis(PrismarinCorePlugin plugin, ModuleState modules, PaperLevels levels,
@@ -77,7 +84,8 @@ public final class PaperApis {
                      Provider<MentionPreferences> mentions,
                      Provider<PaperPlaytime> playtime, PaperPlayerSettings settings,
                      Provider<PaperHomes> homes,
-                     Provider<PaperWarps> warps) {
+                     Provider<PaperWarps> warps, Provider<PaperSpawns> spawns,
+                     LobbySpawnRegistry lobbySpawns) {
         this.plugin = plugin;
         this.modules = modules;
         this.levels = levels;
@@ -96,6 +104,8 @@ public final class PaperApis {
         this.settings = settings;
         this.homes = homes;
         this.warps = warps;
+        this.spawns = spawns;
+        this.lobbySpawns = lobbySpawns;
     }
 
     public void register() {
@@ -159,6 +169,12 @@ public final class PaperApis {
             WarpApi.register(service);
             services.register(WarpService.class, service, plugin, ServicePriority.Normal);
         }
+        if (modules.enabled(CoreModules.SPAWN)) {
+            SpawnService service = spawns.get();
+            SpawnApi.register(service);
+            services.register(SpawnService.class, service, plugin, ServicePriority.Normal);
+        }
+        services.register(LobbySpawnService.class, lobbySpawns, plugin, ServicePriority.Normal);
         services.register(PlayerSettingsService.class, settings, plugin, ServicePriority.Normal);
         services.register(MenuService.class, menus, plugin, ServicePriority.Normal);
         services.register(MenuStyle.class, menuStyle, plugin, ServicePriority.Normal);
@@ -175,5 +191,6 @@ public final class PaperApis {
         PlaytimeApi.unregister();
         HomeApi.unregister();
         WarpApi.unregister();
+        SpawnApi.unregister();
     }
 }

@@ -9,7 +9,7 @@
 
 ## Architecture
 
-`LobbyPlugin.onEnable` takes the core injector from `CoreApi.get()` and creates a child injector with `LobbyModule`, which binds the lobby services and provides `LobbySettings`, `LocationsFile`, `LeaderboardsFile`, `ParkourFile`, `JumpPadsFile`, `ParkourTracker` and `ParkourRewardLedger`. Core and lobby share the same singletons (`ProfileService`, `LocaleService`, `MenuService`, `SidebarManager`, `ExecutorService`). The lobby registers its `LobbySidebarProvider` with `SidebarService.LOBBY_PRIORITY` at the `SidebarManager` of the core and removes it in `onDisable` through the `Subscription`. Its plugin API (`LobbyService`) goes into `LobbyApi` and the `ServicesManager`, and so do `ParkourService` and `LobbyNpcService` while their features are on. Switched off features register no listener; the commands of leaderboards, NPCs, parkour and jump pads are removed while their feature is off.
+`LobbyPlugin.onEnable` takes the core injector from `CoreApi.get()` and creates a child injector with `LobbyModule`, which binds the lobby services and provides `LobbySettings`, `LocationsFile`, `LeaderboardsFile`, `ParkourFile`, `JumpPadsFile`, `ParkourTracker` and `ParkourRewardLedger`. Core and lobby share the same singletons (`ProfileService`, `LocaleService`, `MenuService`, `SidebarManager`, `ExecutorService`). The lobby registers its `LobbySidebarProvider` with `SidebarService.LOBBY_PRIORITY` at the `SidebarManager` of the core and removes it in `onDisable` through the `Subscription`. In the same way `LobbySpawns` goes to `CoreApi.get().lobbySpawns()`, so the spawn module of the core knows the lobby spawns (see [`/setspawn` and `/spawn` with the core spawn module](#setspawn-and-spawn-with-the-core-spawn-module)). Its plugin API (`LobbyService`) goes into `LobbyApi` and the `ServicesManager`, and so do `ParkourService` and `LobbyNpcService` while their features are on. Switched off features register no listener; the commands of leaderboards, NPCs, parkour and jump pads are removed while their feature is off.
 
 Server switches go through `LobbyTravel`, which hands them to the `QueueingConnector` of PrismarinCore (the queue of the proxy first, a direct connect otherwise). Only a `server:` action with a name that is missing from `servers.yml` sends the `Connect` plugin message on the `BungeeCord` channel itself (`ServerConnector`).
 
@@ -23,7 +23,7 @@ net.prismarin.lobby
 ├── LobbyModule      Guice bindings and the providers of the YAML files
 ├── api              the plugin API, see "Lobby API"
 ├── action           click actions of own items and NPCs: ItemAction, ItemClick, ActionRunner, SoundSpec
-├── command          LobbyBuildCommand, SetSpawnCommand, SetVoidCommand
+├── command          LobbyBuildCommand, SetSpawnCommand, SetVoidCommand, SetSpawnArguments
 ├── config           LobbySettings (config.yml), LocationsFile (locations.yml), ProfileLayout, HotbarItem,
 │                    CustomItem, WorldLobby, SpawnPoint, SpawnRules
 ├── cosmetics        CosmeticEntries: the cosmetics menu and its entry in the profile menu
@@ -45,7 +45,8 @@ net.prismarin.lobby
 ├── sidebar          LobbySidebarProvider
 ├── util             ConfigText, CurrencyDisplay, CooldownTracker, XpProgressBar, Languages, PressurePlates,
 │                    BlockKeys
-└── world            LobbyWorlds: lobby worlds, spawns, void heights, weather
+└── world            LobbyWorlds: lobby worlds, spawns, void heights, weather; LobbySpawns (the lobby spawn
+                     for the core spawn module), SpawnFallback
 ```
 
 ## Listeners
@@ -67,10 +68,19 @@ The listeners of leaderboards, NPCs, parkour and jump pads are described in thei
 | Command | Effect | Permission |
 | --- | --- | --- |
 | `/lobbybuild [player]` (alias `/build`) | toggles the build mode: creative mode, the lobby items are put away and the protection no longer applies to you. Turning it off clears the inventory (armor and hats stay), gives the lobby items back and sets adventure mode. With the name of another player it ends his build mode | `prismarin.lobby.build`, for another player `prismarin.lobby.build.others` |
-| `/setspawn [clear]` | saves your position as the spawn of your world, `clear` removes it | `prismarin.lobby.setspawn` |
+| `/setspawn [clear]` | saves your position as the spawn of your world, `clear` removes it. With the core spawn module only in lobby worlds, see below | `prismarin.lobby.setspawn` |
 | `/setvoid <height\|here\|off> [world]` | below this height players go back to the spawn of the world; `here` takes your height, `off` switches it off, without arguments it shows the current height | `prismarin.lobby.setvoid` |
 
 `/leaderboard`, `/lobbynpc`, `/parkour` and `/jumppad` are described in their sections.
+
+### `/setspawn` and `/spawn` with the core spawn module
+
+PrismarinCore has a module `spawn` with its own `/spawn` and `/setspawn` (see [`core-paper.md`](core-paper.md#spawn)). There is always only one `/setspawn`:
+
+- **Core module `spawn` on** (the default): the core owns `/setspawn` and `/spawn`, the lobby removes its own `/setspawn` on start. In a world that the lobby counts as a lobby world and that is listed in `lobby-worlds` of the core's `spawn.yml` (default `[lobby, world]`), `/setspawn` runs the lobby command as before: it writes `locations.yml`, needs `prismarin.lobby.setspawn` and answers with `lobby.setspawn.*`. In every other world it sets the spawn of the core module. `/spawn` in such a lobby world leads to the spawn of that world, else to the default spawn of the lobby, with warmup, cooldown and cost from `spawn.yml`. Join and respawn in lobby worlds stay with the lobby (`spawn-on-join`, protection).
+- **Core module `spawn` off**, or `commands.setspawn: false` in `spawn.yml`: the lobby's `/setspawn` works in every world as in 1.1, and a world gets a lobby spawn and becomes a lobby world wherever it is set. Without the module there is no `/spawn`.
+
+A new world lobby needs its world in `lobby-worlds` of `spawn.yml` before `/setspawn` there writes the lobby spawn; worlds the lobby knows but the list misses are named in the console of the core on start.
 
 ## Permissions
 
@@ -78,7 +88,7 @@ The listeners of leaderboards, NPCs, parkour and jump pads are described in thei
 | --- | --- | --- |
 | `prismarin.lobby.build` | `op` | `/lobbybuild`; the build mode only works while the player has it |
 | `prismarin.lobby.build.others` | `op` | `/lobbybuild <player>` |
-| `prismarin.lobby.setspawn` | `op` | `/setspawn` |
+| `prismarin.lobby.setspawn` | `op` | `/setspawn`; with the core spawn module only in lobby worlds |
 | `prismarin.lobby.setvoid` | `op` | `/setvoid` |
 | `prismarin.lobby.leaderboard` | `op` | `/leaderboard` |
 | `prismarin.lobby.npc` | `op` | `/lobbynpc` |
@@ -115,7 +125,7 @@ Texts: `lobby.join.*`, `lobby.item.*`, `lobby.navigator.*`, `lobby.profile.*`, `
 
 ## Tests
 
-Pure logic is tested with JUnit 5, the classes bound to Bukkit stay thin. Besides the tests named in the sections below: `LobbySettingsTest`, `SpawnRulesTest`, `LocationsFileTest`, `ProfileLayoutTest`, `ProfileAttributeLinesTest`, `SocialEntriesSettingsTest`, `ItemActionTest`, `SocialMenuActionTest`, `EntryRegistryTest`, `LobbyModelTest`, `MenuLayoutTest`, `SocialLayoutTest`, `LobbyArrangementTest`, `QueueBoardTest`, `VisibilityRuleTest`, `CooldownTrackerTest`, `LanguagesTest` and `XpProgressBarTest`.
+Pure logic is tested with JUnit 5, the classes bound to Bukkit stay thin. Besides the tests named in the sections below: `LobbySettingsTest`, `SpawnRulesTest`, `LocationsFileTest`, `ProfileLayoutTest`, `ProfileAttributeLinesTest`, `SocialEntriesSettingsTest`, `ItemActionTest`, `SocialMenuActionTest`, `EntryRegistryTest`, `LobbyModelTest`, `MenuLayoutTest`, `SocialLayoutTest`, `LobbyArrangementTest`, `QueueBoardTest`, `VisibilityRuleTest`, `CooldownTrackerTest`, `LanguagesTest`, `XpProgressBarTest`, `SetSpawnArgumentsTest` (also the `/setspawn` entry of `plugin.yml`) and `SpawnFallbackTest`.
 
 ## Extension points
 

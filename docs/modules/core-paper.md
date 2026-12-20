@@ -19,13 +19,14 @@ The Shadow plugin builds the jar from the `includedProjects` configuration: `:ap
 net.prismarin.core
 ├── PrismarinCorePlugin        lifecycle, command registration, saving the profiles on shutdown
 ├── CoreApi                    static service locator (the only one allowed), sidebar(), tablist(), chat(), menus(),
-│                              menuStyle(), settings()
+│                              menuStyle(), settings(), lobbySpawns()
 ├── PaperApis                  registers vanish, staff mode, levels, sidebar, tab list, chat, chat filter, mentions,
-│                              stats, daily rewards, playtime, homes, warps, menus and player settings as API
+│                              stats, daily rewards, playtime, homes, warps, spawn, menus and player settings as API
 ├── api                        stable Paper API: SidebarService/SidebarProvider, TablistService/TablistContributor,
 │                              ChatService/ChatDecorator; api.settings: PlayerSettingsService, PlayerSetting,
 │                              SettingGroup, SettingStore, SettingText, SettingLabel, SettingIcon,
-│                              PlayerSettingChangedEvent, SettingUnavailableException
+│                              PlayerSettingChangedEvent, SettingUnavailableException; LobbySpawnService/
+│                              LobbySpawnProvider (the lobby spawn for the spawn module)
 ├── CoreModule                 Guice bindings: CoreConfig, CoreServices, ModuleState, MenuSettings, LocaleService,
 │                              ProfileRepository, ProfileService, EconomyService, MessageBus, EventBus,
 │                              ServerDirectory, MiniMessage, ExecutorService (virtual threads),
@@ -109,6 +110,8 @@ Commands of the core. The modules (essentials, mentions, stats, cosmetics and th
 | `/homes [player]` | the homes menu, with a player his homes | `prismarin.homes.use`, others `prismarin.homes.others` |
 | `/warp [name]`, `/warps` | teleports to a warp, without a name or with `/warps` the menu (see [Warps](#warps)) | `prismarin.warps.use` |
 | `/setwarp <name>`, `/delwarp <name>`, `/warp edit [name] ...` | sets or moves a warp here, deletes one after a question, changes icon, category, permission, price, rules, name or description | `prismarin.warps.manage` |
+| `/spawn` | to the spawn of your world, else of the main world, or to the server of `target` (see [Spawn](#spawn)) | `prismarin.spawn.use` |
+| `/setspawn [clear]` | sets or clears the spawn of your world; in lobby worlds the lobby spawn | `prismarin.spawn.set`, in lobby worlds `prismarin.lobby.setspawn` |
 | `/prismarin [info]`, `/prismarin migrate <from> <to>`, `/prismarin reload` | status, moving data between storages (console only), reload | `prismarin.admin.info`, reload `prismarin.admin.reload` |
 
 ## Permissions
@@ -129,6 +132,8 @@ Commands of the core. The modules (essentials, mentions, stats, cosmetics and th
 | `prismarin.warps.use` | `true` | `/warp`, `/warps` |
 | `prismarin.warps.manage` | `op` | `/setwarp`, `/delwarp`, `/warp edit`; sees and uses every warp |
 | `prismarin.warps.bypass-rules` | `op` | uses warps where the general or the warp's own rules forbid it |
+| `prismarin.spawn.use` | `true` | `/spawn` |
+| `prismarin.spawn.set` | `op` | `/setspawn` outside the lobby worlds |
 | `prismarin.teleport.instant` | `op` | no warmup for homes, warps and spawn |
 | `prismarin.teleport.bypass-cooldown` | `op` | no teleport cooldown |
 | `prismarin.admin.info` | `op` | `/prismarin` and `/prismarin migrate` |
@@ -153,6 +158,7 @@ Commands of the core. The modules (essentials, mentions, stats, cosmetics and th
 - `settings.yml`: sound, group order and hidden entries of the settings menu, see [Player settings](#player-settings).
 - `homes.yml`: scope, limit, teleport settings, rules, icons and command switches of the homes, see [Homes](#homes).
 - `warps.yml`: teleport settings, rules, categories, menus and command switches of the warps, see [Warps](#warps).
+- `spawn.yml`: teleport settings, `target`, join, first join and respawn, lobby worlds and command switches of the spawn, see [Spawn](#spawn).
 - `messages_de.yml` and `messages_en.yml`: complete language files with the same keys, including every `lobby.*` key, because the lobby reads its texts through the `LocaleService` of the core.
 
 ## Tests
@@ -164,7 +170,7 @@ Commands of the core. The modules (essentials, mentions, stats, cosmetics and th
 - `PriorityRegistryTest` (9): priority, order on a tie, unsubscribing, failing plugins.
 - `DisplayPartsTest` (7): prefix and suffix parts, extra lines, chat placeholders.
 - `VanishRulesTest` (6): visibility by level and permission, the level from permissions.
-- `ModuleStateTest` (11): switches, conflicting plugins, systems and the modules that depend on them (playtime on stats), reward, cosmetic and home plugins that take over (homes and warps), staff mode.
+- `ModuleStateTest` (12): switches, conflicting plugins, systems and the modules that depend on them (playtime on stats), reward, cosmetic, home and spawn plugins that take over (homes, warps and spawn), staff mode.
 - Nicks: `NickStoreTest` (17, also two servers claiming the same nick at once and a login that must not take back a nick another server claimed after its check), `NickSettingsTest`, `NickPolicyTest`, `NickNamesTest`, `NickWorldsTest`, `NickPlaceholdersTest`, `FakeRankResolverTest`, `NickMessagesTest`.
 - `LoginPermissionsTest` (6) and `QueueBypassListenerTest` (5): permissions before a `Player` exists, an explicit denial beating operator status, the bypass nodes for server and group, a full server opened only for them.
 - `RankDisplayProviderTest`, `RankDisplaysTest`, `ReportsViewTest`, `NetworkLayoutTest`, `UptimeFormatTest`, `PrismarinPlaceholdersTest`, `VaultAmountsTest`, `SocialViewTest`, `SocialTextsTest`, `AdminResourcesTest` (permissions of `/prismarin`, `/economy` and `/network` in `plugin.yml`).
@@ -224,6 +230,8 @@ Everything PRISMARIN shows or switches on a backend can be used by other plugins
 | Player settings | `net.prismarin.core.api.settings.PlayerSettingsService` | `CoreApi.get().settings()` (see [Player settings](#player-settings)) | never |
 | Homes | `net.prismarin.api.home.HomeService` | `PrismarinProvider.get().homes()` (see [Homes](#homes)) | module `homes` is off |
 | Warps | `net.prismarin.api.warp.WarpService` | `PrismarinProvider.get().warps()` (see [Warps](#warps)) | module `warps` is off |
+| Spawn | `net.prismarin.api.spawn.SpawnService` | `PrismarinProvider.get().spawn()` (see [Spawn](#spawn)) | module `spawn` is off |
+| Lobby spawn | `net.prismarin.core.api.LobbySpawnService` | `CoreApi.get().lobbySpawns()` (see [With PrismarinLobby](#with-prismarinlobby)) | never |
 | Lobby | `net.prismarin.lobby.api.LobbyService` | `LobbyApi.service()` (see `lobby.md`) | PrismarinLobby is not installed |
 
 Every type is also registered in the Bukkit `ServicesManager` while it is available, for example `Bukkit.getServicesManager().load(SidebarService.class)`. Registrations return a `Subscription`; call `unsubscribe()` in `onDisable`. A provider, contributor or decorator that throws is skipped and logged once, it never breaks the PRISMARIN output. Without registrations everything looks and behaves exactly as before.
@@ -1354,7 +1362,7 @@ Classes: `cosmetics/PaperCosmetics`, `CosmeticSettings`, `CosmeticMenus`, `Cosme
 
 ## Teleport basics
 
-Package `net.prismarin.core.travel` holds what homes and warps, and later spawn, share: where a teleport is allowed, warmup, cooldown, cost, the safe arrival check and teleports to another server. A feature describes one teleport as a `TravelRequest` (kind `HOME`, `WARP` or `SPAWN`, name, destination, `TravelSettings`, `PlaceRules`, bypass permission) and hands it to `TravelService.request(player, request)` on the main thread. The destination is either an exact `NetworkLocation` (server, world, position, rotation) or the spawn of a server or group. The travel basics (`TravelService`, `Warmups`, `TravelArrivals`) start when any module of `CoreModules.TRAVEL` is on (`ModuleState.travelEnabled()`), today `homes` and `warps`.
+Package `net.prismarin.core.travel` holds what homes, warps and spawn share: where a teleport is allowed, warmup, cooldown, cost, the safe arrival check and teleports to another server. A feature describes one teleport as a `TravelRequest` (kind `HOME`, `WARP` or `SPAWN`, name, destination, `TravelSettings`, `PlaceRules`, bypass permission) and hands it to `TravelService.request(player, request)` on the main thread. The destination is either an exact `NetworkLocation` (server, world, position, rotation) or the spawn of a server or group. The travel basics (`TravelService`, `Warmups`, `TravelArrivals`) start when any module of `CoreModules.TRAVEL` is on (`ModuleState.travelEnabled()`), today `homes`, `warps` and `spawn`.
 
 ### The order of a teleport
 
@@ -1371,11 +1379,11 @@ On the same server the chunks around the target are loaded off the main thread, 
 
 A destination on another server needs shared storage (`storage.mode` `MYSQL` or `MONGO` in `config.yml`) and the PRISMARIN proxy. After the warmup the source server writes a pending teleport for the player into the storage (collection `pending-teleports`) and sends him through the queue of the proxy, exactly like `/play`: the queue, full servers, maintenance and the bypass permissions apply. `teleport.connecting` names the server. When the proxy answers that the server is unknown, offline or full, the player gets `teleport.unknown-server`, `teleport.server-offline` or `teleport.server-full` and the pending teleport is removed. While he waits in the queue it stays valid for 10 minutes, otherwise for 60 seconds. When he leaves the queue for any reason (`/queue leave`, another queue, the send failed for good), the server he stands on removes it, so a later send through that queue does not teleport him any more. Without the queue module a refused connect is answered at once and removes it too.
 
-When the player joins the target server, `TravelArrivals` takes the pending teleport off the main thread (only the target server takes it, and only once), loads the chunks, checks the spot and teleports him half a second after the join. On arrival an unsafe spot without a safe one nearby sends him to the spawn of that world with `teleport.spawn-fallback`; he does not pay for such a teleport, the cooldown still starts. Otherwise the cooldown starts and the cost is charged on the target server, as stored with the pending teleport. Without a pending teleport nothing happens on join.
+When the player joins the target server, `TravelArrivals` takes the pending teleport off the main thread (only the target server takes it, and only once), loads the chunks, checks the spot and teleports him half a second after the join. On arrival an unsafe spot without a safe one nearby sends him to the spawn of that world with `teleport.spawn-fallback`; he does not pay for such a teleport, the cooldown still starts. Otherwise the cooldown starts and the cost is charged on the target server, as stored with the pending teleport. Without a pending teleport only the join options of the spawn module apply, see [Join, first join and respawn](#join-first-join-and-respawn).
 
 ### Rule lists
 
-Every feature has a `use` list (where a player may stand to start the teleport) and homes have a `set` list (where `/sethome` works). A warp can have its own `use` list, see [Warps](#warps). Each list has a `mode` and a `list` of places:
+Homes and warps have a `use` list (where a player may stand to start the teleport) and homes also a `set` list (where `/sethome` works); the spawn has none, `/spawn` works everywhere. A warp can have its own `use` list, see [Warps](#warps). Each list has a `mode` and a `list` of places:
 
 | Entry | Means |
 | --- | --- |
@@ -1429,7 +1437,7 @@ Texts under `teleport` in `messages_de.yml` and `messages_en.yml`: `warmup` and 
 
 `TeleportStartEvent` (cancellable) fires on the main thread of the source server before the rules are checked. `TeleportedEvent` (record) fires on the main thread of the server the player arrived on, after the teleport, with `switchedServer()` for teleports across servers. Both live in `net.prismarin.api.teleport`, see [`api.md`](../api.md#homes-and-teleports).
 
-Classes: `travel/TravelService` (the flow), `Warmups` (listener, action bar), `TravelArrivals` (join listener), `BukkitBlockProbe`; pure and tested: `PlaceRules` (`PlaceRulesTest`), `TravelSettings` and `TravelYaml` (through `HomeSettingsTest` and `WarpSettingsTest`), `Cooldowns` (`CooldownsTest`), `SafeSpots` (`SafeSpotsTest`), `TravelRequest` and the queue answers (`TravelRequestTest`), `PendingTeleport` and `PendingTeleports` on a real file storage (`PendingTeleportsTest`); `gui/ChatPrompt` (`ChatPromptTest`).
+Classes: `travel/TravelService` (the flow), `Warmups` (listener, action bar), `TravelArrivals` (join listener), `BukkitBlockProbe`; pure and tested: `PlaceRules` (`PlaceRulesTest`), `TravelSettings` and `TravelYaml` (through `HomeSettingsTest`, `WarpSettingsTest` and `SpawnSettingsTest`), `Cooldowns` (`CooldownsTest`), `SafeSpots` (`SafeSpotsTest`), `TravelRequest` and the queue answers (`TravelRequestTest`), `PendingTeleport` and `PendingTeleports` on a real file storage (`PendingTeleportsTest`); `gui/ChatPrompt` (`ChatPromptTest`).
 
 ## Homes
 
@@ -1598,3 +1606,70 @@ Tab completion offers only what the sender may use: the warps the player may use
 `PaperWarps` is the `WarpService` behind `Prismarin.warps()` and in the `ServicesManager` while the module is on (see [`api.md`](../api.md#warps)). Every method returns a `CompletableFuture` and does the storage work off the main thread; `warps`, `warp` and `set` complete on a worker thread, `delete` and `teleport` on the main thread. `WarpSetEvent` (cancellable) fires on the main thread before a warp is created, moved or changed, also through `/warp edit` and the menu; `WarpDeletedEvent` (record) fires on the main thread after a warp was deleted. Both carry the acting player as `actor()`: empty for the console, for `WarpService.set` the `updatedBy` of the warp.
 
 Classes: `warp/PaperWarps` (service, cache for the suggestions), `WarpCommand`, `WarpMenu`, `WarpEditor` (applies an edit and answers), `WarpTexts`, `WarpStore`, `WarpSettings`, `WarpMenuLayout`, `WarpCategory`; `travel/MenuYaml` (slot and button reading shared by menu layouts); pure and tested: `WarpCommandParser` with every edit field (`WarpCommandParserTest`), `WarpChanges` and the rules and price of `WarpSettings` (`WarpRulesTest`), `WarpLayout`, `WarpAccess` and `DeleteConfirmations` (`WarpLayoutTest`), `WarpStore` on a real file storage (`WarpStoreTest`), `WarpSettingsTest` (defaults, categories, layout, broken files), `WarpResourcesTest` for both languages and `plugin.yml`, and the conflict check in `ModuleStateTest`.
+
+## Spawn
+
+Module `spawn` in `config.yml`, on by default. `/spawn` takes players to the spawn, `/setspawn` sets one spawn per world on every server, and players can be taken to the spawn when they join and when they respawn. With EssentialsSpawn, CMI or HuskHomes installed the module steps aside (`compatibility.auto-detect: false` keeps it on). The spawns are stored per server in the PRISMARIN storage (collection `spawns`, one document per server id with the position, yaw and pitch of each world's spawn). `/spawn` runs through the [Teleport basics](#teleport-basics) like a home, as `TeleportKind.SPAWN`: warmup, cooldown, cost and the safe arrival check, and `teleport.arrived.spawn` at the end. The spawn has no rule lists, `/spawn` works everywhere.
+
+### Where `/spawn` leads
+
+1. With a `target` in `spawn.yml` that is neither this server nor its group, the player is sent there through the queue of the proxy, see [Teleports to another server](#teleports-to-another-server). This needs shared storage and the PRISMARIN proxy, like homes on other servers. The server he gets takes him to its spawn half a second after the join: to the lobby spawn when he stands in one of its lobby worlds (see [With PrismarinLobby](#with-prismarinlobby)), otherwise to the spawn of its main world (the first world of the server, `level-name`), else to the world spawn of Minecraft there. A server without the spawn module takes him to the world spawn of its main world. `target` counts in every world, also in lobby worlds.
+2. Otherwise: the spawn of the world he stands in, else the spawn of the main world of this server, else the world spawn of Minecraft in the main world. The spot is checked like a home; when it is not safe, `teleport.unsafe-anyway` runs `/spawn --unsafe`.
+
+### Join, first join and respawn
+
+- `teleport-on-first-join` (on): the first time a player joins this server (Minecraft has no player data of him here yet) he is taken to the spawn, where `/spawn` would take him on this server. Join teleports never follow `target`.
+- `teleport-on-join` (off): the same on every join.
+- A join teleport waits until `TravelArrivals` knows whether a pending home, warp or spawn teleport brings the player here. With one, the join teleport is skipped, so he is teleported once and lands where he wanted to go. Without one he is moved a moment after the join, as soon as the storage answered, without warmup, cost or message.
+- `respawn-at-spawn` (on): after death a player without a bed or respawn anchor respawns at the spawn, chosen from the world he died in like `/spawn`. Leaving the End through its exit portal leads to the spawn of the main world. PRISMARIN sets the respawn point at priority `HIGH`, so a plugin at `HIGHEST` still decides.
+
+### With PrismarinLobby
+
+On a server with the lobby extension the lobby's spawn wins in the worlds of `lobby-worlds` (default `[lobby, world]`) that the lobby counts as lobby worlds as well (its `worlds`, its world lobbies and every world with a lobby spawn). In those worlds:
+
+- `/spawn` leads to the lobby spawn of that world, else to the default spawn of the lobby (the first world lobby with a spawn the player may enter, as on a join). Warmup, cooldown and cost apply as everywhere. Without any lobby spawn the order above applies.
+- `/setspawn` runs the lobby's own `/setspawn`: it writes `locations.yml` of the lobby, needs `prismarin.lobby.setspawn` and answers with the `lobby.setspawn.*` texts. There is only one `/setspawn`.
+- Join, first join and respawn are left to the lobby (`spawn-on-join` and the respawn of the lobby protection).
+- In another world of the lobby server, for example an arena without a spawn of its own, `/spawn` leads to the lobby spawn when the main world is a lobby world.
+
+Worlds the lobby counts as lobby worlds but `lobby-worlds` does not list are treated like any other world; the console names them at the start and after `/prismarin reload`. Add further world lobbies to `lobby-worlds`. Without PrismarinLobby the list does nothing.
+
+The core declares `/spawn` and `/setspawn` in its `plugin.yml` and owns both labels while the module is on. Paper registers the `plugin.yml` commands of a plugin right before its `onEnable`, and PrismarinLobby depends on the core, so the lobby starts later, finds `/setspawn` taken and removes its own copy. With the module off, or with `commands.setspawn: false`, the core removes its commands during its own start, so the lobby keeps the plain `/setspawn` as in 1.1. `/setspawn` has no permission in `plugin.yml`, because in lobby worlds the lobby's permission counts; on servers without PrismarinLobby the core gives the command `prismarin.spawn.set` at the start, so players without it do not see it. A plugin that registered `/spawn` before the core keeps that label; the PRISMARIN command then stays reachable as `/prismarincore:spawn`.
+
+### `spawn.yml`
+
+Written with comments on the first start, missing keys are added on every start, mistakes are logged and replaced by the default. A file that is no valid YAML stays as it is, the problem is logged and the defaults apply until it is fixed. `/prismarin reload` reads the file and the spawns of this server again (part `spawn`).
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `teleport.*` | warmup 3, cooldown 0, cost 0 in the primary currency, cancel on move and damage | see [Shared settings](#shared-settings) |
+| `target` | empty | empty: this server. A server name (`lobby-1`) or `group:<name>` (`group:lobby`) sends `/spawn` there; the name or group of this server keeps it here. A target that is not in `servers.yml` is logged at the start |
+| `teleport-on-join` | `false` | every join on this server leads to the spawn |
+| `teleport-on-first-join` | `true` | the first join on this server leads to the spawn |
+| `respawn-at-spawn` | `true` | respawn at the spawn without a bed or respawn anchor |
+| `lobby-worlds` | `[lobby, world]` | worlds in which PrismarinLobby keeps the spawn, see above |
+| `commands.spawn`, `.setspawn` | `true` | `false` removes that command everywhere, it neither runs nor shows up in suggestions; needs a restart. Without the core's `/setspawn` the lobby keeps its own |
+
+### Commands, permissions and texts
+
+| Command | Effect | Permission |
+| --- | --- | --- |
+| `/spawn` | teleports to the spawn, see above | `prismarin.spawn.use` |
+| `/setspawn` | sets the spawn of the current world to your position, with the direction you look in | `prismarin.spawn.set`, in lobby worlds `prismarin.lobby.setspawn` |
+| `/setspawn clear` (or `remove`) | removes the spawn of the current world, `/spawn` then leads to the main world | same |
+
+| Permission | Default | Effect |
+| --- | --- | --- |
+| `prismarin.spawn.use` | `true` | `/spawn` |
+| `prismarin.spawn.set` | `op` | `/setspawn` outside the lobby worlds |
+| `prismarin.teleport.instant`, `prismarin.teleport.bypass-cooldown` | `op` | no warmup, no cooldown, see [Permissions and texts](#permissions-and-texts) |
+
+Tab completion offers `clear` for `/setspawn`. With the module off both commands are removed. Texts under `spawn` in `messages_de.yml` and `messages_en.yml`: `usage.spawn`, `usage.setspawn`, `set` (`%world%`, `%x%`, `%y%`, `%z%`), `cleared`, `none` (each `%world%`) and `failed`; the teleport itself uses the `teleport.*` texts with `arrived.spawn`. Only the usage lines name a command, so a switched off command is never mentioned.
+
+### API
+
+`PaperSpawns` is the `SpawnService` behind `Prismarin.spawn()` and in the `ServicesManager` while the module is on (see [`api.md`](../api.md#spawn)). `spawn(server, world)` reads a stored spawn and completes on a worker thread; `set`, `clear` and `teleport` complete on the main thread. `SpawnSetEvent` and `SpawnClearedEvent` (records) fire on the main thread after the change. The lobby spawn is not part of the service. Each server keeps its own spawns in memory for join and respawn, so a change made for another server reaches it with its next start or `/prismarin reload`.
+
+The lobby connects through `net.prismarin.core.api`: it implements `LobbySpawnProvider` (`handles(world)`, `spawn(player, world)`, `setSpawn(player, args)`, `setSpawnSuggestions(player, args)`) and registers it with `CoreApi.get().lobbySpawns().register(provider)`, which returns a `Subscription` for `onDisable`. One provider counts at a time, the last registration wins.
+
+Classes: `spawn/PaperSpawns` (service, join, respawn and arrival spawn, memory of this server's spawns), `SpawnCommand`, `SpawnStore`, `SpawnSettings`, `LobbySpawnRegistry`; pure and tested: `SpawnChoice` (current world, main world, world spawn, lobby worlds, arrival, local or remote target; `SpawnChoiceTest`), `SpawnArguments` (`SpawnArgumentsTest`), `SpawnStore` on a real file storage (`SpawnStoreTest`), `SpawnSettingsTest` (also the target syntax), `SpawnResourcesTest` for both languages and `plugin.yml`, `LobbySpawnRegistryTest` and the conflict check in `ModuleStateTest`. The join hook lives in `travel/TravelArrivals.joinsWithoutArrival`.

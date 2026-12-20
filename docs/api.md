@@ -122,6 +122,7 @@ public final class MyPlugin {
 | `cosmetics()` | `Optional<CosmeticService>` | when `modules.cosmetics` is on: catalogue, ownership, menus, particles, hats, effects, tags | empty |
 | `homes()` | `Optional<HomeService>` | when `modules.homes` is on: the homes of this server's scope, set, delete, teleport | empty |
 | `warps()` | `Optional<WarpService>` | when `modules.warps` is on: the warps of the network, set, delete, teleport | empty |
+| `spawn()` | `Optional<SpawnService>` | when `modules.spawn` is on: the spawn of each world, set, clear, teleport | empty |
 | `storage()` | `DataStorage` | yes | yes |
 | `audit()` | `AuditService` | yes | yes |
 | `maintenance()` | `Optional<MaintenanceService>` | forwarded to the proxy | when `maintenance` or `server-maintenance` is on |
@@ -799,7 +800,7 @@ Events of homes and teleports, all on the local `EventBus`:
 
 | Event | Fires |
 |:---|:---|
-| `TeleportStartEvent` (cancellable) | before every home and warp teleport, later also spawn: on the main thread of the server the player stands on, before rules, cooldown, cost and warmup. `kind()` is `HOME`, `WARP` or `SPAWN`, `name()` the home or warp, `destination()` empty for the spawn of another server |
+| `TeleportStartEvent` (cancellable) | before every home, warp and spawn teleport: on the main thread of the server the player stands on, before rules, cooldown, cost and warmup. `kind()` is `HOME`, `WARP` or `SPAWN`, `name()` the home or warp, `destination()` empty for the spawn of another server |
 | `TeleportedEvent` | after the teleport on the main thread of the server the player arrived on, with the real `location()` and `switchedServer()` |
 | `HomeSetEvent` (cancellable) | on the main thread before a home is created, moved, renamed or gets another icon; `previous()` is the home before the change, empty for a new one |
 | `HomeDeletedEvent` | on the main thread after a home was deleted |
@@ -843,6 +844,35 @@ prismarin.events().subscribe(WarpSetEvent.class, event -> {
 | `WarpDeletedEvent` | on the main thread after a warp was deleted, with `actor()` |
 
 Teleports to warps fire `TeleportStartEvent` and `TeleportedEvent` with `kind()` `WARP`, see [Homes and teleports](#homes-and-teleports). Details and every setting: [`core-paper.md`](modules/core-paper.md#warps).
+
+## Spawn
+
+```java
+prismarin.spawn().ifPresent(spawn -> spawn.spawn("lobby-1", "world").thenAccept(found ->
+        found.ifPresent(location -> log("spawn at " + location.blockX() + " " + location.blockZ()))));
+
+prismarin.events().subscribe(SpawnSetEvent.class, event ->
+        log("new spawn in " + event.spawn().world()));
+```
+
+`SpawnService` (package `net.prismarin.api.spawn`) lives on the backends while `modules.spawn` is on. Spawns are stored per server and world; `server` is a server id from `servers.yml` (the name of this server for its own spawns), `world` the world name, both case-insensitive. Storage work runs off the main thread. `spawn` completes on a worker thread, `set`, `clear` and `teleport` on the main thread.
+
+| Call | What it does |
+|:---|:---|
+| `spawn(server, world)` | the stored spawn of that world on that server, empty when none is set. The lobby spawn of PrismarinLobby is not part of it |
+| `set(spawn)` | sets or moves the spawn of `spawn.world()` on `spawn.server()`, with yaw and pitch |
+| `clear(server, world)` | `true` when a spawn was removed |
+| `teleport(uuid)` | starts the teleport like `/spawn`, without its permission check: warmup, cooldown, cost and the safe arrival check, to the server of `target` when one is set; `false` when the player is offline. The teleport may still be cancelled or fail after that |
+| `PERMISSION_USE`, `PERMISSION_SET` | the permission nodes |
+
+Each server keeps its own spawns in memory for join and respawn. A spawn set or cleared for another server reaches that server with its next start or `/prismarin reload`. The moves at join and respawn do not fire `TeleportStartEvent` or `TeleportedEvent`, `/spawn` and `teleport` do (kind `SPAWN`).
+
+| Event | Fires |
+|:---|:---|
+| `SpawnSetEvent` | on the main thread after a spawn was set through `/setspawn` or `set`; `spawn()` is the new spawn |
+| `SpawnClearedEvent` | on the main thread after a spawn was removed through `/setspawn clear` or `clear`, with `server()` and `world()` |
+
+`/setspawn` in a lobby world of PrismarinLobby writes the lobby's own spawn and fires neither event. Details and every setting: [`core-paper.md`](modules/core-paper.md#spawn).
 
 ## Alt accounts
 
@@ -1175,6 +1205,7 @@ Subscribe with `prismarin.events().subscribe(Type.class, handler)` and keep the 
 | `TeleportStartEvent` (cancellable), `TeleportedEvent` | `teleport` | the backend, main thread: before a home, warp or spawn teleport on the source server, after it on the server the player arrived on |
 | `HomeSetEvent` (cancellable), `HomeDeletedEvent` | `home` | the backend, main thread, before a home is created or changed and after it was deleted |
 | `WarpSetEvent` (cancellable), `WarpDeletedEvent` | `warp` | the backend that changes the warp, main thread, before a warp is created or changed and after it was deleted |
+| `SpawnSetEvent`, `SpawnClearedEvent` | `spawn` | the backend, main thread, after a spawn was set or removed |
 | `LobbyNpcClickEvent` (cancellable) | `net.prismarin.lobby.api` of PrismarinLobby | the lobby server, main thread, before the actions of the clicked NPC |
 | `ParkourStartEvent` (cancellable), `ParkourCheckpointEvent`, `ParkourFinishEvent`, `ParkourCancelEvent`, `JumpPadLaunchEvent` (cancellable) | `net.prismarin.lobby.api` (PrismarinLobby) | the lobby backend, main thread, see [Lobby parkour and jump pads](#lobby-parkour-and-jump-pads) |
 

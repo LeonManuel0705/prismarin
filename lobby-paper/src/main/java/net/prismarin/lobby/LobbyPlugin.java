@@ -4,6 +4,7 @@ import com.google.inject.Injector;
 import net.prismarin.api.event.Subscription;
 import net.prismarin.api.stats.StatsApi;
 import net.prismarin.core.CoreApi;
+import net.prismarin.core.PrismarinCorePlugin;
 import net.prismarin.core.api.SidebarService;
 import net.prismarin.core.scoreboard.SidebarManager;
 import net.prismarin.lobby.api.LobbyApi;
@@ -39,6 +40,7 @@ import net.prismarin.lobby.joinme.JoinMeEntries;
 import net.prismarin.lobby.profile.ProfileEntries;
 import net.prismarin.lobby.server.ServerConnector;
 import net.prismarin.lobby.sidebar.LobbySidebarProvider;
+import net.prismarin.lobby.world.LobbySpawns;
 import net.prismarin.lobby.world.LobbyWorlds;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.command.TabExecutor;
@@ -58,6 +60,7 @@ public final class LobbyPlugin extends JavaPlugin {
     private JoinMeEntries joinMeEntries;
     private CosmeticEntries cosmeticEntries;
     private LobbyNpcs npcs;
+    private Subscription spawns;
 
     @Override
     public void onEnable() {
@@ -90,7 +93,11 @@ public final class LobbyPlugin extends JavaPlugin {
         }
 
         registerCommand("lobbybuild", injector.getInstance(LobbyBuildCommand.class));
-        registerCommand("setspawn", injector.getInstance(SetSpawnCommand.class));
+        if (coreOwnsSetSpawn()) {
+            removeCommand("setspawn");
+        } else {
+            registerCommand("setspawn", injector.getInstance(SetSpawnCommand.class));
+        }
         registerCommand("setvoid", injector.getInstance(SetVoidCommand.class));
         if (settings.enabled(LobbySettings.LEADERBOARDS) && StatsApi.service().isPresent()) {
             leaderboards = injector.getInstance(LeaderboardDisplays.class);
@@ -150,6 +157,7 @@ public final class LobbyPlugin extends JavaPlugin {
         }
         LobbyService lobby = injector.getInstance(PaperLobbyService.class);
         LobbyApi.register(lobby);
+        spawns = CoreApi.get().lobbySpawns().register(injector.getInstance(LobbySpawns.class));
         getServer().getServicesManager().register(LobbyService.class, lobby, this, ServicePriority.Normal);
         if (parkour != null) {
             getServer().getServicesManager().register(ParkourService.class, parkour, this, ServicePriority.Normal);
@@ -198,6 +206,10 @@ public final class LobbyPlugin extends JavaPlugin {
             jumpPads.stop();
             jumpPads = null;
         }
+        if (spawns != null) {
+            spawns.unsubscribe();
+            spawns = null;
+        }
         LobbyApi.unregister();
         getServer().getServicesManager().unregisterAll(this);
         if (sidebar != null) {
@@ -210,6 +222,11 @@ public final class LobbyPlugin extends JavaPlugin {
         }
         getServer().getMessenger().unregisterOutgoingPluginChannel(this);
         injector = null;
+    }
+
+    private boolean coreOwnsSetSpawn() {
+        PluginCommand plain = getServer().getPluginCommand("setspawn");
+        return plain != null && plain.getPlugin() instanceof PrismarinCorePlugin;
     }
 
     private void removeCommand(String name) {
