@@ -11,6 +11,7 @@ import com.velocitypowered.api.proxy.ServerConnection;
 import com.velocitypowered.api.proxy.messages.MinecraftChannelIdentifier;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
@@ -82,7 +83,7 @@ public final class ModerationChannel {
     private volatile ViolationHandler violations;
 
     public ModerationChannel(VanishRegistry vanish, PlayerLocaleRegistry locales) {
-        this(vanish, locales, new ServerVisits());
+        this(vanish, locales, new ServerVisits(uuid -> Optional.empty()));
     }
 
     public ModerationChannel(VanishRegistry vanish, PlayerLocaleRegistry locales, ServerVisits visits) {

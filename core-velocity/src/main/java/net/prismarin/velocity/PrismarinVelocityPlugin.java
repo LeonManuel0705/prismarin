@@ -149,7 +149,7 @@ public final class PrismarinVelocityPlugin {
         platform.start(BuildConstants.VERSION);
         ProxyConfigStore configStore = new ProxyConfigStore(dataDirectory.resolve("proxy.yml"), executor, logger);
         VanishRegistry vanish = new VanishRegistry();
-        ServerVisits visits = new ServerVisits();
+        ServerVisits visits = new ServerVisits(proxy::getPlayer);
         ModerationChannel moderationChannel = new ModerationChannel(vanish, playerLocales, visits);
         proxy.getChannelRegistrar().register(ModerationChannel.ID);
         proxy.getEventManager().register(this, visits);

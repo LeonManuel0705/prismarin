@@ -15,6 +15,7 @@ import com.velocitypowered.api.proxy.server.RegisteredServer;
 import com.velocitypowered.api.proxy.server.ServerInfo;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -31,7 +32,8 @@ class ServerVisitsTest {
     private final UUID uuid = UUID.randomUUID();
     private final RegisteredServer lobby = server("lobby");
     private final RegisteredServer game = server("game");
-    private final ServerVisits visits = new ServerVisits();
+    private final Map<UUID, Player> online = new HashMap<>();
+    private final ServerVisits visits = new ServerVisits(id -> Optional.ofNullable(online.get(id)));
     private final ModerationChannel channel = new ModerationChannel(new VanishRegistry(),
             new PlayerLocaleRegistry(), visits);
     private final Map<Player, AtomicReference<Optional<ServerConnection>>> connections = new IdentityHashMap<>();
@@ -76,8 +78,19 @@ class ServerVisitsTest {
     }
 
     @Test
+    void anArrivalHandledAfterTheDisconnectOfItsSessionIsNotKept() {
+        Player player = player();
+        arrive(player, null, lobby);
+        visits.onDisconnect(new DisconnectEvent(player, DisconnectEvent.LoginStatus.SUCCESSFUL_LOGIN));
+        online.remove(uuid);
+
+        assertEquals("lobby", arrive(player, lobby, game));
+        assertEquals("", visits.from(new ServerPostConnectEvent(player, null)));
+    }
+
+    @Test
     void withoutTheTrackerTheArrivalNamesTheOldServerVelocityKnows() {
-        ServerVisits idle = new ServerVisits();
+        ServerVisits idle = new ServerVisits(id -> Optional.empty());
         Player player = player();
         connection(player, game);
 
@@ -105,6 +118,7 @@ class ServerVisitsTest {
         when(player.getCurrentServer()).thenAnswer(invocation -> current.get());
         when(player.getUsername()).thenReturn("Steve");
         connections.put(player, current);
+        online.put(uuid, player);
         return player;
     }
 

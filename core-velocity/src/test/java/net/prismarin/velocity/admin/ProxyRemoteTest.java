@@ -2,7 +2,11 @@ package net.prismarin.velocity.admin;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -16,6 +20,7 @@ import java.util.function.Consumer;
 import net.prismarin.api.admin.AuditService;
 import net.prismarin.api.messaging.MessageBus;
 import net.prismarin.api.messaging.NetworkMessage;
+import net.prismarin.api.queue.QueueService;
 import net.prismarin.api.reward.Vote;
 import net.prismarin.api.reward.VoteService;
 import net.prismarin.api.reward.VoteSite;
@@ -29,6 +34,8 @@ class ProxyRemoteTest {
 
     private final UUID here = UUID.randomUUID();
     private final UUID elsewhere = UUID.randomUUID();
+    private final UUID waiting = UUID.randomUUID();
+    private final QueueService queue = mock(QueueService.class);
     private final List<String> calls = new ArrayList<>();
     private final List<JsonObject> answers = new ArrayList<>();
     private final MessageBus bus = new MessageBus() {
@@ -53,7 +60,7 @@ class ProxyRemoteTest {
     };
     private final RemoteDispatcher dispatcher = new RemoteDispatcher(mock(AuditService.class), Optional::empty,
             mock(RemoteDispatcher.NoticeSink.class), Optional::empty, Optional::empty, Optional::empty,
-            Optional::empty, () -> Optional.of(new Votes()), Optional::empty, Optional::empty);
+            Optional::empty, () -> Optional.of(new Votes()), () -> Optional.of(queue), Optional::empty);
 
     @Test
     void aVoteClaimOverTheBusRunsOnlyOnTheProxyThatHoldsTheClaimer() {
@@ -83,9 +90,27 @@ class ProxyRemoteTest {
     }
 
     @Test
+    void aQueueLeaveOrPositionsCallAlsoRunsOnTheProxyThatStillKeepsHisPlace() {
+        when(queue.leave(waiting)).thenReturn(CompletableFuture.completedFuture(true));
+        when(queue.positions(waiting)).thenReturn(CompletableFuture.completedFuture(List.of()));
+
+        receive(queueCall(5, NetworkCalls.Action.QUEUE_LEAVE, waiting));
+        receive(queueCall(6, NetworkCalls.Action.QUEUE_POSITIONS, waiting));
+        receive(queueCall(7, NetworkCalls.Action.QUEUE_JOIN, waiting));
+        receive(queueCall(8, NetworkCalls.Action.QUEUE_LEAVE, elsewhere));
+
+        verify(queue).leave(waiting);
+        verify(queue).positions(waiting);
+        verify(queue, never()).join(any(), any());
+        verify(queue, never()).leave(elsewhere);
+        assertEquals(List.of(5, 6), answers.stream().map(answer -> answer.get("id").getAsInt()).toList());
+        assertTrue(answers.getFirst().getAsJsonObject("body").get("left").getAsBoolean());
+    }
+
+    @Test
     void aMalformedRequestIsIgnored() {
         ProxyRemote.busRequest(new NetworkMessage("m", NetworkCalls.BUS_REQUESTS, "lobby-1", 0L, "[1,2"),
-                Set.of(here)::contains, dispatcher, bus, NOPLogger.NOP_LOGGER);
+                Set.of(here)::contains, Set.of(waiting)::contains, dispatcher, bus, NOPLogger.NOP_LOGGER);
 
         assertTrue(calls.isEmpty());
         assertTrue(answers.isEmpty());
@@ -93,7 +118,16 @@ class ProxyRemoteTest {
 
     private void receive(JsonObject request) {
         ProxyRemote.busRequest(new NetworkMessage("m", NetworkCalls.BUS_REQUESTS, "lobby-1", 0L, request.toString()),
-                Set.of(here)::contains, dispatcher, bus, NOPLogger.NOP_LOGGER);
+                Set.of(here)::contains, Set.of(waiting)::contains, dispatcher, bus, NOPLogger.NOP_LOGGER);
+    }
+
+    private static JsonObject queueCall(int id, NetworkCalls.Action action, UUID player) {
+        JsonObject body = new JsonObject();
+        body.addProperty("player", player.toString());
+        if (action == NetworkCalls.Action.QUEUE_JOIN) {
+            body.addProperty("target", "server:arena");
+        }
+        return NetworkCalls.request(id, action, body);
     }
 
     private static JsonObject claim(int id, UUID player) {

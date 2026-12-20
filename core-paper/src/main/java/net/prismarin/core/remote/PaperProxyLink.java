@@ -120,7 +120,7 @@ public final class PaperProxyLink implements ProxyLink, Listener {
 
     // Paper drops a plugin message to a player who does not listen on its channel: the proxy registers the channel
     // only after the join, and while PlayerQuitEvent runs the player is already disconnected.
-    static boolean canCarry(Player player) {
+    public static boolean canCarry(Player player) {
         return player.isConnected() && player.getListeningPluginChannels().contains(ModerationChannel.ID);
     }
 

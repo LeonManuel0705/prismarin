@@ -446,7 +446,8 @@ public final class QueueManager implements QueueService {
     }
 
     private Optional<QueueResult> alreadyQueued(Player player, QueueTarget target) {
-        return positionIn(player.getUniqueId(), target).map(position -> {
+        UUID id = player.getUniqueId();
+        return positionIn(id, target).or(() -> book.sending(id, target)).map(position -> {
             messages.send(player, "queue.already", display.resolvers(position));
             return QueueResult.waiting(QueueStatus.ALREADY_QUEUED, position);
         });
@@ -670,8 +671,10 @@ public final class QueueManager implements QueueService {
     }
 
     private void retryLater(QueueBook.Assignment assignment, boolean announced) {
-        Optional<QueueBook.Removal> removal = book.retry(assignment.owner(), clock.millis(), settings.retryMillis(),
-                announced);
+        QueueSettings current = settings;
+        long quiet = announced ? current.retryMillis() + current.tickMillis() : 0L;
+        Optional<QueueBook.Removal> removal = book.retry(assignment.owner(), clock.millis(), current.retryMillis(),
+                quiet, current.onePerPlayer());
         if (removal.isPresent()) {
             announce(List.of(removal.get()));
         } else if (positionIn(assignment.owner(), assignment.target()).isPresent()) {
@@ -682,8 +685,9 @@ public final class QueueManager implements QueueService {
     private void failed(QueueBook.Assignment assignment, String server) {
         long now = clock.millis();
         boolean away = proxy.getPlayer(assignment.owner()).isEmpty();
-        Optional<QueueBook.Removal> removal = book.failed(assignment.owner(), now, settings.retryMillis(),
-                settings.maxSendAttempts());
+        QueueSettings current = settings;
+        Optional<QueueBook.Removal> removal = book.failed(assignment.owner(), now, current.retryMillis(),
+                current.maxSendAttempts(), current.onePerPlayer());
         if (removal.isPresent()) {
             announce(List.of(removal.get()));
             return;

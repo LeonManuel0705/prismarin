@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.google.gson.JsonParser;
+import com.velocitypowered.api.event.connection.DisconnectEvent;
 import com.velocitypowered.api.event.player.ServerPostConnectEvent;
 import com.velocitypowered.api.proxy.ConnectionRequestBuilder;
 import com.velocitypowered.api.proxy.Player;
@@ -17,6 +18,7 @@ import com.velocitypowered.api.proxy.ProxyServer;
 import com.velocitypowered.api.proxy.ServerConnection;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
 import com.velocitypowered.api.proxy.server.ServerInfo;
+import com.velocitypowered.api.scheduler.Scheduler;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.file.Files;
@@ -284,6 +286,75 @@ class QueueRetryTest {
     }
 
     @Test
+    void aSecondJoinWhileTheSendIsConnectingKeepsOnePlaceAndTheWarpWhenTheSendMeetsAnotherConnect() {
+        CompletableFuture<ConnectionRequestBuilder.Result> connecting = connecting();
+        assertEquals(QueueStatus.SENT, queue.join(uuid, GAME).join().status());
+
+        QueueResult again = queue.join(uuid, GAME).join();
+
+        assertEquals(QueueStatus.ALREADY_QUEUED, again.status());
+        assertEquals(1, again.position().orElseThrow().position());
+        verify(player).sendMessage(Component.text("queue.already"));
+        assertTrue(queue.positions(uuid).join().isEmpty());
+        assertEquals(Optional.of(NOW + QueuedTeleports.QUEUED_MILLIS), expires());
+
+        connecting.complete(result(ConnectionRequestBuilder.Status.CONNECTION_IN_PROGRESS));
+
+        verify(player, never()).sendMessage(Component.text("queue.left-failed"));
+        assertEquals(1, queue.positions(uuid).join().size());
+        assertEquals(Optional.of(NOW + QueuedTeleports.QUEUED_MILLIS), expires());
+    }
+
+    @Test
+    void aSecondJoinWhileTheSendIsConnectingLeavesTheWarpToTheLanding() {
+        CompletableFuture<ConnectionRequestBuilder.Result> connecting = connecting();
+        queue.join(uuid, GAME).join();
+        assertEquals(QueueStatus.ALREADY_QUEUED, queue.join(uuid, GAME).join().status());
+
+        connecting.complete(result(ConnectionRequestBuilder.Status.SUCCESS));
+
+        assertTrue(queue.positions(uuid).join().isEmpty());
+        assertEquals(Optional.of(NOW + QueuedTeleports.QUEUED_MILLIS), expires());
+    }
+
+    @Test
+    void aJoinElsewhereWhileTheSendIsConnectingGivesThisPlaceUpForTheOtherQueue() {
+        RegisteredServer other = server("other");
+        when(proxy.getServer("other")).thenReturn(Optional.of(other));
+        CompletableFuture<ConnectionRequestBuilder.Result> connecting = connecting();
+        assertEquals(QueueStatus.SENT, queue.join(uuid, GAME).join().status());
+        assertTrue(queue.joinable("other", false).join());
+        assertEquals(QueueStatus.QUEUED, queue.join(uuid, QueueTarget.server("other")).join().status());
+
+        connecting.complete(result(ConnectionRequestBuilder.Status.CONNECTION_IN_PROGRESS));
+
+        verify(player).sendMessage(Component.text("queue.left-other"));
+        verify(player, never()).sendMessage(Component.text("queue.left-failed"));
+        assertEquals(List.of(QueueTarget.server("other")),
+                queue.positions(uuid).join().stream().map(QueuePosition::target).toList());
+        assertEquals(Optional.empty(), expires());
+    }
+
+    @Test
+    void aPlayerWhoReconnectsAfterABusySendHearsTheNextSendAgain() {
+        Scheduler scheduler = mock(Scheduler.class);
+        Scheduler.TaskBuilder task = mock(Scheduler.TaskBuilder.class);
+        when(proxy.getScheduler()).thenReturn(scheduler);
+        when(scheduler.buildTask(any(), any(Runnable.class))).thenReturn(task);
+        busy();
+        queue.join(uuid, GAME).join();
+        queue.sendNext(GAME).join();
+        verify(player, never()).sendMessage(Component.text("queue.sending"));
+
+        queue.onDisconnect(new DisconnectEvent(player, DisconnectEvent.LoginStatus.SUCCESSFUL_LOGIN));
+        queue.onPostConnect(new ServerPostConnectEvent(player, null));
+        verify(player).sendMessage(Component.text("queue.reconnected"));
+        queue.sendNext(GAME).join();
+
+        verify(player).sendMessage(Component.text("queue.sending"));
+    }
+
+    @Test
     void aRefusedJoinRemovesOnlyTheWarpThroughThatTarget() {
         assertEquals(QueueStatus.UNKNOWN_TARGET, queue.join(uuid, QueueTarget.server("nowhere")).join().status());
         assertEquals(Optional.of(SENT_EXPIRY), expires());
@@ -292,6 +363,14 @@ class QueueRetryTest {
 
         assertEquals(QueueStatus.ALREADY_THERE, queue.join(uuid, GAME).join().status());
         assertEquals(Optional.empty(), expires());
+    }
+
+    private CompletableFuture<ConnectionRequestBuilder.Result> connecting() {
+        CompletableFuture<ConnectionRequestBuilder.Result> connecting = new CompletableFuture<>();
+        ConnectionRequestBuilder request = mock(ConnectionRequestBuilder.class);
+        when(request.connect()).thenReturn(connecting);
+        when(player.createConnectionRequest(game)).thenReturn(request);
+        return connecting;
     }
 
     private ConnectionRequestBuilder busy() {
