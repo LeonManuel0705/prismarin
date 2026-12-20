@@ -12,11 +12,28 @@ public final class SpawnChoice {
 
     public static <L> L forWorld(String current, String main, Function<String, Optional<L>> lobby,
                                  Function<String, Optional<L>> stored, Function<String, L> vanilla) {
+        return set(current, main, lobby, stored).orElseGet(() -> vanilla.apply(main));
+    }
+
+    public static <L> Optional<L> set(String current, String main, Function<String, Optional<L>> lobby,
+                                      Function<String, Optional<L>> stored) {
         return lobby.apply(current)
                 .or(() -> stored.apply(current))
                 .or(() -> lobby.apply(main))
-                .or(() -> stored.apply(main))
-                .orElseGet(() -> vanilla.apply(main));
+                .or(() -> stored.apply(main));
+    }
+
+    public static boolean lobbyWorld(boolean provider, boolean handled, boolean listed) {
+        return provider && (handled || listed);
+    }
+
+    public static boolean takesJoin(boolean everyJoin, boolean firstJoinOption, boolean first, boolean lobbyWorld) {
+        return (everyJoin || first && firstJoinOption) && !lobbyWorld;
+    }
+
+    public static boolean takesRespawn(boolean respawnAtSpawn, boolean bedOrAnchor, boolean respawnPoint,
+                                       boolean lobbyWorld) {
+        return respawnAtSpawn && !bedOrAnchor && !respawnPoint && !lobbyWorld;
     }
 
     public static <L> L onArrival(String current, String main, Function<String, Optional<L>> lobby,

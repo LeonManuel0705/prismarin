@@ -11,30 +11,35 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import net.prismarin.api.queue.QueueTarget;
+import net.prismarin.core.travel.PlaceRules;
 import net.prismarin.core.travel.TravelSettings;
 import net.prismarin.core.travel.TravelYaml;
 import org.spongepowered.configurate.ConfigurationNode;
 import org.spongepowered.configurate.serialize.SerializationException;
 
-public record SpawnSettings(TravelSettings teleport, Optional<QueueTarget> target, boolean teleportOnJoin,
-                            boolean teleportOnFirstJoin, boolean respawnAtSpawn, List<String> lobbyWorlds,
-                            Set<String> commandsOff, List<String> problems) {
+public record SpawnSettings(TravelSettings teleport, PlaceRules use, Optional<QueueTarget> target,
+                            boolean teleportOnJoin, boolean teleportOnFirstJoin, boolean respawnAtSpawn,
+                            List<String> lobbyWorlds, Set<String> commandsOff, List<String> problems) {
 
     public static final String FILE_NAME = "spawn.yml";
     public static final List<String> COMMANDS = List.of("spawn", "setspawn");
     public static final List<String> DEFAULT_LOBBY_WORLDS = List.of("lobby", "world");
+    public static final List<String> DEFAULT_USE_BLACKLIST = List.of("group:game");
 
     private static final Pattern NAME = Pattern.compile("[^\\s:/]{1,64}");
 
     private static final List<String> HEADER = List.of(
             "Spawn: /spawn and /setspawn. Every server keeps one spawn per world in the PRISMARIN storage.",
             "/spawn takes a player to the spawn of the world he stands in, else to the spawn of the main world",
-            "(the first world of the server), else to the world spawn of Minecraft.",
+            "(the first world of the server), else to the world spawn of Minecraft. Join and respawn only move",
+            "players on a server where a spawn was set with /setspawn (or a lobby spawn of PrismarinLobby).",
             "modules.spawn in config.yml turns the feature off, /prismarin reload reads this file again.");
 
     public SpawnSettings {
         Objects.requireNonNull(teleport, "teleport");
+        Objects.requireNonNull(use, "use");
         target = target == null ? Optional.empty() : target;
         lobbyWorlds = List.copyOf(lobbyWorlds);
         commandsOff = Set.copyOf(commandsOff);
@@ -76,6 +81,7 @@ public record SpawnSettings(TravelSettings teleport, Optional<QueueTarget> targe
 
     static SpawnSettings read(ConfigurationNode root, String currency, List<String> problems) {
         TravelSettings teleport = TravelSettings.read(root.node("teleport"), "teleport", currency, problems);
+        PlaceRules use = TravelYaml.rules(root.node("rules", "use"), "rules.use", problems);
         Optional<QueueTarget> target = target(TravelYaml.text(root.node("target"), ""), problems);
         boolean join = TravelYaml.bool(root.node("teleport-on-join"), "teleport-on-join", false, problems);
         boolean firstJoin = TravelYaml.bool(root.node("teleport-on-first-join"), "teleport-on-first-join", true,
@@ -102,11 +108,12 @@ public record SpawnSettings(TravelSettings teleport, Optional<QueueTarget> targe
                 problems.add("commands." + key + " is unknown, known are " + COMMANDS);
             }
         });
-        return new SpawnSettings(teleport, target, join, firstJoin, respawn, worlds, off, problems);
+        return new SpawnSettings(teleport, use, target, join, firstJoin, respawn, worlds, off, problems);
     }
 
     static boolean fillDefaults(ConfigurationNode root, String currency) throws SerializationException {
         boolean changed = TravelSettings.fillDefaults(root.node("teleport"), currency);
+        changed |= TravelYaml.fillRules(root.node("rules", "use"), DEFAULT_USE_BLACKLIST);
         changed |= TravelYaml.setIfAbsent(root.node("target"), "");
         changed |= TravelYaml.setIfAbsent(root.node("teleport-on-join"), false);
         changed |= TravelYaml.setIfAbsent(root.node("teleport-on-first-join"), true);
@@ -121,25 +128,36 @@ public record SpawnSettings(TravelSettings teleport, Optional<QueueTarget> targe
     static Map<String, List<String>> comments() {
         Map<String, List<String>> comments = new LinkedHashMap<>();
         comments.putAll(TravelSettings.comments("teleport"));
+        comments.put("rules", Stream.concat(Stream.of(
+                "Where /spawn works. use: where a player may stand to use /spawn.",
+                "prismarin.spawn.bypass-rules (op) ignores it.",
+                "By default it blocks the group game of the default servers.yml, so that /spawn cannot be used to",
+                "leave a minigame round. Put your own game groups here, or empty the list to allow it everywhere."),
+                TravelYaml.RULE_HELP.stream()).toList());
         comments.put("target", List.of(
                 "Where /spawn leads. Empty: the spawn on this server.",
                 "A server name (lobby-1) or group:<name> (group:lobby) sends the player there through the queue of",
                 "the proxy, like /play, and he lands on the spawn of the main world of the server he gets.",
-                "That needs shared storage (storage.mode MYSQL or MONGO in config.yml) and the PRISMARIN proxy.",
-                "The name or group of this server itself keeps /spawn here."));
+                "That needs shared storage (storage.mode MYSQL, MARIADB or MONGO in config.yml) and the PRISMARIN",
+                "proxy. With LOCAL or SQLITE every server keeps its own storage and the target server cannot see",
+                "the teleport. The name or group of this server itself keeps /spawn here."));
         comments.put("teleport-on-join", List.of(
                 "true takes every player to the spawn when he joins this server, where /spawn would take him here.",
+                "Only when a spawn is set on this server, in his world or the main world (also a lobby spawn).",
                 "Never when a home, warp or spawn teleport from another server brings him here."));
         comments.put("teleport-on-first-join", List.of(
-                "true takes a player to the spawn the first time he joins this server."));
+                "true takes a player to the spawn the first time he joins this server, with the same condition."));
         comments.put("respawn-at-spawn", List.of(
-                "true lets players respawn at the spawn after death, unless they have a bed or respawn anchor.",
+                "true lets players respawn at the spawn after death, unless they have a bed, a respawn anchor or",
+                "a respawn point set by a command or another plugin. Only when a spawn is set on this server;",
+                "without one Minecraft decides. Game plugins that set the respawn point at priority NORMAL win.",
                 "Leaving the End through its portal leads to the spawn of the main world."));
         comments.put("lobby-worlds", List.of(
-                "Worlds in which PrismarinLobby keeps the spawn, when it runs on this server and counts the world",
-                "as a lobby world: /spawn leads to the lobby spawn, /setspawn sets the lobby spawn (with the",
-                "permission prismarin.lobby.setspawn of the lobby), join and respawn are left to the lobby.",
-                "Add the worlds of further world lobbies here. Without PrismarinLobby this list does nothing."));
+                "Worlds in which PrismarinLobby keeps the spawn, when it runs on this server. Every world the lobby",
+                "counts as a lobby world (its worlds, world lobbies and worlds with a lobby spawn) counts as well.",
+                "There /spawn leads to the lobby spawn, /setspawn sets the lobby spawn (with the permission",
+                "prismarin.lobby.setspawn of the lobby), join and respawn are left to the lobby.",
+                "Without PrismarinLobby this list does nothing."));
         comments.put("commands", List.of(
                 "false removes a single command everywhere: it neither runs nor shows up in suggestions.",
                 "Needs a restart, /prismarin reload does not add or remove commands. Without /setspawn here,",

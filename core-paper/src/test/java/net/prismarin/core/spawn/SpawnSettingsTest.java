@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import net.prismarin.api.queue.QueueTarget;
+import net.prismarin.core.travel.PlaceRules;
 import net.prismarin.core.travel.TravelSettings;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -39,15 +40,24 @@ class SpawnSettingsTest {
         assertTrue(text.contains("lobby-worlds:" + System.lineSeparator() + "- lobby" + System.lineSeparator()
                 + "- world"), text);
         assertTrue(text.contains("group:<name>"));
-        assertTrue(text.contains("MYSQL or MONGO"));
-        assertTrue(text.contains("bed or respawn anchor"));
+        assertTrue(text.contains("MYSQL, MARIADB or MONGO"));
+        assertTrue(text.contains("a bed, a respawn anchor or"), text);
         assertTrue(text.contains("prismarin.lobby.setspawn"));
+        assertTrue(text.contains("prismarin.spawn.bypass-rules"));
+        assertTrue(text.contains("mode: blacklist"), text);
+        assertTrue(text.contains("- group:game"), text);
+        assertTrue(text.contains("where a spawn was set"), text);
         for (String command : SpawnSettings.COMMANDS) {
             assertTrue(text.contains("  " + command + ": true"), command);
         }
         assertEquals(List.of(), settings.problems());
         assertEquals(TravelSettings.defaults("gems"), settings.teleport());
         assertEquals(Optional.empty(), settings.target());
+        assertEquals(PlaceRules.Mode.BLACKLIST, settings.use().mode());
+        assertEquals(List.of(new PlaceRules.Entry(PlaceRules.Target.GROUP, "game", Optional.empty())),
+                settings.use().entries());
+        assertFalse(settings.use().allows("bedwars-1", "game", "world"));
+        assertTrue(settings.use().allows("survival-1", "survival", "world"));
         assertFalse(settings.teleportOnJoin());
         assertTrue(settings.teleportOnFirstJoin());
         assertTrue(settings.respawnAtSpawn());
@@ -73,6 +83,11 @@ class SpawnSettingsTest {
                 - hub
                 - Hub
                 - lobby_2
+                rules:
+                  use:
+                    mode: whitelist
+                    list:
+                    - group:survival
                 commands:
                   setspawn: false
                 """);
@@ -86,6 +101,9 @@ class SpawnSettingsTest {
         assertFalse(settings.respawnAtSpawn());
         assertEquals(new TravelSettings(0, 30, true, true, 0L, "coins"), settings.teleport());
         assertEquals(List.of("hub", "lobby_2"), settings.lobbyWorlds());
+        assertEquals(PlaceRules.Mode.WHITELIST, settings.use().mode());
+        assertTrue(settings.use().allows("survival-2", "survival", "world"));
+        assertFalse(settings.use().allows("lobby-1", "lobby", "world"));
         assertTrue(settings.lobbyWorld("HUB"));
         assertFalse(settings.lobbyWorld("world"));
         assertFalse(settings.lobbyWorld(null));
@@ -103,11 +121,12 @@ class SpawnSettingsTest {
     @Test
     void anEmptyLobbyWorldListStaysEmpty() throws IOException {
         Path file = directory.resolve("spawn.yml");
-        Files.writeString(file, "lobby-worlds: []\n");
+        Files.writeString(file, "lobby-worlds: []\nrules:\n  use:\n    list: []\n");
 
         SpawnSettings settings = SpawnSettings.load(file, "coins");
 
         assertEquals(List.of(), settings.lobbyWorlds());
+        assertEquals(PlaceRules.EVERYWHERE, settings.use());
         assertFalse(settings.lobbyWorld("lobby"));
     }
 
@@ -122,6 +141,9 @@ class SpawnSettingsTest {
                   warmup-seconds: -1
                 lobby-worlds:
                 - " "
+                rules:
+                  use:
+                    mode: greylist
                 commands:
                   home: false
                 """);
@@ -140,7 +162,9 @@ class SpawnSettingsTest {
         assertTrue(contains(problems, "teleport.warmup-seconds -1 is outside 0 to 300"), problems.toString());
         assertTrue(contains(problems, "lobby-worlds has an empty entry"), problems.toString());
         assertTrue(contains(problems, "commands.home is unknown"), problems.toString());
-        assertEquals(6, problems.size(), problems.toString());
+        assertTrue(contains(problems, "rules.use.mode 'greylist'"), problems.toString());
+        assertEquals(PlaceRules.Mode.BLACKLIST, settings.use().mode());
+        assertEquals(7, problems.size(), problems.toString());
     }
 
     @Test

@@ -29,8 +29,8 @@ class HomeResourcesTest {
     private static final Set<String> TELEPORT = Set.of(
             "warmup", "warmup-still", "cancelled-move", "cancelled-damage", "cooldown", "not-enough-money",
             "blocked-here", "world-missing", "unsafe", "unsafe-anyway", "unsafe-hover", "spawn-fallback",
-            "connecting", "unknown-server", "server-offline", "server-full", "failed", "paid", "arrived.home",
-            "arrived.warp", "arrived.spawn");
+            "connecting", "unknown-server", "server-unavailable", "failed", "paid", "arrived.home",
+            "arrived.home-other", "arrived.warp", "arrived.spawn");
 
     private static final Set<String> HOMES = Set.of(
             "usage.home", "usage.sethome", "usage.delhome", "usage.homes", "none", "none-short", "not-found",
@@ -95,7 +95,8 @@ class HomeResourcesTest {
         }
         assertEquals("true", plugin.node("permissions", HomeService.PERMISSION_USE, "default").getString());
         for (String permission : Set.of(HomeService.PERMISSION_OTHERS, HomeService.PERMISSION_BYPASS_RULES,
-                TravelService.PERMISSION_INSTANT, TravelService.PERMISSION_BYPASS_COOLDOWN)) {
+                TravelService.PERMISSION_INSTANT, TravelService.PERMISSION_BYPASS_COOLDOWN,
+                TravelService.PERMISSION_FREE)) {
             assertEquals("op", plugin.node("permissions", permission, "default").getString(), permission);
         }
     }

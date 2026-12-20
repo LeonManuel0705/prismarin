@@ -53,7 +53,9 @@ public final class TravelService {
 
     public static final String PERMISSION_INSTANT = "prismarin.teleport.instant";
     public static final String PERMISSION_BYPASS_COOLDOWN = "prismarin.teleport.bypass-cooldown";
+    public static final String PERMISSION_FREE = "prismarin.teleport.free";
     public static final String UNSAFE_FLAG = "--unsafe";
+    public static final String NAMESPACE = "prismarincore";
 
     private final PrismarinCorePlugin plugin;
     private final CoreConfig config;
@@ -67,6 +69,7 @@ public final class TravelService {
     private final PendingTeleports pendings;
     private final Warmups warmups;
     private final Cooldowns cooldowns = new Cooldowns(Clock.systemUTC());
+    private final PendingWrites written = new PendingWrites();
     private final Map<UUID, CompletableFuture<Void>> storage = new ConcurrentHashMap<>();
     private volatile Function<Player, Location> spawns = TravelService::worldSpawn;
     private volatile Subscription queueLeft;
@@ -101,6 +104,15 @@ public final class TravelService {
         return directory.byName(server).map(NetworkServer::group);
     }
 
+    public static String command(String label) {
+        return "/" + NAMESPACE + ":" + label;
+    }
+
+    public boolean sharedStorage() {
+        return config.storageMode() == CoreConfig.StorageMode.MYSQL
+                || config.storageMode() == CoreConfig.StorageMode.MONGO;
+    }
+
     public Component serverName(String server) {
         return locale.format(directory.byName(server).map(NetworkServer::displayName).orElse(server));
     }
@@ -122,10 +134,15 @@ public final class TravelService {
         }
         warmups.stopAll();
         cooldowns.clear();
+        written.clear();
     }
 
     public void left(UUID player) {
         cooldowns.dropExpired(player);
+    }
+
+    public void taken(UUID player) {
+        written.forget(player);
     }
 
     public List<String> costNotes(String file, TravelSettings settings) {
@@ -149,6 +166,18 @@ public final class TravelService {
         return economy.currency(settings.currency());
     }
 
+    public boolean knownCurrency(String id) {
+        return economy.enabled() ? economy.currency(id).isPresent() : known(id, config.currencies());
+    }
+
+    static boolean known(String id, List<Currency> currencies) {
+        return id != null && currencies.stream().anyMatch(currency -> currency.id().equalsIgnoreCase(id.strip()));
+    }
+
+    static long due(long cost, boolean currencyKnown, boolean free) {
+        return currencyKnown && !free ? Math.max(0L, cost) : 0L;
+    }
+
     public boolean allowedHere(Player player, PlaceRules rules, String bypassPermission) {
         return (!bypassPermission.isEmpty() && player.hasPermission(bypassPermission))
                 || rules.allows(serverId(), group(), player.getWorld().getName());
@@ -156,7 +185,6 @@ public final class TravelService {
 
     public void request(Player player, TravelRequest request) {
         UUID uuid = player.getUniqueId();
-        io(uuid, () -> pendings.delete(uuid));
         TeleportStartEvent event = new TeleportStartEvent(uuid, request.kind(), request.name(),
                 request.location().orElse(null));
         events.publish(event);
@@ -172,18 +200,22 @@ public final class TravelService {
             send(player, "teleport.cooldown", Placeholder.unparsed("time", Cooldowns.text(left)));
             return;
         }
-        Optional<Currency> currency = charge(request.settings());
-        Charge charge = new Charge(currency.orElse(null), request.settings().cost(),
+        Charge charge = charge(player, request.settings().cost(), request.settings().currency(),
                 request.settings().cooldownSeconds());
-        affordable(player, charge, () -> warmup(player, request, charge));
+        affordable(player, charge, () -> {
+            replacePending(uuid);
+            warmup(player, request, charge);
+        });
     }
 
     public void arrive(Player player, PendingTeleport pending) {
-        Optional<Currency> currency = pending.cost() > 0L && economy.enabled()
-                ? economy.currency(pending.currency()) : Optional.empty();
-        Charge charge = new Charge(currency.orElse(null), pending.cost(), pending.cooldownSeconds());
+        Charge charge = charge(player, pending.cost(), pending.currency(), pending.cooldownSeconds());
+        affordable(player, charge, () -> land(player, pending, charge));
+    }
+
+    private void land(Player player, PendingTeleport pending, Charge charge) {
         if (pending.location().isEmpty()) {
-            go(player, spawns.apply(player), pending.kind(), pending.name(), charge, true, false);
+            go(player, spawns.apply(player), pending.kind(), pending.name(), pending.arrival(), charge, true, false);
             return;
         }
         NetworkLocation location = pending.location().get();
@@ -199,10 +231,29 @@ public final class TravelService {
             Optional<SafeSpots.Spot> spot = SafeSpots.find(new BukkitBlockProbe(world), location.x(), location.y(),
                     location.z(), maxDrop(player));
             if (spot.isEmpty()) {
-                go(player, world.getSpawnLocation(), pending.kind(), pending.name(), charge.free(), true, true);
+                fallback(player, world, pending, charge.free());
                 return;
             }
-            go(player, at(world, spot.get(), location), pending.kind(), pending.name(), charge, true, false);
+            go(player, at(world, spot.get(), location), pending.kind(), pending.name(), pending.arrival(), charge,
+                    true, false);
+        }));
+    }
+
+    private void fallback(Player player, World world, PendingTeleport pending, Charge charge) {
+        Location spawn = world.getSpawnLocation();
+        SafeSpots.Spot centre = SafeSpots.centred(spawn.getX(), spawn.getY(), spawn.getZ());
+        NetworkLocation around = new NetworkLocation(serverId(), world.getName(), centre.x(), centre.y(), centre.z(),
+                spawn.getYaw(), spawn.getPitch());
+        chunks(world, around).whenComplete((unused, error) -> main(() -> {
+            if (!player.isOnline()) {
+                return;
+            }
+            Location target = SafeSpots.find(new BukkitBlockProbe(world), centre.x(), centre.y(), centre.z(),
+                            maxDrop(player))
+                    .map(spot -> at(world, spot, around))
+                    .orElseGet(() -> new Location(world, centre.x(), centre.y(), centre.z(), around.yaw(),
+                            around.pitch()));
+            go(player, target, pending.kind(), pending.name(), pending.arrival(), charge, true, true);
         }));
     }
 
@@ -210,10 +261,22 @@ public final class TravelService {
         return switch (status) {
             case SENT, QUEUED, ALREADY_QUEUED, ALREADY_THERE, NOT_LEADER -> Optional.empty();
             case UNKNOWN_TARGET -> Optional.of("teleport.unknown-server");
-            case OFFLINE -> Optional.of("teleport.server-offline");
-            case NO_SERVER -> Optional.of("teleport.server-full");
-            case CANCELLED, DISABLED, FAILED -> Optional.of("teleport.failed");
+            case NO_SERVER -> Optional.of("teleport.server-unavailable");
+            case OFFLINE, CANCELLED, DISABLED, FAILED -> Optional.of("teleport.failed");
         };
+    }
+
+    private Charge charge(Player player, long cost, String currencyId, int cooldownSeconds) {
+        Optional<Currency> currency = cost > 0L && economy.enabled() ? economy.currency(currencyId)
+                : Optional.empty();
+        long amount = due(cost, currency.isPresent(), player.hasPermission(PERMISSION_FREE));
+        return amount <= 0L ? new Charge(null, 0L, cooldownSeconds)
+                : new Charge(currency.get(), amount, cooldownSeconds);
+    }
+
+    private void replacePending(UUID uuid) {
+        written.forget(uuid);
+        io(uuid, () -> pendings.delete(uuid));
     }
 
     private void affordable(Player player, Charge charge, Runnable next) {
@@ -268,8 +331,8 @@ public final class TravelService {
             return;
         }
         switch (request.destination()) {
-            case TravelRequest.ServerSpawn ignored ->
-                    go(player, spawns.apply(player), request.kind(), request.name(), charge, false, false);
+            case TravelRequest.ServerSpawn ignored -> go(player, spawns.apply(player), request.kind(), request.name(),
+                    request.arrival(), charge, false, false);
             case TravelRequest.Exact exact -> here(player, request, exact.location(), charge);
         }
     }
@@ -295,7 +358,7 @@ public final class TravelService {
                 }
                 target = at(world, spot.get(), location);
             }
-            go(player, target, request.kind(), request.name(), charge, false, false);
+            go(player, target, request.kind(), request.name(), request.arrival(), charge, false, false);
         }));
     }
 
@@ -304,8 +367,11 @@ public final class TravelService {
         TravelSettings settings = charge.currency() == null ? request.settings().free() : request.settings();
         long expires = System.currentTimeMillis() + PendingTeleports.SENT_MILLIS;
         PendingTeleport pending = request.location()
-                .map(location -> PendingTeleport.to(request.kind(), request.name(), location, settings, expires))
-                .orElseGet(() -> PendingTeleport.toSpawn(request.kind(), request.name(), target, settings, expires));
+                .map(location -> PendingTeleport.to(request.kind(), request.name(), request.arrival(), location,
+                        settings, expires))
+                .orElseGet(() -> PendingTeleport.toSpawn(request.kind(), request.name(), request.arrival(), target,
+                        settings, expires));
+        written.remember(uuid, target, expires, System.currentTimeMillis());
         stored(uuid, () -> pendings.write(uuid, pending))
                 .thenCompose(unused -> connector.travel(uuid, target))
                 .whenComplete((result, error) -> main(() -> answer(player, target, result, error)));
@@ -315,6 +381,7 @@ public final class TravelService {
         UUID uuid = player.getUniqueId();
         if (error != null || result == null) {
             plugin.getLogger().log(Level.WARNING, "Could not send " + player.getName() + " to " + target.id(), error);
+            written.forget(uuid);
             io(uuid, () -> pendings.delete(uuid));
             if (player.isOnline()) {
                 send(player, "teleport.failed");
@@ -330,9 +397,11 @@ public final class TravelService {
         }
         if (result.waiting()) {
             long expires = System.currentTimeMillis() + PendingTeleports.QUEUED_MILLIS;
+            written.extend(uuid, expires);
             io(uuid, () -> pendings.extend(uuid, expires));
             return;
         }
+        written.forget(uuid);
         io(uuid, () -> pendings.delete(uuid));
         if (player.isOnline()) {
             statusKey(result.status()).ifPresent(key -> send(player, key,
@@ -340,8 +409,8 @@ public final class TravelService {
         }
     }
 
-    private void go(Player player, Location target, TeleportKind kind, String name, Charge charge,
-                    boolean switched, boolean fallback) {
+    private void go(Player player, Location target, TeleportKind kind, String name, ArrivalText arrival,
+                    Charge charge, boolean switched, boolean fallback) {
         player.teleportAsync(target, PlayerTeleportEvent.TeleportCause.COMMAND).whenComplete((done, error) ->
                 main(() -> {
                     if (!player.isOnline()) {
@@ -351,19 +420,22 @@ public final class TravelService {
                         send(player, "teleport.failed");
                         return;
                     }
-                    arrived(player, target, kind, name, charge, switched, fallback);
+                    arrived(player, target, kind, name, arrival, charge, switched, fallback);
                 }));
     }
 
-    private void arrived(Player player, Location target, TeleportKind kind, String name, Charge charge,
-                         boolean switched, boolean fallback) {
+    private void arrived(Player player, Location target, TeleportKind kind, String name, ArrivalText arrival,
+                         Charge charge, boolean switched, boolean fallback) {
         UUID uuid = player.getUniqueId();
         cooldowns.start(uuid, kind, Duration.ofSeconds(charge.cooldownSeconds()));
-        send(player, "teleport.arrived." + kind.id(), Placeholder.unparsed("name", name));
         if (fallback) {
             send(player, "teleport.spawn-fallback");
+        } else {
+            send(player, arrival.key(kind), arrival.display().isEmpty() ? Placeholder.unparsed("name", name)
+                    : Placeholder.component("name", locale.format(arrival.display())),
+                    Placeholder.unparsed("player", arrival.owner()));
         }
-        if (charge.currency() != null && charge.amount() > 0L) {
+        if (charge.currency() != null && charge.amount() > 0L && !player.hasPermission(PERMISSION_FREE)) {
             Currency currency = charge.currency();
             String playerName = player.getName();
             economy.withdraw(uuid, currency, charge.amount()).whenComplete((paid, error) -> main(() -> {
@@ -417,8 +489,13 @@ public final class TravelService {
     private void queueLeft(QueueLeftEvent event) {
         List<UUID> players = new ArrayList<>(event.party());
         players.add(event.player());
+        long now = System.currentTimeMillis();
         for (UUID uuid : players) {
-            if (plugin.getServer().getPlayer(uuid) != null) {
+            boolean ours = written.through(uuid, event.target(), now);
+            if (ours) {
+                written.forget(uuid);
+            }
+            if (ours || plugin.getServer().getPlayer(uuid) != null) {
                 io(uuid, () -> pendings.cancel(uuid, event.target()));
             }
         }

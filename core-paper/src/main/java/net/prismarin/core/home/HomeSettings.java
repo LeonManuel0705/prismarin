@@ -36,8 +36,9 @@ public record HomeSettings(HomeScope scope, int defaultLimit, TravelSettings tel
 
     private static final List<String> HEADER = List.of(
             "Homes: /home, /sethome, /delhome and /homes. Players keep their homes in the PRISMARIN storage.",
-            "Homes on other servers need shared storage (storage.mode MYSQL or MONGO in config.yml) and the",
-            "PRISMARIN proxy, the player is sent there like with /play and teleported on arrival.",
+            "Homes on other servers need shared storage (storage.mode MYSQL, MARIADB or MONGO in config.yml) and",
+            "the PRISMARIN proxy, the player is sent there like with /play and teleported on arrival. With LOCAL",
+            "or SQLITE every server keeps its own storage and only knows its own homes.",
             "modules.homes in config.yml turns the feature off, /prismarin reload reads this file again.");
 
     public HomeSettings {

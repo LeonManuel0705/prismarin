@@ -7,7 +7,7 @@ import net.prismarin.api.teleport.NetworkLocation;
 import net.prismarin.api.teleport.TeleportKind;
 
 public record PendingTeleport(TeleportKind kind, String name, QueueTarget target, Optional<NetworkLocation> location,
-                              long cost, String currency, int cooldownSeconds, long expiresAt) {
+                              long cost, String currency, int cooldownSeconds, long expiresAt, ArrivalText arrival) {
 
     public PendingTeleport {
         Objects.requireNonNull(kind, "kind");
@@ -17,18 +17,19 @@ public record PendingTeleport(TeleportKind kind, String name, QueueTarget target
         cost = Math.max(0L, cost);
         currency = currency == null ? "" : currency;
         cooldownSeconds = Math.max(0, cooldownSeconds);
+        arrival = arrival == null ? ArrivalText.PLAIN : arrival;
     }
 
-    public static PendingTeleport to(TeleportKind kind, String name, NetworkLocation location, TravelSettings settings,
-                                     long expiresAt) {
+    public static PendingTeleport to(TeleportKind kind, String name, ArrivalText arrival, NetworkLocation location,
+                                     TravelSettings settings, long expiresAt) {
         return new PendingTeleport(kind, name, QueueTarget.server(location.server()), Optional.of(location),
-                settings.cost(), settings.currency(), settings.cooldownSeconds(), expiresAt);
+                settings.cost(), settings.currency(), settings.cooldownSeconds(), expiresAt, arrival);
     }
 
-    public static PendingTeleport toSpawn(TeleportKind kind, String name, QueueTarget target, TravelSettings settings,
-                                          long expiresAt) {
+    public static PendingTeleport toSpawn(TeleportKind kind, String name, ArrivalText arrival, QueueTarget target,
+                                          TravelSettings settings, long expiresAt) {
         return new PendingTeleport(kind, name, target, Optional.empty(), settings.cost(), settings.currency(),
-                settings.cooldownSeconds(), expiresAt);
+                settings.cooldownSeconds(), expiresAt, arrival);
     }
 
     public boolean expired(long now) {
@@ -41,6 +42,6 @@ public record PendingTeleport(TeleportKind kind, String name, QueueTarget target
     }
 
     public PendingTeleport expiringAt(long time) {
-        return new PendingTeleport(kind, name, target, location, cost, currency, cooldownSeconds, time);
+        return new PendingTeleport(kind, name, target, location, cost, currency, cooldownSeconds, time, arrival);
     }
 }

@@ -160,6 +160,25 @@ class SafeSpotsTest {
     }
 
     @Test
+    void theWorldSpawnFallbackStandsInTheMiddleOfItsBlock() {
+        assertEquals(new SafeSpots.Spot(0.5, 64, 0.5), SafeSpots.centred(0, 64, 0));
+        assertEquals(new SafeSpots.Spot(12.5, 70, -3.5), SafeSpots.centred(12.9, 70, -3.2));
+        assertEquals(new SafeSpots.Spot(-0.5, 64, 3.5), SafeSpots.centred(-1, 64, 3));
+    }
+
+    @Test
+    void theWorldSpawnFallbackLooksAroundTheCentre() {
+        SafeSpots.Spot centre = SafeSpots.centred(0, 64, 0);
+        World walled = new World().floor(63, 6, STONE).set(0, 64, 0, STONE).set(0, 65, 0, STONE);
+
+        Optional<SafeSpots.Spot> spot = SafeSpots.find(walled, centre.x(), centre.y(), centre.z());
+
+        assertTrue(spot.isPresent());
+        assertEquals(1d, Math.abs(spot.get().x() - 0.5) + Math.abs(spot.get().z() - 0.5));
+        assertEquals(Optional.empty(), SafeSpots.find(new World(), centre.x(), centre.y(), centre.z()));
+    }
+
+    @Test
     void positionsThatAreNoNumbersAreNeverSafe() {
         assertFalse(SafeSpots.safe(new World().floor(63, 1, STONE), Double.NaN, 64, 0.5));
     }

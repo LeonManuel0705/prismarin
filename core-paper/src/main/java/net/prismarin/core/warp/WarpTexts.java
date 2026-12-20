@@ -109,7 +109,8 @@ public final class WarpTexts {
         Component currency = economy.currency(settings.currency())
                 .map(found -> CurrencyNames.render(locale, found, target))
                 .orElseGet(() -> Component.text(settings.currency()));
-        return locale.render("warps.word.price", target,
+        String key = warps.travel().charge(settings).isPresent() ? "warps.word.price" : "warps.word.price-unused";
+        return locale.render(key, target,
                 Placeholder.unparsed("amount", Numbers.format(settings.cost(), target)),
                 Placeholder.component("currency", currency));
     }

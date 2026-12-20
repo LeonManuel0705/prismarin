@@ -314,6 +314,7 @@ public final class PrismarinCorePlugin extends JavaPlugin {
             warps = injector.getInstance(PaperWarps.class);
             warps.start();
             warpCommand = injector.getInstance(WarpCommand.class);
+            pluginManager.registerEvents(warpCommand, this);
             for (String name : WarpSettings.COMMANDS) {
                 if (warps.settings().command(name)) {
                     registerCommand(name, warpCommand);
@@ -337,8 +338,9 @@ public final class PrismarinCorePlugin extends JavaPlugin {
                 }
             }
             PluginCommand setSpawn = getCommand("setspawn");
-            if (setSpawn != null && pluginManager.getPlugin("PrismarinLobby") == null) {
-                setSpawn.setPermission(SpawnService.PERMISSION_SET);
+            if (setSpawn != null) {
+                setSpawn.setPermission(pluginManager.getPlugin("PrismarinLobby") == null ? SpawnService.PERMISSION_SET
+                        : SpawnService.PERMISSION_SET + ";" + SpawnCommand.LOBBY_PERMISSION);
             }
         } else {
             SpawnSettings.COMMANDS.forEach(this::removeCommand);

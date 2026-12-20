@@ -97,6 +97,17 @@ class HomeRulesTest {
     }
 
     @Test
+    void theSethomeHintOnlyShowsWhereTheRulesAllowSettingAHome() {
+        assertEquals("homes.none", HomeLayout.noneKey(true, true));
+        assertEquals("homes.none-short", HomeLayout.noneKey(true, false));
+        assertEquals("homes.none-short", HomeLayout.noneKey(false, true));
+        assertEquals("homes.menu.empty.lore", HomeLayout.emptyLoreKey(true, true, true));
+        assertEquals("homes.menu.empty.lore-short", HomeLayout.emptyLoreKey(true, true, false));
+        assertEquals("homes.menu.empty.lore-short", HomeLayout.emptyLoreKey(true, false, true));
+        assertEquals("homes.menu.empty.lore-other", HomeLayout.emptyLoreKey(false, true, true));
+    }
+
+    @Test
     void slotListsTakeSingleSlotsAndRanges() {
         List<String> problems = new ArrayList<>();
 

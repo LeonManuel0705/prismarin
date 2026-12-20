@@ -29,14 +29,18 @@ import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabExecutor;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerQuitEvent;
 
 @Singleton
-public final class WarpCommand implements TabExecutor {
+public final class WarpCommand implements TabExecutor, Listener {
 
     private final PrismarinCorePlugin plugin;
     private final PaperWarps warps;
     private final WarpMenu menu;
     private final WarpEditor editor;
+    private final WarpTeleports teleports;
     private final WarpTexts texts;
     private final EconomyService economy;
     private final ServerDirectory directory;
@@ -44,22 +48,24 @@ public final class WarpCommand implements TabExecutor {
 
     @Inject
     public WarpCommand(PrismarinCorePlugin plugin, PaperWarps warps, WarpMenu menu, WarpEditor editor,
-                       WarpTexts texts, EconomyService economy, ServerDirectory directory) {
+                       WarpTeleports teleports, WarpTexts texts, EconomyService economy, ServerDirectory directory) {
         this.plugin = plugin;
         this.warps = warps;
         this.menu = menu;
         this.editor = editor;
+        this.teleports = teleports;
         this.texts = texts;
         this.economy = economy;
         this.directory = directory;
     }
 
-    static String retry(WarpSettings settings, Warp warp) {
-        return settings.command("warp") ? "/warp " + warp.name() + " " + TravelService.UNSAFE_FLAG : null;
-    }
-
     public void stop() {
         confirmations.clear();
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        confirmations.forget(event.getPlayer().getUniqueId());
     }
 
     @Override
@@ -94,7 +100,7 @@ public final class WarpCommand implements TabExecutor {
             }
             case WarpCommandParser.Teleport teleport -> {
                 if (sender instanceof Player player) {
-                    teleport(player, teleport);
+                    teleports.teleport(player, teleport.name(), teleport.unsafe());
                 } else {
                     texts.send(sender, "general.players-only");
                 }
@@ -116,21 +122,6 @@ public final class WarpCommand implements TabExecutor {
             default -> editor.handle(sender, parsed, warp -> {
             });
         }
-    }
-
-    private void teleport(Player player, WarpCommandParser.Teleport teleport) {
-        warps.warp(teleport.name()).whenComplete((found, error) -> main(player, error, () -> {
-            if (found.isEmpty() || warps.access(player, found.get()) == WarpAccess.HIDDEN) {
-                texts.send(player, "warps.not-found", Placeholder.unparsed("warp", teleport.name()));
-                return;
-            }
-            Warp warp = found.get();
-            if (!warps.permitted(player, warp)) {
-                texts.send(player, "warps.locked", Placeholder.unparsed("warp", warp.name()));
-                return;
-            }
-            warps.teleport(player, warp, teleport.unsafe(), retry(warps.settings(), warp));
-        }));
     }
 
     private void setwarp(CommandSender sender, WarpCommandParser.Result parsed) {
@@ -181,7 +172,8 @@ public final class WarpCommand implements TabExecutor {
             confirmations.ask(player.getUniqueId(), name);
             Locale target = texts.language(player);
             Component button = texts.render("warps.delete.button", target)
-                    .clickEvent(ClickEvent.runCommand("/delwarp " + name + " " + DeleteConfirmations.FLAG))
+                    .clickEvent(ClickEvent.runCommand(TravelService.command("delwarp") + " " + name + " "
+                            + DeleteConfirmations.FLAG))
                     .hoverEvent(HoverEvent.showText(texts.render("warps.delete.hover", target,
                             Placeholder.unparsed("warp", name))));
             player.sendMessage(texts.render("warps.delete.question", target, Placeholder.unparsed("warp", name))

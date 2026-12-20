@@ -125,6 +125,18 @@ class WarpCommandParserTest {
                 WarpCommandParser.change("shop", "NAME", args("Shop")));
     }
 
+    @Test
+    void renameTakesOneFreeName() {
+        assertEquals(new WarpCommandParser.Rename("shop", "market"), parse("rename", "Market"));
+        assertEquals(new WarpCommandParser.Rename("shop", "market"),
+                WarpCommandParser.change("shop", "RENAME", args("market")));
+        assertEquals(new Usage("rename"), parse("rename"));
+        assertEquals(new Usage("rename"), parse("rename", "big", "market"));
+        assertEquals(new BadName("big.market"), parse("rename", "big.market"));
+        assertEquals(new WarpCommandParser.Reserved("edit"), parse("rename", "Edit"));
+        assertEquals(new Usage("edit"), parse("renames", "market"));
+    }
+
     private static WarpCommandParser.Result parse(String... rest) {
         String[] all = new String[rest.length + 2];
         all[0] = "edit";

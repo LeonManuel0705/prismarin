@@ -56,6 +56,48 @@ class WarpStoreTest {
     }
 
     @Test
+    void aRenamedWarpKeepsEverythingButItsName() {
+        Warp shop = Warp.of("shop", SPAWN, admin)
+                .withDisplayName("<gold>Big Shop")
+                .withCost(new WarpCost(50, "gems"))
+                .withRules(new WarpRules(WarpRules.Mode.WHITELIST, List.of("group:lobby")));
+        store.set(shop);
+
+        WarpStore.RenameOutcome outcome = store.rename("Shop", "Market", other);
+
+        assertEquals(WarpStore.RenameResult.RENAMED, outcome.result());
+        assertEquals(Optional.of(shop), outcome.before());
+        Warp market = outcome.after().orElseThrow();
+        assertEquals("market", market.name());
+        assertEquals("<gold>Big Shop", market.displayName());
+        assertEquals(shop.location(), market.location());
+        assertEquals(shop.cost(), market.cost());
+        assertEquals(shop.rules(), market.rules());
+        assertEquals(Optional.of(admin), market.createdBy());
+        assertEquals(Optional.of(other), market.updatedBy());
+        assertEquals(Optional.of(market), store.find("market"));
+        assertEquals(Optional.empty(), store.find("shop"));
+        assertEquals(List.of(market), store.all());
+    }
+
+    @Test
+    void renamingNeedsTheWarpAndAFreeName() {
+        Warp shop = Warp.of("shop", SPAWN, admin);
+        Warp farm = Warp.of("farm", FARM, admin);
+        store.set(shop);
+        store.set(farm);
+
+        assertEquals(WarpStore.RenameResult.NAME_TAKEN, store.rename("shop", "farm", other).result());
+        assertEquals(WarpStore.RenameResult.NAME_TAKEN, store.rename("shop", "SHOP", other).result());
+        assertEquals(WarpStore.RenameResult.NOT_FOUND, store.rename("mine", "cave", other).result());
+        assertEquals(WarpStore.RenameResult.NOT_FOUND, store.rename("shop", "not a name", other).result());
+        assertEquals(Optional.of(shop), store.find("shop"));
+        assertEquals(Optional.of(farm), store.find("farm"));
+        assertEquals(farm.location(), WarpStore.renamed(farm, "fields", other).location());
+        assertEquals("fields", WarpStore.renamed(farm, "fields", other).name());
+    }
+
+    @Test
     void warpsAreListedByName() {
         store.set(Warp.of("spawn", SPAWN, admin));
         store.set(Warp.of("farm", FARM, admin));

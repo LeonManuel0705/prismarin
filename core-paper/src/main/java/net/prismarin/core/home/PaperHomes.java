@@ -25,6 +25,7 @@ import net.prismarin.api.home.HomeSetResult;
 import net.prismarin.api.teleport.NetworkLocation;
 import net.prismarin.api.teleport.TeleportKind;
 import net.prismarin.core.PrismarinCorePlugin;
+import net.prismarin.core.travel.ArrivalText;
 import net.prismarin.core.travel.TravelRequest;
 import net.prismarin.core.travel.TravelService;
 import net.prismarin.core.travel.TravelSettings;
@@ -218,17 +219,17 @@ public final class PaperHomes implements HomeService, Listener {
             if (home.isEmpty() || online == null) {
                 return false;
             }
-            teleport(online, home.get(), true, false, null);
+            teleport(online, home.get(), HomeMenu.self(online), false, null);
             return true;
         }, main);
     }
 
-    public void teleport(Player player, Home home, boolean own, boolean unsafe, String retryCommand) {
+    public void teleport(Player player, Home home, HomeMenu.Owner owner, boolean unsafe, String retryCommand) {
         HomeSettings current = settings;
-        TravelSettings teleport = own ? current.teleport() : current.teleport().free();
+        TravelSettings teleport = owner.self() ? current.teleport() : current.teleport().free();
         travel.request(player, new TravelRequest(TeleportKind.HOME, home.name(),
                 new TravelRequest.Exact(home.location()), teleport, current.use(), PERMISSION_BYPASS_RULES, unsafe,
-                retryCommand));
+                retryCommand, owner.self() ? ArrivalText.PLAIN : ArrivalText.ownedBy(owner.name())));
     }
 
     @EventHandler

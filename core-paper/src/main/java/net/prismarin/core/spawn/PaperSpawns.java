@@ -24,7 +24,7 @@ import net.prismarin.api.teleport.NetworkLocation;
 import net.prismarin.api.teleport.TeleportKind;
 import net.prismarin.core.PrismarinCorePlugin;
 import net.prismarin.core.api.LobbySpawnProvider;
-import net.prismarin.core.travel.PlaceRules;
+import net.prismarin.core.travel.ArrivalText;
 import net.prismarin.core.travel.TravelArrivals;
 import net.prismarin.core.travel.TravelRequest;
 import net.prismarin.core.travel.TravelService;
@@ -83,7 +83,6 @@ public final class PaperSpawns implements SpawnService, Listener {
         travel.spawns(this::arrivalSpawn);
         arrivals.joinsWithoutArrival(this::joined);
         refresh();
-        plugin.getServer().getScheduler().runTask(plugin, this::lobbyNotes);
     }
 
     public void stop() {
@@ -97,7 +96,6 @@ public final class PaperSpawns implements SpawnService, Listener {
         report(fresh);
         settings = fresh;
         refresh();
-        main.execute(this::lobbyNotes);
     }
 
     public SpawnSettings settings() {
@@ -109,14 +107,15 @@ public final class PaperSpawns implements SpawnService, Listener {
     }
 
     public String retry() {
-        return settings.command("spawn") ? "/spawn " + TravelService.UNSAFE_FLAG : null;
+        return settings.command("spawn") ? TravelService.command("spawn") + " " + TravelService.UNSAFE_FLAG : null;
     }
 
     public Optional<LobbySpawnProvider> lobby(World world) {
-        if (world == null || !settings.lobbyWorld(world.getName())) {
+        if (world == null) {
             return Optional.empty();
         }
-        return lobbies.provider().filter(provider -> provider.handles(world));
+        return lobbies.provider().filter(provider -> SpawnChoice.lobbyWorld(true, provider.handles(world),
+                settings.lobbyWorld(world.getName())));
     }
 
     public void teleport(Player player, boolean unsafe, String retryCommand) {
@@ -124,12 +123,12 @@ public final class PaperSpawns implements SpawnService, Listener {
         if (SpawnChoice.remote(current.target(), travel.serverId(), travel.group())) {
             QueueTarget target = current.target().orElseThrow();
             travel.request(player, new TravelRequest(TeleportKind.SPAWN, "", new TravelRequest.ServerSpawn(target),
-                    current.teleport(), PlaceRules.EVERYWHERE, "", false, null));
+                    current.teleport(), current.use(), PERMISSION_BYPASS_RULES, false, null, ArrivalText.PLAIN));
             return;
         }
         Location at = resolve(player, player.getWorld().getName());
         travel.request(player, new TravelRequest(TeleportKind.SPAWN, "", new TravelRequest.Exact(location(at)),
-                current.teleport(), PlaceRules.EVERYWHERE, "", unsafe, retryCommand));
+                current.teleport(), current.use(), PERMISSION_BYPASS_RULES, unsafe, retryCommand, ArrivalText.PLAIN));
     }
 
     public NetworkLocation here(Player player) {
@@ -181,34 +180,36 @@ public final class PaperSpawns implements SpawnService, Listener {
         }, main);
     }
 
-    @EventHandler(priority = EventPriority.HIGH)
+    @EventHandler(priority = EventPriority.LOW)
     public void onRespawn(PlayerRespawnEvent event) {
-        if (!settings.respawnAtSpawn() || event.isBedSpawn() || event.isAnchorSpawn()) {
-            return;
-        }
         Player player = event.getPlayer();
-        if (lobby(player.getWorld()).isPresent()) {
+        boolean respawnPoint = player.getRespawnLocation(false) != null && !event.isMissingRespawnBlock();
+        if (!SpawnChoice.takesRespawn(settings.respawnAtSpawn(), event.isBedSpawn() || event.isAnchorSpawn(),
+                respawnPoint, lobby(player.getWorld()).isPresent())) {
             return;
         }
         String world = event.getRespawnReason() == PlayerRespawnEvent.RespawnReason.END_PORTAL
                 ? mainWorld().getName() : player.getWorld().getName();
-        event.setRespawnLocation(resolve(player, world));
+        setSpawn(player, world).ifPresent(event::setRespawnLocation);
     }
 
     private void joined(Player player, boolean first) {
         SpawnSettings current = settings;
-        if (!current.teleportOnJoin() && !(first && current.teleportOnFirstJoin())) {
+        if (!SpawnChoice.takesJoin(current.teleportOnJoin(), current.teleportOnFirstJoin(), first,
+                lobby(player.getWorld()).isPresent())) {
             return;
         }
-        if (lobby(player.getWorld()).isPresent()) {
-            return;
-        }
-        player.teleportAsync(resolve(player, player.getWorld().getName()), PlayerTeleportEvent.TeleportCause.PLUGIN);
+        setSpawn(player, player.getWorld().getName()).ifPresent(location ->
+                player.teleportAsync(location, PlayerTeleportEvent.TeleportCause.PLUGIN));
     }
 
     private Location resolve(Player player, String world) {
         return SpawnChoice.forWorld(world, mainWorld().getName(), name -> lobbySpawn(player, name), this::stored,
                 this::vanilla);
+    }
+
+    private Optional<Location> setSpawn(Player player, String world) {
+        return SpawnChoice.set(world, mainWorld().getName(), name -> lobbySpawn(player, name), this::stored);
     }
 
     private Location arrivalSpawn(Player player) {
@@ -274,25 +275,16 @@ public final class PaperSpawns implements SpawnService, Listener {
     private void report(SpawnSettings loaded) {
         loaded.problems().forEach(problem -> plugin.getLogger().warning(SpawnSettings.FILE_NAME + ": " + problem));
         travel.costNotes(SpawnSettings.FILE_NAME, loaded.teleport()).forEach(plugin.getLogger()::info);
-        loaded.target()
-                .filter(target -> SpawnChoice.remote(loaded.target(), travel.serverId(), travel.group()))
-                .filter(target -> target.isServer() ? directory.byName(target.name()).isEmpty()
+        Optional<QueueTarget> remote = loaded.target()
+                .filter(target -> SpawnChoice.remote(loaded.target(), travel.serverId(), travel.group()));
+        remote.filter(target -> target.isServer() ? directory.byName(target.name()).isEmpty()
                         : directory.byGroup(target.name()).isEmpty())
                 .ifPresent(target -> plugin.getLogger().warning(SpawnSettings.FILE_NAME + ": target "
                         + target.id() + " is not in servers.yml, /spawn cannot reach it"));
-    }
-
-    private void lobbyNotes() {
-        if (lobbies.provider().isEmpty() || !plugin.isEnabled()) {
-            return;
-        }
-        LobbySpawnProvider provider = lobbies.provider().get();
-        for (World world : plugin.getServer().getWorlds()) {
-            if (provider.handles(world) && !settings.lobbyWorld(world.getName())) {
-                plugin.getLogger().info("World " + world.getName() + " is a lobby world of PrismarinLobby but not in "
-                        + "lobby-worlds of " + SpawnSettings.FILE_NAME + ", so /spawn and /setspawn treat it like "
-                        + "any other world");
-            }
+        if (remote.isPresent() && !travel.sharedStorage()) {
+            plugin.getLogger().info(SpawnSettings.FILE_NAME + ": target " + remote.get().id() + " needs shared "
+                    + "storage (storage.mode MYSQL, MARIADB or MONGO). With this storage every server keeps its own, "
+                    + "so the target server cannot see the teleport and the player stays where he lands there");
         }
     }
 

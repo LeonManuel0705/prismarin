@@ -23,6 +23,8 @@ import org.bukkit.entity.Player;
 @Singleton
 public final class SpawnCommand implements TabExecutor {
 
+    public static final String LOBBY_PERMISSION = "prismarin.lobby.setspawn";
+
     private final PrismarinCorePlugin plugin;
     private final PaperSpawns spawns;
     private final LocaleService locale;

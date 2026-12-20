@@ -42,10 +42,10 @@ public record WarpSettings(TravelSettings teleport, PlaceRules use, boolean show
 
     private static final List<String> HEADER = List.of(
             "Warps: /warp, /setwarp, /delwarp and /warps. The warps themselves are kept in the PRISMARIN storage,",
-            "not in this file: with storage.mode MYSQL or MONGO in config.yml every server shares them, and a warp",
-            "on another server sends the player there like /play. This file holds the defaults, the categories",
-            "and the menus. modules.warps in config.yml turns the feature off, /prismarin reload reads this file",
-            "again.");
+            "not in this file: with storage.mode MYSQL (also MARIADB) or MONGO in config.yml every server shares",
+            "them, and a warp on another server sends the player there like /play. With LOCAL or SQLITE every",
+            "server has its own warps. This file holds the defaults, the categories and the menus. modules.warps",
+            "in config.yml turns the feature off, /prismarin reload reads this file again.");
 
     public WarpSettings {
         Objects.requireNonNull(teleport, "teleport");
@@ -116,7 +116,7 @@ public record WarpSettings(TravelSettings teleport, PlaceRules use, boolean show
 
     static WarpSettings read(ConfigurationNode root, String currency, List<String> problems) {
         TravelSettings teleport = TravelSettings.read(root.node("teleport"), "teleport", currency, problems);
-        PlaceRules use = TravelYaml.rules(root.node("rules", "use"), "rules.use", problems);
+        PlaceRules use = capped(TravelYaml.rules(root.node("rules", "use"), "rules.use", problems), problems);
         boolean showLocked = TravelYaml.bool(root.node("show-locked"), "show-locked", false, problems);
         String defaultIcon = icon(TravelYaml.text(root.node("default-icon"), DEFAULT_ICON), "default-icon",
                 problems);
@@ -176,7 +176,7 @@ public record WarpSettings(TravelSettings teleport, PlaceRules use, boolean show
         comments.put("rules", Stream.concat(Stream.of(
                 "Where warps work. use: where a player may stand to teleport to a warp with /warp or the menu.",
                 "A warp can have its own list (/warp edit <name> rules ...), which replaces this one for that warp.",
-                "prismarin.warps.bypass-rules (op) ignores both."),
+                "Both lists hold at most 64 places. prismarin.warps.bypass-rules (op) ignores both."),
                 TravelYaml.RULE_HELP.stream()).toList());
         comments.put("show-locked", List.of(
                 "A warp can need its own permission (/warp edit <name> permission <node>). Players without it do",
@@ -192,6 +192,15 @@ public record WarpSettings(TravelSettings teleport, PlaceRules use, boolean show
                 "false removes a single command everywhere: it neither runs nor shows up in suggestions.",
                 "Needs a restart, /prismarin reload does not add or remove commands."));
         return comments;
+    }
+
+    static PlaceRules capped(PlaceRules use, List<String> problems) {
+        if (use.entries().size() <= WarpRules.MAX_PLACES) {
+            return use;
+        }
+        problems.add("rules.use.list has " + use.entries().size() + " places, warps take the first "
+                + WarpRules.MAX_PLACES + " and leave out the rest");
+        return new PlaceRules(use.mode(), use.entries().subList(0, WarpRules.MAX_PLACES));
     }
 
     private static List<WarpCategory> categories(ConfigurationNode node, List<String> problems) {

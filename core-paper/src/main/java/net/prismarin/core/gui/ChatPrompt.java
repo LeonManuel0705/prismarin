@@ -4,9 +4,7 @@ import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import io.papermc.paper.event.player.AsyncChatEvent;
 import java.util.Locale;
-import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.prismarin.api.locale.LocaleService;
@@ -17,6 +15,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.scheduler.BukkitTask;
 
@@ -30,7 +29,7 @@ public final class ChatPrompt implements Listener {
     private final PrismarinCorePlugin plugin;
     private final LocaleService locale;
     private final ProfileService profiles;
-    private final Map<UUID, Question> open = new ConcurrentHashMap<>();
+    private final PromptAnswers<Question> open = new PromptAnswers<>();
 
     private record Question(Consumer<String> answer, Runnable cancelled, BukkitTask timeout) {
     }
@@ -52,17 +51,17 @@ public final class ChatPrompt implements Listener {
         drop(uuid);
         Question[] self = new Question[1];
         BukkitTask timeout = plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
-            if (self[0] != null && open.remove(uuid, self[0]) && player.isOnline()) {
+            if (self[0] != null && open.expire(uuid, self[0]) && player.isOnline()) {
                 player.sendMessage(locale.render("menu.prompt.timeout", language(player)));
                 self[0].cancelled().run();
             }
         }, TIMEOUT_SECONDS * 20L);
         self[0] = new Question(answer, cancelled, timeout);
-        open.put(uuid, self[0]);
+        open.ask(uuid, self[0]).ifPresent(previous -> previous.timeout().cancel());
     }
 
     public boolean waiting(Player player) {
-        return open.containsKey(player.getUniqueId());
+        return open.waiting(player.getUniqueId());
     }
 
     public String cancelWord(Player player) {
@@ -70,19 +69,34 @@ public final class ChatPrompt implements Listener {
     }
 
     public void stop() {
-        open.keySet().forEach(this::drop);
+        open.players().forEach(this::drop);
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onChat(AsyncChatEvent event) {
-        Player player = event.getPlayer();
-        Question question = open.remove(player.getUniqueId());
-        if (question == null) {
-            return;
+        if (take(event.getPlayer(), PromptAnswers.Source.MODERN,
+                PlainTextComponentSerializer.plainText().serialize(event.message()))) {
+            event.setCancelled(true);
         }
-        event.setCancelled(true);
+    }
+
+    @SuppressWarnings("deprecation")
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onLegacyChat(AsyncPlayerChatEvent event) {
+        if (take(event.getPlayer(), PromptAnswers.Source.LEGACY, event.getMessage())) {
+            event.setCancelled(true);
+        }
+    }
+
+    private boolean take(Player player, PromptAnswers.Source source, String message) {
+        UUID uuid = player.getUniqueId();
+        long now = System.currentTimeMillis();
+        Question question = open.claim(uuid, source, now).orElse(null);
+        if (question == null) {
+            return open.echo(uuid, source, now);
+        }
         question.timeout().cancel();
-        String text = PlainTextComponentSerializer.plainText().serialize(event.message()).strip();
+        String text = message == null ? "" : message.strip();
         boolean cancel = cancels(text, cancelWord(player));
         plugin.getServer().getScheduler().runTask(plugin, () -> {
             if (!player.isOnline()) {
@@ -95,6 +109,7 @@ public final class ChatPrompt implements Listener {
             }
             question.answer().accept(text);
         });
+        return true;
     }
 
     @EventHandler
@@ -115,10 +130,7 @@ public final class ChatPrompt implements Listener {
     }
 
     private void drop(UUID player) {
-        Question question = open.remove(player);
-        if (question != null) {
-            question.timeout().cancel();
-        }
+        open.drop(player).ifPresent(question -> question.timeout().cancel());
     }
 
     private Locale language(Player player) {

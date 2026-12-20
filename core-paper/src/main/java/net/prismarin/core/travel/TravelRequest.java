@@ -7,7 +7,8 @@ import net.prismarin.api.teleport.NetworkLocation;
 import net.prismarin.api.teleport.TeleportKind;
 
 public record TravelRequest(TeleportKind kind, String name, Destination destination, TravelSettings settings,
-                            PlaceRules rules, String bypassRulesPermission, boolean unsafe, String retryCommand) {
+                            PlaceRules rules, String bypassRulesPermission, boolean unsafe, String retryCommand,
+                            ArrivalText arrival) {
 
     public sealed interface Destination permits Exact, ServerSpawn {
     }
@@ -33,6 +34,7 @@ public record TravelRequest(TeleportKind kind, String name, Destination destinat
         Objects.requireNonNull(settings, "settings");
         rules = rules == null ? PlaceRules.EVERYWHERE : rules;
         bypassRulesPermission = bypassRulesPermission == null ? "" : bypassRulesPermission;
+        arrival = arrival == null ? ArrivalText.PLAIN : arrival;
     }
 
     public Optional<NetworkLocation> location() {

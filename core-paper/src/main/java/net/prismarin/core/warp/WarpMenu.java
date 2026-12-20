@@ -26,6 +26,7 @@ import net.prismarin.core.travel.MenuYaml;
 import net.prismarin.core.travel.TravelSettings;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
+import org.bukkit.event.inventory.ClickType;
 import org.bukkit.inventory.ItemStack;
 
 @Singleton
@@ -42,17 +43,19 @@ public final class WarpMenu {
     private final PaperWarps warps;
     private final WarpTexts texts;
     private final WarpEditor editor;
+    private final WarpTeleports teleports;
     private final ChatPrompt prompt;
     private final Set<UUID> busy = ConcurrentHashMap.newKeySet();
 
     @Inject
     public WarpMenu(PrismarinCorePlugin plugin, MenuService menus, PaperWarps warps, WarpTexts texts,
-                    WarpEditor editor, ChatPrompt prompt) {
+                    WarpEditor editor, WarpTeleports teleports, ChatPrompt prompt) {
         this.plugin = plugin;
         this.menus = menus;
         this.warps = warps;
         this.texts = texts;
         this.editor = editor;
+        this.teleports = teleports;
         this.prompt = prompt;
     }
 
@@ -61,6 +64,9 @@ public final class WarpMenu {
     }
 
     public void openEdit(Player viewer, String name) {
+        if (!editor.manages(viewer)) {
+            return;
+        }
         load(viewer, list -> list.stream().filter(warp -> warp.named(name)).findFirst().ifPresentOrElse(
                 warp -> edit(viewer, warp, true),
                 () -> texts.send(viewer, "warps.not-found", Placeholder.unparsed("warp", name))));
@@ -122,12 +128,12 @@ public final class WarpMenu {
                     .build()));
         }
         if (now > 0) {
-            menu.button(shape.previous().slot(), MenuButton.of(ItemBuilder.of(material(shape.previous(),
+            menu.button(shape.previous().slot(), click(ItemBuilder.of(material(shape.previous(),
                     Material.ARROW)).name(texts.render("menu.previous", target)).build(),
                     player -> render(player, all, admin, current, now - 1)));
         }
         if (now + 1 < WarpLayout.pages(shown.size(), perPage)) {
-            menu.button(shape.next().slot(), MenuButton.of(ItemBuilder.of(material(shape.next(),
+            menu.button(shape.next().slot(), click(ItemBuilder.of(material(shape.next(),
                     Material.ARROW)).name(texts.render("menu.next", target)).build(),
                     player -> render(player, all, admin, current, now + 1)));
         }
@@ -152,7 +158,7 @@ public final class WarpMenu {
                 .lore(texts.render(selected ? KEY + "tab.current" : KEY + "tab.click", target))
                 .glow(selected)
                 .build();
-        return selected ? MenuButton.display(item) : MenuButton.of(item, action);
+        return selected ? MenuButton.display(item) : click(item, action);
     }
 
     private MenuButton warpButton(Player viewer, Entry entry, boolean admin, boolean manager, Locale target) {
@@ -195,21 +201,18 @@ public final class WarpMenu {
                 .build();
         return new MenuButton(icon, context -> {
             Player clicker = context.player();
+            if (context.clickType() == ClickType.DOUBLE_CLICK) {
+                return;
+            }
             if (admin && (context.clickType().isLeftClick() || context.clickType().isRightClick())) {
                 edit(clicker, warp, true);
             } else if (!admin && context.clickType().isRightClick() && manager) {
                 edit(clicker, warp, false);
-            } else if (!admin && context.clickType().isLeftClick()) {
-                switch (access) {
-                    case OPEN -> {
-                        menus.close(clicker);
-                        warps.teleport(clicker, warp, false, WarpCommand.retry(warps.settings(), warp));
-                    }
-                    case BLOCKED -> texts.send(clicker, "teleport.blocked-here");
-                    case LOCKED -> texts.send(clicker, "warps.locked", Placeholder.unparsed("warp", warp.name()));
-                    case HIDDEN -> {
-                    }
+            } else if (!admin && context.clickType().isLeftClick() && access != WarpAccess.HIDDEN) {
+                if (access == WarpAccess.OPEN) {
+                    menus.close(clicker);
                 }
+                teleports.teleport(clicker, warp.name(), false);
             }
         });
     }
@@ -253,6 +256,9 @@ public final class WarpMenu {
     }
 
     public void edit(Player viewer, Warp warp, boolean admin) {
+        if (!editor.manages(viewer)) {
+            return;
+        }
         Locale target = texts.language(viewer);
         WarpSettings settings = warps.settings();
         WarpMenuLayout layout = settings.menu();
@@ -260,11 +266,14 @@ public final class WarpMenu {
         TagResolver name = Placeholder.unparsed("warp", warp.name());
         Menu menu = new Menu(texts.render(KEY + "edit.title", target, name), shape.rows());
         menu.button(shape.preview(), MenuButton.display(preview(warp, target)));
-        menu.button(shape.icon().slot(), MenuButton.of(action(shape.icon(), Material.ITEM_FRAME, "icon", target,
+        menu.button(shape.icon().slot(), click(action(shape.icon(), Material.ITEM_FRAME, "icon", target,
                 List.of()), player -> change(player, warp, admin, new WarpCommandParser.Icon(Optional.empty()))));
         menu.button(shape.category().slot(), new MenuButton(action(shape.category(), Material.BOOKSHELF, "category",
                 target, List.of(Placeholder.component("category", texts.category(warp.category(), target)))),
                 context -> {
+                    if (context.clickType() == ClickType.DOUBLE_CLICK) {
+                        return;
+                    }
                     List<String> options = new ArrayList<>(List.of(WarpLayout.ALL));
                     options.addAll(warps.settings().categoryIds());
                     String next = WarpLayout.cycle(options, warp.category(), context.clickType().isRightClick()
@@ -272,17 +281,20 @@ public final class WarpMenu {
                     change(context.player(), warp, admin, new WarpCommandParser.Category(next.isEmpty()
                             ? Optional.empty() : Optional.of(next)));
                 }));
-        menu.button(shape.name().slot(), MenuButton.of(action(shape.name(), Material.NAME_TAG, "name", target,
+        menu.button(shape.name().slot(), click(action(shape.name(), Material.NAME_TAG, "name", target,
                 List.of(Placeholder.component("name", texts.name(warp)))), player -> ask(player, warp, admin, "name")));
-        menu.button(shape.description().slot(), MenuButton.of(action(shape.description(), Material.WRITABLE_BOOK,
+        menu.button(shape.description().slot(), click(action(shape.description(), Material.WRITABLE_BOOK,
                 "description", target, List.of()), player -> ask(player, warp, admin, "description")));
-        menu.button(shape.permission().slot(), MenuButton.of(action(shape.permission(), Material.TRIPWIRE_HOOK,
+        menu.button(shape.permission().slot(), click(action(shape.permission(), Material.TRIPWIRE_HOOK,
                 "permission", target, List.of(Placeholder.component("permission", texts.permission(warp, target)))),
                 player -> ask(player, warp, admin, "permission")));
-        menu.button(shape.cost().slot(), MenuButton.of(action(shape.cost(), Material.GOLD_INGOT, "cost", target,
+        menu.button(shape.cost().slot(), click(action(shape.cost(), Material.GOLD_INGOT, "cost", target,
                 List.of(Placeholder.component("cost", texts.cost(settings.teleport(warp), target)))),
                 player -> ask(player, warp, admin, "cost")));
         menu.button(shape.rules().slot(), new MenuButton(rulesItem(shape.rules(), warp, target), context -> {
+            if (context.clickType() == ClickType.DOUBLE_CLICK) {
+                return;
+            }
             WarpRules own = warps.settings().ownRules(warp);
             if (context.clickType().isShiftClick()) {
                 change(context.player(), warp, admin, new WarpCommandParser.RulesDefault());
@@ -293,11 +305,17 @@ public final class WarpMenu {
                 askPlace(context.player(), warp, admin);
             }
         }));
-        menu.button(shape.move().slot(), MenuButton.of(action(shape.move(), Material.ENDER_PEARL, "move", target,
-                List.of()), player -> editor.move(player, warp.name(), moved -> edit(player, moved, admin))));
-        menu.button(shape.delete().slot(), MenuButton.of(action(shape.delete(), Material.BARRIER, "delete", target,
-                List.of()), player -> confirmDelete(player, warp, admin)));
-        menu.button(shape.back().slot(), MenuButton.of(ItemBuilder.of(material(shape.back(), Material.ARROW))
+        menu.button(shape.rename().slot(), click(action(shape.rename(), Material.ANVIL, "rename", target,
+                List.of()), player -> askName(player, warp, admin)));
+        if (WarpLayout.shown("move", settings::command)) {
+            menu.button(shape.move().slot(), click(action(shape.move(), Material.ENDER_PEARL, "move", target,
+                    List.of()), player -> editor.relocate(player, warp.name(), moved -> edit(player, moved, admin))));
+        }
+        if (WarpLayout.shown("delete", settings::command)) {
+            menu.button(shape.delete().slot(), click(action(shape.delete(), Material.BARRIER, "delete", target,
+                    List.of()), player -> confirmDelete(player, warp, admin)));
+        }
+        menu.button(shape.back().slot(), click(ItemBuilder.of(material(shape.back(), Material.ARROW))
                 .name(texts.render("menu.back", target)).build(), player -> open(player, admin)));
         menu.button(shape.close().slot(), close(shape.close(), target));
         fill(menu, layout);
@@ -352,6 +370,20 @@ public final class WarpMenu {
         });
     }
 
+    private void askName(Player viewer, Warp warp, boolean admin) {
+        menus.close(viewer);
+        texts.send(viewer, "warps.prompt.rename", Placeholder.unparsed("warp", warp.name()),
+                Placeholder.unparsed("cancel", prompt.cancelWord(viewer)));
+        prompt.ask(viewer, answer -> {
+            WarpCommandParser.Result parsed = WarpCommandParser.change(warp.name(), "rename",
+                    answer.strip().split("\\s+"));
+            if (parsed instanceof WarpCommandParser.Usage) {
+                parsed = new WarpCommandParser.BadName(answer);
+            }
+            editor.handle(viewer, parsed, after -> edit(viewer, after, admin));
+        });
+    }
+
     private void askPlace(Player viewer, Warp warp, boolean admin) {
         menus.close(viewer);
         texts.send(viewer, "warps.prompt.rules", Placeholder.unparsed("warp", warp.name()),
@@ -378,14 +410,22 @@ public final class WarpMenu {
         WarpMenuLayout.ConfirmMenu shape = layout.confirm();
         TagResolver name = Placeholder.unparsed("warp", warp.name());
         Menu menu = new Menu(texts.render(KEY + "delete.title", target, name), shape.rows());
-        menu.button(shape.confirm().slot(), MenuButton.of(ItemBuilder.of(material(shape.confirm(), Material.LIME_DYE))
+        menu.button(shape.confirm().slot(), click(ItemBuilder.of(material(shape.confirm(), Material.LIME_DYE))
                 .name(texts.render(KEY + "delete.confirm", target, name))
                 .build(), player -> editor.delete(player, warp.name(), () -> open(player, admin))));
         menu.button(shape.preview(), MenuButton.display(preview(warp, target)));
-        menu.button(shape.cancel().slot(), MenuButton.of(ItemBuilder.of(material(shape.cancel(), Material.RED_DYE))
+        menu.button(shape.cancel().slot(), click(ItemBuilder.of(material(shape.cancel(), Material.RED_DYE))
                 .name(texts.render(KEY + "delete.cancel", target)).build(), player -> edit(player, warp, admin)));
         fill(menu, layout);
         menus.open(viewer, menu);
+    }
+
+    private static MenuButton click(ItemStack item, Consumer<Player> action) {
+        return new MenuButton(item, context -> {
+            if (context.clickType() != ClickType.DOUBLE_CLICK) {
+                action.accept(context.player());
+            }
+        });
     }
 
     private MenuButton close(MenuYaml.Button button, Locale target) {

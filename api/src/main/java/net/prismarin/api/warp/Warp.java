@@ -89,6 +89,11 @@ public record Warp(String name, String displayName, String description, NetworkL
         return !permission.isEmpty();
     }
 
+    public Warp withName(String name) {
+        return new Warp(name, displayName, description, location, icon, category, permission, cost, rules, createdBy,
+                updatedBy);
+    }
+
     public Warp withDisplayName(String displayName) {
         return new Warp(name, displayName, description, location, icon, category, permission, cost, rules, createdBy,
                 updatedBy);

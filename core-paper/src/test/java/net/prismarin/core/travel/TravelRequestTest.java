@@ -4,7 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import java.util.Optional;
+import net.prismarin.api.economy.Currency;
 import net.prismarin.api.queue.QueueStatus;
 import net.prismarin.api.queue.QueueTarget;
 import net.prismarin.api.teleport.NetworkLocation;
@@ -20,7 +22,7 @@ class TravelRequestTest {
     @Test
     void anExactPlaceIsLocalOnlyOnItsServer() {
         TravelRequest request = new TravelRequest(TeleportKind.HOME, "base", new TravelRequest.Exact(HOME), SETTINGS,
-                null, null, false, null);
+                null, null, false, null, null);
 
         assertTrue(request.local("Survival-1", "survival"));
         assertFalse(request.local("survival-2", "survival"));
@@ -28,6 +30,7 @@ class TravelRequestTest {
         assertEquals(PlaceRules.EVERYWHERE, request.rules());
         assertEquals("", request.bypassRulesPermission());
         assertEquals(Optional.empty(), request.retry());
+        assertEquals(ArrivalText.PLAIN, request.arrival());
     }
 
     @Test
@@ -59,16 +62,52 @@ class TravelRequestTest {
         assertEquals(Optional.empty(), TravelService.statusKey(QueueStatus.SENT));
         assertEquals(Optional.empty(), TravelService.statusKey(QueueStatus.QUEUED));
         assertEquals(Optional.empty(), TravelService.statusKey(QueueStatus.NOT_LEADER));
-        assertEquals(Optional.of("teleport.server-offline"), TravelService.statusKey(QueueStatus.OFFLINE));
-        assertEquals(Optional.of("teleport.server-full"), TravelService.statusKey(QueueStatus.NO_SERVER));
+        assertEquals(Optional.of("teleport.failed"), TravelService.statusKey(QueueStatus.OFFLINE));
+        assertEquals(Optional.of("teleport.server-unavailable"), TravelService.statusKey(QueueStatus.NO_SERVER));
         assertEquals(Optional.of("teleport.unknown-server"), TravelService.statusKey(QueueStatus.UNKNOWN_TARGET));
         assertEquals(Optional.of("teleport.failed"), TravelService.statusKey(QueueStatus.FAILED));
         assertEquals(Optional.of("teleport.failed"), TravelService.statusKey(QueueStatus.DISABLED));
+        assertEquals(Optional.of("teleport.failed"), TravelService.statusKey(QueueStatus.CANCELLED));
+        for (QueueStatus status : QueueStatus.values()) {
+            assertEquals(status.waiting() || status == QueueStatus.SENT || status == QueueStatus.ALREADY_THERE
+                    || status == QueueStatus.NOT_LEADER, TravelService.statusKey(status).isEmpty(), status.id());
+        }
+    }
+
+    @Test
+    void theArrivalTextNamesTheOwnerOfAnotherHome() {
+        assertEquals("teleport.arrived.home", ArrivalText.PLAIN.key(TeleportKind.HOME));
+        assertEquals("teleport.arrived.home-other", ArrivalText.ownedBy("Steve").key(TeleportKind.HOME));
+        assertEquals("teleport.arrived.home", ArrivalText.ownedBy(" ").key(TeleportKind.HOME));
+        assertEquals("teleport.arrived.warp", ArrivalText.shown("<gold>Market</gold>").key(TeleportKind.WARP));
+        assertEquals("teleport.arrived.spawn", ArrivalText.ownedBy("Steve").key(TeleportKind.SPAWN));
+        assertEquals(new ArrivalText("", ""), new ArrivalText(null, null));
+        assertEquals("<gold>Market</gold>", ArrivalText.shown(" <gold>Market</gold> ").display());
+    }
+
+    @Test
+    void theFreePermissionAndUnknownCurrenciesChargeNothing() {
+        assertEquals(50L, TravelService.due(50L, true, false));
+        assertEquals(0L, TravelService.due(50L, true, true));
+        assertEquals(0L, TravelService.due(50L, false, false));
+        assertEquals(0L, TravelService.due(-5L, true, false));
+        assertEquals(0L, TravelService.due(0L, true, false));
+    }
+
+    @Test
+    void aCurrencyIsKnownWhenTheConfigListsIt() {
+        List<Currency> currencies = List.of(Currency.COINS, Currency.GEMS);
+
+        assertTrue(TravelService.known("coins", currencies));
+        assertTrue(TravelService.known(" Gems ", currencies));
+        assertFalse(TravelService.known("tokens", currencies));
+        assertFalse(TravelService.known(null, currencies));
+        assertFalse(TravelService.known("coins", List.of()));
     }
 
     private static TravelRequest spawn(QueueTarget target) {
         return new TravelRequest(TeleportKind.SPAWN, "", new TravelRequest.ServerSpawn(target), SETTINGS,
-                PlaceRules.EVERYWHERE, "", false, "/spawn");
+                PlaceRules.EVERYWHERE, "", false, "/spawn", ArrivalText.PLAIN);
     }
 
     @Test

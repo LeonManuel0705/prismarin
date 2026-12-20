@@ -375,7 +375,11 @@ permissions:
     default: true
   prismarin.spawn.set:
     default: op
+  prismarin.spawn.bypass-rules:
+    default: op
   prismarin.teleport.instant:
     default: op
   prismarin.teleport.bypass-cooldown:
+    default: op
+  prismarin.teleport.free:
     default: op

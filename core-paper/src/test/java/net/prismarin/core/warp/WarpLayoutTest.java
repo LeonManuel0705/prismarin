@@ -10,10 +10,12 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import net.prismarin.api.teleport.NetworkLocation;
 import net.prismarin.api.warp.Warp;
+import net.prismarin.core.travel.MenuYaml;
 import org.junit.jupiter.api.Test;
 
 class WarpLayoutTest {
@@ -138,6 +140,31 @@ class WarpLayoutTest {
         confirmations.ask(other, "farm");
         confirmations.clear();
         assertFalse(confirmations.confirm(other, "farm"));
+    }
+
+    @Test
+    void moveAndDeleteOnlyShowWhileTheirCommandsAreOn() {
+        assertTrue(WarpLayout.shown("move", command -> true));
+        assertTrue(WarpLayout.shown("delete", command -> true));
+        assertFalse(WarpLayout.shown("move", command -> !command.equals("setwarp")));
+        assertTrue(WarpLayout.shown("delete", command -> !command.equals("setwarp")));
+        assertFalse(WarpLayout.shown("delete", command -> !command.equals("delwarp")));
+        assertTrue(WarpLayout.shown("move", command -> !command.equals("delwarp")));
+        assertTrue(WarpLayout.shown("rename", command -> false));
+        assertTrue(WarpLayout.shown("cost", command -> false));
+    }
+
+    @Test
+    void theEditMenuHasARenameButtonOfItsOwn() {
+        WarpMenuLayout.EditMenu edit = WarpMenuLayout.DEFAULT.edit();
+
+        assertEquals(new MenuYaml.Button(22, "ANVIL"), edit.rename());
+        List<Integer> slots = List.of(edit.preview(), edit.icon().slot(), edit.category().slot(), edit.name().slot(),
+                edit.description().slot(), edit.permission().slot(), edit.cost().slot(), edit.rules().slot(),
+                edit.rename().slot(), edit.move().slot(), edit.delete().slot(), edit.back().slot(),
+                edit.close().slot());
+        assertEquals(slots.size(), Set.copyOf(slots).size(), slots.toString());
+        assertTrue(slots.stream().allMatch(slot -> slot < edit.rows() * 9), slots.toString());
     }
 
     private static Warp warp(String name, String category) {

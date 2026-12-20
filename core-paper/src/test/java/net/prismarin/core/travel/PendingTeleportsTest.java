@@ -37,7 +37,7 @@ class PendingTeleportsTest {
 
     @Test
     void aPendingTeleportSurvivesTheStorage() {
-        PendingTeleport pending = PendingTeleport.to(TeleportKind.HOME, "base", HOME, PAID, NOW + 60_000L);
+        PendingTeleport pending = base();
 
         pendings.write(player, pending);
 
@@ -49,8 +49,34 @@ class PendingTeleportsTest {
     }
 
     @Test
+    void theArrivalTextTravelsWithTheTeleport() {
+        PendingTeleport warp = PendingTeleport.to(TeleportKind.WARP, "market",
+                ArrivalText.shown("<gold>Market</gold>"), HOME, PAID, NOW + 60_000L);
+        pendings.write(player, warp);
+        assertEquals(Optional.of(ArrivalText.shown("<gold>Market</gold>")),
+                pendings.find(player).map(PendingTeleport::arrival));
+
+        PendingTeleport home = PendingTeleport.to(TeleportKind.HOME, "base", ArrivalText.ownedBy("Steve"), HOME,
+                PAID.free(), NOW + 60_000L);
+        pendings.write(player, home);
+        PendingTeleport found = pendings.find(player).orElseThrow();
+        assertEquals(ArrivalText.ownedBy("Steve"), found.arrival());
+        assertEquals("teleport.arrived.home-other", found.arrival().key(found.kind()));
+        assertEquals(0L, found.cost());
+        assertEquals(ArrivalText.ownedBy("Steve"), found.expiringAt(NOW + 1L).arrival());
+    }
+
+    @Test
+    void anOldTeleportWithoutArrivalTextStaysPlain() {
+        documents.save(PendingTeleports.COLLECTION, player.toString(), "{\"kind\":\"home\",\"name\":\"base\","
+                + "\"target\":\"server:survival-1\",\"expires\":" + (NOW + 60_000L) + "}");
+
+        assertEquals(Optional.of(ArrivalText.PLAIN), pendings.find(player).map(PendingTeleport::arrival));
+    }
+
+    @Test
     void onlyTheTargetServerTakesItAndOnlyOnce() {
-        pendings.write(player, PendingTeleport.to(TeleportKind.HOME, "base", HOME, PAID, NOW + 60_000L));
+        pendings.write(player, base());
 
         assertEquals(Optional.empty(), pendings.take(player, "lobby", "lobby", NOW));
         assertTrue(pendings.find(player).isPresent());
@@ -62,8 +88,8 @@ class PendingTeleportsTest {
 
     @Test
     void aSpawnTeleportArrivesOnAnyServerOfTheGroup() {
-        pendings.write(player, PendingTeleport.toSpawn(TeleportKind.SPAWN, "", QueueTarget.group("survival"),
-                TravelSettings.defaults("coins"), NOW + 60_000L));
+        pendings.write(player, PendingTeleport.toSpawn(TeleportKind.SPAWN, "", ArrivalText.PLAIN,
+                QueueTarget.group("survival"), TravelSettings.defaults("coins"), NOW + 60_000L));
 
         assertEquals(Optional.empty(), pendings.take(player, "lobby", "lobby", NOW));
         PendingTeleport taken = pendings.take(player, "survival-7", "survival", NOW).orElseThrow();
@@ -73,7 +99,7 @@ class PendingTeleportsTest {
 
     @Test
     void anExpiredTeleportIsDroppedOnRead() {
-        pendings.write(player, PendingTeleport.to(TeleportKind.HOME, "base", HOME, PAID, NOW + 60_000L));
+        pendings.write(player, base());
 
         assertEquals(Optional.empty(), pendings.take(player, "survival-1", "survival", NOW + 60_000L));
         assertEquals(Optional.empty(), pendings.find(player));
@@ -84,7 +110,7 @@ class PendingTeleportsTest {
         assertFalse(pendings.extend(player, NOW + PendingTeleports.QUEUED_MILLIS));
         assertEquals(Optional.empty(), pendings.find(player));
 
-        pendings.write(player, PendingTeleport.to(TeleportKind.HOME, "base", HOME, PAID, NOW + 60_000L));
+        pendings.write(player, base());
         assertTrue(pendings.extend(player, NOW + PendingTeleports.QUEUED_MILLIS));
         assertEquals(NOW + PendingTeleports.QUEUED_MILLIS, pendings.find(player).orElseThrow().expiresAt());
         assertTrue(pendings.take(player, "survival-1", "survival", NOW + 300_000L).isPresent());
@@ -92,7 +118,7 @@ class PendingTeleportsTest {
 
     @Test
     void leavingAQueueCancelsOnlyTheTeleportThroughIt() {
-        pendings.write(player, PendingTeleport.to(TeleportKind.HOME, "base", HOME, PAID, NOW + 60_000L));
+        pendings.write(player, base());
 
         assertFalse(pendings.cancel(player, QueueTarget.group("survival")));
         assertFalse(pendings.cancel(player, QueueTarget.server("lobby")));
@@ -111,5 +137,9 @@ class PendingTeleportsTest {
         assertEquals(Optional.empty(), pendings.find(player));
         pendings.delete(player);
         assertEquals(Optional.empty(), documents.find(PendingTeleports.COLLECTION, player.toString()));
+    }
+
+    private static PendingTeleport base() {
+        return PendingTeleport.to(TeleportKind.HOME, "base", ArrivalText.PLAIN, HOME, PAID, NOW + 60_000L);
     }
 }

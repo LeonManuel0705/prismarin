@@ -2,6 +2,7 @@ package net.prismarin.core.warp;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 import net.prismarin.api.warp.Warp;
 
 public final class WarpLayout {
@@ -64,6 +65,14 @@ public final class WarpLayout {
         int size = Math.max(1, perPage);
         int start = page(page, warps.size(), size) * size;
         return warps.subList(Math.min(start, warps.size()), Math.min(start + size, warps.size()));
+    }
+
+    public static boolean shown(String editButton, Predicate<String> command) {
+        return switch (editButton) {
+            case "move" -> command.test("setwarp");
+            case "delete" -> command.test("delwarp");
+            default -> true;
+        };
     }
 
     public static <T> T cycle(List<T> values, T current, int step) {

@@ -1,6 +1,8 @@
 package net.prismarin.core.warp;
 
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import net.prismarin.api.warp.Warp;
 import net.prismarin.api.warp.WarpCost;
@@ -37,7 +39,8 @@ public final class WarpChanges {
                     cost.currency().orElse(defaultCurrency)));
             case CostDefault ignored -> warp -> warp.withCost(null);
             case RulesMode mode -> warp -> warp.withRules(own(warp, general).withMode(mode.mode()));
-            case RulesAdd add -> warp -> warp.withRules(own(warp, general).with(add.place()));
+            case RulesAdd add -> warp -> fits(own(warp, general), add.place())
+                    ? warp.withRules(own(warp, general).with(add.place())) : warp;
             case RulesRemove remove -> warp -> warp.withRules(own(warp, general).without(remove.place()));
             case RulesClear ignored -> warp -> warp.withRules(own(warp, general).cleared());
             case RulesDefault ignored -> warp -> warp.withRules(null);
@@ -67,6 +70,22 @@ public final class WarpChanges {
             case DisplayName name -> name.text().isEmpty() ? "name-reset" : "name";
             case Description description -> description.text().isEmpty() ? "description-none" : "description";
         };
+    }
+
+    public static boolean fits(WarpRules rules, String place) {
+        return rules.contains(place) || rules.places().size() < WarpRules.MAX_PLACES;
+    }
+
+    public static boolean full(Change change, Warp warp, WarpRules general) {
+        return change instanceof RulesAdd add && !fits(own(warp, general), add.place());
+    }
+
+    public static Optional<String> unknownCurrency(Change change, String defaultCurrency, Predicate<String> known) {
+        if (!(change instanceof Cost cost) || cost.currency().isEmpty() && cost.amount() == 0L) {
+            return Optional.empty();
+        }
+        String id = cost.currency().orElse(defaultCurrency);
+        return known.test(id) ? Optional.empty() : Optional.of(id);
     }
 
     static WarpRules own(Warp warp, WarpRules general) {

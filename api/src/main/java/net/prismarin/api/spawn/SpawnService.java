@@ -9,6 +9,7 @@ public interface SpawnService {
 
     String PERMISSION_USE = "prismarin.spawn.use";
     String PERMISSION_SET = "prismarin.spawn.set";
+    String PERMISSION_BYPASS_RULES = "prismarin.spawn.bypass-rules";
 
     CompletableFuture<Optional<NetworkLocation>> spawn(String server, String world);
 

@@ -75,6 +75,7 @@ class SpawnResourcesTest {
         assertTrue(plugin.node("commands", "setspawn", "aliases").virtual());
         assertEquals("true", plugin.node("permissions", SpawnService.PERMISSION_USE, "default").getString());
         assertEquals("op", plugin.node("permissions", SpawnService.PERMISSION_SET, "default").getString());
+        assertEquals("op", plugin.node("permissions", SpawnService.PERMISSION_BYPASS_RULES, "default").getString());
     }
 
     private static Set<String> placeholders(String text) {

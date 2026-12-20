@@ -1268,12 +1268,12 @@ teleport:
   spawn-fallback: "%brand_prefix%Dein Ziel war nicht sicher, deshalb bist du am Spawn der Welt.</gray>"
   connecting: "%brand_prefix%Verbinde mit %server%<gray> ...</gray>"
   unknown-server: "%error_prefix%%server%<gray> gehört nicht mehr zum Netzwerk.</gray>"
-  server-offline: "%error_prefix%%server%<gray> ist gerade offline.</gray>"
-  server-full: "%error_prefix%%server%<gray> ist gerade voll.</gray>"
+  server-unavailable: "%error_prefix%%server%<gray> ist gerade nicht erreichbar oder voll.</gray>"
   failed: "%error_prefix%Der Teleport hat nicht geklappt, versuch es gleich nochmal.</gray>"
   paid: "%brand_prefix%Für den Teleport hast du <color:#FBBF24>%amount%</color> %currency%<gray> bezahlt.</gray>"
   arrived:
     home: "%success_prefix%Willkommen bei deinem Home <color:#22D3EE>%name%</color>.</gray>"
+    home-other: "%success_prefix%Du bist am Home <color:#22D3EE>%name%</color> von <color:#22D3EE>%player%</color>.</gray>"
     warp: "%success_prefix%Du bist am Warp <color:#22D3EE>%name%</color>.</gray>"
     spawn: "%success_prefix%Du bist am Spawn.</gray>"
 homes:
@@ -1343,7 +1343,7 @@ warps:
     warps: "%brand_prefix%Verwendung: <color:#22D3EE>/warps</color></gray>"
     setwarp: "%brand_prefix%Verwendung: <color:#22D3EE>/setwarp \\<Name></color></gray>"
     delwarp: "%brand_prefix%Verwendung: <color:#22D3EE>/delwarp \\<Name></color></gray>"
-    edit: "%brand_prefix%Verwendung: <color:#22D3EE>/warp edit [\\<Name>] [icon|category|permission|cost|rules|name|description]</color></gray>"
+    edit: "%brand_prefix%Verwendung: <color:#22D3EE>/warp edit [\\<Name>] [icon|category|permission|cost|rules|name|description|rename]</color></gray>"
     icon: "%brand_prefix%Verwendung: <color:#22D3EE>/warp edit \\<Name> icon [\\<Material>|hand]</color></gray>"
     category: "%brand_prefix%Verwendung: <color:#22D3EE>/warp edit \\<Name> category \\<ID>|none</color></gray>"
     permission: "%brand_prefix%Verwendung: <color:#22D3EE>/warp edit \\<Name> permission \\<Berechtigung>|none</color></gray>"
@@ -1351,12 +1351,15 @@ warps:
     rules: "%brand_prefix%Verwendung: <color:#22D3EE>/warp edit \\<Name> rules mode whitelist|blacklist</color>, <color:#22D3EE>add|remove \\<Ort></color>, <color:#22D3EE>clear</color> oder <color:#22D3EE>default</color></gray>"
     name: "%brand_prefix%Verwendung: <color:#22D3EE>/warp edit \\<Name> name \\<Text>|none</color></gray>"
     description: "%brand_prefix%Verwendung: <color:#22D3EE>/warp edit \\<Name> description \\<Text>|none</color></gray>"
+    rename: "%brand_prefix%Verwendung: <color:#22D3EE>/warp edit \\<Name> rename \\<neuer Name></color></gray>"
   not-found: "%error_prefix%Es gibt keinen Warp namens <color:#22D3EE>%warp%</color>.</gray>"
   locked: "%error_prefix%Für den Warp <color:#22D3EE>%warp%</color> fehlt dir die Berechtigung.</gray>"
   invalid-name: "%error_prefix%<color:#22D3EE>%warp%</color> geht nicht als Name. Erlaubt sind bis zu 24 Zeichen aus a bis z, 0 bis 9, _ und -, am Anfang ein Buchstabe oder eine Ziffer.</gray>"
   reserved: "%error_prefix%<color:#22D3EE>%warp%</color> ist reserviert, nimm einen anderen Namen.</gray>"
   set: "%success_prefix%Warp <color:#22D3EE>%warp%</color> gesetzt.</gray>"
   moved: "%success_prefix%Warp <color:#22D3EE>%warp%</color> hierher verschoben.</gray>"
+  renamed: "%success_prefix%Warp <color:#22D3EE>%old%</color> heißt jetzt <color:#22D3EE>%warp%</color>.</gray>"
+  name-taken: "%error_prefix%Einen Warp namens <color:#22D3EE>%warp%</color> gibt es schon.</gray>"
   deleted: "%success_prefix%Warp <color:#22D3EE>%warp%</color> gelöscht.</gray>"
   failed: "%error_prefix%Das hat nicht geklappt, versuch es gleich nochmal.</gray>"
   delete:
@@ -1368,6 +1371,7 @@ warps:
     none: "<gray>keine</gray>"
     free: "<color:#2DD4BF>kostenlos</color>"
     price: "<color:#FBBF24>%amount%</color> %currency%"
+    price-unused: "<color:#FBBF24>%amount%</color> %currency% <dark_gray>(wird nicht berechnet)</dark_gray>"
     whitelist: "<white>Whitelist</white>"
     blacklist: "<white>Blacklist</white>"
   edit:
@@ -1387,6 +1391,7 @@ warps:
     rules-not-listed: "%error_prefix%<white>%place%</white> steht nicht in den Regeln von <color:#22D3EE>%warp%</color>.</gray>"
     rules-cleared: "%success_prefix%Die Liste von <color:#22D3EE>%warp%</color> ist jetzt leer.</gray>"
     rules-default: "%success_prefix%<color:#22D3EE>%warp%</color> nutzt wieder die allgemeinen Regeln.</gray>"
+    rules-full: "%error_prefix%In den Regeln von <color:#22D3EE>%warp%</color> stehen schon %max% Orte, nimm erst einen heraus.</gray>"
     name: "%success_prefix%<color:#22D3EE>%warp%</color> heißt im Menü jetzt %name%<gray>.</gray>"
     name-reset: "%success_prefix%<color:#22D3EE>%warp%</color> zeigt im Menü wieder seinen Namen.</gray>"
     description: "%success_prefix%Beschreibung von <color:#22D3EE>%warp%</color> geändert.</gray>"
@@ -1406,6 +1411,7 @@ warps:
     permission: "%brand_prefix%Schreib die Berechtigung für <color:#22D3EE>%warp%</color> in den Chat. <white>-</white> entfernt sie, <white>%cancel%</white> bricht ab.</gray>"
     cost: "%brand_prefix%Schreib den Preis für <color:#22D3EE>%warp%</color> in den Chat, etwa <white>50</white> oder <white>50 gems</white>. <white>default</white> nimmt den Standardpreis, <white>%cancel%</white> bricht ab.</gray>"
     rules: "%brand_prefix%Schreib einen Ort wie <white>group:lobby</white> oder <white>survival-1/world_nether</white> in den Chat. Steht er schon in der Liste von <color:#22D3EE>%warp%</color>, fliegt er raus. <white>%cancel%</white> bricht ab.</gray>"
+    rename: "%brand_prefix%Schreib den neuen Namen für <color:#22D3EE>%warp%</color> in den Chat. <white>%cancel%</white> bricht ab.</gray>"
   menu:
     title: "<dark_gray>Warps</dark_gray>"
     title-admin: "<dark_gray>Warps bearbeiten</dark_gray>"
@@ -1466,6 +1472,9 @@ warps:
         click: "<dark_gray>» Klick: Ort hinzufügen oder entfernen</dark_gray>"
         right-click: "<dark_gray>» Rechtsklick: Whitelist oder Blacklist</dark_gray>"
         shift-click: "<dark_gray>» Shift-Klick: allgemeine Regeln</dark_gray>"
+      rename:
+        name: "<color:#22D3EE>◆ Umbenennen</color>"
+        lore: "<gray>Den neuen Namen schreibst du in den Chat.</gray>"
       move:
         name: "<color:#22D3EE>◆ Hierher verschieben</color>"
         lore: "<gray>Setzt den Warp auf deine Position.</gray>"

@@ -7,10 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import net.prismarin.api.warp.WarpRules;
 import net.prismarin.core.travel.MenuYaml.Button;
 import net.prismarin.core.travel.PlaceRules;
 import net.prismarin.core.travel.TravelSettings;
@@ -30,7 +32,7 @@ class WarpSettingsTest {
         String text = Files.readString(file);
 
         assertTrue(text.startsWith("# Warps:"), text);
-        assertTrue(text.contains("MYSQL or MONGO"));
+        assertTrue(text.contains("MYSQL (also MARIADB) or MONGO"));
         assertTrue(text.contains("warmup-seconds: 3"));
         assertTrue(text.contains("currency: gems"));
         assertTrue(text.contains("# Each list entry names a place:"));
@@ -40,6 +42,8 @@ class WarpSettingsTest {
         assertTrue(text.contains("# Layout of the warps menus."));
         assertTrue(text.contains("tab-slots"));
         assertTrue(text.contains("10-16"));
+        assertTrue(text.contains("rename gives the warp a new name"), text);
+        assertTrue(text.contains("at most 64 places"), text);
         assertTrue(text.contains("Allgemein"), text);
         for (String command : WarpSettings.COMMANDS) {
             assertTrue(text.contains("  " + command + ": true"), command);
@@ -160,6 +164,31 @@ class WarpSettingsTest {
         assertTrue(contains(problems, "categories.farms.icon 'a b'"), problems.toString());
         assertTrue(contains(problems, "commands.home is unknown"), problems.toString());
         assertEquals(8, problems.size(), problems.toString());
+    }
+
+    @Test
+    void theGeneralRulesKeepTheFirstSixtyFourPlaces() throws IOException {
+        Path file = directory.resolve("warps.yml");
+        StringBuilder yaml = new StringBuilder("rules:\n  use:\n    mode: whitelist\n    list:\n");
+        for (int i = 0; i < 70; i++) {
+            yaml.append("    - server-").append(i).append('\n');
+        }
+        Files.writeString(file, yaml.toString());
+
+        WarpSettings settings = WarpSettings.load(file, "coins");
+
+        assertEquals(WarpRules.MAX_PLACES, settings.use().entries().size());
+        assertEquals(WarpRules.MAX_PLACES, settings.generalRules().places().size());
+        assertEquals("server-0", settings.generalRules().places().getFirst());
+        assertEquals("server-63", settings.generalRules().places().getLast());
+        assertTrue(contains(settings.problems(), "rules.use.list has 70 places, warps take the first 64"),
+                settings.problems().toString());
+        assertEquals(1, settings.problems().size(), settings.problems().toString());
+
+        List<String> problems = new ArrayList<>();
+        PlaceRules few = PlaceRules.of(PlaceRules.Mode.BLACKLIST, List.of("group:pvp"), "rules.use.list", problems);
+        assertEquals(few, WarpSettings.capped(few, problems));
+        assertEquals(List.of(), problems);
     }
 
     @Test

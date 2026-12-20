@@ -57,7 +57,8 @@ public final class HomeCommand implements TabExecutor {
         if (!settings.command("home")) {
             return null;
         }
-        return "/home " + (owner.self() ? "" : owner.name() + ":") + home.name() + " " + TravelService.UNSAFE_FLAG;
+        return TravelService.command("home") + " " + (owner.self() ? "" : owner.name() + ":") + home.name() + " "
+                + TravelService.UNSAFE_FLAG;
     }
 
     @Override
@@ -91,7 +92,7 @@ public final class HomeCommand implements TabExecutor {
                             return;
                         }
                         HomeMenu.Owner owner = new HomeMenu.Owner(target.uuid(), target.name(), target.self());
-                        homes.teleport(player, found.get(), target.self(), other.unsafe(),
+                        homes.teleport(player, found.get(), owner, other.unsafe(),
                                 retry(homes.settings(), owner, found.get()));
                     })));
             case HomeCommandParser.BadName bad -> send(player, "homes.invalid-name",
@@ -106,9 +107,9 @@ public final class HomeCommand implements TabExecutor {
         HomeMenu.Owner owner = HomeMenu.self(player);
         if (self.name().isEmpty()) {
             if (list.isEmpty()) {
-                send(player, homes.settings().command("sethome") ? "homes.none" : "homes.none-short");
+                send(player, HomeLayout.noneKey(homes.settings().command("sethome"), homes.maySetHere(player)));
             } else if (list.size() == 1) {
-                homes.teleport(player, list.getFirst(), true, self.unsafe(),
+                homes.teleport(player, list.getFirst(), owner, self.unsafe(),
                         retry(homes.settings(), owner, list.getFirst()));
             } else {
                 menu.show(player, owner, list);
@@ -121,7 +122,7 @@ public final class HomeCommand implements TabExecutor {
             send(player, "homes.not-found", Placeholder.unparsed("home", name));
             return;
         }
-        homes.teleport(player, found.get(), true, self.unsafe(), retry(homes.settings(), owner, found.get()));
+        homes.teleport(player, found.get(), owner, self.unsafe(), retry(homes.settings(), owner, found.get()));
     }
 
     private void sethome(CommandSender sender, HomeCommandParser.Result parsed) {

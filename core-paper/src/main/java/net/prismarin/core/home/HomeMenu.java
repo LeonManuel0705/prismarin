@@ -99,8 +99,8 @@ public final class HomeMenu {
             menu.button(slots.get(index), homeButton(owner, shown.get(index), target));
         }
         if (list.isEmpty()) {
-            String lore = !owner.self() ? KEY + "empty.lore-other"
-                    : homes.settings().command("sethome") ? KEY + "empty.lore" : KEY + "empty.lore-short";
+            String lore = HomeLayout.emptyLoreKey(owner.self(), homes.settings().command("sethome"),
+                    homes.maySetHere(viewer));
             menu.button(shape.empty().slot(), MenuButton.display(ItemBuilder.of(material(shape.empty(),
                             DefaultMaterial.EMPTY))
                     .name(locale.render(KEY + "empty.name", target))
@@ -154,7 +154,7 @@ public final class HomeMenu {
                 edit(clicker, owner, home);
             } else if (context.clickType().isLeftClick()) {
                 menus.close(clicker);
-                homes.teleport(clicker, home, owner.self(), false, HomeCommand.retry(homes.settings(), owner, home));
+                homes.teleport(clicker, home, owner, false, HomeCommand.retry(homes.settings(), owner, home));
             }
         });
     }

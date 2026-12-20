@@ -178,6 +178,47 @@ class WarpRulesTest {
         assertEquals(Optional.of(ADMIN), result.updatedBy());
     }
 
+    @Test
+    void aFullListTakesNoSixtyFifthPlace() {
+        List<String> places = new ArrayList<>();
+        for (int i = 0; i < WarpRules.MAX_PLACES; i++) {
+            places.add("server-" + i);
+        }
+        Warp full = warp.withRules(new WarpRules(WarpRules.Mode.WHITELIST, places));
+        Change add = new WarpCommandParser.RulesAdd("lobby");
+        Change again = new WarpCommandParser.RulesAdd("server-7");
+
+        assertSame(full, apply(full, add));
+        assertTrue(WarpChanges.full(add, full, general));
+        assertFalse(WarpChanges.full(again, full, general));
+        assertFalse(WarpChanges.fits(full.rules().orElseThrow(), "lobby"));
+        assertTrue(WarpChanges.fits(full.rules().orElseThrow(), "SERVER-7"));
+        assertFalse(WarpChanges.full(add, warp, general));
+        assertFalse(WarpChanges.full(new WarpCommandParser.RulesRemove("server-1"), full, general));
+        Warp smaller = full.withRules(full.rules().orElseThrow().without("server-0"));
+        assertEquals(WarpRules.MAX_PLACES, apply(smaller, add).rules().orElseThrow().places().size());
+    }
+
+    @Test
+    void aPriceNeedsAKnownCurrency() {
+        Set<String> known = Set.of("coins", "gems");
+
+        assertEquals(Optional.empty(), WarpChanges.unknownCurrency(
+                new WarpCommandParser.Cost(50L, Optional.of("gems")), "coins", known::contains));
+        assertEquals(Optional.of("tokens"), WarpChanges.unknownCurrency(
+                new WarpCommandParser.Cost(50L, Optional.of("tokens")), "coins", known::contains));
+        assertEquals(Optional.of("shells"), WarpChanges.unknownCurrency(
+                new WarpCommandParser.Cost(50L, Optional.empty()), "shells", known::contains));
+        assertEquals(Optional.empty(), WarpChanges.unknownCurrency(
+                new WarpCommandParser.Cost(0L, Optional.empty()), "shells", known::contains));
+        assertEquals(Optional.of("tokens"), WarpChanges.unknownCurrency(
+                new WarpCommandParser.Cost(0L, Optional.of("tokens")), "coins", known::contains));
+        assertEquals(Optional.empty(), WarpChanges.unknownCurrency(new WarpCommandParser.CostDefault(), "shells",
+                known::contains));
+        assertEquals(Optional.empty(), WarpChanges.unknownCurrency(new WarpCommandParser.RulesClear(), "shells",
+                known::contains));
+    }
+
     private Warp apply(Warp target, Change change) {
         return WarpChanges.operator(change, general, "coins", EDITOR).apply(target);
     }

@@ -825,23 +825,23 @@ prismarin.events().subscribe(WarpSetEvent.class, event -> {
 });
 ```
 
-`WarpService` (package `net.prismarin.api.warp`) lives on the backends while `modules.warps` is on. Warps belong to the whole network: with `MYSQL` or `MONGO` storage every server sees the same ones. Every call does its storage work off the main thread. `warps`, `warp` and `set` complete on a worker thread, `delete` (after `WarpDeletedEvent`) and `teleport` on the main thread; switch to the main thread yourself before touching Bukkit after the first three.
+`WarpService` (package `net.prismarin.api.warp`) lives on the backends while `modules.warps` is on. Warps belong to the whole network: with `MYSQL`, `MARIADB` or `MONGO` storage every server sees the same ones, with `LOCAL` or `SQLITE` every server has its own. Every call does its storage work off the main thread. `warps`, `warp` and `set` complete on a worker thread, `delete` (after `WarpDeletedEvent`) and `teleport` on the main thread; switch to the main thread yourself before touching Bukkit after the first three.
 
 | Call | What it does |
 |:---|:---|
 | `warps()` | every warp, sorted by name |
 | `warp(name)` | one warp, the name is case-insensitive |
-| `set(warp)` | creates a warp or replaces the one with that name; the creator of the existing one stays. `WarpSetResult`: `CREATED`, `REPLACED`, `CANCELLED` (by a `WarpSetEvent` listener) |
+| `set(warp)` | creates a warp or replaces the one with that name; the creator of the existing one stays. `WarpSetResult`: `CREATED`, `REPLACED`, `CANCELLED` (by a `WarpSetEvent` listener). The reserved name `edit` and rules with a place that is no place (such as `a/b/c`) are refused: the future fails with an `IllegalArgumentException` and nothing is stored |
 | `delete(name)` | `true` when a warp was removed |
 | `teleport(uuid, name)` | starts the teleport for an online player with warmup, cooldown, price and rules of the warp and the safe arrival check, like `/warp`; the warp's own permission is not checked, that is up to the caller. `false` when the player is offline or there is no such warp. The teleport may still be cancelled or fail after that |
 | `PERMISSION_USE`, `PERMISSION_MANAGE`, `PERMISSION_BYPASS_RULES` | the permission nodes |
 
-`Warp` is a record of `name` (the rules of home names, `Warp.normalize(text)`, `Warp.validName(text)`, `Warp.reserved(text)` for `edit`), `displayName` (MiniMessage, empty shows the name, `shownName()`), `description`, `location` (`NetworkLocation`), `icon` (material name, empty for the default), `category` (an id of `warps.yml`, empty for none), `permission` (empty for none, `restricted()`), `cost` (`Optional<WarpCost>`: `amount`, `currency`; empty uses `teleport.cost`), `rules` (`Optional<WarpRules>`: `mode` `WHITELIST` or `BLACKLIST` and `places` such as `group:lobby` or `*/world_nether`; empty uses the general rules), `createdBy` and `updatedBy`. `Warp.of(name, location, creator)` starts a warp, the `with...` methods change one part.
+`Warp` is a record of `name` (the rules of home names, `Warp.normalize(text)`, `Warp.validName(text)`, `Warp.reserved(text)` for `edit`), `displayName` (MiniMessage, empty shows the name, `shownName()`), `description`, `location` (`NetworkLocation`), `icon` (material name, empty for the default), `category` (an id of `warps.yml`, empty for none), `permission` (empty for none, `restricted()`), `cost` (`Optional<WarpCost>`: `amount`, `currency`; empty uses `teleport.cost`), `rules` (`Optional<WarpRules>`: `mode` `WHITELIST` or `BLACKLIST` and `places` such as `group:lobby` or `*/world_nether`; empty uses the general rules), `createdBy` and `updatedBy`. `Warp.of(name, location, creator)` starts a warp, the `with...` methods change one part (`withName` for another name, with the same name rules).
 
 | Event | Fires |
 |:---|:---|
-| `WarpSetEvent` (cancellable) | on the main thread before a warp is created, moved or changed, also through `/warp edit` and the menu; `previous()` is the warp before, empty for a new one, `actor()` the player who changed it, empty for the console (for `set` the `updatedBy` of the warp) |
-| `WarpDeletedEvent` | on the main thread after a warp was deleted, with `actor()` |
+| `WarpSetEvent` (cancellable) | on the main thread before a warp is created, moved or changed, also through `/warp edit` and the menu; `previous()` is the warp before, empty for a new one, `actor()` the player who changed it, empty for the console (for `set` the `updatedBy` of the warp). For a rename `warp()` has the new name and `previous()` the old one; cancelling stops the rename |
+| `WarpDeletedEvent` | on the main thread after a warp was deleted, with `actor()`; after a rename for the old name |
 
 Teleports to warps fire `TeleportStartEvent` and `TeleportedEvent` with `kind()` `WARP`, see [Homes and teleports](#homes-and-teleports). Details and every setting: [`core-paper.md`](modules/core-paper.md#warps).
 
@@ -862,10 +862,10 @@ prismarin.events().subscribe(SpawnSetEvent.class, event ->
 | `spawn(server, world)` | the stored spawn of that world on that server, empty when none is set. The lobby spawn of PrismarinLobby is not part of it |
 | `set(spawn)` | sets or moves the spawn of `spawn.world()` on `spawn.server()`, with yaw and pitch |
 | `clear(server, world)` | `true` when a spawn was removed |
-| `teleport(uuid)` | starts the teleport like `/spawn`, without its permission check: warmup, cooldown, cost and the safe arrival check, to the server of `target` when one is set; `false` when the player is offline. The teleport may still be cancelled or fail after that |
-| `PERMISSION_USE`, `PERMISSION_SET` | the permission nodes |
+| `teleport(uuid)` | starts the teleport like `/spawn`, without its permission check: the `use` rules of `spawn.yml`, warmup, cooldown, cost and the safe arrival check, to the server of `target` when one is set; `false` when the player is offline. The teleport may still be cancelled or fail after that |
+| `PERMISSION_USE`, `PERMISSION_SET`, `PERMISSION_BYPASS_RULES` | the permission nodes; `PERMISSION_BYPASS_RULES` (`prismarin.spawn.bypass-rules`) ignores the `use` rules |
 
-Each server keeps its own spawns in memory for join and respawn. A spawn set or cleared for another server reaches that server with its next start or `/prismarin reload`. The moves at join and respawn do not fire `TeleportStartEvent` or `TeleportedEvent`, `/spawn` and `teleport` do (kind `SPAWN`).
+Each server keeps its own spawns in memory for join and respawn, which only act on a server with a spawn set there. A spawn set or cleared for another server reaches that server with its next start or `/prismarin reload`. The moves at join and respawn do not fire `TeleportStartEvent` or `TeleportedEvent`, `/spawn` and `teleport` do (kind `SPAWN`).
 
 | Event | Fires |
 |:---|:---|

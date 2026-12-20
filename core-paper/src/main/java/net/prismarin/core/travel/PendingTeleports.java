@@ -84,6 +84,12 @@ public final class PendingTeleports {
         object.addProperty("currency", pending.currency());
         object.addProperty("cooldown", pending.cooldownSeconds());
         object.addProperty("expires", pending.expiresAt());
+        if (!pending.arrival().display().isEmpty()) {
+            object.addProperty("display", pending.arrival().display());
+        }
+        if (!pending.arrival().owner().isEmpty()) {
+            object.addProperty("owner", pending.arrival().owner());
+        }
         return object.toString();
     }
 
@@ -115,6 +121,8 @@ public final class PendingTeleports {
         return Optional.of(new PendingTeleport(kind.get(), LocationJson.string(object, "name").orElse(""),
                 target.get(), location, LocationJson.number(object, "cost").orElse(0d).longValue(),
                 LocationJson.string(object, "currency").orElse(""),
-                LocationJson.number(object, "cooldown").orElse(0d).intValue(), expires.get().longValue()));
+                LocationJson.number(object, "cooldown").orElse(0d).intValue(), expires.get().longValue(),
+                new ArrivalText(LocationJson.string(object, "display").orElse(""),
+                        LocationJson.string(object, "owner").orElse(""))));
     }
 }

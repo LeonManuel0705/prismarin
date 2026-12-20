@@ -7,10 +7,11 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
-import net.prismarin.api.economy.EconomyService;
 import net.prismarin.api.teleport.NetworkLocation;
 import net.prismarin.api.warp.Warp;
 import net.prismarin.api.warp.WarpCost;
+import net.prismarin.api.warp.WarpRules;
+import net.prismarin.api.warp.WarpService;
 import net.prismarin.core.PrismarinCorePlugin;
 import net.prismarin.core.warp.WarpCommandParser.Change;
 import net.prismarin.shared.text.Numbers;
@@ -24,28 +25,40 @@ public final class WarpEditor {
     private final PrismarinCorePlugin plugin;
     private final PaperWarps warps;
     private final WarpTexts texts;
-    private final EconomyService economy;
 
     @Inject
-    public WarpEditor(PrismarinCorePlugin plugin, PaperWarps warps, WarpTexts texts, EconomyService economy) {
+    public WarpEditor(PrismarinCorePlugin plugin, PaperWarps warps, WarpTexts texts) {
         this.plugin = plugin;
         this.warps = warps;
         this.texts = texts;
-        this.economy = economy;
+    }
+
+    public boolean manages(CommandSender sender) {
+        if (sender.hasPermission(WarpService.PERMISSION_MANAGE)) {
+            return true;
+        }
+        texts.send(sender, "general.no-permission");
+        return false;
     }
 
     public void handle(CommandSender sender, WarpCommandParser.Result parsed, Consumer<Warp> done) {
         switch (parsed) {
             case WarpCommandParser.Edit edit -> apply(sender, edit.name(), edit.change(), done);
+            case WarpCommandParser.Rename rename -> rename(sender, rename.name(), rename.to(), done);
             case WarpCommandParser.BadValue bad -> bad(sender, bad);
             case WarpCommandParser.BadName bad -> texts.send(sender, "warps.invalid-name",
                     Placeholder.unparsed("warp", bad.name()));
+            case WarpCommandParser.Reserved reserved -> texts.send(sender, "warps.reserved",
+                    Placeholder.unparsed("warp", reserved.name()));
             case WarpCommandParser.Usage usage -> texts.send(sender, "warps.usage." + usage.key());
             default -> texts.send(sender, "warps.usage.edit");
         }
     }
 
     public void apply(CommandSender sender, String name, Change change, Consumer<Warp> done) {
+        if (!manages(sender)) {
+            return;
+        }
         Optional<Change> resolved = resolve(sender, change);
         if (resolved.isEmpty()) {
             return;
@@ -64,8 +77,15 @@ public final class WarpEditor {
                             Warp before = outcome.before().orElseThrow();
                             Warp after = outcome.after().orElse(before);
                             Locale target = texts.language(sender);
-                            texts.send(sender, WarpChanges.message(ready, before, after,
-                                    warps.settings().generalRules()), texts.edited(after, place(ready), target));
+                            WarpRules general = warps.settings().generalRules();
+                            if (outcome.result() == PaperWarps.EditResult.UNCHANGED
+                                    && WarpChanges.full(ready, before, general)) {
+                                texts.send(sender, "warps.edit.rules-full", Placeholder.unparsed("warp", name),
+                                        Placeholder.unparsed("max", String.valueOf(WarpRules.MAX_PLACES)));
+                            } else {
+                                texts.send(sender, WarpChanges.message(ready, before, after, general),
+                                        texts.edited(after, place(ready), target));
+                            }
                             done.accept(after);
                         }
                     }
@@ -73,6 +93,9 @@ public final class WarpEditor {
     }
 
     public void move(Player player, String name, Consumer<Warp> done) {
+        if (!manages(player)) {
+            return;
+        }
         NetworkLocation here = warps.here(player);
         warps.place(name, here, player.getUniqueId()).whenComplete((outcome, error) -> main(player, error, () -> {
             switch (outcome.result()) {
@@ -86,7 +109,50 @@ public final class WarpEditor {
         }));
     }
 
+    public void relocate(Player player, String name, Consumer<Warp> done) {
+        if (!manages(player)) {
+            return;
+        }
+        NetworkLocation here = warps.here(player);
+        UUID actor = player.getUniqueId();
+        warps.edit(name, warp -> warp.withLocation(here).withUpdatedBy(actor), actor)
+                .whenComplete((outcome, error) -> main(player, error, () -> {
+                    switch (outcome.result()) {
+                        case NOT_FOUND -> texts.send(player, "warps.not-found", Placeholder.unparsed("warp", name));
+                        case CANCELLED -> {
+                        }
+                        case CHANGED, UNCHANGED -> {
+                            texts.send(player, "warps.moved", Placeholder.unparsed("warp", name));
+                            outcome.after().or(outcome::before).ifPresent(done);
+                        }
+                    }
+                }));
+    }
+
+    public void rename(CommandSender sender, String name, String to, Consumer<Warp> done) {
+        if (!manages(sender)) {
+            return;
+        }
+        UUID actor = sender instanceof Player player ? player.getUniqueId() : null;
+        warps.rename(name, to, actor).whenComplete((outcome, error) -> main(sender, error, () -> {
+            switch (outcome.result()) {
+                case NOT_FOUND -> texts.send(sender, "warps.not-found", Placeholder.unparsed("warp", name));
+                case NAME_TAKEN -> texts.send(sender, "warps.name-taken", Placeholder.unparsed("warp", to));
+                case CANCELLED -> {
+                }
+                case RENAMED -> {
+                    texts.send(sender, "warps.renamed", Placeholder.unparsed("old", name),
+                            Placeholder.unparsed("warp", to));
+                    outcome.after().ifPresent(done);
+                }
+            }
+        }));
+    }
+
     public void delete(CommandSender sender, String name, Runnable done) {
+        if (!manages(sender)) {
+            return;
+        }
         UUID actor = sender instanceof Player player ? player.getUniqueId() : null;
         warps.delete(name, actor).whenComplete((deleted, error) -> main(sender, error, () -> {
             texts.send(sender, deleted ? "warps.deleted" : "warps.not-found", Placeholder.unparsed("warp", name));
@@ -122,11 +188,12 @@ public final class WarpEditor {
                 unknownCategory(sender, category.id().get());
                 return Optional.empty();
             }
-            case WarpCommandParser.Cost cost when cost.currency().isPresent() && economy.enabled()
-                    && economy.currency(cost.currency().get()).isEmpty() -> {
-                texts.send(sender, "warps.edit.unknown-currency",
-                        Placeholder.unparsed("value", cost.currency().get()));
-                return Optional.empty();
+            case WarpCommandParser.Cost cost -> {
+                Optional<String> unknown = WarpChanges.unknownCurrency(cost, settings.teleport().currency(),
+                        warps.travel()::knownCurrency);
+                unknown.ifPresent(id -> texts.send(sender, "warps.edit.unknown-currency",
+                        Placeholder.unparsed("value", id)));
+                return unknown.isPresent() ? Optional.empty() : Optional.of(change);
             }
             default -> {
                 return Optional.of(change);

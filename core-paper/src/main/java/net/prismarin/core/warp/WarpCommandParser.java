@@ -19,7 +19,7 @@ public final class WarpCommandParser {
     public static final String CLEAR = "-";
     public static final String DEFAULT = "default";
     public static final List<String> FIELDS = List.of("icon", "category", "permission", "cost", "rules", "name",
-            "description");
+            "description", "rename");
     public static final List<String> RULE_ACTIONS = List.of("mode", "add", "remove", "clear", "default");
 
     private static final Pattern MATERIAL = Pattern.compile("[A-Z0-9_]{1,64}");
@@ -36,8 +36,8 @@ public final class WarpCommandParser {
         LENGTH
     }
 
-    public sealed interface Result permits Teleport, Menu, AdminMenu, EditMenu, Edit, Create, Delete, Usage, BadName,
-            Reserved, BadValue {
+    public sealed interface Result permits Teleport, Menu, AdminMenu, EditMenu, Edit, Rename, Create, Delete, Usage,
+            BadName, Reserved, BadValue {
     }
 
     public record Teleport(String name, boolean unsafe) implements Result {
@@ -53,6 +53,9 @@ public final class WarpCommandParser {
     }
 
     public record Edit(String name, Change change) implements Result {
+    }
+
+    public record Rename(String name, String to) implements Result {
     }
 
     public record Create(String name) implements Result {
@@ -178,8 +181,20 @@ public final class WarpCommandParser {
             case "cost" -> cost(name, values);
             case "rules" -> rules(name, values);
             case "name", "description" -> text(name, key, values);
+            case "rename" -> rename(name, values);
             default -> new Usage("edit");
         };
+    }
+
+    private static Result rename(String name, String[] values) {
+        if (values.length != 1) {
+            return new Usage("rename");
+        }
+        Optional<String> to = Warp.normalize(values[0]);
+        if (to.isEmpty()) {
+            return new BadName(values[0]);
+        }
+        return Warp.reserved(to.get()) ? new Reserved(to.get()) : new Rename(name, to.get());
     }
 
     private static Result icon(String name, String[] values) {

@@ -34,6 +34,20 @@ public final class WarpStore {
         }
     }
 
+    public enum RenameResult {
+        RENAMED,
+        NOT_FOUND,
+        NAME_TAKEN,
+        CANCELLED
+    }
+
+    public record RenameOutcome(RenameResult result, Optional<Warp> before, Optional<Warp> after) {
+
+        public static RenameOutcome of(RenameResult result, Optional<Warp> before) {
+            return new RenameOutcome(result, before, Optional.empty());
+        }
+    }
+
     private final DocumentStore documents;
 
     public WarpStore(DocumentStore documents) {
@@ -99,6 +113,33 @@ public final class WarpStore {
             return after.equals(before.get()) ? null : encode(after);
         });
         return outcome[0];
+    }
+
+    public RenameOutcome rename(String name, String to, UUID actor) {
+        Optional<String> from = Warp.normalize(name);
+        Optional<String> id = Warp.normalize(to);
+        Optional<Warp> before = from.flatMap(this::find);
+        if (before.isEmpty() || id.isEmpty()) {
+            return RenameOutcome.of(RenameResult.NOT_FOUND, before);
+        }
+        if (id.get().equals(from.get())) {
+            return RenameOutcome.of(RenameResult.NAME_TAKEN, before);
+        }
+        Warp after = renamed(before.get(), id.get(), actor);
+        boolean[] written = {false};
+        documents.update(COLLECTION, id.get(), current -> {
+            written[0] = current == null;
+            return written[0] ? encode(after) : null;
+        });
+        if (!written[0]) {
+            return RenameOutcome.of(RenameResult.NAME_TAKEN, before);
+        }
+        documents.delete(COLLECTION, from.get());
+        return new RenameOutcome(RenameResult.RENAMED, before, Optional.of(after));
+    }
+
+    public static Warp renamed(Warp warp, String to, UUID actor) {
+        return warp.withName(to).withUpdatedBy(actor);
     }
 
     public Optional<Warp> delete(String name) {

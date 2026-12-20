@@ -58,6 +58,7 @@ public final class TravelArrivals implements Listener {
                         joinedWithoutArrival(uuid, first);
                         return;
                     }
+                    travel.taken(uuid);
                     plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
                         Player player = plugin.getServer().getPlayer(uuid);
                         if (player != null) {

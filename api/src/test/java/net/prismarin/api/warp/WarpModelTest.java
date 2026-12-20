@@ -75,6 +75,9 @@ class WarpModelTest {
         assertEquals(Optional.empty(), warp.withCost(new WarpCost(5, "coins")).withCost(null).cost());
         assertEquals(Optional.of(editor), warp.withUpdatedBy(editor).updatedBy());
         assertEquals(Optional.of(editor), warp.withCreatedBy(editor).createdBy());
+        assertEquals("market", warp.withName(" Market ").name());
+        assertEquals(warp.location(), warp.withName("market").location());
+        assertThrows(IllegalArgumentException.class, () -> warp.withName("two words"));
         assertThrows(IllegalArgumentException.class, () -> warp.withIcon("red bed"));
         assertThrows(IllegalArgumentException.class, () -> warp.withCategory("my shops"));
         assertThrows(IllegalArgumentException.class, () -> warp.withPermission("a b"));

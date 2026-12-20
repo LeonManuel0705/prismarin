@@ -29,6 +29,10 @@ public final class SafeSpots {
         throw new AssertionError();
     }
 
+    public static Spot centred(double x, double y, double z) {
+        return new Spot(floor(x) + 0.5d, y, floor(z) + 0.5d);
+    }
+
     public static Optional<Spot> find(BlockProbe probe, double x, double y, double z) {
         return find(probe, x, y, z, MAX_DROP);
     }

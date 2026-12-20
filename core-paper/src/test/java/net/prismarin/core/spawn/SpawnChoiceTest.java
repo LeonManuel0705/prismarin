@@ -78,6 +78,46 @@ class SpawnChoiceTest {
     }
 
     @Test
+    void joinAndRespawnOnlyKnowASpawnThatWasSet() {
+        Function<String, Optional<String>> lobby = world -> world.equals("lobby") ? Optional.of("lobby spawn")
+                : Optional.empty();
+
+        assertEquals(Optional.empty(), SpawnChoice.set("world_nether", "world", NO_LOBBY, stored(Map.of())));
+        assertEquals(Optional.of("spawn world"), SpawnChoice.set("world_nether", "world", NO_LOBBY,
+                stored(Map.of("world", "spawn world"))));
+        assertEquals(Optional.of("spawn nether"), SpawnChoice.set("world_nether", "world", NO_LOBBY,
+                stored(Map.of("world", "spawn world", "world_nether", "spawn nether"))));
+        assertEquals(Optional.of("lobby spawn"), SpawnChoice.set("arena", "lobby", lobby, stored(Map.of())));
+        assertEquals(Optional.empty(), SpawnChoice.set("arena", "world", lobby, stored(Map.of())));
+    }
+
+    @Test
+    void aLobbyWorldNeedsTheLobbyPlugin() {
+        assertTrue(SpawnChoice.lobbyWorld(true, true, false));
+        assertTrue(SpawnChoice.lobbyWorld(true, false, true));
+        assertFalse(SpawnChoice.lobbyWorld(true, false, false));
+        assertFalse(SpawnChoice.lobbyWorld(false, true, true));
+    }
+
+    @Test
+    void joinMovesOnlyWhenWantedAndNeverInALobbyWorld() {
+        assertTrue(SpawnChoice.takesJoin(true, false, false, false));
+        assertTrue(SpawnChoice.takesJoin(false, true, true, false));
+        assertFalse(SpawnChoice.takesJoin(false, true, false, false));
+        assertFalse(SpawnChoice.takesJoin(false, false, true, false));
+        assertFalse(SpawnChoice.takesJoin(true, true, true, true));
+    }
+
+    @Test
+    void respawnLeavesBedsAnchorsAndForcedRespawnPointsAlone() {
+        assertTrue(SpawnChoice.takesRespawn(true, false, false, false));
+        assertFalse(SpawnChoice.takesRespawn(false, false, false, false));
+        assertFalse(SpawnChoice.takesRespawn(true, true, true, false));
+        assertFalse(SpawnChoice.takesRespawn(true, false, true, false));
+        assertFalse(SpawnChoice.takesRespawn(true, false, false, true));
+    }
+
+    @Test
     void aTargetOnThisServerOrItsGroupStaysHere() {
         assertFalse(SpawnChoice.remote(Optional.empty(), "survival-1", "survival"));
         assertFalse(SpawnChoice.remote(Optional.of(QueueTarget.server("Survival-1")), "survival-1", "survival"));

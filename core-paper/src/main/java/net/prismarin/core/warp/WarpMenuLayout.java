@@ -35,8 +35,8 @@ public record WarpMenuLayout(String filler, ListMenu list, EditMenu edit, Confir
     }
 
     public record EditMenu(int rows, int preview, Button icon, Button category, Button name, Button description,
-                           Button permission, Button cost, Button rules, Button move, Button delete, Button back,
-                           Button close) {
+                           Button permission, Button cost, Button rules, Button rename, Button move, Button delete,
+                           Button back, Button close) {
     }
 
     public record ConfirmMenu(int rows, int preview, Button confirm, Button cancel) {
@@ -48,8 +48,8 @@ public record WarpMenuLayout(String filler, ListMenu list, EditMenu edit, Confir
                     new Button(49, "BARRIER")),
             new EditMenu(4, 4, new Button(10, "ITEM_FRAME"), new Button(11, "BOOKSHELF"), new Button(12, "NAME_TAG"),
                     new Button(13, "WRITABLE_BOOK"), new Button(14, "TRIPWIRE_HOOK"), new Button(15, "GOLD_INGOT"),
-                    new Button(16, "MAP"), new Button(21, "ENDER_PEARL"), new Button(23, "BARRIER"),
-                    new Button(27, "ARROW"), new Button(35, "BARRIER")),
+                    new Button(16, "MAP"), new Button(22, "ANVIL"), new Button(21, "ENDER_PEARL"),
+                    new Button(23, "BARRIER"), new Button(27, "ARROW"), new Button(35, "BARRIER")),
             new ConfirmMenu(3, 13, new Button(11, "LIME_DYE"), new Button(15, "RED_DYE")));
 
     public WarpMenuLayout {
@@ -71,8 +71,8 @@ public record WarpMenuLayout(String filler, ListMenu list, EditMenu edit, Confir
         names.add(list.allTab());
         names.add(list.unavailable());
         Stream.of(list.empty(), list.previous(), list.next(), list.close(), edit.icon(), edit.category(),
-                        edit.name(), edit.description(), edit.permission(), edit.cost(), edit.rules(), edit.move(),
-                        edit.delete(), edit.back(), edit.close(), confirm.confirm(), confirm.cancel())
+                        edit.name(), edit.description(), edit.permission(), edit.cost(), edit.rules(), edit.rename(),
+                        edit.move(), edit.delete(), edit.back(), edit.close(), confirm.confirm(), confirm.cancel())
                 .map(Button::material)
                 .forEach(names::add);
         return names;
@@ -108,6 +108,7 @@ public record WarpMenuLayout(String filler, ListMenu list, EditMenu edit, Confir
         changed |= MenuYaml.fillButton(edit.node("permission"), shape.permission());
         changed |= MenuYaml.fillButton(edit.node("cost"), shape.cost());
         changed |= MenuYaml.fillButton(edit.node("rules"), shape.rules());
+        changed |= MenuYaml.fillButton(edit.node("rename"), shape.rename());
         changed |= MenuYaml.fillButton(edit.node("move"), shape.move());
         changed |= MenuYaml.fillButton(edit.node("delete"), shape.delete());
         changed |= MenuYaml.fillButton(edit.node("back"), shape.back());
@@ -134,7 +135,8 @@ public record WarpMenuLayout(String filler, ListMenu list, EditMenu edit, Confir
                 "pages. unavailable is the grey item of a warp the player cannot use right now (locked or blocked",
                 "where he stands). empty shows when a tab has no warp."));
         comments.put(path + ".edit", List.of(
-                "The menu of one warp for staff. preview shows the warp itself."));
+                "The menu of one warp for staff. preview shows the warp itself, rename gives the warp a new name.",
+                "Move here and delete only show while /setwarp and /delwarp are on."));
         comments.put(path + ".confirm", List.of("The question before a warp is deleted."));
         return comments;
     }
@@ -196,24 +198,26 @@ public record WarpMenuLayout(String filler, ListMenu list, EditMenu edit, Confir
         Button permission = button(node, "permission", fallback.permission(), rows, wrong, problems);
         Button cost = button(node, "cost", fallback.cost(), rows, wrong, problems);
         Button rules = button(node, "rules", fallback.rules(), rows, wrong, problems);
+        Button rename = button(node, "rename", fallback.rename(), rows, wrong, problems);
         Button move = button(node, "move", fallback.move(), rows, wrong, problems);
         Button delete = button(node, "delete", fallback.delete(), rows, wrong, problems);
         Button back = button(node, "back", fallback.back(), rows, wrong, problems);
         Button close = button(node, "close", fallback.close(), rows, wrong, problems);
         MenuYaml.distinct(path, Stream.of(preview, icon.slot(), category.slot(), name.slot(), description.slot(),
-                permission.slot(), cost.slot(), rules.slot(), move.slot(), delete.slot(), back.slot(), close.slot())
-                .toList(), wrong);
+                permission.slot(), cost.slot(), rules.slot(), rename.slot(), move.slot(), delete.slot(), back.slot(),
+                close.slot()).toList(), wrong);
         if (MenuYaml.fail(path, wrong, problems)) {
             return new EditMenu(fallback.rows(), fallback.preview(), fallback.icon().withMaterialOf(icon),
                     fallback.category().withMaterialOf(category), fallback.name().withMaterialOf(name),
                     fallback.description().withMaterialOf(description),
                     fallback.permission().withMaterialOf(permission), fallback.cost().withMaterialOf(cost),
-                    fallback.rules().withMaterialOf(rules), fallback.move().withMaterialOf(move),
+                    fallback.rules().withMaterialOf(rules), fallback.rename().withMaterialOf(rename),
+                    fallback.move().withMaterialOf(move),
                     fallback.delete().withMaterialOf(delete), fallback.back().withMaterialOf(back),
                     fallback.close().withMaterialOf(close));
         }
-        return new EditMenu(rows, preview, icon, category, name, description, permission, cost, rules, move, delete,
-                back, close);
+        return new EditMenu(rows, preview, icon, category, name, description, permission, cost, rules, rename, move,
+                delete, back, close);
     }
 
     private static ConfirmMenu confirm(ConfigurationNode node, List<String> problems) {

@@ -9,6 +9,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
+import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import java.util.logging.Level;
 import net.prismarin.api.event.EventBus;
@@ -16,10 +17,12 @@ import net.prismarin.api.teleport.NetworkLocation;
 import net.prismarin.api.teleport.TeleportKind;
 import net.prismarin.api.warp.Warp;
 import net.prismarin.api.warp.WarpDeletedEvent;
+import net.prismarin.api.warp.WarpRules;
 import net.prismarin.api.warp.WarpService;
 import net.prismarin.api.warp.WarpSetEvent;
 import net.prismarin.api.warp.WarpSetResult;
 import net.prismarin.core.PrismarinCorePlugin;
+import net.prismarin.core.travel.ArrivalText;
 import net.prismarin.core.travel.TravelRequest;
 import net.prismarin.core.travel.TravelService;
 import net.prismarin.shared.config.CoreConfig;
@@ -49,8 +52,8 @@ public final class PaperWarps implements WarpService {
     private final ExecutorService executor;
     private final String currency;
     private final Executor main;
+    private final FreshCache<List<Warp>> cache = new FreshCache<>(List.of());
     private volatile WarpSettings settings;
-    private volatile List<Warp> cache = List.of();
     private volatile BukkitTask refresher;
 
     @Inject
@@ -74,7 +77,7 @@ public final class PaperWarps implements WarpService {
 
     public void start() {
         report(settings);
-        refresh();
+        load(true);
         refresher = plugin.getServer().getScheduler().runTaskTimer(plugin, this::refresh, REFRESH_TICKS,
                 REFRESH_TICKS);
     }
@@ -84,14 +87,14 @@ public final class PaperWarps implements WarpService {
             refresher.cancel();
             refresher = null;
         }
-        cache = List.of();
+        cache.clear();
     }
 
     public void reload() {
         WarpSettings fresh = WarpSettings.load(file(), currency);
         report(fresh);
         settings = fresh;
-        refresh();
+        load(true);
     }
 
     public WarpSettings settings() {
@@ -103,11 +106,11 @@ public final class PaperWarps implements WarpService {
     }
 
     public List<Warp> cached() {
-        return cache;
+        return cache.get();
     }
 
     public Optional<Warp> cached(String name) {
-        return cache.stream().filter(warp -> warp.named(name)).findFirst();
+        return cache.get().stream().filter(warp -> warp.named(name)).findFirst();
     }
 
     public NetworkLocation here(Player player) {
@@ -129,16 +132,14 @@ public final class PaperWarps implements WarpService {
 
     @Override
     public CompletableFuture<List<Warp>> warps() {
-        return CompletableFuture.supplyAsync(store::all, executor).whenComplete((warps, error) -> {
-            if (warps != null) {
-                cache = warps;
-            }
-        });
+        long ticket = cache.ticket();
+        return CompletableFuture.supplyAsync(store::all, executor)
+                .whenComplete((warps, error) -> cache.offer(ticket, warps));
     }
 
     @Override
     public CompletableFuture<Optional<Warp>> warp(String name) {
-        return warps().thenApply(warps -> warps.stream().filter(warp -> warp.named(name)).findFirst());
+        return CompletableFuture.supplyAsync(() -> store.find(name), executor);
     }
 
     @Override
@@ -146,7 +147,32 @@ public final class PaperWarps implements WarpService {
         return set(warp, warp.updatedBy().orElse(null)).thenApply(WarpStore.SetOutcome::result);
     }
 
+    static Optional<String> refusal(Warp warp) {
+        if (Warp.reserved(warp.name())) {
+            return Optional.of("the warp name " + warp.name() + " is reserved for /warp edit");
+        }
+        for (String place : warp.rules().map(WarpRules::places).orElse(List.of())) {
+            if (WarpCommandParser.place(place).isEmpty()) {
+                return Optional.of(place + " is no place such as group:lobby or survival-1/world_nether");
+            }
+        }
+        return Optional.empty();
+    }
+
+    static List<String> unknownCurrencies(List<Warp> warps, Predicate<String> known) {
+        return warps.stream()
+                .filter(warp -> warp.cost().filter(cost -> !cost.free() && !known.test(cost.currency())).isPresent())
+                .map(warp -> "warp " + warp.name() + " costs " + warp.cost().orElseThrow().amount() + " "
+                        + warp.cost().orElseThrow().currency() + ", which is no currency of economy.currencies, "
+                        + "so it is free")
+                .toList();
+    }
+
     public CompletableFuture<WarpStore.SetOutcome> set(Warp warp, UUID actor) {
+        Optional<String> refused = refusal(warp);
+        if (refused.isPresent()) {
+            return CompletableFuture.failedFuture(new IllegalArgumentException(refused.get()));
+        }
         return CompletableFuture.supplyAsync(() -> store.find(warp.name()), executor)
                 .thenApplyAsync(previous -> {
                     WarpSetEvent event = new WarpSetEvent(previous.flatMap(Warp::createdBy)
@@ -200,6 +226,36 @@ public final class PaperWarps implements WarpService {
                 .whenComplete((outcome, error) -> changed(error));
     }
 
+    public CompletableFuture<WarpStore.RenameOutcome> rename(String name, String to, UUID actor) {
+        return CompletableFuture.supplyAsync(() -> new Names(store.find(name), store.find(to)), executor)
+                .thenApplyAsync(found -> {
+                    if (found.from().isEmpty()) {
+                        return WarpStore.RenameOutcome.of(WarpStore.RenameResult.NOT_FOUND, Optional.empty());
+                    }
+                    Warp before = found.from().get();
+                    if (found.to().isPresent() || before.named(to)) {
+                        return WarpStore.RenameOutcome.of(WarpStore.RenameResult.NAME_TAKEN, found.from());
+                    }
+                    WarpSetEvent event = new WarpSetEvent(WarpStore.renamed(before, to, actor), before, actor);
+                    events.publish(event);
+                    return WarpStore.RenameOutcome.of(event.isCancelled() ? WarpStore.RenameResult.CANCELLED
+                            : WarpStore.RenameResult.RENAMED, found.from());
+                }, main)
+                .thenApplyAsync(planned -> planned.result() == WarpStore.RenameResult.RENAMED
+                        ? store.rename(name, to, actor) : planned, executor)
+                .thenApplyAsync(outcome -> {
+                    if (outcome.result() == WarpStore.RenameResult.RENAMED) {
+                        events.publish(new WarpDeletedEvent(outcome.before().orElseThrow(),
+                                Optional.ofNullable(actor)));
+                    }
+                    return outcome;
+                }, main)
+                .whenComplete((outcome, error) -> changed(error));
+    }
+
+    private record Names(Optional<Warp> from, Optional<Warp> to) {
+    }
+
     @Override
     public CompletableFuture<Boolean> delete(String name) {
         return delete(name, null);
@@ -230,13 +286,21 @@ public final class PaperWarps implements WarpService {
         WarpSettings current = settings;
         travel.request(player, new TravelRequest(TeleportKind.WARP, warp.name(),
                 new TravelRequest.Exact(warp.location()), current.teleport(warp), current.rules(warp),
-                PERMISSION_BYPASS_RULES, unsafe, retryCommand));
+                PERMISSION_BYPASS_RULES, unsafe, retryCommand, ArrivalText.shown(warp.displayName())));
     }
 
     private void refresh() {
-        warps().exceptionally(error -> {
-            plugin.getLogger().log(Level.FINE, "Could not load the warps", error);
-            return List.of();
+        load(false);
+    }
+
+    private void load(boolean report) {
+        warps().whenComplete((warps, error) -> {
+            if (error != null) {
+                plugin.getLogger().log(Level.FINE, "Could not load the warps", error);
+            } else if (report) {
+                unknownCurrencies(warps, travel::knownCurrency).forEach(problem ->
+                        plugin.getLogger().warning(WarpSettings.FILE_NAME + ": " + problem));
+            }
         });
     }
 

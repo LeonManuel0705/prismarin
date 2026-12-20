@@ -28,7 +28,7 @@ class HomeSettingsTest {
         String text = Files.readString(file);
 
         assertTrue(text.startsWith("# Homes:"), text);
-        assertTrue(text.contains("MYSQL or MONGO"));
+        assertTrue(text.contains("MYSQL, MARIADB or MONGO"));
         assertTrue(text.contains("scope: network"));
         assertTrue(text.contains("default-limit: 3"));
         assertTrue(text.contains("warmup-seconds: 3"));

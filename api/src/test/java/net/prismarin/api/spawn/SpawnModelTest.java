@@ -60,6 +60,7 @@ class SpawnModelTest {
         assertSame(service, SpawnApi.service().orElseThrow());
         assertEquals("prismarin.spawn.use", SpawnService.PERMISSION_USE);
         assertEquals("prismarin.spawn.set", SpawnService.PERMISSION_SET);
+        assertEquals("prismarin.spawn.bypass-rules", SpawnService.PERMISSION_BYPASS_RULES);
         SpawnApi.unregister();
         assertTrue(SpawnApi.service().isEmpty());
     }

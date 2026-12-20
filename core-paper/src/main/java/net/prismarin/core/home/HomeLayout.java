@@ -39,6 +39,17 @@ public final class HomeLayout {
         return homes.subList(Math.min(start, homes.size()), Math.min(start + size, homes.size()));
     }
 
+    public static String noneKey(boolean sethomeOn, boolean maySetHere) {
+        return sethomeOn && maySetHere ? "homes.none" : "homes.none-short";
+    }
+
+    public static String emptyLoreKey(boolean own, boolean sethomeOn, boolean maySetHere) {
+        if (!own) {
+            return "homes.menu.empty.lore-other";
+        }
+        return sethomeOn && maySetHere ? "homes.menu.empty.lore" : "homes.menu.empty.lore-short";
+    }
+
     public static int pickerRows(int icons) {
         int itemRows = Math.clamp((icons + ITEM_COLUMNS - 1) / ITEM_COLUMNS, 1, PER_PAGE / ITEM_COLUMNS);
         return itemRows + 2;
