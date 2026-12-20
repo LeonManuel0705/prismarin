@@ -218,7 +218,7 @@ When `economy` is off, `economy()` returns a stand-in: `enabled()` is `false`, `
 
 ## Events
 
-Events run synchronously on the thread that fires them; for profiles and the economy that is an I/O thread. Switch to the main thread before touching Bukkit or Velocity. A handler that throws does not stop the others. Events belong to the server where the change happened; PRISMARIN relays some proxy events (reports, clans, the queue, votes, JoinMe, profile settings) to the game servers, see [`docs/api.md`](../api.md#events).
+Events run synchronously on the thread that fires them; for profiles and the economy that is an I/O thread. Switch to the main thread before touching Bukkit or Velocity. A handler that throws does not stop the others. Events belong to the server where the change happened; PRISMARIN relays some proxy events (reports, clans, parties, the queue, votes, JoinMe, profile settings) to the game servers, see the table under Events in [`docs/api.md`](../api.md#events-3).
 
 ## Levels and XP
 

@@ -1,56 +1,53 @@
 # Code conventions
 
-Binding for every module in this repository. A deviation counts as a review finding.
+This is how the code base is written. A pull request that follows these points is quick to review; if one of them gets in your way, say so in the pull request.
 
 ## Build and toolchain
 
-- Gradle Kotlin DSL with the convention plugin `prismarin.java` from `build-logic` in every module: `options.release = 21`, UTF-8, JUnit Platform, `-XX:+EnableDynamicAgentLoading` for Mockito on new JDKs.
+- Every module applies the convention plugin `prismarin.java` from `build-logic`: Java 21 (`options.release = 21`), UTF-8, JUnit Platform and `-XX:+EnableDynamicAgentLoading` for Mockito on new JDKs.
 - The version is set once, in `gradle.properties`.
-- Dependencies and plugin versions only through the version catalog `gradle/libs.versions.toml`, no version literals in module build files.
-- Repositories are declared once in `build-logic/src/main/kotlin/prismarin.java.gradle.kts`: Maven Central and PaperMC, plus CodeMC (VaultUnlocked), extendedclip (PlaceholderAPI) and JitPack (NuVotifier), each of the last three limited to its own group.
-- Libraries the platform or another plugin provides at runtime (Paper API, Velocity API, Adventure, Gson, LuckPerms, VaultUnlocked, PlaceholderAPI, NuVotifier) are always `compileOnly`, and `testImplementation` in tests where needed.
-- Integration tests carry `@Tag("integration")` and run only in the separate `integrationTest` task. They need Docker for Testcontainers and run in CI (`.github/workflows/ci.yml`), never locally.
+- Dependency and plugin versions come from the version catalog `gradle/libs.versions.toml`, module build files carry no version numbers.
+- Repositories are declared once in `build-logic/src/main/kotlin/prismarin.java.gradle.kts`: Maven Central and PaperMC, plus CodeMC (VaultUnlocked), extendedclip (PlaceholderAPI) and JitPack (NuVotifier), the last three limited to their own groups.
+- Libraries the platform or another plugin provides at runtime (Paper API, Velocity API, Adventure, Gson, LuckPerms, VaultUnlocked, PlaceholderAPI, NuVotifier) are `compileOnly`, and `testImplementation` where a test needs them.
+- Integration tests carry `@Tag("integration")` and run in the separate `integrationTest` task. They start databases with Testcontainers, so they need Docker; CI runs them on every push (`.github/workflows/ci.yml`).
 
-## No comments
+## Comments
 
-- No inline comments, no TODOs, no placeholders, no empty methods, no commented out code. Code explains itself through names and small methods.
-- No JavaDoc either, not even in `:api`. The API is described in `docs/api.md` and `docs/modules/`.
+Names and small methods should carry the meaning, so there are few comments in the code. A comment is welcome where the reason behind a line is not obvious, like a workaround for a Paper quirk. Longer explanations belong in [`docs/api.md`](api.md) and [`docs/modules/`](modules/), which describe the public API.
 
-## Locale and texts
+## Texts
 
-- Every string a player sees lives in the locale files, never in Java code. `messages_de.yml` and `messages_en.yml` are both complete and always have identical key sets and the same placeholders.
-- The format is MiniMessage plus `&` colour codes (`&a`, `&l`, `&r`), hex as `&#RRGGBB` or `&x&R&R&G&G&B&B`, and `§` instead of `&`. `TextFormatter` in `:shared` does the conversion, and everything rendered goes through it (`LocaleService.render` and `LocaleService.format`).
-- Placeholders are written as `%name%`. `<name>` keeps working, but bundled texts always use `%name%`. Unknown `%x%` stay as they are, so PlaceholderAPI can resolve them later. In code, values go in as `Placeholder.unparsed` (raw text) or `Placeholder.component`; text a player typed is never parsed as MiniMessage.
-- The bundled language files are the fallback: when a key is missing in the operator's file, the text from the jar applies.
-- Fallback chain at runtime (`YamlLocaleService`): the player's language, then `locale.default` from the config (`en` unless changed), then the key itself.
-- The player's language comes from the profile cache first (`PlayerLocales.of(player, profiles)`: the language chosen in the profile, otherwise the client's), the console uses `locale.default`.
+- Every string a player sees lives in the locale files, never in Java code. `messages_de.yml` and `messages_en.yml` always have the same keys and the same placeholders.
+- Texts are MiniMessage plus `&` colour codes (`&a`, `&l`, `&r`), hex as `&#RRGGBB` or `&x&R&R&G&G&B&B`, and `§` instead of `&`. `TextFormatter` in `:shared` converts them, and everything rendered goes through it (`LocaleService.render` and `LocaleService.format`).
+- Placeholders are written as `%name%` (`<name>` still works, but bundled texts always use `%name%`). Unknown `%x%` stay as they are, so PlaceholderAPI can resolve them later. Values go in as `Placeholder.unparsed` (raw text) or `Placeholder.component`; text a player typed is never parsed as MiniMessage.
+- The bundled language files are the fallback: a key missing in the operator's file comes from the jar.
+- At runtime `YamlLocaleService` tries the player's language, then `locale.default` from the config (`en` unless changed), then shows the key itself. The player's language is the one chosen in the profile, otherwise the client's.
 - Paper modules without their own `LocaleService` (like `lobby-paper`) keep their keys in the locale files of `core-paper` under a module prefix (`lobby.*`).
-- Player texts use no em dashes inside sentences and no emojis. Simple Unicode glyphs like `◆ ● »` are fine.
+- Player texts use simple glyphs like `◆ ● »`, no emojis and no em dashes inside sentences.
 
 ## Brand
 
-- The brand is configuration, not code: `branding.name`, `primary-color`, `accent-color`, `prefix`, `success-prefix` and `error-prefix` in `config.yml`, as the record `Branding` in the API. `Branding.DEFAULT` is the PRISMARIN brand.
-- Texts use the brand only through tags: `%brand%` (bold name in the brand gradient), `%brand_prefix%` (chat prefix for information), `%success_prefix%` (a command worked, light green text), `%error_prefix%` (a problem, light red text), and `<brand_primary>` and `<brand_accent>` as colours. No text names `PRISMARIN` directly.
-- Success and failure show in the colour of the sentence, not through ticks or crosses.
+- The brand is configuration: `branding.name`, `primary-color`, `accent-color`, `prefix`, `success-prefix` and `error-prefix` in `config.yml`, the record `Branding` in the API. `Branding.DEFAULT` is the PRISMARIN brand.
+- Texts reach the brand only through tags: `%brand%`, `%brand_prefix%`, `%success_prefix%`, `%error_prefix%`, `<brand_primary>` and `<brand_accent>`. No bundled text names PRISMARIN directly, so a network can rename everything.
+- Success and failure show in the colour of the sentence instead of ticks or crosses.
 
 ## Features
 
-- Every feature can be switched off, has its settings in YAML instead of hard coded lists, a public interface in `:api` with events for its changes, and a section in `docs/modules` with an example.
-- A switched off command or subcommand does not show up anywhere: not in the help, not in tab completion, not in menus.
-- YAML files written by PRISMARIN carry comments that explain every option. Configurate drops comments when it saves, so they are added back through `YamlComments` after every save.
+- Every feature can be switched off, keeps its settings in YAML, has a public interface in `:api` with events for its changes, and a section in `docs/modules`.
+- A switched off command or subcommand disappears everywhere: help, tab completion and menus.
+- YAML files written by PRISMARIN explain every option in comments. Configurate drops comments when it saves, so `YamlComments` adds them back after every save.
 
-## Async rules (Paper)
+## Threads on Paper
 
-- **Never I/O on the main thread.** Database, file and network access runs as `CompletableFuture` on the virtual thread executor (`Executors.newVirtualThreadPerTaskExecutor()`, bound as a singleton `ExecutorService` in the core injector).
-- Do not touch the Bukkit API from async threads, except documented safe calls (Adventure `sendMessage`, the scheduler). After a future completes, jump back to the main thread with `Bukkit.getScheduler().runTask(plugin, ...)`; see `EconomyCommand.handleTransfer` and `LanguageMenu`.
-- `AsyncPlayerPreLoginEvent` is the only place that blocks on a future (auth thread, with a timeout, otherwise the login is refused). Gameplay code reads only the synchronous profile cache (`ProfileService.getCached`).
-- Shutdown paths wait for open saves with a timeout (`PrismarinCorePlugin.flushProfiles`) and then close resources in reverse start order.
-- `MessageBus` handlers arrive on any thread: hop to the main thread before touching Bukkit.
-- The chat event is async: no world or entity access from it.
+- No I/O on the main thread. Database, file and network work runs as `CompletableFuture` on the virtual thread executor (`Executors.newVirtualThreadPerTaskExecutor()`, a singleton `ExecutorService` in the core injector).
+- The Bukkit API is only touched on the main thread, apart from documented safe calls (Adventure `sendMessage`, the scheduler). After a future completes, code returns with `Bukkit.getScheduler().runTask(plugin, ...)`; `EconomyCommand.handleTransfer` and `LanguageMenu` show the pattern.
+- `AsyncPlayerPreLoginEvent` is the one place that waits for a future (on the auth thread, with a timeout, otherwise the login is refused). Gameplay code reads the profile cache (`ProfileService.getCached`).
+- Shutdown waits for open saves with a timeout (`PrismarinCorePlugin.flushProfiles`) and closes resources in reverse start order.
+- `MessageBus` handlers run on any thread and switch to the main thread before they touch Bukkit. The chat event is async, so it never touches worlds or entities.
 
-## Module pattern: a new Paper module on PrismarinCore
+## A new Paper module on PrismarinCore
 
-1. **Create the module**: `include(":<name>-paper")` in `settings.gradle.kts`, and a `build.gradle.kts` like the one of `lobby-paper`:
+1. Add `include(":<name>-paper")` to `settings.gradle.kts` and a `build.gradle.kts` like the one of `lobby-paper`:
 
 ```kotlin
 plugins {
@@ -73,23 +70,23 @@ tasks.processResources {
 }
 ```
 
-   `inputs.property("version", version)` matters: without it the build cache keeps a `plugin.yml` with the old version after a version change.
+   Without `inputs.property("version", version)` the build cache keeps a `plugin.yml` with the old version after a version change.
 
-2. **`plugin.yml`**: `depend: [PrismarinCore]`, `api-version: "1.21"`, `version: "${version}"`, and every command and permission declared. No `libraries:` entries: the core is the library host, and all classes of `api`, `shared` and `core-paper` come from the core's plugin classloader at runtime.
-3. **Bootstrap**: build a child injector in `onEnable` and get everything through it:
+2. In `plugin.yml`: `depend: [PrismarinCore]`, `api-version: "1.21"`, `version: "${version}"`, and every command and permission declared. No `libraries:` entries, because the core hosts them and its plugin classloader provides `api`, `shared` and `core-paper` at runtime.
+3. In `onEnable`, build a child injector and get everything through it:
 
 ```java
 injector = CoreApi.get().injector().createChildInjector(new MyModule(this));
 ```
 
-   Bind your own services in the `AbstractModule`. Core services (`ProfileService`, `LocaleService`, `EconomyService`, `MenuService`, `SidebarManager`, `MessageBus`, `ExecutorService`, `MiniMessage`) resolve from the parent automatically.
-4. **Clean up**: `onDisable` in reverse order: undo registrations (`unsubscribe()` on the `Subscription` of `SidebarService.register` and the like), unregister channels, drop references. Never close core resources, they belong to the core.
-5. **Texts**: add all keys with the module prefix to `core-paper/src/main/resources/messages_de.yml` **and** `messages_en.yml` (the key sets must stay identical).
-6. **Distribution**: add a `from(...)` block to the `dist` task of the root build, so the jar ends up in `dist/`.
+   Bind your own services in the `AbstractModule`. Core services (`ProfileService`, `LocaleService`, `EconomyService`, `MenuService`, `SidebarManager`, `MessageBus`, `ExecutorService`, `MiniMessage`) come from the parent.
+4. In `onDisable`, undo your registrations in reverse order (`unsubscribe()` on the `Subscription` of `SidebarService.register` and the like) and drop references. Core resources belong to the core and stay open.
+5. Add every text key with the module prefix to both `messages_de.yml` and `messages_en.yml` in `core-paper/src/main/resources`.
+6. Add a `from(...)` block to the `dist` task of the root build, so the jar lands in `dist/`.
 
-## Other rules
+## Other patterns
 
-- Config files through Configurate YAML; write the defaults on the first start or copy a resource seed (patterns: `ConfigLoader`, `YamlServerDirectory`, `LocationsFile`).
-- Records for immutable data, `sealed interface` for parse and result types (pattern: `EconomyCommandParser.Result`).
-- Keep parsing and calculation apart from Bukkit, so they stay unit testable (`EconomyCommandParser`, `TeamSortKeys`, `XpProgressBar`, `MenuLayout`).
-- Tests: JUnit 5 and Mockito. Every new pure logic class gets tests, classes bound to Bukkit stay thin.
+- Config files use Configurate YAML and write their defaults on the first start or copy a bundled seed (`ConfigLoader`, `YamlServerDirectory`, `LocationsFile`).
+- Records for immutable data, `sealed interface` for parse and result types (`EconomyCommandParser.Result`).
+- Parsing and calculation stay apart from Bukkit, so they can be unit tested (`EconomyCommandParser`, `TeamSortKeys`, `XpProgressBar`, `MenuLayout`).
+- Tests use JUnit 5 and Mockito. New logic classes come with tests; classes bound to Bukkit stay thin.

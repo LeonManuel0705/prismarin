@@ -1,0 +1,41 @@
+name: Bug report
+description: Something in PRISMARIN does not work as described
+labels: [bug]
+body:
+  - type: input
+    id: prismarin
+    attributes:
+      label: PRISMARIN version
+      placeholder: "1.1.1"
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Paper and Velocity versions
+      placeholder: "Paper 1.21.11-133, Velocity 3.5.1"
+    validations:
+      required: true
+  - type: dropdown
+    id: storage
+    attributes:
+      label: Storage mode
+      options: [LOCAL, SQLITE, MYSQL, MARIADB, MONGO]
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: The relevant part of the server log, with the full error if there is one.
+      render: text
+  - type: textarea
+    id: plugins
+    attributes:
+      label: Other plugins
+      description: The plugin list of the affected server (`/plugins`).

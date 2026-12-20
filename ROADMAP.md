@@ -21,11 +21,11 @@ The notes of every version are on the [releases page](https://github.com/LeonMan
 | 0.3.0 | Game states and the connector with `/play`, MySQL, MariaDB and SQLite, the staff tools on the proxy (bans, mutes, kicks, warnings, reports, alerts, maintenance, audit log) and vanish |
 | 0.4.0 | `/prismarin migrate` between storage backends, silent containers in vanish, operators of a backend trusted on the proxy |
 | 1.0 | Friends, parties and `/msg`, nicks with skins, reports with evidence, punishment templates that escalate, essentials, several lobbies, an API for every system and the example plugin; 1.0.1 to 1.0.4 added the rank display, coloured feedback and much smaller jars |
-| 1.1.0 | Clans, the chat filter, alt accounts, `/prismarin reload`, an update check, stats with leaderboards, daily and vote rewards, the server queue, JoinMe and 81 cosmetics |
+| 1.1.0 | Clans, the chat filter, alt accounts, `/prismarin reload`, an update check, stats with leaderboards, daily and vote rewards, the server queue, JoinMe and 81 cosmetics; 1.1.1 lets NPC plugins such as SimpleCloud place their NPCs in a protected lobby |
 
 ## Next: 1.2.0
 
-On `main`, not released yet: chat mentions, playtime with AFK detection, an AFK timer, today, break reminders, an auto-kick and milestone rewards, timed announcements, tags as a cosmetic, lobby NPCs, parkour courses and jump pads, numbers grouped in the player's language, `/prismarin migrate` moving every data collection, a broken `leaderboards.yml` that is never overwritten, and login checks on Paper's connection API, so Paper no longer warns that PrismarinCore listens to the old login event.
+Finished on `main` and due at the end of December 2026: chat mentions, a settings menu behind `/settings`, playtime with AFK detection, an AFK timer, today, break reminders, an auto-kick and milestone rewards, timed announcements, tags as a cosmetic, lobby NPCs, parkour courses and jump pads, numbers grouped in the player's language, `/prismarin migrate` moving every data collection, a broken `leaderboards.yml` that is never overwritten, and login checks on Paper's connection API, so Paper no longer warns that PrismarinCore listens to the old login event.
 
 ## Later
 

@@ -83,7 +83,7 @@ Listeners of the core (the module sections below list their own):
 
 `join.first-message` replaces `join.message` once per player. A new profile gets the setting `first-join: pending`, saved right away. The first join on any server removes it, and only that join shows `join.first-message`, provided the player has never been on that server either. A first login refused by the whitelist, a full server or another plugin keeps the setting, so the player is greeted on the server he reaches next, for example the lobby the proxy falls back to. Profiles stored by PRISMARIN 1.1.0 and older have no such setting, so their players are never greeted as new. With `MONGO` or `MYSQL` that is the first visit to the whole network, not the first visit to every new server. Tested in `FirstJoinsTest`.
 
-The event types are part of `:api` (see [`api.md`](../api.md#events)), this module fires them on Paper.
+The event types are part of `:api` (see the table under Events in [`docs/api.md`](../api.md#events-3)), this module fires them on Paper.
 
 ## Commands
 
@@ -147,10 +147,10 @@ Commands of the core. The modules (essentials, mentions, stats, cosmetics and th
 - `PriorityRegistryTest` (9): priority, order on a tie, unsubscribing, failing plugins.
 - `DisplayPartsTest` (7): prefix and suffix parts, extra lines, chat placeholders.
 - `VanishRulesTest` (6): visibility by level and permission, the level from permissions.
-- `ModuleStateTest` (9): switches, conflicting plugins, systems, modules that need another module, staff mode.
-- Nicks: `NickStoreTest` (17, also two servers claiming the same nick at once and a login that must not take back a nick another server claimed after its check), `NickSettingsTest`, `NickPolicyTest`, `NickNamesTest`, `NickWorldsTest`, `FakeRankResolverTest`, `NickMessagesTest`.
+- `ModuleStateTest` (9): switches, conflicting plugins, systems and the modules that depend on them (playtime on stats), reward and cosmetic plugins that take over, staff mode.
+- Nicks: `NickStoreTest` (17, also two servers claiming the same nick at once and a login that must not take back a nick another server claimed after its check), `NickSettingsTest`, `NickPolicyTest`, `NickNamesTest`, `NickWorldsTest`, `NickPlaceholdersTest`, `FakeRankResolverTest`, `NickMessagesTest`.
 - `LoginPermissionsTest` (6) and `QueueBypassListenerTest` (5): permissions before a `Player` exists, an explicit denial beating operator status, the bypass nodes for server and group, a full server opened only for them.
-- `RankDisplayProviderTest`, `RankDisplaysTest`, `ReportsViewTest`, `NetworkLayoutTest`, `UptimeFormatTest`, `AdminResourcesTest` (permissions of `/prismarin`, `/economy` and `/network` in `plugin.yml`).
+- `RankDisplayProviderTest`, `RankDisplaysTest`, `ReportsViewTest`, `NetworkLayoutTest`, `UptimeFormatTest`, `PrismarinPlaceholdersTest`, `VaultAmountsTest`, `SocialViewTest`, `SocialTextsTest`, `AdminResourcesTest` (permissions of `/prismarin`, `/economy` and `/network` in `plugin.yml`).
 
 Classes bound to Bukkit (listeners, managers) are kept thin on purpose and are not unit tested.
 

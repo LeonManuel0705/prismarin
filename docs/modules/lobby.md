@@ -25,7 +25,7 @@ net.prismarin.lobby
 ├── action           click actions of own items and NPCs: ItemAction, ItemClick, ActionRunner, SoundSpec
 ├── command          LobbyBuildCommand, SetSpawnCommand, SetVoidCommand
 ├── config           LobbySettings (config.yml), LocationsFile (locations.yml), ProfileLayout, HotbarItem,
-│                    CustomItem, WorldLobby, SpawnPoint
+│                    CustomItem, WorldLobby, SpawnPoint, SpawnRules
 ├── cosmetics        CosmeticEntries: the cosmetics menu and its entry in the profile menu
 ├── extension        PaperLobbyService, LobbyExtensions, EntryRegistry, HotbarSlots
 ├── item             LobbyItems: the hotbar items, marked in their PersistentDataContainer
@@ -96,7 +96,7 @@ The listeners of leaderboards, NPCs, parkour and jump pads are described in thei
 | `features.<feature>` | `true` | switches a whole feature: `navigator`, `lobby-selector`, `profile-menu`, `player-hider`, `premium-lobby`, `custom-items`, `double-jump`, `protection`, `void-teleport`, `spawn-on-join`, `lobby-distribution`, `sidebar`, `join-title`, `nick-tool`, `silent-lobby`, `leaderboards`, `navigator-queue`, `cosmetics`, `npcs`, `parkour`, `jump-pads` |
 | `worlds` | the world of the first spawn, else the main world | lobby worlds; the worlds of the enabled lobbies below and every world with a spawn always count |
 | `protection.spawning.allow-entities` | `ARMOR_STAND`, `MANNEQUIN` | entity types that spawn in lobby worlds despite the protection, as Bukkit (`IRON_GOLEM`) or Minecraft (`minecraft:iron_golem`) writes them. Names this server does not know are logged on start |
-| `protection.spawning.allow-reasons` | `CUSTOM`, `COMMAND` | spawn reasons that pass the protection: `CUSTOM` is a spawn by another plugin through the Bukkit API (NPC plugins, pets), `COMMAND` is `/summon`; all names are in Paper's `CreatureSpawnEvent.SpawnReason`. With both lists empty only PRISMARIN's own NPCs and cosmetics spawn |
+| `protection.spawning.allow-reasons` | `CUSTOM`, `COMMAND` | spawn reasons that pass the protection: `CUSTOM` is a spawn by another plugin through the Bukkit API (NPC plugins such as SimpleCloud NPC or Citizens, pets), `COMMAND` is `/summon`; all names are in Paper's `CreatureSpawnEvent.SpawnReason`. With both lists empty only PRISMARIN's own NPCs and cosmetics spawn |
 | `lobbies.distribution` | `least-players` | how joining players are spread over the world lobbies: `least-players`, `fill-first` or `random` |
 | `lobbies.premium-auto-join` | `false` | `false` keeps premium lobbies out of the distribution |
 | `lobbies.worlds.<id>` | `main` (on), `premium` (off) | `enabled`, `world`, `display-name`, `icon`, `soft-max-players` (0 means no limit), `permission` (makes the lobby premium) |
@@ -104,6 +104,8 @@ The listeners of leaderboards, NPCs, parkour and jump pads are described in thei
 | `custom-items.<id>` | a switched off `example` | own hotbar items: `enabled`, `slot`, `material`, `name`, `lore`, `glow`, `custom-model-data`, `permission` and `actions` per click (`player:`, `console:`, `message:`, `actionbar:`, `menu:`, `server:`, `group:`, `lobby:`, `sound:`, with `%player%` (the name on this server, so the nick of a nicked player), `%uuid%` and `%world%`) |
 | `profile.head` | `currencies`, `level` | lore of the profile item: `currencies`, `currency: <id>`, `level`, `rank`, `clan`, `empty`, `text: <text>`, `attribute: <key>`, `attributes` |
 | `profile.menu.*` | 5 rows | `rows`, `head-slot`, `entry-row`, `action-row`, `back-slot`, `close-slot` (-1 hides), `language-click` (`menu` or `toggle`) and `entries.<entry>` (`auto`, a slot or `off`) |
+
+The section `protection.spawning` is new in 1.1.1; an older `config.yml` gets it on the next start.
 
 The built in items and their default slots: `navigator` 0 (compass), `lobby-selector` 1 (nether star, only with more than one lobby), `nick-tool` 2 (name tag, for players with a nick permission), `profile` 4 (player head), `cosmetics` 5 (chest), `silent-lobby` 6 (amethyst shard), `premium-lobby` 7 (TNT, only when a premium lobby exists) and `player-hider` 8 (lime dye).
 

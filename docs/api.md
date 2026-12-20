@@ -20,6 +20,10 @@ dependencies {
 }
 ```
 
+JitPack builds the tag with `jitpack.yml` (Java 21, only `:api` is installed). Because that is the only artifact, JitPack publishes it as `com.github.LeonManuel0705:prismarin:<tag>`.
+
+With Maven:
+
 ```xml
 <repository>
     <id>jitpack.io</id>
@@ -33,8 +37,6 @@ dependencies {
     <scope>provided</scope>
 </dependency>
 ```
-
-JitPack builds the tag with `jitpack.yml` (Java 21, only `:api` is installed). Because that is the only artifact, JitPack publishes it as `com.github.LeonManuel0705:prismarin:<tag>`.
 
 ### Building it yourself
 

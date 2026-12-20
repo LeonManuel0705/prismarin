@@ -101,6 +101,20 @@ Velocity has no permission defaults like a `plugin.yml`, so give the permissions
 
 Module `network-alerts`. Every `alerts.interval-seconds` of `admin.yml` (`15`, at least 5, the first check 30 seconds after the start) the proxy refreshes the status of every server. Staff with `prismarin.staff.alerts` and the console get the message `alerts.server-down` or `alerts.server-up` when a server goes offline or comes back, and `alerts.low-tps` when a PRISMARIN backend reports fewer TPS than the setting `alerts.low-tps` (`15.0`). These alerts go to the Discord webhook in `alerts.discord-webhook` as well, and so does every new or urgent report, also with this module off (empty means no webhook, only `https://` URLs count). Mentions in the webhook are switched off, so text from players never pings anybody.
 
+## Drivers loaded on demand
+
+The proxy jar does not contain the SQLite and MongoDB drivers or the Redis client, they would take it from 3 to 24 MB. On start the proxy reads `prismarin-libraries.txt` from its jar, a list of every driver file with its SHA-256 checksum that the build writes from the versions in `gradle/libs.versions.toml`. Only the files for the configured `storage.mode` are fetched, plus the Redis client when `redis.enabled` is on. `/prismarinproxy migrate` fetches the files for both modes. `LOCAL`, `MYSQL` and `MARIADB` without Redis fetch nothing.
+
+| Mode | Files |
+|:---|:---|
+| `SQLITE` | `org.xerial:sqlite-jdbc` |
+| `MONGO` | `org.mongodb:mongodb-driver-sync`, `mongodb-driver-core`, `bson`, `bson-record-codec` |
+| `REDIS` | `io.lettuce:lettuce-core`, seven `io.netty` modules, `reactor-core`, `reactive-streams` |
+
+Velocity ships its own Netty, so the Redis files are relocated once with `jar-relocator` (`io.netty` to `net.prismarin.libs.netty`, likewise `io.lettuce`, `reactor` and `org.reactivestreams`) into `libraries/relocated/` before they are loaded. The rules are built at runtime from parts, otherwise the shadow plugin would rewrite them while building.
+
+Files land in `plugins/prismarin-core/libraries/`. A file whose checksum does not match is never loaded. Files that are already there with the right checksum are used without any download, so a proxy without internet works after copying the jars into that folder by hand. The source is Maven Central, `-Dprismarin.libraryRepository=<url>` or the environment variable `PRISMARIN_LIBRARY_REPOSITORY` point to a mirror. Loading goes through `PluginManager#addToClasspath`, so the drivers stay inside PRISMARIN's class loader. Paper servers do the same through `libraries:` in `plugin.yml`.
+
 ## Configuration
 
 - `config.yml` (copied from the jar on the first start): the same `CoreConfig` keys as on Paper, by default `server-id: proxy`, `storage.mode: LOCAL` and Redis off, plus `modules.<name>` for every proxy module (all on by default, a module that is off registers none of its commands and listeners). The storage settings apply to the proxy too and should point to the same storage as the backends.
@@ -122,7 +136,15 @@ Module `network-alerts`. Every `alerts.interval-seconds` of `admin.yml` (`15`, a
 
 ## Tests
 
-The tests use JUnit 5 and Mockito and live in `core-velocity/src/test/java`, in the same packages as the code. They cover the pure rules and the YAML settings of every feature (defaults, every option, broken files), the texts of both language files (the same keys and placeholders in German and English) and the commands and listeners with mocked Velocity types. The sections below name the test classes of each feature.
+The tests use JUnit 5 and Mockito and live in `core-velocity/src/test/java`, in the same packages as the code. They cover the pure rules and the YAML settings of every feature (defaults, every option, broken files), the texts of both language files (the same keys and placeholders in German and English) and the commands and listeners with mocked Velocity types. The sections below name the test classes of their feature, the others are listed here.
+
+- `ProxyConfigCodecTest` (3): defaults, round trip of load and save, a partial file.
+- `ProxyConfigStoreTest` (2): snapshot semantics, the maintenance switch with saving.
+- `ProxyMessagesTest` (5): language resolution (the language chosen on the backend, the client language, the fallback for unknown languages and the console), sending rendered texts.
+- `MotdBuilderTest` (3): normal and maintenance MOTD, how the lines are built.
+- Punishments, reports and staff tools (`admin`): `PunishmentSettingsTest`, `PunishmentTemplateTest`, `ProxyPunishmentTemplatesTest`, `PunishmentArgumentsTest`, `PunishmentRulesTest`, `PunishmentListsTest`, `PunishmentMessagesTest`, `EscalationTest`, `DurationTextTest`, `AddressKeysTest`, `ReportReasonTest`, `ReportRegistryTest`, `ReportActionsTest`, `ReportBoardTest`, `ReportMessagesTest`, `AdminSettingsTest`, `ChatHistoryTest`, `LoreWrapTest`, `TextColorsTest`, `OperatorRegistryTest`, `VanishRegistryTest`, `ServerMaintenanceTest`, `StaffCommandsTest`, `InfoCommandsTest`, `ProxyInfoCommandTest`, `DiscordWebhookTest`, `ModerationChannelTest`.
+- Friends, parties and clans (`social`): `FriendRulesTest`, `NameRulesTest`, `PartyManagerTest`, `PartyOptionTest`, `PartyRolesTest`, `FollowPlanTest`, `PageTest`, `SocialProfileTest`, `SocialRequestTest`, `SocialSettingTest`, `SocialSettingsTest`, `SocialMessagesTest`.
+- More: `LobbyBalancerTest`, `RuntimeLibrariesTest`, `BuildConstantsTest`.
 
 ## Extension points
 
