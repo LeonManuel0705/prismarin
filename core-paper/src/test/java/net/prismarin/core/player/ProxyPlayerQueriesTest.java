@@ -24,11 +24,11 @@ class ProxyPlayerQueriesTest {
     }
 
     @Test
-    void withoutAPlayerWhoCanCarryItTheQueryStillTriesTheFirstOne() {
+    void withoutAPlayerWhoCanCarryItNobodyCarriesTheQuery() {
         Player joining = player(true, Set.of());
         Player quitting = player(false, Set.of(ModerationChannel.ID));
 
-        assertEquals(Optional.of(joining), ProxyPlayerQueries.carrier(List.of(joining, quitting)));
+        assertEquals(Optional.empty(), ProxyPlayerQueries.carrier(List.of(joining, quitting)));
         assertEquals(Optional.empty(), ProxyPlayerQueries.carrier(List.of()));
     }
 

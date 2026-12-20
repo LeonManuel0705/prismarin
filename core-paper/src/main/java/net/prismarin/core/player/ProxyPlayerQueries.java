@@ -57,7 +57,7 @@ public final class ProxyPlayerQueries {
         Runnable send = () -> {
             Optional<Player> found = carrier(plugin.getServer().getOnlinePlayers());
             if (found.isEmpty()) {
-                future.completeExceptionally(new IllegalStateException("no player online to carry the query"));
+                future.completeExceptionally(new IllegalStateException("no player online can carry the query"));
                 return;
             }
             Player carrier = found.get();
@@ -81,7 +81,7 @@ public final class ProxyPlayerQueries {
 
     static Optional<Player> carrier(Collection<? extends Player> online) {
         List<Player> players = List.copyOf(online);
-        return players.stream().filter(PaperProxyLink::canCarry).findFirst().or(() -> players.stream().findFirst());
+        return players.stream().filter(PaperProxyLink::canCarry).findFirst();
     }
 
     public void answer(Player carrier, JsonObject message) {

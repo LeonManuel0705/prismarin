@@ -26,6 +26,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -36,6 +37,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.prismarin.api.locale.LocaleService;
+import net.prismarin.api.queue.QueueLeftEvent;
 import net.prismarin.api.queue.QueuePosition;
 import net.prismarin.api.queue.QueueResult;
 import net.prismarin.api.queue.QueueStatus;
@@ -78,6 +80,7 @@ class QueueRetryTest {
     private final AtomicReference<Optional<ServerConnection>> connected = new AtomicReference<>(Optional.empty());
     private final ProxyMessages messages = new ProxyMessages(new Keys(), Locale.ENGLISH, new PlayerLocaleRegistry());
     private final Clock clock = Clock.fixed(Instant.ofEpochMilli(NOW), ZoneOffset.UTC);
+    private final List<QueueLeftEvent> left = new ArrayList<>();
     private JsonFileDocumentStore documents;
     private QueueManager queue;
 
@@ -107,6 +110,7 @@ class QueueRetryTest {
     private QueueManager start(QueueSettings settings) {
         ServerDirectory servers = mock(ServerDirectory.class);
         SimpleEventBus events = new SimpleEventBus();
+        events.subscribe(QueueLeftEvent.class, left::add);
         QueueManager manager = new QueueManager(new Object(), proxy, NOPLogger.NOP_LOGGER, servers,
                 new NetworkStatusService(servers, new LocalMessageBus("proxy"), Runnable::run),
                 messages, events, settings, directory.resolve(QueueSettings.FILE_NAME), clock);
@@ -245,7 +249,7 @@ class QueueRetryTest {
     }
 
     @Test
-    void aBusyRetryOfAPlayerWaitingInAnotherQueueTooLeavesThisQueueWithAMessage() throws IOException {
+    void aBusyRetryOfAPlayerWaitingInAnotherQueueTooKeepsBothPlacesUnderSeveralQueues() throws IOException {
         queue = start(settings("one-queue-per-player: false\n"));
         RegisteredServer other = server("other");
         when(proxy.getServer("other")).thenReturn(Optional.of(other));
@@ -256,10 +260,11 @@ class QueueRetryTest {
         assertEquals(QueueStatus.QUEUED, queue.join(uuid, QueueTarget.server("other")).join().status());
         queue.sendNext(GAME).join();
 
-        verify(player).sendMessage(Component.text("queue.left-failed"));
-        assertEquals(List.of(QueueTarget.server("other")),
+        verify(player, never()).sendMessage(Component.text("queue.left-failed"));
+        assertTrue(left.isEmpty());
+        assertEquals(List.of(GAME, QueueTarget.server("other")),
                 queue.positions(uuid).join().stream().map(QueuePosition::target).toList());
-        assertEquals(Optional.empty(), expires());
+        assertEquals(Optional.of(NOW + QueuedTeleports.QUEUED_MILLIS), expires());
     }
 
     @Test

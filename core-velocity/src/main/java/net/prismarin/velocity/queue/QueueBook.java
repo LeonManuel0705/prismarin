@@ -425,48 +425,48 @@ public final class QueueBook {
         return removed;
     }
 
-    public synchronized Optional<Removal> failed(UUID owner, long now, long retryMillis, int maxAttempts,
-                                                 boolean onePerPlayer) {
+    public synchronized List<Removal> failed(UUID owner, long now, long retryMillis, int maxAttempts,
+                                             boolean onePerPlayer) {
         InFlight flight = flights.remove(owner);
         if (flight == null) {
-            return Optional.empty();
+            return List.of();
         }
         Entry entry = flight.entry();
         List<Entry> others = entriesOf(owner);
         if (waitsFor(others, entry.target)) {
-            return Optional.empty();
+            return membersLeft(entry);
         }
-        if (!others.isEmpty()) {
-            return Optional.of(givenUp(entry, onePerPlayer));
+        if (onePerPlayer && !others.isEmpty()) {
+            return List.of(new Removal(entry.target, owner, entry.party, QueueLeftEvent.Reason.OTHER_QUEUE));
         }
         entry.failures++;
         if (entry.failures >= maxAttempts) {
-            return Optional.of(new Removal(entry.target, owner, entry.party, QueueLeftEvent.Reason.FAILED));
+            return List.of(new Removal(entry.target, owner, entry.party, QueueLeftEvent.Reason.FAILED));
         }
         entry.notBefore = now + retryMillis;
         entry.quietUntil = Long.MIN_VALUE;
         queues.computeIfAbsent(entry.target, key -> new TreeSet<>(ORDER)).add(entry);
-        return Optional.empty();
+        return List.of();
     }
 
-    public synchronized Optional<Removal> retry(UUID owner, long now, long delayMillis, long quietMillis,
-                                                boolean onePerPlayer) {
+    public synchronized List<Removal> retry(UUID owner, long now, long delayMillis, long quietMillis,
+                                            boolean onePerPlayer) {
         InFlight flight = flights.remove(owner);
         if (flight == null) {
-            return Optional.empty();
+            return List.of();
         }
         Entry entry = flight.entry();
         List<Entry> others = entriesOf(owner);
         if (waitsFor(others, entry.target)) {
-            return Optional.empty();
+            return membersLeft(entry);
         }
-        if (!others.isEmpty()) {
-            return Optional.of(givenUp(entry, onePerPlayer));
+        if (onePerPlayer && !others.isEmpty()) {
+            return List.of(new Removal(entry.target, owner, entry.party, QueueLeftEvent.Reason.OTHER_QUEUE));
         }
         entry.notBefore = now + delayMillis;
         entry.quietUntil = quietMillis > 0 ? entry.notBefore + quietMillis : Long.MIN_VALUE;
         queues.computeIfAbsent(entry.target, key -> new TreeSet<>(ORDER)).add(entry);
-        return Optional.empty();
+        return List.of();
     }
 
     public synchronized List<Flight> stale(long now, long timeoutMillis) {
@@ -572,9 +572,14 @@ public final class QueueBook {
         return false;
     }
 
-    private static Removal givenUp(Entry entry, boolean onePerPlayer) {
-        return new Removal(entry.target, entry.owner, entry.party,
-                onePerPlayer ? QueueLeftEvent.Reason.OTHER_QUEUE : QueueLeftEvent.Reason.FAILED);
+    private List<Removal> membersLeft(Entry entry) {
+        List<Removal> removed = new ArrayList<>(entry.party.size());
+        for (UUID member : entry.party) {
+            if (!waitsFor(entriesOf(member), entry.target)) {
+                removed.add(new Removal(entry.target, member, List.of(), QueueLeftEvent.Reason.PARTY_CHANGED));
+            }
+        }
+        return removed;
     }
 
     private Removal removePlayer(Entry entry, UUID player, QueueLeftEvent.Reason reason) {

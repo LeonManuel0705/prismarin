@@ -673,28 +673,21 @@ public final class QueueManager implements QueueService {
     private void retryLater(QueueBook.Assignment assignment, boolean announced) {
         QueueSettings current = settings;
         long quiet = announced ? current.retryMillis() + current.tickMillis() : 0L;
-        Optional<QueueBook.Removal> removal = book.retry(assignment.owner(), clock.millis(), current.retryMillis(),
-                quiet, current.onePerPlayer());
-        if (removal.isPresent()) {
-            announce(List.of(removal.get()));
-        } else if (positionIn(assignment.owner(), assignment.target()).isPresent()) {
-            requeued(assignment);
-        }
+        announce(book.retry(assignment.owner(), clock.millis(), current.retryMillis(), quiet,
+                current.onePerPlayer()));
+        requeued(assignment);
     }
 
     private void failed(QueueBook.Assignment assignment, String server) {
         long now = clock.millis();
         boolean away = proxy.getPlayer(assignment.owner()).isEmpty();
         QueueSettings current = settings;
-        Optional<QueueBook.Removal> removal = book.failed(assignment.owner(), now, current.retryMillis(),
-                current.maxSendAttempts(), current.onePerPlayer());
-        if (removal.isPresent()) {
-            announce(List.of(removal.get()));
+        announce(book.failed(assignment.owner(), now, current.retryMillis(), current.maxSendAttempts(),
+                current.onePerPlayer()));
+        if (positionIn(assignment.owner(), assignment.target()).isEmpty()) {
             return;
         }
-        if (positionIn(assignment.owner(), assignment.target()).isPresent()) {
-            requeued(assignment);
-        }
+        requeued(assignment);
         if (away) {
             announce(book.offline(assignment.owner(), now));
             return;
@@ -718,8 +711,14 @@ public final class QueueManager implements QueueService {
     }
 
     private void requeued(QueueBook.Assignment assignment) {
+        List<UUID> waiting = assignment.players().stream()
+                .filter(player -> positionIn(player, assignment.target()).isPresent())
+                .toList();
+        if (waiting.isEmpty()) {
+            return;
+        }
         try {
-            requeueListener.accept(assignment.target(), assignment.players());
+            requeueListener.accept(assignment.target(), waiting);
         } catch (RuntimeException e) {
             logger.warn("Queue retry hook for {} failed", assignment.owner(), e);
         }
