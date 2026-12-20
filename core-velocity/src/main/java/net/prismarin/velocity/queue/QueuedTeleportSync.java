@@ -8,6 +8,7 @@ import java.util.concurrent.Executor;
 import net.prismarin.api.event.EventBus;
 import net.prismarin.api.event.Subscription;
 import net.prismarin.api.queue.QueueLeftEvent;
+import net.prismarin.api.queue.QueueResult;
 import net.prismarin.api.queue.QueueTarget;
 import net.prismarin.shared.config.CoreConfig;
 import net.prismarin.shared.queue.QueuedTeleports;
@@ -35,6 +36,7 @@ public final class QueuedTeleportSync {
     public void attach(EventBus events, QueueManager queue) {
         subscribe(events);
         queue.onRequeue(this::requeued);
+        queue.onJoinAnswer(this::answered);
     }
 
     public Subscription subscribe(EventBus events) {
@@ -52,6 +54,24 @@ public final class QueuedTeleportSync {
                     logger.warn("Could not remove the pending teleport of {} through {}", player,
                             event.target().id(), e);
                 }
+            }
+        });
+    }
+
+    void answered(UUID player, QueueTarget target, QueueResult result) {
+        if (result.sent()) {
+            return;
+        }
+        boolean waiting = result.waiting();
+        executor.execute(() -> {
+            try {
+                if (waiting) {
+                    QueuedTeleports.extend(documents, player, target, clock.millis());
+                } else {
+                    QueuedTeleports.cancel(documents, player, target);
+                }
+            } catch (RuntimeException e) {
+                logger.warn("Could not update the pending teleport of {} through {}", player, target.id(), e);
             }
         });
     }

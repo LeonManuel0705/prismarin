@@ -68,6 +68,13 @@ public final class QueueManager implements QueueService {
     static final long EXPECT_MILLIS = 15_000L;
     static final long IDLE_REFRESH_MILLIS = 10_000L;
     private static final BiConsumer<QueueTarget, List<UUID>> NOBODY = (target, players) -> { };
+    private static final JoinAnswers UNHEARD = (player, target, result) -> { };
+
+    @FunctionalInterface
+    public interface JoinAnswers {
+
+        void answered(UUID player, QueueTarget target, QueueResult result);
+    }
 
     private record Expected(String server, long until) {
     }
@@ -100,6 +107,7 @@ public final class QueueManager implements QueueService {
     private volatile Predicate<String> blocked = server -> false;
     private volatile Predicate<String> follows = group -> false;
     private volatile BiConsumer<QueueTarget, List<UUID>> requeueListener = NOBODY;
+    private volatile JoinAnswers joinAnswers = UNHEARD;
     private volatile LobbyRescue rescue;
     private volatile boolean refreshed;
     private volatile long lastRefresh;
@@ -162,18 +170,29 @@ public final class QueueManager implements QueueService {
         requeueListener = listener == null ? NOBODY : listener;
     }
 
+    public void onJoinAnswer(JoinAnswers listener) {
+        joinAnswers = listener == null ? UNHEARD : listener;
+    }
+
     public void rescueWith(LobbyRescue lobbyRescue) {
         rescue = lobbyRescue;
     }
 
     @Override
     public CompletableFuture<QueueResult> join(UUID player, QueueTarget target) {
+        QueueResult result;
         try {
-            return CompletableFuture.completedFuture(request(player, target));
+            result = request(player, target);
         } catch (RuntimeException e) {
             logger.warn("Queue join of {} for {} failed", player, target.id(), e);
-            return CompletableFuture.completedFuture(QueueResult.of(QueueStatus.FAILED));
+            result = QueueResult.of(QueueStatus.FAILED);
         }
+        try {
+            joinAnswers.answered(player, target, result);
+        } catch (RuntimeException e) {
+            logger.warn("Queue answer hook for {} failed", player, e);
+        }
+        return CompletableFuture.completedFuture(result);
     }
 
     @Override
@@ -587,9 +606,7 @@ public final class QueueManager implements QueueService {
         QueueSendEvent event = new QueueSendEvent(assignment.target(), name, assignment.owner(), assignment.party());
         events.publish(event);
         if (event.isCancelled()) {
-            if (book.retry(assignment.owner(), clock.millis(), settings.retryMillis())) {
-                requeued(assignment);
-            }
+            retryLater(assignment);
             return;
         }
         List<CompletableFuture<?>> moves = new ArrayList<>();
@@ -614,6 +631,8 @@ public final class QueueManager implements QueueService {
                         if (error == null && (result.isSuccessful()
                                 || result.getStatus() == ConnectionRequestBuilder.Status.ALREADY_CONNECTED)) {
                             landed(assignment, name);
+                        } else if (busy(result, error) && proxy.getPlayer(assignment.owner()).isPresent()) {
+                            retryLater(assignment);
                         } else {
                             failed(assignment, name);
                             rescue(owner.get(), name, result, error);
@@ -632,6 +651,17 @@ public final class QueueManager implements QueueService {
             if (!book.queued(player)) {
                 display.hide(player, false);
             }
+        }
+    }
+
+    private static boolean busy(ConnectionRequestBuilder.Result result, Throwable error) {
+        return error == null && result != null
+                && result.getStatus() == ConnectionRequestBuilder.Status.CONNECTION_IN_PROGRESS;
+    }
+
+    private void retryLater(QueueBook.Assignment assignment) {
+        if (book.retry(assignment.owner(), clock.millis(), settings.retryMillis())) {
+            requeued(assignment);
         }
     }
 

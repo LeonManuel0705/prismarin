@@ -74,7 +74,8 @@ public final class RemoteVotes implements VoteService {
         JsonObject body = player(player);
         body.addProperty("name", name);
         body.addProperty("limit", wanted);
-        return link.callAs(player, NetworkCalls.Action.VOTE_CLAIM, body).thenCompose(answer -> {
+        // The proxy marks the votes claimed before it answers: a claimer who leaves meanwhile would lose them.
+        return link.call(NetworkCalls.Action.VOTE_CLAIM, body, player).thenCompose(answer -> {
             List<Vote> batch = ApiJson.list(answer.get("votes"), Vote.class);
             claimed.addAll(batch);
             if (batch.isEmpty() || truncated(answer)) {

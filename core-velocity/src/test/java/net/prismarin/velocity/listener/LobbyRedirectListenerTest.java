@@ -41,7 +41,7 @@ class LobbyRedirectListenerTest {
     }
 
     @Test
-    void aRefusalAfterTheOldServerClosedSendsThePlayerToALobby() {
+    void aKickWhileConnectingWhoseOldServerClosedBeforeTheListenerRanSendsThePlayerToALobby() {
         when(player.getCurrentServer()).thenReturn(Optional.empty());
         KickedFromServerEvent event = new KickedFromServerEvent(player, game, Component.text("full"), true,
                 KickedFromServerEvent.Notify.create(Component.text("full")));

@@ -168,7 +168,7 @@ public final class PrismarinVelocityPlugin {
         CommandManager commands = proxy.getCommandManager();
         if (coreConfig.moduleEnabled(ProxyModules.HUB_COMMAND)) {
             commands.register(commands.metaBuilder("hub").aliases("lobby").plugin(this).build(),
-                    new HubCommand(lobbies, messages, rescue));
+                    new HubCommand(lobbies, messages, rescue, logger));
         }
         if (coreConfig.moduleEnabled(ProxyModules.SENDALL_COMMAND)) {
             commands.register(commands.metaBuilder("sendall").plugin(this).build(),
@@ -192,7 +192,7 @@ public final class PrismarinVelocityPlugin {
         QueueManager queue = QueueModule.create(this, proxy, logger, coreConfig, directory, networkStatus, messages,
                 services.events(), dataDirectory);
         NetworkConnector connector = new QueueingConnector(new SelectingConnector(directory, networkStatus,
-                new ProxyConnectorTransport(proxy, rescue)), directory, QueueApi::service);
+                new ProxyConnectorTransport(proxy, rescue, logger)), directory, QueueApi::service);
         PrismarinProvider.register(services.prismarin(directory, networkStatus, new SimpleGameStateService(),
                 connector));
         if (coreConfig.systemEnabled(PrismarinSystems.LEVELS)) {

@@ -17,6 +17,9 @@ import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import net.prismarin.api.event.Subscription;
 import net.prismarin.api.queue.QueueLeftEvent;
+import net.prismarin.api.queue.QueuePosition;
+import net.prismarin.api.queue.QueueResult;
+import net.prismarin.api.queue.QueueStatus;
 import net.prismarin.api.queue.QueueTarget;
 import net.prismarin.shared.config.CoreConfig;
 import net.prismarin.shared.event.SimpleEventBus;
@@ -122,11 +125,58 @@ class QueuedTeleportSyncTest {
     }
 
     @Test
+    void aQueuedAnswerKeepsTheTeleportThroughThatQueueValid() {
+        pending(player, "server:survival-2");
+        pending(member, "server:survival-2", NOW - 1_000L);
+        pending(stranger, "group:survival");
+        QueuedTeleportSync sync = sync(documents);
+
+        sync.answered(player, SURVIVAL, waiting(player, QueueStatus.QUEUED));
+        sync.answered(member, SURVIVAL, waiting(member, QueueStatus.ALREADY_QUEUED));
+        sync.answered(stranger, SURVIVAL, waiting(stranger, QueueStatus.QUEUED));
+
+        assertEquals(NOW + QueuedTeleports.QUEUED_MILLIS, expires(player));
+        assertEquals(NOW - 1_000L, expires(member));
+        assertEquals(SENT_EXPIRY, expires(stranger));
+    }
+
+    @Test
+    void aRefusedAnswerRemovesOnlyTheTeleportThroughThatTarget() {
+        pending(player, "server:survival-2");
+        pending(member, "group:survival");
+        pending(stranger, "server:survival-2");
+        QueuedTeleportSync sync = sync(documents);
+
+        sync.answered(player, SURVIVAL, QueueResult.of(QueueStatus.NO_SERVER));
+        sync.answered(member, SURVIVAL, QueueResult.of(QueueStatus.FAILED));
+        sync.answered(stranger, SURVIVAL, QueueResult.sent("survival-2"));
+
+        assertEquals(Optional.empty(), documents.find(QueuedTeleports.COLLECTION, player.toString()));
+        assertEquals(SENT_EXPIRY, expires(member));
+        assertEquals(SENT_EXPIRY, expires(stranger));
+    }
+
+    @Test
+    void aStorageErrorOnAnAnswerIsOnlyLogged() {
+        pending(member, "server:survival-2");
+
+        sync(new FailingFor(documents, member.toString())).answered(member, SURVIVAL,
+                QueueResult.of(QueueStatus.NO_SERVER));
+
+        assertEquals(SENT_EXPIRY, expires(member));
+    }
+
+    @Test
     void onlySharedStorageReachesTheBackends() {
         assertTrue(QueuedTeleportSync.wanted(CoreConfig.StorageMode.MYSQL));
         assertTrue(QueuedTeleportSync.wanted(CoreConfig.StorageMode.MONGO));
         assertFalse(QueuedTeleportSync.wanted(CoreConfig.StorageMode.LOCAL));
         assertFalse(QueuedTeleportSync.wanted(CoreConfig.StorageMode.SQLITE));
+    }
+
+    private static QueueResult waiting(UUID player, QueueStatus status) {
+        return QueueResult.waiting(status, new QueuePosition(SURVIVAL, player, List.of(), 1, 1, 1, 0, false, NOW,
+                true));
     }
 
     private QueuedTeleportSync sync(DocumentStore store) {

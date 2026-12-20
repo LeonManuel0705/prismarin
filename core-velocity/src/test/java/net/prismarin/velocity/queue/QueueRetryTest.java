@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.google.gson.JsonParser;
+import com.velocitypowered.api.event.player.ServerPostConnectEvent;
 import com.velocitypowered.api.proxy.ConnectionRequestBuilder;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
@@ -138,6 +139,11 @@ class QueueRetryTest {
 
         verify(back).connect();
         verify(player, never()).disconnect(any());
+
+        queue.onPostConnect(new ServerPostConnectEvent(player, null));
+
+        verify(player, never()).sendMessage(Component.text("queue.reconnected"));
+        verify(player, never()).sendMessage(Component.text("queue.left-switch"));
         assertEquals(1, queue.positions(uuid).join().size());
         assertEquals(Optional.of(NOW + QueuedTeleports.QUEUED_MILLIS), expires());
 
@@ -170,6 +176,35 @@ class QueueRetryTest {
         queue.join(uuid, GAME).join();
 
         verify(player).disconnect(Component.text(LobbyRescue.NO_LOBBY));
+    }
+
+    @Test
+    void aSendThatMeetsAnotherConnectStillRunningWaitsWithoutCountingAnAttempt() {
+        ConnectionRequestBuilder.Result inProgress = result(ConnectionRequestBuilder.Status.CONNECTION_IN_PROGRESS);
+        ConnectionRequestBuilder busy = mock(ConnectionRequestBuilder.class);
+        when(busy.connect()).thenReturn(CompletableFuture.completedFuture(inProgress));
+        when(player.createConnectionRequest(game)).thenReturn(busy);
+
+        assertEquals(QueueStatus.SENT, queue.join(uuid, GAME).join().status());
+        for (int attempt = 0; attempt < QueueSettings.standard().maxSendAttempts() + 1; attempt++) {
+            queue.sendNext(GAME).join();
+        }
+
+        verify(player, never()).sendMessage(Component.text("queue.send-failed"));
+        verify(player, never()).sendMessage(Component.text("queue.left-failed"));
+        assertEquals(1, queue.positions(uuid).join().size());
+        assertEquals(Optional.of(NOW + QueuedTeleports.QUEUED_MILLIS), expires());
+    }
+
+    @Test
+    void aRefusedJoinRemovesOnlyTheWarpThroughThatTarget() {
+        assertEquals(QueueStatus.UNKNOWN_TARGET, queue.join(uuid, QueueTarget.server("nowhere")).join().status());
+        assertEquals(Optional.of(SENT_EXPIRY), expires());
+
+        connected.set(Optional.of(connection("game")));
+
+        assertEquals(QueueStatus.ALREADY_THERE, queue.join(uuid, GAME).join().status());
+        assertEquals(Optional.empty(), expires());
     }
 
     private static RegisteredServer server(String name) {

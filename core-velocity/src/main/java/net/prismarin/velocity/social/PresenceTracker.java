@@ -57,7 +57,7 @@ public final class PresenceTracker {
         if (shown.contains(uuid)) {
             context.async(() -> savePresence(player, true));
         }
-        if (event.getPreviousServer() != null && context.partyEnabled()) {
+        if (context.partyEnabled()) {
             player.getCurrentServer().ifPresent(connection -> party.follow(player, connection.getServer()));
         }
     }

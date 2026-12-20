@@ -1,0 +1,150 @@
+package net.prismarin.velocity.social;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.velocitypowered.api.event.player.ServerPostConnectEvent;
+import com.velocitypowered.api.proxy.ConnectionRequestBuilder;
+import com.velocitypowered.api.proxy.Player;
+import com.velocitypowered.api.proxy.ProxyServer;
+import com.velocitypowered.api.proxy.ServerConnection;
+import com.velocitypowered.api.proxy.server.RegisteredServer;
+import com.velocitypowered.api.proxy.server.ServerInfo;
+import com.velocitypowered.api.scheduler.Scheduler;
+import java.net.InetSocketAddress;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
+import net.prismarin.api.locale.LocaleService;
+import net.prismarin.api.server.NetworkServer;
+import net.prismarin.api.server.ServerDirectory;
+import net.prismarin.api.server.ServerStatusService;
+import net.prismarin.velocity.admin.ModerationChannel;
+import net.prismarin.velocity.admin.NickDirectory;
+import net.prismarin.velocity.admin.VanishRegistry;
+import net.prismarin.velocity.locale.PlayerLocaleRegistry;
+import net.prismarin.velocity.locale.ProxyMessages;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.slf4j.helpers.NOPLogger;
+
+class PresenceTrackerTest {
+
+    private final UUID leaderId = UUID.randomUUID();
+    private final UUID memberId = UUID.randomUUID();
+    private final ProxyServer proxy = mock(ProxyServer.class);
+    private final Player leader = mock(Player.class);
+    private final Player member = mock(Player.class);
+    private final ServerInfo lobbyInfo = new ServerInfo("lobby-1", InetSocketAddress.createUnresolved("lobby", 25566));
+    private final ServerInfo gameInfo = new ServerInfo("game-1", InetSocketAddress.createUnresolved("game", 25566));
+    private final RegisteredServer lobby = mock(RegisteredServer.class);
+    private final RegisteredServer game = mock(RegisteredServer.class);
+    private SocialContext context;
+    private PresenceTracker tracker;
+
+    @BeforeEach
+    void setUp() {
+        when(lobby.getServerInfo()).thenReturn(lobbyInfo);
+        when(game.getServerInfo()).thenReturn(gameInfo);
+        online(leader, leaderId, "Leon", lobby, lobbyInfo);
+        online(member, memberId, "Alex", game, gameInfo);
+        ConnectionRequestBuilder.Result landed = mock(ConnectionRequestBuilder.Result.class);
+        when(landed.isSuccessful()).thenReturn(true);
+        ConnectionRequestBuilder request = mock(ConnectionRequestBuilder.class);
+        when(request.connect()).thenReturn(CompletableFuture.completedFuture(landed));
+        when(member.createConnectionRequest(lobby)).thenReturn(request);
+        Scheduler.TaskBuilder task = mock(Scheduler.TaskBuilder.class);
+        when(task.delay(anyLong(), any())).thenReturn(task);
+        Scheduler scheduler = mock(Scheduler.class);
+        when(scheduler.buildTask(any(), any(Runnable.class))).thenReturn(task);
+        when(proxy.getScheduler()).thenReturn(scheduler);
+
+        ServerDirectory directory = mock(ServerDirectory.class);
+        when(directory.byName("lobby-1")).thenReturn(Optional.of(new NetworkServer("lobby-1", "Lobby 1",
+                "localhost", 25566, NetworkServer.GROUP_LOBBY, Map.of())));
+        SocialSettings settings = followingIntoLobbies(SocialSettings.standard());
+        VanishRegistry vanish = new VanishRegistry();
+        PlayerLocaleRegistry locales = new PlayerLocaleRegistry();
+        context = new SocialContext(new Object(), proxy, NOPLogger.NOP_LOGGER, null,
+                new ProxyMessages(new Keys(), Locale.ENGLISH, locales), settings, new SocialStore(null), vanish,
+                new NickDirectory(null), new ModerationChannel(vanish, locales), Runnable::run, false, true, false,
+                false);
+        PartyManager parties = new PartyManager(settings.party().defaults());
+        assertTrue(parties.invite(leaderId, memberId, 8, 0L, 60_000L).ok());
+        assertTrue(parties.accept(memberId, leaderId, uuid -> 8, 0L).ok());
+        PartyService party = new PartyService(context, parties, directory, mock(ServerStatusService.class));
+        tracker = new PresenceTracker(context, new FriendService(context), party, new MessageService(context), null);
+    }
+
+    @Test
+    void aLeaderBroughtBackToALobbyWithoutAnOldServerTakesHisPartyAlong() {
+        context.announce(leaderId);
+
+        tracker.onConnected(new ServerPostConnectEvent(leader, null));
+
+        verify(member).createConnectionRequest(lobby);
+    }
+
+    @Test
+    void aLeaderSwitchingServersTakesHisPartyAlong() {
+        context.announce(leaderId);
+
+        tracker.onConnected(new ServerPostConnectEvent(leader, game));
+
+        verify(member).createConnectionRequest(lobby);
+    }
+
+    @Test
+    void theFirstServerAfterTheLoginMovesNobody() {
+        tracker.onConnected(new ServerPostConnectEvent(leader, null));
+
+        verify(member, never()).createConnectionRequest(any());
+    }
+
+    private void online(Player player, UUID uuid, String name, RegisteredServer on, ServerInfo info) {
+        ServerConnection connection = mock(ServerConnection.class);
+        when(connection.getServer()).thenReturn(on);
+        when(connection.getServerInfo()).thenReturn(info);
+        when(player.getUniqueId()).thenReturn(uuid);
+        when(player.getUsername()).thenReturn(name);
+        when(player.isActive()).thenReturn(true);
+        when(player.getCurrentServer()).thenReturn(Optional.of(connection));
+        when(proxy.getPlayer(uuid)).thenReturn(Optional.of(player));
+    }
+
+    private static SocialSettings followingIntoLobbies(SocialSettings standard) {
+        SocialSettings.Party party = standard.party();
+        return new SocialSettings(standard.friends(), new SocialSettings.Party(party.maxSize(),
+                party.sizePermissions(), party.inviteExpirySeconds(), party.defaults(), party.offlineGraceSeconds(),
+                party.follow(), true, party.followSkipGroups(), party.commands(), party.chatCommands(),
+                party.subCommands()), standard.messages(), standard.clans(), standard.defaults(),
+                standard.warnings());
+    }
+
+    private static final class Keys implements LocaleService {
+
+        @Override
+        public Component render(String key, Locale locale, TagResolver... resolvers) {
+            return Component.text(key);
+        }
+
+        @Override
+        public String raw(String key, Locale locale) {
+            return key;
+        }
+
+        @Override
+        public Component format(String text, TagResolver... resolvers) {
+            return Component.text(text);
+        }
+    }
+}
