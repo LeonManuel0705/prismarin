@@ -21,6 +21,7 @@ import net.prismarin.shared.storage.ProfileStorage;
 import net.prismarin.shared.storage.StorageMigration;
 import net.prismarin.velocity.compat.ModuleConflicts;
 import net.prismarin.velocity.compat.ProxyCompatibility;
+import net.prismarin.velocity.discord.DiscordCommand;
 import net.prismarin.velocity.platform.ProxyPlatform;
 
 public final class ProxyInfoCommand implements SimpleCommand {
@@ -35,10 +36,11 @@ public final class ProxyInfoCommand implements SimpleCommand {
     private final Consumer<Collection<String>> libraries;
     private final ProxyPlatform platform;
     private final ProxyCompatibility compatibility;
+    private final DiscordCommand discord;
 
     public ProxyInfoCommand(AdminContext context, Path dataDirectory, String version, OperatorRegistry operators,
                             Consumer<Collection<String>> libraries, ProxyPlatform platform,
-                            ProxyCompatibility compatibility) {
+                            ProxyCompatibility compatibility, DiscordCommand discord) {
         this.context = context;
         this.dataDirectory = dataDirectory;
         this.version = version;
@@ -46,6 +48,7 @@ public final class ProxyInfoCommand implements SimpleCommand {
         this.libraries = libraries;
         this.platform = platform;
         this.compatibility = compatibility;
+        this.discord = discord;
     }
 
     @Override
@@ -54,6 +57,12 @@ public final class ProxyInfoCommand implements SimpleCommand {
         String[] args = invocation.arguments();
         if (args.length == 1 && args[0].equalsIgnoreCase("reload")) {
             reload(source);
+            return;
+        }
+        if (args.length >= 1 && args[0].equalsIgnoreCase(DiscordCommand.NAME)) {
+            if (context.allowed(source, ProxyPlatform.RELOAD_PERMISSION)) {
+                discord.run(source, args);
+            }
             return;
         }
         if (!context.allowed(source, INFO_PERMISSION)) {
@@ -133,6 +142,10 @@ public final class ProxyInfoCommand implements SimpleCommand {
             return StaffCommands.filter(Stream.of(CoreConfig.StorageMode.values()).map(Enum::name).toList(),
                     args[args.length - 1]);
         }
+        if (args[0].equalsIgnoreCase(DiscordCommand.NAME)
+                && invocation.source().hasPermission(ProxyPlatform.RELOAD_PERMISSION)) {
+            return discord.suggest(args);
+        }
         return List.of();
     }
 
@@ -145,6 +158,7 @@ public final class ProxyInfoCommand implements SimpleCommand {
         }
         if (source.hasPermission(ProxyPlatform.RELOAD_PERMISSION)) {
             actions.add("reload");
+            actions.add(DiscordCommand.NAME);
         }
         return List.copyOf(actions);
     }

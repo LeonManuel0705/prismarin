@@ -29,6 +29,7 @@ net.prismarin.velocity
 ├── compat                    compatibility with other proxy plugins: modules that step back, command
 │                             names left to other plugins, commands that yield per server
 ├── config                    proxy.yml: ProxyConfig, ProxyConfigCodec, ProxyConfigStore
+├── discord                   discord.yml: messages about maintenance, servers and reports, sent once per network
 ├── joinme                    JoinMe on the proxy: checks, broadcast with skin faces, joins
 ├── library                   drivers loaded on demand (RuntimeLibraries)
 ├── listener                  server list ping, maintenance login check, lobby fallback after kicks
@@ -83,7 +84,7 @@ From Minecraft 1.20.2 on Velocity closes the connection to the old server as soo
 | `/pinfo <player>` (`/playerinfo`) | record of a player: UUID, online state and server or last seen, first join, level, language, balances, lines of other plugins, punishments, alts | `prismarin.staff.pinfo` | `player-info` |
 | `/audit [<target>]` | the latest 15 audit entries, optionally for one target | `prismarin.staff.audit` | `audit` |
 | `/netexec all\|<server>\|group:<name> <command>` | runs a console command on the matching backends over Redis (their module `netexec` must be on too); audit entry `netexec` | `prismarin.staff.netexec` | `netexec` |
-| `/prismarinproxy` (`/pproxy`) | version, storage, message bus, systems and counts; `migrate <from> <to>` from the console only; `compat` lists what PRISMARIN left to other plugins; `reload` | `prismarin.admin.info`, `reload` needs `prismarin.admin.reload` | always |
+| `/prismarinproxy` (`/pproxy`) | version, storage, message bus, systems and counts; `migrate <from> <to>` from the console only; `compat` lists what PRISMARIN left to other plugins; `reload`; `discord test [entry]` sends [test messages](#test-and-reload) | `prismarin.admin.info`, `reload` and `discord` need `prismarin.admin.reload` | always |
 
 For staff without `prismarin.vanish.see`, vanished players count as offline in `/find`, `/goto`, `/send <player>`, `/pinfo` and in the tab completion, and the tab completion of the staff commands only offers names to players with the permission of the command. The punishment, report, social, queue, vote and announcement commands are described in their sections.
 
@@ -93,7 +94,7 @@ For staff without `prismarin.vanish.see`, vanished players count as offline in `
 | --- | --- |
 | `prismarin.admin.maintenance` | `/maintenance` |
 | `prismarin.admin.sendall` | `/sendall` |
-| `prismarin.admin.info`, `prismarin.admin.reload` | `/prismarinproxy` and `/prismarinproxy compat`, `/prismarinproxy reload` |
+| `prismarin.admin.info`, `prismarin.admin.reload` | `/prismarinproxy` and `/prismarinproxy compat`, `/prismarinproxy reload` and `/prismarinproxy discord test` |
 | `prismarin.admin.update` | a note about a newer release on join (see [Reload, update check and metrics](#reload-update-check-and-metrics)) |
 | `prismarin.maintenance.bypass` | join during network maintenance and onto servers in maintenance |
 | `prismarin.staff` | counts as staff: listed by `/stafflist`, gets the staff notes about punishments, skips the report cooldown, never gets the public punishment message |
@@ -108,7 +109,96 @@ Velocity has no permission defaults like a `plugin.yml`, so give the permissions
 
 ## Network alerts
 
-Module `network-alerts`. Every `alerts.interval-seconds` of `admin.yml` (`15`, at least 5, the first check 30 seconds after the start) the proxy refreshes the status of every server. Staff with `prismarin.staff.alerts` and the console get the message `alerts.server-down` or `alerts.server-up` when a server goes offline or comes back, and `alerts.low-tps` when a PRISMARIN backend reports fewer TPS than the setting `alerts.low-tps` (`15.0`). These alerts go to the Discord webhook in `alerts.discord-webhook` as well, and so does every new or urgent report, also with this module off (empty means no webhook, only `https://` URLs count). Mentions in the webhook are switched off, so text from players never pings anybody.
+Module `network-alerts`. Every `alerts.interval-seconds` of `admin.yml` (`15`, at least 5, the first check 30 seconds after the start) the proxy refreshes the status of every server. Staff with `prismarin.staff.alerts` and the console get the message `alerts.server-down` or `alerts.server-up` when a server goes offline or comes back, and `alerts.low-tps` when a PRISMARIN backend reports fewer TPS than the setting `alerts.low-tps` (`15.0`). With an entry in `discord.yml` they also go to Discord, see [Discord messages](#discord-messages).
+
+## Discord messages
+
+`discord.yml` sends messages to Discord webhooks. It is created with comments on the first start and sends nothing until a webhook has an address. Only a missing or empty file gets the defaults, so entries that were deleted or commented out stay away and own comments stay in place. `webhooks` gives each address a name, `messages` holds any number of entries that use one of these names, so several channels and languages work side by side.
+
+| Event | When | Needs |
+| --- | --- | --- |
+| `maintenance.scheduled`, `.started`, `.extended`, `.ended`, `.cancelled` | maintenance of the network, a group or a server | the maintenance modules |
+| `server.down`, `server.up` | a server goes offline or comes back | module `network-alerts` |
+| `server.lag` | a PRISMARIN backend falls below `alerts.low-tps` | module `network-alerts` and Redis, TPS only arrive in the heartbeat |
+| `report.created` | a new report, and every further one from `reports.priority-reporters` reporters on | module `reports` |
+
+### Entries
+
+| Key under `messages.<name>` | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` | switches the entry on or off |
+| `webhook` | none | a name from `webhooks`, never an address |
+| `events` | none | one event or a list |
+| `targets.mode`, `targets.list` | `blacklist`, `[]` | `blacklist` sends for everything except the list, `whitelist` only for the list. Entries: a server name, `group:<name>`, `network` (maintenance of the whole network) or `*` |
+| `ping.roles`, `ping.users` | `[]` | Discord IDs that are notified, 20 in total |
+| `ping-everyone` | `false` | notifies `@everyone`, or `@here` when the own text contains `@here` |
+| `username`, `avatar` | empty | name (without `discord` and `clyde`) and picture of the sender, empty uses those of the webhook |
+| `style` | `text` | `text`, or `embed` for the embed with `text` above it |
+| `text` | empty | the message, at most 1,900 characters |
+| `embed.title`, `.description`, `.color`, `.footer` | empty | at most 256, 4,096 and 2,048 characters, the colour as `"#22D3EE"` |
+| `embed.fields` | `[]` | up to 25 with `name`, `value` and `inline`; a field whose placeholders are all empty is left out |
+| `embed.image`, `embed.thumbnail` | empty | `https://` addresses of pictures |
+
+`text`, `title`, `description`, `color` and `footer` take one value or one per event (`text: {maintenance.started: "..."}`). An event without a text sends nothing.
+
+| Events | Placeholders |
+| --- | --- |
+| `maintenance.*` | `%target%` (server, group or the brand name for the network), `%reason%`, `%kind%`, `%staff%`, `%start%`, `%start_relative%`, `%end%`, `%end_relative%`, `%time%` |
+| `server.down`, `server.up` | `%server%`, `%target%`, `%time%` |
+| `server.lag` | the same and `%tps%` |
+| `report.created` | `%id%`, `%count%`, `%reporter%`, `%target%`, `%server%`, `%reason%`, `%context%`, `%chat%`, `%urgent%` (empty or `URGENT `), `%time%` |
+
+Times are Discord timestamps, every reader sees them in their own time zone and language. A started maintenance shows the time it really started, an ended one the time it really ended.
+
+A mistake in an entry is named in the log with its path, the rest of the file keeps working. A name typed as `off` or `on` is a switch for YAML and needs quotes.
+
+### Text from players
+
+Placeholders are filled in one pass, so `%staff%` in a reason stays as typed. `@everyone`, `@here`, `<@id>`, `<#id>` and masked links such as `[text](address)` in typed text get an invisible character and do nothing. `allowed_mentions` only names the IDs from `ping`, so nobody else is ever notified. The own texts of the file may use mentions and links.
+
+### Once per network
+
+Every proxy offers a message, one of them claims it and sends it. A proxy takes part when it has an active entry for the event with a webhook address and a text, and has not been told by Discord that the webhook is gone. A proxy without a webhook therefore never takes a message from the one that has it. The claim is per event, entry name and webhook (as a short SHA-256). Use the same `discord.yml` and the same `alerts.interval-seconds` on every proxy, and keep their clocks within 10 seconds of each other.
+
+**The claim comes before the delivery and is final.** If the proxy that claimed a message cannot deliver it, because it has no way to Discord, crashes or is stopped at that moment, gives up after its tries, or already has 500 messages waiting for that webhook, no other proxy steps in and the message is missing on the whole network. Except after a crash, the log of that proxy says so. A message given up after its tries is logged each time, repeated failures of the same kind only once: a full queue until it is empty again, the same refusal and a deleted webhook until the next reload. Every proxy with a webhook therefore needs a working connection to Discord.
+
+| Setup | Maintenance | Servers | Reports |
+| --- | --- | --- | --- |
+| `MYSQL`, `MONGO` | once, claim in `discord-claims` | once, the last announced state is in `discord-states` | once |
+| `LOCAL`, `SQLITE` with Redis | once, Redis claim | once per state within one and a half `alerts.interval-seconds` (at least 3 seconds more than one). An outage that only another proxy sees within that time after the last one is left out | once |
+| `LOCAL`, `SQLITE` without Redis | once per proxy | once per proxy | once |
+
+A report is announced by the proxy that filed it and needs no claim. The first look at a server after a start only notes whether it is up or down, that is no news; low TPS are. With shared storage a stored state only counts as the same message when it is not more than 10 seconds older than the last time this proxy saw the opposite (not older at all when the storage missed that look), so an outage the storage missed or only one proxy saw never hides the next one. Proxies that see a server differently each report what they see. When the storage does not answer within 10 seconds or Redis within 3, the message is sent anyway: twice is better than never. `discord-claims` and `discord-states` are cleaned after 7 days. While proxies with 1.1 and 1.2 run side by side, both send.
+
+### Sending
+
+`DiscordSender` keeps one ordered queue per webhook with at most 500 messages, on its own virtual thread, so neither a proxy thread nor another webhook waits for Discord.
+
+| Answer | What happens |
+| --- | --- |
+| 429 | waits as long as Discord says, up to 3 tries. The rate limit headers are respected before Discord has to refuse |
+| 5xx, no connection, failed TLS handshake | again after 5 seconds, up to 3 tries |
+| no answer within 10 seconds | not repeated, the message may have arrived |
+| 401, 404 | one warning, nothing more to this webhook until the next reload |
+| other 4xx | one warning per entry with the words of Discord |
+
+On shutdown the proxy waits at most 2 seconds for the queues. The address of a webhook never appears in the log, in chat, in Redis or in the storage; a broken `discord.yml` or `admin.yml` is reported with the line number only.
+
+### Test and reload
+
+`/prismarinproxy discord test` sends the first event with a text of every active entry, `/prismarinproxy discord test <entry>` every event of one entry, even if it is switched off. Test messages start with `[Test]`, show the pings and notify nobody. The result of each entry appears in chat.
+
+`/prismarinproxy reload` reads the file again (part `discord`). If it is broken, the old settings stay in use and the file is not touched. A file the proxy may only read works too, only its comments are not updated.
+
+### The webhook of 1.1
+
+An address in `alerts.discord-webhook` of `admin.yml` moves on the first start: `discord.yml` gets it as the webhook `main` with the entries `server-down`, `server-up`, `server-lag` and `reports`, which send the texts of 1.1. The `maintenance` entry is there too, but switched off. The proxy writes `discord.yml`, reads it back and only then empties the old key. If `discord.yml` already exists, the address becomes the webhook `alerts` with entries of their own, and own comments in the file are lost in this one step. If it holds the address already, only the old key is emptied, and the log names the alerts and reports of 1.1 that no active entry covers. If `discord.yml` cannot be read or written, `admin.yml` stays as it is; if only `admin.yml` cannot be written, the webhook works and the log asks to empty the old key by hand.
+
+### For the maintenance code
+
+`DiscordService#maintenance(MaintenanceNotice)` takes the id of the maintenance, the phase, the scope (`NETWORK`, `GROUP`, `SERVER`), target, kind, reason, planned start and end, the actual time and the actor. It returns at once, never throws, and is meant to be called on every proxy that learns of a change, also repeatedly: id and phase (and the new end for `EXTENDED`) decide what is the same message. The id has to be the same on every proxy.
+
+Classes (`discord`): `DiscordModule` (start), `DiscordService`, `DiscordSettings`, `DiscordDefaults`, `DiscordFile`, `DiscordMigration`, `DiscordTemplate`, `DiscordText`, `DiscordValues`, `DiscordTargets`, `OnceGuard`, `DiscordSender`, `DiscordWebhook`, `DiscordCommand`. Texts: `admin.discord-*` in both language files.
 
 ## Drivers loaded on demand
 
@@ -142,6 +232,7 @@ Files land in `plugins/prismarin-core/libraries/`. A file whose checksum does no
 - `servers.yml` (optional, the proxy does not create it): display names, groups and properties of the servers Velocity knows, in the same format as on the backends. A server without an entry is in the group `default`, the `lobby-server` in `lobby`.
 - `messages_de.yml` and `messages_en.yml`: the same keys in both, copied into the data folder on start.
 - `admin.yml`, `punishments.yml`, `chat-filter.yml`, `alts.yml`, `social.yml`, `queue.yml`, `votes.yml`, `joinme.yml` and `announcements.yml` are created with comments when their module starts for the first time; the sections below describe them.
+- `discord.yml` is created on the first start, see [Discord messages](#discord-messages).
 
 ## Compatibility with other plugins
 
@@ -238,10 +329,11 @@ The tests use JUnit 5 and Mockito and live in `core-velocity/src/test/java`, in 
 - `ProxyConfigStoreTest` (2): snapshot semantics, the maintenance switch with saving.
 - `ProxyMessagesTest` (5): language resolution (the language chosen on the backend, the client language, the fallback for unknown languages and the console), sending rendered texts.
 - `MotdBuilderTest` (3): normal and maintenance MOTD, how the lines are built.
-- Punishments, reports and staff tools (`admin`): `PunishmentSettingsTest`, `PunishmentTemplateTest`, `ProxyPunishmentTemplatesTest`, `PunishmentArgumentsTest`, `PunishmentRulesTest`, `PunishmentListsTest`, `PunishmentMessagesTest`, `EscalationTest`, `DurationTextTest`, `AddressKeysTest`, `ReportReasonTest`, `ReportRegistryTest`, `ReportActionsTest`, `ReportBoardTest`, `ReportMessagesTest`, `AdminSettingsTest`, `ChatHistoryTest`, `LoreWrapTest`, `TextColorsTest`, `OperatorRegistryTest`, `VanishRegistryTest`, `ServerMaintenanceTest`, `StaffCommandsTest`, `InfoCommandsTest`, `ProxyInfoCommandTest`, `DiscordWebhookTest`, `ModerationChannelTest`, `ProxyRemoteTest` (15: a vote claim over the bus runs only on the proxy that holds the claimer and is answered with `to`, a call about nobody in particular runs on every proxy, a queue leave or positions call also runs on a proxy that still keeps a place of the player while a queue join does not, a malformed request is ignored, a vote cast runs once on the voter's proxy, a vote cast for a player on no proxy still runs exactly once, an audit entry runs on one proxy only, the same request id from another server still runs, a claim that fails or throws still runs on the proxy of its player and nowhere else, a claim that fails once on the proxy of its player stays with another proxy that took it and runs there when none did, a vote cast for a player on no proxy runs nowhere when the claim fails, an audit entry whose claim fails is still recorded, a report call whose claim fails runs nowhere).
+- Punishments, reports and staff tools (`admin`): `PunishmentSettingsTest`, `PunishmentTemplateTest`, `ProxyPunishmentTemplatesTest`, `PunishmentArgumentsTest`, `PunishmentRulesTest`, `PunishmentListsTest`, `PunishmentMessagesTest`, `EscalationTest`, `DurationTextTest`, `AddressKeysTest`, `ReportReasonTest`, `ReportRegistryTest`, `ReportActionsTest`, `ReportBoardTest`, `ReportMessagesTest`, `AdminSettingsTest`, `ChatHistoryTest`, `LoreWrapTest`, `TextColorsTest`, `OperatorRegistryTest`, `VanishRegistryTest`, `ServerMaintenanceTest`, `StaffCommandsTest`, `InfoCommandsTest`, `ProxyInfoCommandTest`, `DiscordMessagesTest`, `AlertMonitorTest`, `ModerationChannelTest`, `ProxyRemoteTest` (15: a vote claim over the bus runs only on the proxy that holds the claimer and is answered with `to`, a call about nobody in particular runs on every proxy, a queue leave or positions call also runs on a proxy that still keeps a place of the player while a queue join does not, a malformed request is ignored, a vote cast runs once on the voter's proxy, a vote cast for a player on no proxy still runs exactly once, an audit entry runs on one proxy only, the same request id from another server still runs, a claim that fails or throws still runs on the proxy of its player and nowhere else, a claim that fails once on the proxy of its player stays with another proxy that took it and runs there when none did, a vote cast for a player on no proxy runs nowhere when the claim fails, an audit entry whose claim fails is still recorded, a report call whose claim fails runs nowhere).
 - Friends, parties and clans (`social`): `FriendRulesTest`, `NameRulesTest`, `PartyManagerTest`, `PartyOptionTest`, `PartyRolesTest`, `FollowPlanTest`, `PageTest`, `SocialProfileTest`, `SocialRequestTest`, `SocialSettingTest`, `SocialSettingsTest`, `SocialMessagesTest`, `PresenceTrackerTest` (3: with `into-lobbies` on, a leader brought back to a lobby without an old server and a leader switching servers take the party along; the first server after the login moves nobody).
 - Lobbies: `LobbyBalancerTest`, `LobbyRescueTest` (4: which results count as refused, a player on a server or offline is left alone, a lobby that refuses too disconnects with `kick.no-lobby`, a player another connect is already moving is not disconnected), `LobbyRedirectListenerTest` (3: a kick while connecting keeps a player on his old server; one whose old server closed before the listener ran, a race Velocity only creates when the old connection ends while the event is handled, goes to a lobby; a kick from the current server redirects, which is also how Velocity reports a refused backend `Connect` that already lost the old server), `ProxyConnectorTransportTest` (2: a rescue that throws still answers `false`, a connect that worked answers `true`), `HubCommandTest` (3: a stranded player the hub refused is left to the rescue without `hub.unreachable`, a player still on his server hears `hub.unreachable`, a rescue that throws is logged and the player hears `hub.unreachable`), `ServerVisitsTest` (6: the first server of a session sends an empty `from` and a switch names the old server, a player brought back to a lobby without an old server comes from his last server, a new login after a disconnect starts fresh, a late disconnect of the old session does not forget the new one, an arrival handled after the disconnect of its session is not kept, without the tracker the arrival names what Velocity knows).
 - Compatibility (`compat`): see [Compatibility with other plugins](#compatibility-classes-and-tests).
+- Discord messages (`discord`, 129, against a small HTTP server on 127.0.0.1 and with a clock set by hand): `DiscordTemplateTest` (19: the payloads of 1.1, pings, typed mentions, links and placeholders, the limits of Discord), `DiscordSenderTest` (16: order, 429, 5xx, 401, 404 and other refusals, missing answers, the full queue, shutdown), `OnceGuardTest` (16: many proxies on one store, outages, restarts, a silent Redis or storage), `DiscordServiceTest` (13: two proxies end to end, a proxy that cannot send, reload, test messages), `DiscordSettingsTest` (13), `DiscordWebhookTest` (10), `DiscordMigrationTest` (10), `DiscordFileTest` (4: files that cannot be replaced, no temporary file stays behind), `DiscordTwoProxiesTest` (14: two `AlertMonitor`s with shared storage and with Redis, intervals of 5, 15 and 60 seconds with slow pings, a storage that fails and comes back, proxies that disagree about a server), `DiscordSourcesTest` (6: `AlertMonitor` and `ReportFlow` with a migrated file), `DiscordCommandTest` (5), `DiscordTargetsTest` (3).
 - More: `RuntimeLibrariesTest`, `BuildConstantsTest`.
 
 ## Extension points
@@ -501,6 +593,8 @@ Viewers without `prismarin.staff` see the nick of a nicked player, never the rea
 
 ### `admin.yml`
 
+The Discord webhook of 1.1 (`alerts.discord-webhook`) moved to `discord.yml`, see [The webhook of 1.1](#the-webhook-of-11).
+
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `reports.reasons.<id>.color` | hacking `red`, chat `gold`, spam `yellow`, name `aqua`, teaming `light_purple`, bugusing `orange`, other `gray` | colour of the reason in the report menu, chat and `/reports`; a name, `#RRGGBB`, `&c` or `<red>`; missing colours of the bundled ids are added to existing files |
@@ -571,7 +665,7 @@ Classes: `ProxyRemote`, `ProxyMaintenance`, `ProxyNotifications`; texts `alerts.
 
 ## Reload, update check and metrics
 
-`/prismarinproxy reload` (permission `prismarin.admin.reload`) reloads the language files plus every part another plugin registered through `prismarin.reloads()`, and lists what failed. Storage, Redis and module switches need a restart.
+`/prismarinproxy reload` (permission `prismarin.admin.reload`) reloads the language files, `discord.yml` and every part another plugin registered through `prismarin.reloads()`, and lists what failed. Storage, Redis and module switches need a restart.
 
 `update-check` in `config.yml` asks `api.github.com/repos/LeonManuel0705/prismarin/releases/latest` on start and every `interval-hours` (default 6). A newer release is logged once, fires `UpdateAvailableEvent` and, with `notify-staff`, shows staff with `prismarin.admin.update` a clickable note on join.
 

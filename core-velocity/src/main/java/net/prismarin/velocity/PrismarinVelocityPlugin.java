@@ -86,6 +86,9 @@ import net.prismarin.velocity.compat.ModuleConflicts;
 import net.prismarin.velocity.compat.ProxyCommands;
 import net.prismarin.velocity.compat.ProxyCompatibility;
 import net.prismarin.velocity.config.ProxyConfigStore;
+import net.prismarin.velocity.discord.DiscordCommand;
+import net.prismarin.velocity.discord.DiscordModule;
+import net.prismarin.velocity.discord.DiscordService;
 import net.prismarin.velocity.joinme.JoinMeModule;
 import net.prismarin.velocity.library.RuntimeLibraries;
 import net.prismarin.velocity.listener.LobbyRedirectListener;
@@ -135,6 +138,7 @@ public final class PrismarinVelocityPlugin {
     private PlatformSettings platformSettings = PlatformSettings.DEFAULT;
     private CompatibilitySettings compatibilitySettings = CompatibilitySettings.DEFAULT;
     private ProxyPlatform platform;
+    private DiscordService discord;
 
     @Inject
     public PrismarinVelocityPlugin(ProxyServer proxy, Logger logger, @DataDirectory Path dataDirectory,
@@ -184,6 +188,8 @@ public final class PrismarinVelocityPlugin {
         ProxyCompatibility compatibility = new ProxyCompatibility(conflicts, commands, backendCommands);
         ServerDirectory directory = new ProxyServerDirectory(proxy,
                 new YamlServerDirectory(dataDirectory.resolve("servers.yml")), configStore.config().lobbyServer());
+        discord = DiscordModule.start(this, proxy, logger, services, directory, platform.reloads(), executor,
+                dataDirectory);
         LobbyBalancer lobbies = new LobbyBalancer(proxy, directory, configStore,
                 coreConfig.moduleEnabled(ProxyModules.LOBBY_BALANCING));
         LobbyRescue rescue = new LobbyRescue(lobbies::pick, messages);
@@ -284,7 +290,7 @@ public final class PrismarinVelocityPlugin {
                 chatHistory = new ChatHistory(Clock.systemUTC(), context.settings().chatEvidence().windowMillis());
                 proxy.getEventManager().register(this, chatHistory);
             }
-            ReportFlow reportFlow = new ReportFlow(context, chatHistory);
+            ReportFlow reportFlow = new ReportFlow(context, chatHistory, discord);
             reports = reportFlow;
             proxy.getEventManager().register(this, reportFlow);
             ModerationApi.registerReports(new ProxyReportApi(context, reportFlow));
@@ -320,9 +326,10 @@ public final class PrismarinVelocityPlugin {
         }
         commands.register(List.of("prismarinproxy", "pproxy"), new ProxyInfoCommand(context, dataDirectory,
                 proxy.getPluginManager().fromInstance(this).flatMap(container -> container.getDescription().getVersion())
-                        .orElse("?"), operators, libraries::ensure, platform, compatibility));
+                        .orElse("?"), operators, libraries::ensure, platform, compatibility,
+                new DiscordCommand(discord, context.messages())));
         if (config.moduleEnabled(ProxyModules.NETWORK_ALERTS)) {
-            proxy.getScheduler().buildTask(this, new AlertMonitor(context))
+            proxy.getScheduler().buildTask(this, new AlertMonitor(context, discord))
                     .delay(30, TimeUnit.SECONDS)
                     .repeat(context.settings().alertIntervalSeconds(), TimeUnit.SECONDS)
                     .schedule();
@@ -368,6 +375,10 @@ public final class PrismarinVelocityPlugin {
         QueueApi.unregister();
         AnnouncementApi.unregister();
         ProxyRemote.unregister();
+        if (discord != null) {
+            discord.close();
+            discord = null;
+        }
         if (services != null) {
             services.close();
             services = null;

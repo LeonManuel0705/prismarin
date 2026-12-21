@@ -38,6 +38,7 @@ import net.prismarin.api.moderation.ReportReleasedEvent;
 import net.prismarin.api.moderation.ReportVerdict;
 import net.prismarin.shared.admin.Report;
 import net.prismarin.shared.admin.ReportService;
+import net.prismarin.velocity.discord.DiscordService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -56,15 +57,17 @@ public final class ReportFlow {
 
     private final AdminContext context;
     private final ChatHistory history;
+    private final DiscordService discord;
     private final NickDirectory nicks;
     private final Map<UUID, Long> lastReport = new ConcurrentHashMap<>();
     private final Map<UUID, Pending> pending = new ConcurrentHashMap<>();
     private final ReportsMenu menu;
     private final ReportRegistry registry;
 
-    public ReportFlow(AdminContext context, ChatHistory history) {
+    public ReportFlow(AdminContext context, ChatHistory history, DiscordService discord) {
         this.context = context;
         this.history = history;
+        this.discord = discord;
         this.nicks = new NickDirectory(context.services().documents());
         this.registry = new ReportRegistry(context.settings().reportReasons(),
                 context.settings().menuActions().stream().map(this::commandAction).toList());
@@ -652,10 +655,7 @@ public final class ReportFlow {
                     deliver(context.proxy().getConsoleCommandSource(), report, outcome, reporter, reason, chatLines,
                             record, reports, urgent);
                     if (outcome == ReportService.Outcome.NEW || urgent) {
-                        DiscordWebhook.post(context.settings().discordWebhook(), (urgent ? "URGENT " : "")
-                                + "Report " + report.id() + " (" + report.reporters() + "x): " + reporter + " -> "
-                                + report.targetName() + " (" + report.server() + "): " + reason + " | "
-                                + report.context() + discordChat(report.chat()));
+                        discord.report(report, reporter, reason, urgent);
                     }
                     return null;
                 });
@@ -735,20 +735,5 @@ public final class ReportFlow {
         if (!offline.isEmpty()) {
             context.services().reports().queueFeedback(offline);
         }
-    }
-
-    private static String discordChat(List<String> chat) {
-        if (chat.isEmpty()) {
-            return "";
-        }
-        StringBuilder text = new StringBuilder();
-        for (int i = chat.size() - 1; i >= 0; i--) {
-            String line = chat.get(i).replace("```", "'''") + "\n";
-            if (text.length() + line.length() > 1_400) {
-                break;
-            }
-            text.insert(0, line);
-        }
-        return "\n```\n" + text + "```";
     }
 }

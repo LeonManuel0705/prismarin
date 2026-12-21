@@ -12,14 +12,18 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import net.prismarin.shared.config.YamlComments;
+import net.prismarin.velocity.discord.DiscordFile;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurationNode;
+import org.spongepowered.configurate.loader.ParsingException;
 import org.spongepowered.configurate.serialize.SerializationException;
 import org.spongepowered.configurate.yaml.NodeStyle;
 import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
 
-public record AdminSettings(String discordWebhook, int reportCooldownSeconds, int alertIntervalSeconds,
-                            double lowTps, boolean trustBackendOperators, List<ReportReason> reportReasons,
+public record AdminSettings(int reportCooldownSeconds, int alertIntervalSeconds, double lowTps,
+                            boolean trustBackendOperators, List<ReportReason> reportReasons,
                             boolean customReportReasons, ChatEvidence chatEvidence, ReportBehaviour reportBehaviour,
                             List<MenuAction> menuActions, List<String> staffListCommands) {
 
@@ -87,6 +91,8 @@ public record AdminSettings(String discordWebhook, int reportCooldownSeconds, in
             seed("bugusing", "TNT", "Bugusing oder Griefing", "Bug abuse or griefing"),
             seed("other", "BOOK", "Sonstiges", "Something else"));
 
+    private static final Logger LOGGER = LoggerFactory.getLogger(AdminSettings.class);
+
     private static final Pattern COMMAND = Pattern.compile("[a-z0-9_-]{1,32}");
 
     private static final List<String> HEADER = List.of(
@@ -95,7 +101,9 @@ public record AdminSettings(String discordWebhook, int reportCooldownSeconds, in
 
     private static final Map<String, List<String>> COMMENTS = Map.ofEntries(
             Map.entry("alerts", List.of("Outage and performance alerts for staff with prismarin.staff.alerts.")),
-            Map.entry("alerts.discord-webhook", List.of("Optional Discord webhook URL that also receives alerts and reports.")),
+            Map.entry("alerts.discord-webhook", List.of(
+                    "Optional Discord webhook URL that also receives alerts and reports.",
+                    "Moved to discord.yml, a URL written here is taken over on the next start.")),
             Map.entry("alerts.low-tps", List.of("Staff get a warning when a server reports fewer TPS than this.")),
             Map.entry("reports", List.of("/report <player> opens a menu with these reasons on servers running PRISMARIN",
                     "and shows them as clickable chat lines everywhere else.")),
@@ -156,8 +164,7 @@ public record AdminSettings(String discordWebhook, int reportCooldownSeconds, in
                     .indent(2)
                     .build();
             CommentedConfigurationNode root = Files.exists(file) ? loader.load() : loader.createNode();
-            boolean changed = setIfAbsent(root.node("alerts", "discord-webhook"), "");
-            changed |= setIfAbsent(root.node("alerts", "interval-seconds"), 15);
+            boolean changed = setIfAbsent(root.node("alerts", "interval-seconds"), 15);
             changed |= setIfAbsent(root.node("alerts", "low-tps"), 15.0);
             changed |= setIfAbsent(root.node("reports", "cooldown-seconds"), 60);
             changed |= setIfAbsent(root.node("reports", "allow-custom-reason"), true);
@@ -207,9 +214,8 @@ public record AdminSettings(String discordWebhook, int reportCooldownSeconds, in
             if (changed) {
                 loader.save(root);
             }
-            YamlComments.apply(file, HEADER, COMMENTS);
+            comment(file);
             return new AdminSettings(
-                    root.node("alerts", "discord-webhook").getString(""),
                     root.node("reports", "cooldown-seconds").getInt(60),
                     Math.max(5, root.node("alerts", "interval-seconds").getInt(15)),
                     root.node("alerts", "low-tps").getDouble(15.0),
@@ -231,8 +237,19 @@ public record AdminSettings(String discordWebhook, int reportCooldownSeconds, in
                             Math.max(0, root.node("reports", "claim-minutes").getInt(10))),
                     actions(root.node("reports", "menu-actions")),
                     commands(root.node("staff-list", "commands")));
+        } catch (ParsingException e) {
+            throw DiscordFile.unreadable(file, e);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
+        }
+    }
+
+    private static void comment(Path file) {
+        try {
+            YamlComments.apply(file, HEADER, COMMENTS);
+        } catch (UncheckedIOException e) {
+            LOGGER.warn("Could not update the comments in {} ({}), the settings work all the same", file.getFileName(),
+                    e.getCause().getClass().getSimpleName());
         }
     }
 
