@@ -137,7 +137,7 @@ class ProxyRemoteTest {
 
         receiveOn(Set.of(elsewhere)::contains, request);
         receiveOn(Set.of(here)::contains, request);
-        handedOff.forEach(Runnable::run);
+        drain();
 
         assertEquals(List.of("vote " + here), calls);
         assertEquals(1, answers.size());
@@ -153,7 +153,7 @@ class ProxyRemoteTest {
 
         assertTrue(calls.isEmpty());
 
-        handedOff.forEach(Runnable::run);
+        drain();
 
         assertEquals(List.of("vote " + waiting), calls);
         assertEquals(1, answers.size());
@@ -169,7 +169,7 @@ class ProxyRemoteTest {
 
         receiveOn(Set.of(here)::contains, request);
         receiveOn(Set.of(elsewhere)::contains, request);
-        handedOff.forEach(Runnable::run);
+        drain();
 
         verify(audit, times(1)).record("Leon", "kick", "", "");
         assertEquals(1, answers.size());
@@ -199,7 +199,7 @@ class ProxyRemoteTest {
                 broken, handoff, NOPLogger.NOP_LOGGER);
         ProxyRemote.busRequest(message(vote(13, here)), Set.of(elsewhere)::contains, Set.of()::contains, dispatcher,
                 broken, handoff, NOPLogger.NOP_LOGGER);
-        handedOff.forEach(Runnable::run);
+        drain();
 
         assertEquals(List.of("vote " + here), calls);
         assertEquals(1, answers.size());
@@ -209,8 +209,71 @@ class ProxyRemoteTest {
     void aClaimThatThrowsStillRunsOnTheProxyOfItsPlayer() {
         ProxyRemote.busRequest(message(vote(14, here)), Set.of(here)::contains, Set.of()::contains, dispatcher,
                 broken(true), handoff, NOPLogger.NOP_LOGGER);
+        drain();
 
         assertEquals(List.of("vote " + here), calls);
+    }
+
+    @Test
+    void aClaimThatFailsOnceOnTheProxyOfItsPlayerLetsAnotherProxyThatTookItRunItAlone() {
+        MessageBus flaky = flaky();
+
+        ProxyRemote.busRequest(message(vote(18, here)), Set.of(here)::contains, Set.of()::contains, dispatcher,
+                flaky, handoff, NOPLogger.NOP_LOGGER);
+        ProxyRemote.busRequest(message(vote(18, here)), Set.of(elsewhere)::contains, Set.of()::contains, dispatcher,
+                bus, handoff, NOPLogger.NOP_LOGGER);
+        drain();
+
+        assertEquals(List.of("vote " + here), calls);
+        assertEquals(1, answers.size());
+    }
+
+    @Test
+    void aClaimThatFailsOnceOnTheProxyOfItsPlayerRunsThereWhenNoOtherProxyTookIt() {
+        ProxyRemote.busRequest(message(vote(19, here)), Set.of(here)::contains, Set.of()::contains, dispatcher,
+                flaky(), handoff, NOPLogger.NOP_LOGGER);
+        drain();
+
+        assertEquals(List.of("vote " + here), calls);
+    }
+
+    private void drain() {
+        while (!handedOff.isEmpty()) {
+            handedOff.remove(0).run();
+        }
+    }
+
+    private MessageBus flaky() {
+        return new MessageBus() {
+            private boolean failed;
+
+            @Override
+            public void publish(String channel, String payloadJson) {
+                answers.add(JsonParser.parseString(payloadJson).getAsJsonObject());
+            }
+
+            @Override
+            public CompletableFuture<Boolean> claim(String key, Duration hold) {
+                if (!failed) {
+                    failed = true;
+                    return CompletableFuture.failedFuture(new IllegalStateException("redis is failing over"));
+                }
+                return CompletableFuture.completedFuture(claimed.add(key));
+            }
+
+            @Override
+            public void subscribe(String channel, Consumer<NetworkMessage> handler) {
+            }
+
+            @Override
+            public void close() {
+            }
+
+            @Override
+            public String serverId() {
+                return "proxy-c";
+            }
+        };
     }
 
     @Test
@@ -219,7 +282,7 @@ class ProxyRemoteTest {
 
         ProxyRemote.busRequest(message(vote(15, waiting)), Set.of(here)::contains, Set.of()::contains, dispatcher,
                 broken, handoff, NOPLogger.NOP_LOGGER);
-        handedOff.forEach(Runnable::run);
+        drain();
 
         assertTrue(calls.isEmpty());
         assertTrue(answers.isEmpty());

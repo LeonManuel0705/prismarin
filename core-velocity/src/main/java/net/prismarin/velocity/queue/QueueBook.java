@@ -246,6 +246,10 @@ public final class QueueBook {
         return !entriesOf(player).isEmpty();
     }
 
+    public synchronized boolean tracks(UUID player) {
+        return queued(player) || flightOf(player).isPresent();
+    }
+
     public synchronized boolean holds(QueueTarget target) {
         if (paused.contains(target)) {
             return true;

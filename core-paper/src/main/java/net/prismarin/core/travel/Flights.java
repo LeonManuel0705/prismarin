@@ -8,7 +8,7 @@ import java.util.function.LongSupplier;
 
 final class Flights {
 
-    static final long MAX_MILLIS = 30_000L;
+    static final long MAX_MILLIS = 120_000L;
 
     private final Map<UUID, Flight> running = new ConcurrentHashMap<>();
     private final LongSupplier millis;

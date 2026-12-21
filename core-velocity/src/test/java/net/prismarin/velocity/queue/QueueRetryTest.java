@@ -236,6 +236,21 @@ class QueueRetryTest {
     }
 
     @Test
+    void aPlaceThatRunsOutStillRemovesAWarpWhoseServerClockRunsAFewSecondsAhead() {
+        queue = running(QueueSettings.standard());
+        queue.join(uuid, GAME).join();
+        documents.save(QueuedTeleports.COLLECTION, uuid.toString(), warpWrittenAt(NOW + 2_000L));
+        queue.onDisconnect(new DisconnectEvent(player, DisconnectEvent.LoginStatus.SUCCESSFUL_LOGIN));
+        when(proxy.getPlayer(uuid)).thenReturn(Optional.empty());
+
+        time.set(NOW + QueueSettings.standard().graceMillis() + 1_000L);
+        tick();
+
+        assertEquals(List.of(QueueLeftEvent.Reason.DISCONNECTED), left.stream().map(QueueLeftEvent::reason).toList());
+        assertEquals(Optional.empty(), expires());
+    }
+
+    @Test
     void aPlaceThatRunsOutStillRemovesTheWarpFromBeforeTheDisconnect() {
         queue = running(QueueSettings.standard());
         queue.join(uuid, GAME).join();

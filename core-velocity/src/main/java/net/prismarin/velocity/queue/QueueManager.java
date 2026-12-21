@@ -101,6 +101,7 @@ public final class QueueManager implements QueueService {
     private final Map<UUID, Expected> expected = new ConcurrentHashMap<>();
     private final Map<UUID, String> names = new ConcurrentHashMap<>();
     private final Map<UUID, String> publicNames = new ConcurrentHashMap<>();
+    static final long CLOCK_MARGIN_MILLIS = 3_000L;
     private final Map<UUID, Long> gone = new ConcurrentHashMap<>();
     private final AtomicBoolean refreshing = new AtomicBoolean();
     private final AtomicBoolean pending = new AtomicBoolean();
@@ -335,7 +336,7 @@ public final class QueueManager implements QueueService {
         expected.remove(id);
         display.forget(id);
         boolean queued = book.queued(id);
-        if (queued || book.flightOf(id).isPresent()) {
+        if (book.tracks(id)) {
             gone.put(id, clock.millis());
         }
         if (!queued) {
@@ -424,7 +425,8 @@ public final class QueueManager implements QueueService {
         if (proxy.getPlayer(player).isPresent()) {
             return Long.MAX_VALUE;
         }
-        return gone.getOrDefault(player, Long.MAX_VALUE);
+        Long left = gone.get(player);
+        return left == null ? Long.MAX_VALUE : left + CLOCK_MARGIN_MILLIS;
     }
 
     private boolean withLeader(UUID member, String server) {
@@ -783,7 +785,7 @@ public final class QueueManager implements QueueService {
             long now = clock.millis();
             QueueSettings current = settings;
             announce(book.expire(now, current.graceMillis()));
-            gone.keySet().removeIf(player -> !book.queued(player) && book.flightOf(player).isEmpty());
+            gone.keySet().removeIf(player -> !book.tracks(player));
             expected.values().removeIf(entry -> entry.until() <= now);
             refresh(now);
             if (book.empty()) {

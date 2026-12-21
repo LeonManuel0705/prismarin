@@ -122,8 +122,12 @@ public final class ProxyRemote {
                 boolean anyway = holds || harmlessTwice(request.action());
                 Consumer<Throwable> unclaimed = error -> unclaimed(key, error, anyway, subject.isPresent(), run,
                         logger);
-                Runnable claim = () -> claim(bus, key, run, unclaimed);
+                Consumer<Throwable> failed = holds
+                        ? error -> handoff.execute(() -> handoff.execute(() -> claim(bus, key, run, unclaimed)))
+                        : unclaimed;
+                Runnable claim = () -> claim(bus, key, run, failed);
                 // The player's own proxy claims at once; the others wait a moment and only win when he is on none.
+                // When its claim fails it tries again after their turn, so a call that one of them took runs once.
                 if (subject.isEmpty() || holds) {
                     claim.run();
                 } else {
