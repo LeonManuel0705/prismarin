@@ -1,7 +1,6 @@
 package net.prismarin.velocity;
 
 import com.google.inject.Inject;
-import com.velocitypowered.api.command.CommandManager;
 import com.velocitypowered.api.command.SimpleCommand;
 import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.connection.PostLoginEvent;
@@ -81,6 +80,11 @@ import net.prismarin.velocity.announcement.AnnouncementModule;
 import net.prismarin.velocity.command.HubCommand;
 import net.prismarin.velocity.command.MaintenanceCommand;
 import net.prismarin.velocity.command.SendAllCommand;
+import net.prismarin.velocity.compat.BackendCommands;
+import net.prismarin.velocity.compat.CompatibilitySettings;
+import net.prismarin.velocity.compat.ModuleConflicts;
+import net.prismarin.velocity.compat.ProxyCommands;
+import net.prismarin.velocity.compat.ProxyCompatibility;
 import net.prismarin.velocity.config.ProxyConfigStore;
 import net.prismarin.velocity.joinme.JoinMeModule;
 import net.prismarin.velocity.library.RuntimeLibraries;
@@ -107,7 +111,17 @@ import org.bstats.velocity.Metrics;
 import org.slf4j.Logger;
 
 @Plugin(id = "prismarin-core", name = "PrismarinCore", version = BuildConstants.VERSION, authors = {"Leon"},
-        dependencies = {@Dependency(id = "nuvotifier", optional = true)})
+        dependencies = {
+                @Dependency(id = "nuvotifier", optional = true),
+                @Dependency(id = "libertybans", optional = true),
+                @Dependency(id = "litebans", optional = true),
+                @Dependency(id = "maintenance", optional = true),
+                @Dependency(id = "ajqueue", optional = true),
+                @Dependency(id = "minimotd-velocity", optional = true),
+                @Dependency(id = "serverlistplus", optional = true),
+                @Dependency(id = "votingplugin", optional = true),
+                @Dependency(id = "huskchat", optional = true),
+                @Dependency(id = "partyandfriends", optional = true)})
 public final class PrismarinVelocityPlugin {
 
     private final ProxyServer proxy;
@@ -119,6 +133,7 @@ public final class PrismarinVelocityPlugin {
     private RuntimeLibraries libraries;
     private final Metrics.Factory metricsFactory;
     private PlatformSettings platformSettings = PlatformSettings.DEFAULT;
+    private CompatibilitySettings compatibilitySettings = CompatibilitySettings.DEFAULT;
     private ProxyPlatform platform;
 
     @Inject
@@ -133,7 +148,11 @@ public final class PrismarinVelocityPlugin {
     @Subscribe
     public void onProxyInitialize(ProxyInitializeEvent event) {
         executor = Executors.newVirtualThreadPerTaskExecutor();
-        CoreConfig coreConfig = loadCoreConfig();
+        CoreConfig configured = loadCoreConfig();
+        compatibilitySettings.warnings().forEach(warning -> logger.warn("config.yml: {}", warning));
+        ModuleConflicts conflicts = ModuleConflicts.decide(configured, compatibilitySettings,
+                proxy.getPluginManager()::isLoaded);
+        CoreConfig coreConfig = conflicts.apply(configured);
         libraries = RuntimeLibraries.create(dataDirectory.resolve("libraries"),
                 path -> proxy.getPluginManager().addToClasspath(this, path), logger);
         libraries.ensure(coreConfig.redisEnabled()
@@ -155,6 +174,11 @@ public final class PrismarinVelocityPlugin {
         proxy.getEventManager().register(this, visits);
         proxy.getEventManager().register(this, vanish);
         proxy.getEventManager().register(this, moderationChannel);
+        BackendCommands backendCommands = new BackendCommands(moderationChannel, System::currentTimeMillis);
+        proxy.getEventManager().register(this, backendCommands);
+        ProxyCommands commands = new ProxyCommands(proxy.getCommandManager(), this, this::pluginName,
+                backendCommands, compatibilitySettings, logger);
+        ProxyCompatibility compatibility = new ProxyCompatibility(conflicts, commands, backendCommands);
         ServerDirectory directory = new ProxyServerDirectory(proxy,
                 new YamlServerDirectory(dataDirectory.resolve("servers.yml")), configStore.config().lobbyServer());
         LobbyBalancer lobbies = new LobbyBalancer(proxy, directory, configStore,
@@ -162,20 +186,18 @@ public final class PrismarinVelocityPlugin {
         LobbyRescue rescue = new LobbyRescue(lobbies::pick, messages);
 
         if (coreConfig.moduleEnabled(ProxyModules.MOTD)) {
-            proxy.getEventManager().register(this, new PingListener(configStore, new MotdBuilder(services.formatter())));
+            proxy.getEventManager().register(this, new PingListener(configStore, new MotdBuilder(services.formatter()),
+                    coreConfig.moduleEnabled(ProxyModules.MAINTENANCE)));
         }
         if (coreConfig.moduleEnabled(ProxyModules.LOBBY_FALLBACK)) {
             proxy.getEventManager().register(this, new LobbyRedirectListener(lobbies::pick, messages));
         }
 
-        CommandManager commands = proxy.getCommandManager();
         if (coreConfig.moduleEnabled(ProxyModules.HUB_COMMAND)) {
-            commands.register(commands.metaBuilder("hub").aliases("lobby").plugin(this).build(),
-                    new HubCommand(lobbies, messages, rescue, logger));
+            commands.register(List.of("hub", "lobby"), new HubCommand(lobbies, messages, rescue, logger));
         }
         if (coreConfig.moduleEnabled(ProxyModules.SENDALL_COMMAND)) {
-            commands.register(commands.metaBuilder("sendall").plugin(this).build(),
-                    new SendAllCommand(proxy, messages));
+            commands.register(List.of("sendall"), new SendAllCommand(proxy, messages));
         }
         ServerMaintenance serverMaintenance = coreConfig.moduleEnabled(ProxyModules.SERVER_MAINTENANCE)
                 ? new ServerMaintenance(services.documents(), directory, messages) : null;
@@ -186,8 +208,7 @@ public final class PrismarinVelocityPlugin {
                 coreConfig.moduleEnabled(ProxyModules.MAINTENANCE), services, executor);
         if (coreConfig.moduleEnabled(ProxyModules.MAINTENANCE)) {
             proxy.getEventManager().register(this, new MaintenanceLoginListener(configStore, messages));
-            commands.register(commands.metaBuilder("maintenance").plugin(this).build(),
-                    new MaintenanceCommand(maintenance, messages));
+            commands.register(List.of("maintenance"), new MaintenanceCommand(maintenance, messages));
         }
 
         NetworkStatusService networkStatus = new NetworkStatusService(directory, services.messageBus(), executor);
@@ -202,22 +223,23 @@ public final class PrismarinVelocityPlugin {
             LevelApi.register(new ProfileLevelService(services.profiles()));
         }
         AdminContext admin = new AdminContext(proxy, services, messages, vanish, moderationChannel, connector,
-                directory, networkStatus, AdminSettings.load(dataDirectory.resolve("admin.yml")));
-        registerAdmin(coreConfig, admin);
+                directory, networkStatus, AdminSettings.load(dataDirectory.resolve("admin.yml")), commands);
+        registerAdmin(coreConfig, admin, commands, compatibility);
         ProxyRemote.register(admin, maintenance, logger);
         PlayerService players = ProxyPlayers.register(this, admin, executor);
-        SocialSettings social = SocialModule.register(this, logger, coreConfig, admin, executor, dataDirectory,
-                rescue);
+        SocialSettings social = SocialModule.register(this, logger, coreConfig, admin, commands, executor,
+                dataDirectory, rescue);
         if (coreConfig.moduleEnabled(ProxyModules.VOTES)) {
-            VoteModule.register(this, logger, admin, executor, dataDirectory);
+            VoteModule.register(this, logger, admin, commands, executor, dataDirectory);
         }
         if (coreConfig.moduleEnabled(ProxyModules.ANNOUNCEMENTS)) {
-            AnnouncementModule.register(this, logger, admin, platform.reloads(), executor, dataDirectory);
+            AnnouncementModule.register(this, logger, admin, commands, platform.reloads(), executor, dataDirectory);
         }
         if (queue != null) {
             queue.rescueWith(rescue);
             QueueModule.start(queue, this, proxy, logger, messages,
-                    serverMaintenance == null ? null : serverMaintenance::blocked, social, platform.reloads());
+                    serverMaintenance == null ? null : serverMaintenance::blocked, social, platform.reloads(),
+                    commands);
             if (QueuedTeleportSync.wanted(coreConfig.storageMode())) {
                 new QueuedTeleportSync(services.documents(), executor, logger, Clock.systemUTC())
                         .attach(services.events(), queue);
@@ -230,13 +252,21 @@ public final class PrismarinVelocityPlugin {
                 coreConfig.serverId(), services.messageBus().getClass().getSimpleName(),
                 services.enabledSystems().stream().sorted().toList(),
                 ProxyModules.ALL.stream().filter(coreConfig::moduleEnabled).toList());
+        logger.info(String.join(System.lineSeparator(), compatibility.summary()));
     }
 
-    private void registerAdmin(CoreConfig config, AdminContext context) {
-        CommandManager commands = proxy.getCommandManager();
+    private String pluginName(Object instance) {
+        return proxy.getPluginManager().fromInstance(instance)
+                .map(container -> container.getDescription().getName().orElse(container.getDescription().getId()))
+                .orElseGet(() -> instance.getClass().getSimpleName());
+    }
+
+    private void registerAdmin(CoreConfig config, AdminContext context, ProxyCommands commands,
+                               ProxyCompatibility compatibility) {
         Map<String, Map.Entry<List<String>, SimpleCommand>> available = new LinkedHashMap<>();
         available.put(ProxyModules.STAFF_CHAT, Map.entry(List.of("sc", "staffchat"), StaffCommands.staffChat(context)));
-        available.put(ProxyModules.STAFF_LIST, Map.entry(List.of("team", "stafflist"), StaffCommands.team(context)));
+        available.put(ProxyModules.STAFF_LIST, Map.entry(context.settings().staffListCommands(),
+                StaffCommands.team(context)));
         available.put(ProxyModules.FIND, Map.entry(List.of("find"), StaffCommands.find(context)));
         available.put(ProxyModules.SEND, Map.entry(List.of("send"), StaffCommands.send(context)));
         available.put(ProxyModules.GOTO, Map.entry(List.of("goto"), StaffCommands.goTo(context)));
@@ -246,7 +276,7 @@ public final class PrismarinVelocityPlugin {
         available.put(ProxyModules.NETEXEC, Map.entry(List.of("netexec"), InfoCommands.netExec(context)));
         available.forEach((module, entry) -> {
             if (config.moduleEnabled(module)) {
-                register(commands, entry.getKey(), entry.getValue());
+                commands.register(entry.getKey(), entry.getValue());
             }
         });
         ReportFlow reports = null;
@@ -261,8 +291,8 @@ public final class PrismarinVelocityPlugin {
             proxy.getEventManager().register(this, reportFlow);
             ModerationApi.registerReports(new ProxyReportApi(context, reportFlow));
             proxy.getScheduler().buildTask(this, reportFlow::releaseIdle).repeat(1, TimeUnit.MINUTES).schedule();
-            register(commands, List.of("report"), ReportCommands.report(context, reportFlow));
-            register(commands, List.of("reports"), ReportCommands.reports(context, reportFlow));
+            commands.register(List.of("report"), ReportCommands.report(context, reportFlow));
+            commands.register(List.of("reports"), ReportCommands.reports(context, reportFlow));
         }
         AddressKeys addresses = new AddressKeys(context.services().documents());
         PunishmentFlow punishmentFlow = null;
@@ -272,7 +302,7 @@ public final class PrismarinVelocityPlugin {
             punishmentFlow = punishments;
             ModerationApi.registerTemplates(new ProxyPunishmentTemplates(punishments));
             proxy.getEventManager().register(this, new ModerationListener(context, punishments));
-            PunishmentCommands.all(context, punishments).forEach((names, command) -> register(commands, names, command));
+            PunishmentCommands.all(context, punishments).forEach(commands::register);
         } else {
             proxy.getEventManager().register(this, new Object() {
                 @Subscribe
@@ -281,7 +311,7 @@ public final class PrismarinVelocityPlugin {
                 }
             });
         }
-        registerModeration(config, context, addresses, punishmentFlow, reports);
+        registerModeration(config, context, commands, addresses, punishmentFlow, reports);
         OperatorRegistry operators = null;
         if (context.settings().trustBackendOperators()) {
             operators = new OperatorRegistry();
@@ -289,9 +319,9 @@ public final class PrismarinVelocityPlugin {
             context.channel().trustOperators(operators);
             logger.info("Backend operators get all prismarin.* permissions on the proxy");
         }
-        register(commands, List.of("prismarinproxy", "pproxy"), new ProxyInfoCommand(context, dataDirectory,
+        commands.register(List.of("prismarinproxy", "pproxy"), new ProxyInfoCommand(context, dataDirectory,
                 proxy.getPluginManager().fromInstance(this).flatMap(container -> container.getDescription().getVersion())
-                        .orElse("?"), operators, libraries::ensure, platform));
+                        .orElse("?"), operators, libraries::ensure, platform, compatibility));
         if (config.moduleEnabled(ProxyModules.NETWORK_ALERTS)) {
             proxy.getScheduler().buildTask(this, new AlertMonitor(context))
                     .delay(30, TimeUnit.SECONDS)
@@ -300,8 +330,8 @@ public final class PrismarinVelocityPlugin {
         }
     }
 
-    private void registerModeration(CoreConfig config, AdminContext context, AddressKeys addresses,
-                                    PunishmentFlow punishments, ReportFlow reports) {
+    private void registerModeration(CoreConfig config, AdminContext context, ProxyCommands commands,
+                                    AddressKeys addresses, PunishmentFlow punishments, ReportFlow reports) {
         if (config.moduleEnabled(ProxyModules.CHAT_FILTER)) {
             ChatViolations violations = new ChatViolations(context, punishments, reports, Clock.systemUTC());
             ProxyChatFilter chatFilter = new ProxyChatFilter(context,
@@ -318,17 +348,10 @@ public final class PrismarinVelocityPlugin {
             AltTracker tracker = new AltTracker(context, settings, alts, addresses, punishments);
             proxy.getEventManager().register(this, tracker);
             ModerationApi.registerAlts(alts);
-            register(proxy.getCommandManager(), List.of("alts"), AltCommands.alts(context, alts));
+            commands.register(List.of("alts"), AltCommands.alts(context, alts));
             proxy.getScheduler().buildTask(this, tracker::prune).delay(1, TimeUnit.MINUTES)
                     .repeat(1, TimeUnit.DAYS).schedule();
         }
-    }
-
-    private void register(CommandManager commands, List<String> names, SimpleCommand command) {
-        commands.register(commands.metaBuilder(names.getFirst())
-                .aliases(names.subList(1, names.size()).toArray(String[]::new))
-                .plugin(this)
-                .build(), command);
     }
 
     @Subscribe
@@ -361,11 +384,18 @@ public final class PrismarinVelocityPlugin {
         seedResource(file, "config.yml");
         CoreConfig config = ConfigLoader.load(file, ProxyModules.ALL);
         platformSettings = PlatformSettings.load(file);
+        compatibilitySettings = CompatibilitySettings.load(file, ProxyModules.ALL);
         ConfigComments.apply(file, Map.of("modules.votes", List.of(
                 "Vote rewards through NuVotifier and /vote, see votes.yml. Backends hand the rewards out."),
                 "modules.announcements", List.of(
                         "Timed announcements in the language of every player and /announcements, see",
-                        "announcements.yml. The bundled announcements start switched off.")));
+                        "announcements.yml. The bundled announcements start switched off."),
+                CompatibilitySettings.SECTION, List.of(
+                        "When another proxy plugin already does the same job, PRISMARIN steps back.",
+                        "Per module: auto steps the whole module back while one of its competitors is installed,",
+                        "keep never steps back, off switches the module off. auto-detect: false treats auto as keep.",
+                        "Commands another plugin registered first are always left to it, see the startup log",
+                        "and /prismarinproxy compat.")));
         return config;
     }
 

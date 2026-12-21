@@ -9,7 +9,6 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 
@@ -82,8 +81,9 @@ public final class PresenceTracker {
                 if (count > 0) {
                     Component summary = context.render(player, "friends.join-summary",
                             Placeholder.unparsed("count", String.valueOf(count)));
-                    if (context.available(SocialSetting.Feature.FRIENDS, "requests")) {
-                        summary = summary.clickEvent(ClickEvent.runCommand(friends.command() + " requests"))
+                    if (context.available(SocialSetting.Feature.FRIENDS, "requests")
+                            && context.routes().route(player, friends.command() + " requests").isPresent()) {
+                        summary = context.routes().click(summary, player, friends.command() + " requests")
                                 .hoverEvent(HoverEvent.showText(context.render(player,
                                         "friends.join-summary-hover")));
                     }

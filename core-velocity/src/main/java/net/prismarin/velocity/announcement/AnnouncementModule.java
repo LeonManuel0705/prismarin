@@ -1,7 +1,6 @@
 package net.prismarin.velocity.announcement;
 
 import com.google.gson.JsonObject;
-import com.velocitypowered.api.command.CommandManager;
 import com.velocitypowered.api.event.proxy.ProxyShutdownEvent;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
@@ -18,6 +17,7 @@ import net.prismarin.api.profile.ProfileSettingChangedEvent;
 import net.prismarin.shared.network.NetworkCalls;
 import net.prismarin.shared.network.NetworkEvents;
 import net.prismarin.velocity.admin.AdminContext;
+import net.prismarin.velocity.compat.ProxyCommands;
 import org.slf4j.Logger;
 
 public final class AnnouncementModule {
@@ -27,7 +27,8 @@ public final class AnnouncementModule {
     }
 
     public static ProxyAnnouncementService register(Object plugin, Logger logger, AdminContext context,
-                                                    ReloadService reloads, Executor executor, Path dataDirectory) {
+                                                    ProxyCommands commands, ReloadService reloads, Executor executor,
+                                                    Path dataDirectory) {
         String language = context.services().config().defaultLocale();
         Path file = dataDirectory.resolve(AnnouncementSettings.FILE_NAME);
         AnnouncementSettings settings = AnnouncementSettings.load(file, language);
@@ -46,16 +47,12 @@ public final class AnnouncementModule {
             AnnouncementApi.unregister();
             service.stop();
         });
-        CommandManager commands = proxy.getCommandManager();
-        List<String> names = settings.commands();
-        commands.register(commands.metaBuilder(names.getFirst())
-                .aliases(names.subList(1, names.size()).toArray(String[]::new))
-                .plugin(plugin)
-                .build(), AnnouncementCommands.command(service, context.messages(), context.services().auditService(),
-                executor, logger));
+        List<String> names = commands.register(settings.commands(), AnnouncementCommands.command(service,
+                context.messages(), context.services().auditService(), executor, logger));
         logger.info("Announcements on: {} of {} enabled, one every {} s in {} order, command /{}",
                 settings.announcements().stream().filter(Announcement::enabled).count(),
-                settings.announcements().size(), settings.intervalSeconds(), settings.order().id(), names.getFirst());
+                settings.announcements().size(), settings.intervalSeconds(), settings.order().id(),
+                names.isEmpty() ? "-" : names.getFirst());
         return service;
     }
 

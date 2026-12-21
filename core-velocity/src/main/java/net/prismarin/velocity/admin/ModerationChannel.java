@@ -13,8 +13,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
+import net.prismarin.shared.network.CommandReports;
 import net.prismarin.shared.network.NetworkCalls;
 import net.prismarin.shared.player.PlayerWire;
 import net.prismarin.velocity.locale.PlayerLocaleRegistry;
@@ -81,6 +83,7 @@ public final class ModerationChannel {
     private volatile MenuHandler reportsMenu;
     private volatile RemoteHandler remote;
     private volatile ViolationHandler violations;
+    private volatile BiConsumer<String, JsonObject> commandReports;
 
     public ModerationChannel(VanishRegistry vanish, PlayerLocaleRegistry locales) {
         this(vanish, locales, new ServerVisits(uuid -> Optional.empty()));
@@ -149,6 +152,14 @@ public final class ModerationChannel {
 
     public void handleViolations(ViolationHandler violations) {
         this.violations = violations;
+    }
+
+    public void handleCommandReports(BiConsumer<String, JsonObject> commandReports) {
+        this.commandReports = commandReports;
+    }
+
+    public void sendCommandQuery(Player player, JsonObject query) {
+        send(player, query);
     }
 
     public void handlePlayers(PlayerHandler players) {
@@ -271,6 +282,10 @@ public final class ModerationChannel {
             ViolationHandler violationHandler = violations;
             if ("chat-violation".equals(type) && violationHandler != null && carrier.getUniqueId().equals(subject)) {
                 violationHandler.violation(carrier, connection.getServerInfo().getName(), message);
+            }
+            BiConsumer<String, JsonObject> reportHandler = commandReports;
+            if (CommandReports.REPORT.equals(type) && reportHandler != null && carrier.getUniqueId().equals(subject)) {
+                reportHandler.accept(connection.getServerInfo().getName(), message);
             }
             PlayerHandler playerHandler = players;
             if (playerHandler != null && carrier.getUniqueId().equals(subject)) {

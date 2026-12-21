@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.prismarin.api.moderation.AltAccount;
@@ -123,12 +122,12 @@ public final class AltTracker {
 
     private Component alert(CommandSource viewer, String name,
                             List<AltAccount> banned, boolean denied) {
-        return context.messages().render(viewer, denied ? "alts.join-denied" : "alts.join-alert",
+        return context.commands().click(context.messages().render(viewer,
+                        denied ? "alts.join-denied" : "alts.join-alert",
                         Placeholder.unparsed("player", name),
                         Placeholder.component("alts", AltCommands.names(context, viewer, banned)))
                 .hoverEvent(HoverEvent.showText(context.messages().render(viewer, "alts.join-hover",
-                        Placeholder.unparsed("player", name))))
-                .clickEvent(ClickEvent.runCommand("/alts " + name));
+                        Placeholder.unparsed("player", name)))), viewer, "/alts " + name);
     }
 
     private void banned(Punishment punishment) {

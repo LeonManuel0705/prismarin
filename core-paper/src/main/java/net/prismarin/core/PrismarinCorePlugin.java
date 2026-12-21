@@ -80,6 +80,7 @@ import net.prismarin.core.profile.ConnectionListener;
 import net.prismarin.core.rank.MissingLuckPermsCommand;
 import net.prismarin.core.rank.RankCommand;
 import net.prismarin.core.remote.BackendApis;
+import net.prismarin.core.remote.CommandOwnerReporter;
 import net.prismarin.core.reward.DailyCommand;
 import net.prismarin.core.reward.PaperDailyRewards;
 import net.prismarin.core.reward.VoteRewards;
@@ -203,6 +204,7 @@ public final class PrismarinCorePlugin extends JavaPlugin {
                 injector.getInstance(ModerationChannel.class));
         pluginManager.registerEvents(injector.getInstance(OperatorReporter.class), this);
         pluginManager.registerEvents(injector.getInstance(ArrivalTracker.class), this);
+        injector.getInstance(CommandOwnerReporter.class).start();
         pluginManager.registerEvents(injector.getInstance(SocialClient.class), this);
         registerCommand("prismarin", injector.getInstance(PrismarinCommand.class));
         if (modules.enabled(CoreModules.MUTE_ENFORCEMENT)) {

@@ -102,4 +102,30 @@ class AdminSettingsTest {
         assertTrue(actions.get(1).console());
         assertEquals(false, actions.get(1).close());
     }
+
+    @Test
+    void theStaffListIsStafflistUnlessTheOwnerWantsTeamBack() throws IOException {
+        Path fresh = directory.resolve("admin.yml");
+        assertEquals(List.of("stafflist"), AdminSettings.load(fresh).staffListCommands());
+        assertTrue(Files.readString(fresh).contains("- stafflist"));
+
+        Path custom = directory.resolve("custom.yml");
+        Files.writeString(custom, String.join("\n",
+                "staff-list:",
+                "  commands:",
+                "  - Team",
+                "  - stafflist",
+                "  - team",
+                "  - \"bad name\"",
+                ""));
+        assertEquals(List.of("team", "stafflist"), AdminSettings.load(custom).staffListCommands());
+
+        Path broken = directory.resolve("broken.yml");
+        Files.writeString(broken, String.join("\n",
+                "staff-list:",
+                "  commands:",
+                "  - \"/\"",
+                ""));
+        assertEquals(List.of("stafflist"), AdminSettings.load(broken).staffListCommands());
+    }
 }

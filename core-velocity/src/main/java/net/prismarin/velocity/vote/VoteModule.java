@@ -1,6 +1,5 @@
 package net.prismarin.velocity.vote;
 
-import com.velocitypowered.api.command.CommandManager;
 import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.connection.DisconnectEvent;
 import com.velocitypowered.api.event.player.ServerPostConnectEvent;
@@ -10,13 +9,13 @@ import com.velocitypowered.api.proxy.server.RegisteredServer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
-import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.prismarin.api.reward.RewardApi;
@@ -26,8 +25,10 @@ import net.prismarin.api.reward.VoteSite;
 import net.prismarin.shared.network.NetworkCalls;
 import net.prismarin.shared.network.NetworkEvents;
 import net.prismarin.shared.reward.VoteLedger;
+import net.prismarin.velocity.ProxyModules;
 import net.prismarin.velocity.admin.AdminContext;
 import net.prismarin.velocity.admin.ModerationChannel;
+import net.prismarin.velocity.compat.ProxyCommands;
 import org.slf4j.Logger;
 
 public final class VoteModule {
@@ -47,7 +48,7 @@ public final class VoteModule {
     }
 
     public static ProxyVoteService register(Object plugin, Logger logger, AdminContext context,
-                                            ExecutorService executor, Path dataDirectory) {
+                                            ProxyCommands commands, ExecutorService executor, Path dataDirectory) {
         VoteSettings settings = VoteSettings.load(dataDirectory.resolve(VoteSettings.FILE_NAME));
         settings.problems().forEach(problem -> logger.warn("{}: {}", VoteSettings.FILE_NAME, problem));
         ProxyServer proxy = context.proxy();
@@ -69,8 +70,7 @@ public final class VoteModule {
         module.votes = votes;
         RewardApi.registerVotes(votes);
         proxy.getEventManager().register(plugin, module);
-        CommandManager commands = proxy.getCommandManager();
-        commands.register(commands.metaBuilder("vote").aliases("votes").plugin(plugin).build(),
+        commands.registerYielding(ProxyModules.VOTES, List.of("vote", "votes"),
                 new VoteCommand(context, votes, logger));
         if (settings.votifier()) {
             if (proxy.getPluginManager().isLoaded(VotifierListener.PLUGIN_ID)) {
@@ -116,8 +116,8 @@ public final class VoteModule {
         votes.stats(player.getUniqueId()).thenAccept(stats -> {
             if (System.currentTimeMillis() - stats.lastVote() >= votes.settings().reminder().afterMillis()
                     && player.isActive()) {
-                player.sendMessage(context.messages().render(player, "vote.reminder")
-                        .clickEvent(ClickEvent.runCommand(COMMAND))
+                player.sendMessage(context.commands().click(context.messages().render(player, "vote.reminder"),
+                                player, COMMAND)
                         .hoverEvent(HoverEvent.showText(context.messages().render(player, "vote.reminder-hover"))));
             }
         }).exceptionally(error -> {

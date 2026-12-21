@@ -102,7 +102,7 @@ public final class ReportFlow {
                     }
                     context.proxy().getPlayer(staff).ifPresent(player -> {
                         String label = command.split(" ", 2)[0];
-                        if (context.proxy().getCommandManager().hasCommand(label)) {
+                        if (context.proxy().getCommandManager().hasCommand(label, player)) {
                             context.proxy().getCommandManager().executeAsync(player, command);
                         } else {
                             player.spoofChatInput("/" + command);
@@ -456,9 +456,9 @@ public final class ReportFlow {
         if (behaviour.staffJoinReminder() && player.hasPermission(STAFF_REPORTS)) {
             context.services().reports().open().thenAccept(open -> {
                 if (!open.isEmpty()) {
-                    player.sendMessage(context.messages().render(player, "reports.reminder",
-                                    Placeholder.unparsed("count", String.valueOf(open.size())))
-                            .clickEvent(ClickEvent.runCommand("/reports"))
+                    player.sendMessage(context.commands().click(context.messages().render(player,
+                                    "reports.reminder", Placeholder.unparsed("count", String.valueOf(open.size()))),
+                                    player, "/reports")
                             .hoverEvent(HoverEvent.showText(context.messages().render(player,
                                     "reports.reminder-hover"))));
                 }
@@ -488,26 +488,32 @@ public final class ReportFlow {
         buttons.add(button(viewer, "punish", "/punish " + report.targetName()));
         Locale locale = context.messages().localeOf(viewer);
         for (ReportAction action : actions(viewer)) {
-            buttons.add(context.messages().render(viewer, "reports.action.custom",
-                            Placeholder.component("name", ReportActions.label(action, locale)))
-                    .clickEvent(ClickEvent.runCommand("/reports action " + report.id() + " " + action.id()))
-                    .hoverEvent(HoverEvent.showText(context.messages().render(viewer, "reports.action.custom-hover",
-                            Placeholder.component("name", ReportActions.label(action, locale))))));
+            context.commands().route(viewer, "/reports action " + report.id() + " " + action.id())
+                    .ifPresent(run -> buttons.add(context.messages().render(viewer, "reports.action.custom",
+                                    Placeholder.component("name", ReportActions.label(action, locale)))
+                            .clickEvent(ClickEvent.runCommand(run))
+                            .hoverEvent(HoverEvent.showText(context.messages().render(viewer,
+                                    "reports.action.custom-hover",
+                                    Placeholder.component("name", ReportActions.label(action, locale)))))));
         }
         buttons.add(button(viewer, "close", "/reports close " + report.id()));
         buttons.add(button(viewer, "reject", "/reports close " + report.id() + " invalid"));
         Component line = Component.text(" ");
         for (Component button : buttons) {
-            line = line.append(button).append(Component.text(SEPARATOR));
+            if (button != null) {
+                line = line.append(button).append(Component.text(SEPARATOR));
+            }
         }
         return line;
     }
 
     private Component button(CommandSource viewer, String action, String command) {
-        return context.messages().render(viewer, "reports.action." + action)
-                .clickEvent(ClickEvent.runCommand(command))
-                .hoverEvent(HoverEvent.showText(context.messages().render(viewer, "reports.action." + action
-                        + "-hover")));
+        return context.commands().route(viewer, command)
+                .map(run -> context.messages().render(viewer, "reports.action." + action)
+                        .clickEvent(ClickEvent.runCommand(run))
+                        .hoverEvent(HoverEvent.showText(context.messages().render(viewer, "reports.action." + action
+                                + "-hover"))))
+                .orElse(null);
     }
 
     List<String> suggestions(CommandSource source, String input) {
@@ -540,9 +546,9 @@ public final class ReportFlow {
         Component hover = context.messages().render(player, "reports.choice-hover",
                 Placeholder.unparsed("player", target.shown()));
         for (ReportReason reason : reasons) {
-            player.sendMessage(context.messages().render(player, "reports.choice",
-                            Placeholder.component("reason", reason.display(locale)))
-                    .clickEvent(ClickEvent.runCommand("/report " + target.shown() + " " + reason.id()))
+            player.sendMessage(context.commands().click(context.messages().render(player, "reports.choice",
+                            Placeholder.component("reason", reason.display(locale))), player,
+                            "/report " + target.shown() + " " + reason.id())
                     .hoverEvent(HoverEvent.showText(hover)));
         }
     }

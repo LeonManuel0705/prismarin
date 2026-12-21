@@ -11,7 +11,6 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.prismarin.api.moderation.AltAccount;
@@ -79,7 +78,7 @@ public final class AltCommands {
             return context.messages().render(viewer, "alts.inline-none");
         }
         Component line = Component.empty();
-        boolean check = context.proxy().getCommandManager().hasCommand("check");
+        boolean check = context.commands().runs(viewer, "check");
         for (int index = 0; index < Math.min(INLINE_LIMIT, alts.size()); index++) {
             AltAccount alt = alts.get(index);
             if (index > 0) {
@@ -87,7 +86,7 @@ public final class AltCommands {
             }
             String key = alt.banned() ? "alts.inline-banned" : alt.muted() ? "alts.inline-muted" : "alts.inline";
             Component name = context.messages().render(viewer, key, Placeholder.unparsed("player", name(alt)));
-            line = line.append(check ? name.clickEvent(ClickEvent.runCommand("/check " + name(alt))) : name);
+            line = line.append(check ? context.commands().click(name, viewer, "/check " + name(alt)) : name);
         }
         if (alts.size() > INLINE_LIMIT) {
             line = line.append(context.messages().render(viewer, "alts.inline-more",
@@ -122,7 +121,7 @@ public final class AltCommands {
         }
         context.send(source, "alts.header", Placeholder.unparsed("player", target.name()),
                 Placeholder.unparsed("count", String.valueOf(alts.size())));
-        boolean check = context.proxy().getCommandManager().hasCommand("check");
+        boolean check = context.commands().runs(source, "check");
         for (AltAccount alt : alts) {
             Optional<Player> online = context.proxy().getPlayer(alt.uuid())
                     .filter(player -> context.vanish().canSee(source, player));
@@ -146,7 +145,7 @@ public final class AltCommands {
                             Placeholder.unparsed("first", date(context, source, alt.firstSeen())),
                             Placeholder.unparsed("last", date(context, source, alt.lastSeen())),
                             Placeholder.unparsed("shared", String.valueOf(alt.sharedAddresses())))));
-            source.sendMessage(check ? line.clickEvent(ClickEvent.runCommand("/check " + name(alt))) : line);
+            source.sendMessage(check ? context.commands().click(line, source, "/check " + name(alt)) : line);
         }
     }
 }

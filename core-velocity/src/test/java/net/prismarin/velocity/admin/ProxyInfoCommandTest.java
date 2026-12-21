@@ -26,10 +26,10 @@ class ProxyInfoCommandTest {
 
     @Test
     void suggestionsFollowThePermissions() {
-        assertEquals(List.of("info", "migrate"), ProxyInfoCommand.actions(source(Set.of(
+        assertEquals(List.of("info", "migrate", "compat"), ProxyInfoCommand.actions(source(Set.of(
                 ProxyInfoCommand.INFO_PERMISSION))));
         assertEquals(List.of("reload"), ProxyInfoCommand.actions(source(Set.of(ProxyPlatform.RELOAD_PERMISSION))));
-        assertEquals(List.of("info", "migrate", "reload"), ProxyInfoCommand.actions(source(Set.of(
+        assertEquals(List.of("info", "migrate", "compat", "reload"), ProxyInfoCommand.actions(source(Set.of(
                 ProxyInfoCommand.INFO_PERMISSION, ProxyPlatform.RELOAD_PERMISSION))));
     }
 }

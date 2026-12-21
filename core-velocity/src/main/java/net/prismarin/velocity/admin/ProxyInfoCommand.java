@@ -9,6 +9,8 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -17,11 +19,14 @@ import net.prismarin.api.admin.ReloadResult;
 import net.prismarin.shared.config.CoreConfig;
 import net.prismarin.shared.storage.ProfileStorage;
 import net.prismarin.shared.storage.StorageMigration;
+import net.prismarin.velocity.compat.ModuleConflicts;
+import net.prismarin.velocity.compat.ProxyCompatibility;
 import net.prismarin.velocity.platform.ProxyPlatform;
 
 public final class ProxyInfoCommand implements SimpleCommand {
 
     static final String INFO_PERMISSION = "prismarin.admin.info";
+    static final String COMPAT = "compat";
 
     private final AdminContext context;
     private final Path dataDirectory;
@@ -29,15 +34,18 @@ public final class ProxyInfoCommand implements SimpleCommand {
     private final OperatorRegistry operators;
     private final Consumer<Collection<String>> libraries;
     private final ProxyPlatform platform;
+    private final ProxyCompatibility compatibility;
 
     public ProxyInfoCommand(AdminContext context, Path dataDirectory, String version, OperatorRegistry operators,
-                            Consumer<Collection<String>> libraries, ProxyPlatform platform) {
+                            Consumer<Collection<String>> libraries, ProxyPlatform platform,
+                            ProxyCompatibility compatibility) {
         this.context = context;
         this.dataDirectory = dataDirectory;
         this.version = version;
         this.operators = operators;
         this.libraries = libraries;
         this.platform = platform;
+        this.compatibility = compatibility;
     }
 
     @Override
@@ -55,6 +63,10 @@ public final class ProxyInfoCommand implements SimpleCommand {
             migrate(source, args[1], args[2]);
             return;
         }
+        if (args.length == 1 && args[0].equalsIgnoreCase(COMPAT)) {
+            compat(source);
+            return;
+        }
         CoreConfig config = context.services().config();
         context.send(source, "admin.info-header", Placeholder.unparsed("version", version),
                 Placeholder.unparsed("server", config.serverId()));
@@ -67,6 +79,31 @@ public final class ProxyInfoCommand implements SimpleCommand {
                 Placeholder.unparsed("servers", String.valueOf(context.proxy().getAllServers().size())),
                 Placeholder.unparsed("vanished", String.valueOf(context.vanish().count())),
                 Placeholder.unparsed("operators", operators == null ? "-" : String.valueOf(operators.count())));
+    }
+
+    private void compat(CommandSource source) {
+        ModuleConflicts modules = compatibility.modules();
+        Map<String, String> skipped = compatibility.commands().skipped();
+        Map<String, Set<String>> servers = compatibility.backends().reports();
+        if (compatibility.quiet() && servers.isEmpty()) {
+            context.send(source, "admin.compat-none");
+            return;
+        }
+        context.send(source, "admin.compat-header");
+        modules.steppedBack().forEach((module, plugin) -> context.send(source, "admin.compat-module",
+                Placeholder.unparsed("module", module), Placeholder.unparsed("plugin", plugin)));
+        modules.kept().forEach((module, plugin) -> context.send(source, "admin.compat-kept",
+                Placeholder.unparsed("module", module), Placeholder.unparsed("plugin", plugin)));
+        modules.off().forEach(module -> context.send(source, "admin.compat-off",
+                Placeholder.unparsed("module", module)));
+        skipped.forEach((name, plugin) -> context.send(source, "admin.compat-command",
+                Placeholder.unparsed("command", name), Placeholder.unparsed("plugin", plugin)));
+        servers.forEach((server, labels) -> context.send(source, "admin.compat-server",
+                Placeholder.unparsed("server", server), Placeholder.unparsed("commands",
+                        labels.stream().map(label -> "/" + label).collect(Collectors.joining(", ")))));
+        if (!modules.steppedBack().isEmpty()) {
+            context.send(source, "admin.compat-hint");
+        }
     }
 
     private void reload(CommandSource source) {
@@ -100,6 +137,7 @@ public final class ProxyInfoCommand implements SimpleCommand {
         if (source.hasPermission(INFO_PERMISSION)) {
             actions.add("info");
             actions.add("migrate");
+            actions.add(COMPAT);
         }
         if (source.hasPermission(ProxyPlatform.RELOAD_PERMISSION)) {
             actions.add("reload");

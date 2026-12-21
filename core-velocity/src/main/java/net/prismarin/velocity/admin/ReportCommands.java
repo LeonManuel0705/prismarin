@@ -6,7 +6,6 @@ import com.velocitypowered.api.permission.Tristate;
 import com.velocitypowered.api.proxy.Player;
 import java.util.List;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.prismarin.shared.admin.Report;
 import net.prismarin.velocity.social.Page;
@@ -139,13 +138,13 @@ public final class ReportCommands {
     private static Component pager(AdminContext context, CommandSource source, int page, int pages) {
         Component line = Component.text(" ");
         if (page > 1) {
-            line = line.append(context.messages().render(source, "reports.list-previous")
-                    .clickEvent(ClickEvent.runCommand("/reports list " + (page - 1))));
+            line = line.append(context.commands().click(context.messages().render(source, "reports.list-previous"),
+                    source, "/reports list " + (page - 1)));
             line = line.append(Component.text(" "));
         }
         if (page < pages) {
-            line = line.append(context.messages().render(source, "reports.list-next")
-                    .clickEvent(ClickEvent.runCommand("/reports list " + (page + 1))));
+            line = line.append(context.commands().click(context.messages().render(source, "reports.list-next"),
+                    source, "/reports list " + (page + 1)));
         }
         return line;
     }

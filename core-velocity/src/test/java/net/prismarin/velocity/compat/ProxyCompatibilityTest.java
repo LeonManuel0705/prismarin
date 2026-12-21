@@ -1,0 +1,47 @@
+package net.prismarin.velocity.compat;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import net.prismarin.api.brand.Branding;
+import net.prismarin.api.economy.Currency;
+import net.prismarin.shared.config.CoreConfig;
+import net.prismarin.shared.config.SqlSettings;
+import net.prismarin.velocity.ProxyModules;
+import org.junit.jupiter.api.Test;
+
+class ProxyCompatibilityTest {
+
+    @Test
+    void aQuietStartSaysSoInOneLine() {
+        assertEquals(List.of("Compatibility: no other plugin provides a PRISMARIN proxy feature"),
+                ProxyCompatibility.lines(ModuleConflicts.NONE, Map.of()));
+    }
+
+    @Test
+    void theSummaryGroupsModulesAndCommandsByPlugin() {
+        CoreConfig config = new CoreConfig("proxy", CoreConfig.StorageMode.LOCAL, "", "", false, "", 0, "", "en",
+                Branding.DEFAULT, List.of(Currency.COINS), Currency.COINS, Map.of(), Map.of(), true,
+                SqlSettings.DEFAULT);
+        CompatibilitySettings settings = new CompatibilitySettings(Map.of(ProxyModules.MOTD, CompatibilityMode.KEEP,
+                ProxyModules.QUEUE, CompatibilityMode.OFF), true, List.of());
+        ModuleConflicts conflicts = ModuleConflicts.decide(config, settings,
+                Set.of("libertybans", "serverlistplus")::contains);
+        Map<String, String> skipped = new LinkedHashMap<>();
+        skipped.put("sc", "HuskChat");
+        skipped.put("staffchat", "HuskChat");
+        skipped.put("queue", ProxyCommands.UNKNOWN_OWNER);
+
+        assertEquals(List.of(
+                "Compatibility with other plugins:",
+                "  Modules left to other plugins: punishments, alts to LibertyBans",
+                "  Modules kept by compatibility keep: motd next to ServerListPlus",
+                "  Modules switched off by compatibility off: queue",
+                "  Commands left to other plugins: /sc, /staffchat to HuskChat; /queue to another plugin",
+                "  Set compatibility.<module>: keep in config.yml to keep a module anyway."),
+                ProxyCompatibility.lines(conflicts, skipped));
+    }
+}

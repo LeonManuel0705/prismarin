@@ -14,7 +14,6 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.prismarin.api.moderation.ChatFilterEscalatedEvent;
@@ -79,7 +78,6 @@ public final class ChatViolations {
         if (last != null && now - last < ALERT_GAP_MILLIS) {
             return;
         }
-        boolean check = context.proxy().getCommandManager().hasCommand("check");
         List<CommandSource> receivers = new ArrayList<>();
         context.proxy().getAllPlayers().stream().filter(player -> player.hasPermission(NOTIFY)).forEach(receivers::add);
         receivers.add(context.proxy().getConsoleCommandSource());
@@ -93,7 +91,7 @@ public final class ChatViolations {
                             Placeholder.unparsed("channel", violation.channel()),
                             Placeholder.unparsed("details", details(shown)),
                             Placeholder.unparsed("shown", violation.blocked() ? "-" : violation.shown()))));
-            receiver.sendMessage(check ? line.clickEvent(ClickEvent.runCommand("/check " + violation.name())) : line);
+            receiver.sendMessage(context.commands().click(line, receiver, "/check " + violation.name()));
         }
     }
 

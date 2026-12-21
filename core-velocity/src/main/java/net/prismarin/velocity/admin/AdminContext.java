@@ -12,13 +12,24 @@ import net.prismarin.api.server.NetworkConnector;
 import net.prismarin.api.server.ServerDirectory;
 import net.prismarin.shared.platform.CoreServices;
 import net.prismarin.shared.status.NetworkStatusService;
+import net.prismarin.velocity.compat.CommandRoutes;
 import net.prismarin.velocity.locale.ProxyMessages;
 
 public record AdminContext(ProxyServer proxy, CoreServices services, ProxyMessages messages, VanishRegistry vanish,
                            ModerationChannel channel, NetworkConnector connector, ServerDirectory directory,
-                           NetworkStatusService status, AdminSettings settings) {
+                           NetworkStatusService status, AdminSettings settings, CommandRoutes commands) {
 
     public record Target(UUID uuid, String name) {
+    }
+
+    public AdminContext {
+        commands = commands == null ? CommandRoutes.ALL : commands;
+    }
+
+    public AdminContext(ProxyServer proxy, CoreServices services, ProxyMessages messages, VanishRegistry vanish,
+                        ModerationChannel channel, NetworkConnector connector, ServerDirectory directory,
+                        NetworkStatusService status, AdminSettings settings) {
+        this(proxy, services, messages, vanish, channel, connector, directory, status, settings, CommandRoutes.ALL);
     }
 
     public static String actor(CommandSource source) {

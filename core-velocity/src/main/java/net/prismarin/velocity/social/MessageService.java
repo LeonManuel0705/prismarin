@@ -6,7 +6,6 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 
@@ -23,7 +22,7 @@ public final class MessageService {
     }
 
     public String replyCommand() {
-        return "/" + context.settings().messages().replyCommands().getFirst();
+        return context.routes().label(context.settings().messages().replyCommands());
     }
 
     public CompletableFuture<Void> message(Player sender, String input, String text) {
@@ -79,9 +78,9 @@ public final class MessageService {
         String shownSender = context.visibleName(target, targetProfile.friendIds(), sender);
         context.send(sender, "msg.sent", Placeholder.unparsed("player", shownTarget),
                 Placeholder.unparsed("message", text));
-        target.sendMessage(context.render(target, "msg.received", Placeholder.unparsed("player", shownSender),
-                        Placeholder.unparsed("message", text))
-                .clickEvent(ClickEvent.suggestCommand(replyCommand() + " "))
+        target.sendMessage(context.routes().suggest(context.render(target, "msg.received",
+                        Placeholder.unparsed("player", shownSender), Placeholder.unparsed("message", text)),
+                        target, replyCommand() + " ")
                 .hoverEvent(HoverEvent.showText(context.render(target, "msg.reply-hover",
                         Placeholder.unparsed("player", shownSender)))));
         replies.put(target.getUniqueId(), new Reply(sender.getUniqueId(), true));

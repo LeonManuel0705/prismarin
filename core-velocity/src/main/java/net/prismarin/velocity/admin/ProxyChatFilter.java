@@ -71,7 +71,7 @@ public final class ProxyChatFilter implements ChatFilterService {
             event.setResult(CommandExecuteEvent.CommandResult.denied());
         } else if (result.changed()) {
             String rebuilt = match.get().rebuild(result.text());
-            event.setResult(context.proxy().getCommandManager().hasCommand(match.get().label())
+            event.setResult(context.proxy().getCommandManager().hasCommand(match.get().label(), player)
                     ? CommandExecuteEvent.CommandResult.command(rebuilt)
                     : CommandExecuteEvent.CommandResult.forwardToServer(rebuilt));
         }

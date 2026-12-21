@@ -7,7 +7,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
@@ -106,16 +105,17 @@ public final class PunishmentLists {
         TagResolver[] resolvers = PunishmentFlow.array(placeholders);
         Component hover = context.messages().render(source, KEY + "hover", resolvers);
         Component line = context.messages().render(source, KEY + "entry", resolvers);
-        if (staff && (source.hasPermission("prismarin.staff.check") || source.hasPermission("prismarin.staff.history"))) {
+        if (staff && (source.hasPermission("prismarin.staff.check") || source.hasPermission("prismarin.staff.history"))
+                && context.commands().runs(source, "check")) {
             hover = hover.append(context.messages().render(source, KEY + "hover-check"));
-            line = line.clickEvent(ClickEvent.runCommand("/check " + punishment.targetName()));
+            line = context.commands().click(line, source, "/check " + punishment.targetName());
         }
         line = line.hoverEvent(HoverEvent.showText(hover));
         String revoke = type == PunishmentType.BAN ? "unban" : "unmute";
         if (staff && (source.hasPermission("prismarin.staff." + revoke)
-                || source.hasPermission("prismarin.staff." + name(type)))) {
-            line = line.append(Component.text(" ")).append(context.messages().render(source, KEY + revoke)
-                    .clickEvent(ClickEvent.suggestCommand("/" + revoke + " " + punishment.targetName() + " "))
+                || source.hasPermission("prismarin.staff." + name(type))) && context.commands().runs(source, revoke)) {
+            line = line.append(Component.text(" ")).append(context.commands().suggest(context.messages().render(
+                            source, KEY + revoke), source, "/" + revoke + " " + punishment.targetName() + " ")
                     .hoverEvent(HoverEvent.showText(context.messages().render(source, KEY + revoke + "-hover",
                             resolvers))));
         }
@@ -125,13 +125,13 @@ public final class PunishmentLists {
     private Component pager(CommandSource source, String name, int page, int pages) {
         Component line = Component.text(" ");
         if (page > 1) {
-            line = line.append(context.messages().render(source, "punishment.history.previous")
-                    .clickEvent(ClickEvent.runCommand("/" + name + "list " + (page - 1))));
+            line = line.append(context.commands().click(context.messages().render(source,
+                    "punishment.history.previous"), source, "/" + name + "list " + (page - 1)));
             line = line.append(Component.text(" "));
         }
         if (page < pages) {
-            line = line.append(context.messages().render(source, "punishment.history.next")
-                    .clickEvent(ClickEvent.runCommand("/" + name + "list " + (page + 1))));
+            line = line.append(context.commands().click(context.messages().render(source,
+                    "punishment.history.next"), source, "/" + name + "list " + (page + 1)));
         }
         return line;
     }

@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import net.prismarin.shared.config.YamlComments;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurationNode;
@@ -20,7 +21,9 @@ import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
 public record AdminSettings(String discordWebhook, int reportCooldownSeconds, int alertIntervalSeconds,
                             double lowTps, boolean trustBackendOperators, List<ReportReason> reportReasons,
                             boolean customReportReasons, ChatEvidence chatEvidence, ReportBehaviour reportBehaviour,
-                            List<MenuAction> menuActions) {
+                            List<MenuAction> menuActions, List<String> staffListCommands) {
+
+    public static final List<String> STAFF_LIST_COMMANDS = List.of("stafflist");
 
     public record MenuAction(String id, String icon, Map<String, String> names, String command, String permission,
                              boolean console, boolean close) {
@@ -84,6 +87,8 @@ public record AdminSettings(String discordWebhook, int reportCooldownSeconds, in
             seed("bugusing", "TNT", "Bugusing oder Griefing", "Bug abuse or griefing"),
             seed("other", "BOOK", "Sonstiges", "Something else"));
 
+    private static final Pattern COMMAND = Pattern.compile("[a-z0-9_-]{1,32}");
+
     private static final List<String> HEADER = List.of(
             "PRISMARIN admin settings for the proxy.",
             "Changes take effect after a proxy restart.");
@@ -133,6 +138,8 @@ public record AdminSettings(String discordWebhook, int reportCooldownSeconds, in
                     "false the whole conversation on that server.")),
             Map.entry("reports.chat-evidence.reasons", List.of("Reason ids that attach chat. An empty list attaches it to every reason.")),
             Map.entry("reports.chat-evidence.custom-reasons", List.of("Also attach chat to reports with a free text reason.")),
+            Map.entry("staff-list.commands", List.of("Command and aliases of the staff list. The first name is the main command.",
+                    "Add team to get /team back. It hides the vanilla /team of every server behind the proxy.")),
             Map.entry("permissions.trust-backend-operators", List.of("Gives every player who is OP on a PRISMARIN backend all",
                     "prismarin.* permissions on the proxy. Keep it off when you use a permission plugin.")));
 
@@ -193,6 +200,10 @@ public record AdminSettings(String discordWebhook, int reportCooldownSeconds, in
             }
             changed |= setIfAbsent(evidence.node("custom-reasons"), true);
             changed |= setIfAbsent(root.node("permissions", "trust-backend-operators"), false);
+            if (root.node("staff-list", "commands").virtual()) {
+                root.node("staff-list", "commands").setList(String.class, STAFF_LIST_COMMANDS);
+                changed = true;
+            }
             if (changed) {
                 loader.save(root);
             }
@@ -218,7 +229,8 @@ public record AdminSettings(String discordWebhook, int reportCooldownSeconds, in
                             root.node("reports", "close-on-punishment").getBoolean(true),
                             root.node("reports", "thank-reporters").getBoolean(true),
                             Math.max(0, root.node("reports", "claim-minutes").getInt(10))),
-                    actions(root.node("reports", "menu-actions")));
+                    actions(root.node("reports", "menu-actions")),
+                    commands(root.node("staff-list", "commands")));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -248,6 +260,21 @@ public record AdminSettings(String discordWebhook, int reportCooldownSeconds, in
                     child.node("close").getBoolean(true)));
         });
         return List.copyOf(actions);
+    }
+
+    static List<String> commands(ConfigurationNode node) {
+        List<String> names = new ArrayList<>();
+        try {
+            for (String raw : node.getList(String.class, STAFF_LIST_COMMANDS)) {
+                String name = raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
+                if (COMMAND.matcher(name).matches() && !names.contains(name)) {
+                    names.add(name);
+                }
+            }
+        } catch (SerializationException e) {
+            return STAFF_LIST_COMMANDS;
+        }
+        return names.isEmpty() ? STAFF_LIST_COMMANDS : List.copyOf(names);
     }
 
     private static Map<String, String> names(ConfigurationNode name) {

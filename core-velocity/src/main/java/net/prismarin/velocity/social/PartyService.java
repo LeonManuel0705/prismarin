@@ -52,7 +52,7 @@ public final class PartyService {
     }
 
     public String command() {
-        return "/" + context.settings().party().commands().getFirst();
+        return context.routes().label(context.settings().party().commands());
     }
 
     public static SocialResult result(PartyManager.Status status) {

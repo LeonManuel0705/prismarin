@@ -18,7 +18,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
@@ -332,8 +331,8 @@ public final class PunishmentFlow {
             placeholders.put("replaced", Placeholder.component("replaced", replaced == null ? Component.empty()
                     : context.messages().render(staff, KEY + "staff.replaced",
                     Placeholder.unparsed("old", replaced.id()))));
-            staff.sendMessage(context.messages().render(staff, KEY + "staff.issued", array(placeholders))
-                    .clickEvent(ClickEvent.runCommand("/check " + punishment.targetName()))
+            staff.sendMessage(context.commands().click(context.messages().render(staff, KEY + "staff.issued",
+                            array(placeholders)), staff, "/check " + punishment.targetName())
                     .hoverEvent(HoverEvent.showText(context.messages().render(staff, KEY + "staff.issued-hover",
                             hover))));
         }
@@ -543,9 +542,8 @@ public final class PunishmentFlow {
         }
         alts.ifPresent(accounts -> context.send(source, KEY + "check.alts", Placeholder.component("alts",
                 AltCommands.names(context, source, accounts))));
-        source.sendMessage(context.messages().render(source, KEY + "check.footer",
-                        Placeholder.unparsed("player", subject.name()))
-                .clickEvent(ClickEvent.runCommand("/history " + subject.name())));
+        source.sendMessage(context.commands().click(context.messages().render(source, KEY + "check.footer",
+                Placeholder.unparsed("player", subject.name())), source, "/history " + subject.name()));
     }
 
     void history(CommandSource source, String input, int page) {
@@ -601,13 +599,13 @@ public final class PunishmentFlow {
     private Component pager(CommandSource source, String player, int page, int pages) {
         Component line = Component.text(" ");
         if (page > 1) {
-            line = line.append(context.messages().render(source, KEY + "history.previous")
-                    .clickEvent(ClickEvent.runCommand("/history " + player + " " + (page - 1))));
+            line = line.append(context.commands().click(context.messages().render(source, KEY + "history.previous"),
+                    source, "/history " + player + " " + (page - 1)));
             line = line.append(Component.text(" "));
         }
         if (page < pages) {
-            line = line.append(context.messages().render(source, KEY + "history.next")
-                    .clickEvent(ClickEvent.runCommand("/history " + player + " " + (page + 1))));
+            line = line.append(context.commands().click(context.messages().render(source, KEY + "history.next"),
+                    source, "/history " + player + " " + (page + 1)));
         }
         return line;
     }
@@ -680,12 +678,12 @@ public final class PunishmentFlow {
                 Placeholder.unparsed("reports", String.valueOf(reports)));
         for (PunishmentTemplate template : templates) {
             Escalation.Outcome outcome = Escalation.next(template, history, now, settings.countLifted());
-            source.sendMessage(context.messages().render(source, KEY + "menu.chat-entry",
+            source.sendMessage(context.commands().suggest(context.messages().render(source, KEY + "menu.chat-entry",
                             Placeholder.unparsed("template", template.name(locale)),
                             Placeholder.unparsed("id", template.id()),
                             Placeholder.unparsed("next", stepText(source, outcome.step())),
-                            Placeholder.unparsed("count", String.valueOf(outcome.previous())))
-                    .clickEvent(ClickEvent.suggestCommand("/punish " + subject.name() + " " + template.id()))
+                            Placeholder.unparsed("count", String.valueOf(outcome.previous()))),
+                            source, "/punish " + subject.name() + " " + template.id())
                     .hoverEvent(HoverEvent.showText(ladder(source, outcome))));
         }
     }

@@ -13,15 +13,17 @@ public final class PingListener {
 
     private final ProxyConfigStore configStore;
     private final MotdBuilder motdBuilder;
+    private final boolean maintenance;
 
-    public PingListener(ProxyConfigStore configStore, MotdBuilder motdBuilder) {
+    public PingListener(ProxyConfigStore configStore, MotdBuilder motdBuilder, boolean maintenance) {
         this.configStore = configStore;
         this.motdBuilder = motdBuilder;
+        this.maintenance = maintenance;
     }
 
     @Subscribe
     public void onProxyPing(ProxyPingEvent event) {
-        ProxyConfig config = configStore.config();
+        ProxyConfig config = maintenance ? configStore.config() : configStore.config().withMaintenance(false);
         ServerPing.Builder builder = event.getPing().asBuilder()
                 .description(motdBuilder.description(config))
                 .maximumPlayers(config.maxPlayers());

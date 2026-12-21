@@ -1,6 +1,5 @@
 package net.prismarin.velocity.social;
 
-import com.velocitypowered.api.command.CommandManager;
 import com.velocitypowered.api.command.SimpleCommand;
 import com.velocitypowered.api.event.proxy.ProxyShutdownEvent;
 import java.nio.file.Path;
@@ -15,6 +14,7 @@ import net.prismarin.velocity.ProxyModules;
 import net.prismarin.velocity.admin.AdminContext;
 import net.prismarin.velocity.admin.NickDirectory;
 import net.prismarin.velocity.admin.PlayerInfoLines;
+import net.prismarin.velocity.compat.ProxyCommands;
 import net.prismarin.velocity.server.LobbyRescue;
 import org.slf4j.Logger;
 
@@ -25,7 +25,8 @@ public final class SocialModule {
     }
 
     public static SocialSettings register(Object plugin, Logger logger, CoreConfig config, AdminContext admin,
-                                          Executor executor, Path dataDirectory, LobbyRescue rescue) {
+                                          ProxyCommands commands, Executor executor, Path dataDirectory,
+                                          LobbyRescue rescue) {
         boolean friendsOn = config.moduleEnabled(ProxyModules.FRIENDS);
         boolean partyOn = config.moduleEnabled(ProxyModules.PARTY);
         boolean messagesOn = config.moduleEnabled(ProxyModules.PRIVATE_MESSAGES);
@@ -40,6 +41,7 @@ public final class SocialModule {
                 new NickDirectory(admin.services().documents()), admin.channel(), executor, friendsOn, partyOn,
                 messagesOn, clansOn);
         context.rescueWith(rescue);
+        context.routeWith(commands);
         FriendService friends = new FriendService(context);
         PartyService party = new PartyService(context, new PartyManager(settings.party().defaults()),
                 admin.directory(), admin.status());
@@ -64,41 +66,41 @@ public final class SocialModule {
                 clans != null ? new ProxyClanApi(context, clans) : null);
         admin.proxy().getEventManager().register(plugin, ProxyShutdownEvent.class, event -> SocialApi.unregister());
 
-        CommandManager commands = admin.proxy().getCommandManager();
         List<String> registered = new ArrayList<>();
         if (friendsOn) {
-            register(plugin, commands, settings.friends().commands(), SocialCommands.friend(context, friends),
-                    registered);
+            register(commands, ProxyModules.FRIENDS, settings.friends().commands(),
+                    SocialCommands.friend(context, friends), registered);
         }
         if (partyOn) {
-            register(plugin, commands, settings.party().commands(), SocialCommands.party(context, party, friends),
-                    registered);
+            register(commands, ProxyModules.PARTY, settings.party().commands(),
+                    SocialCommands.party(context, party, friends), registered);
             if (settings.party().subCommands().on("chat")) {
-                register(plugin, commands, settings.party().chatCommands(), SocialCommands.partyChat(context, party),
-                        registered);
+                register(commands, ProxyModules.PARTY, settings.party().chatCommands(),
+                        SocialCommands.partyChat(context, party), registered);
             }
         }
         if (messagesOn) {
-            register(plugin, commands, settings.messages().commands(), SocialCommands.message(context, messages),
-                    registered);
+            register(commands, ProxyModules.PRIVATE_MESSAGES, settings.messages().commands(),
+                    SocialCommands.message(context, messages), registered);
             if (settings.messages().subCommands().on("reply")) {
-                register(plugin, commands, settings.messages().replyCommands(), SocialCommands.reply(context, messages),
-                        registered);
+                register(commands, ProxyModules.PRIVATE_MESSAGES, settings.messages().replyCommands(),
+                        SocialCommands.reply(context, messages), registered);
             }
             if (settings.messages().subCommands().on("toggle")) {
-                register(plugin, commands, List.of("msgtoggle"), SocialCommands.messageToggle(context, friends),
-                        registered);
+                register(commands, ProxyModules.PRIVATE_MESSAGES, List.of("msgtoggle"),
+                        SocialCommands.messageToggle(context, friends), registered);
             }
         }
         if (settings.messages().staffSpy() && (messagesOn || partyOn || clansOn)) {
-            register(plugin, commands, List.of("socialspy"), SocialCommands.socialSpy(context, messages), registered);
+            register(commands, ProxyModules.PRIVATE_MESSAGES, List.of("socialspy"),
+                    SocialCommands.socialSpy(context, messages), registered);
         }
         if (clans != null) {
-            register(plugin, commands, settings.clans().commands(), ClanCommands.clan(context, clans, friends),
-                    registered);
+            register(commands, ProxyModules.CLANS, settings.clans().commands(),
+                    ClanCommands.clan(context, clans, friends), registered);
             if (settings.clans().subCommands().on("chat")) {
-                register(plugin, commands, settings.clans().chatCommands(), ClanCommands.clanChat(context, clans),
-                        registered);
+                register(commands, ProxyModules.CLANS, settings.clans().chatCommands(),
+                        ClanCommands.clanChat(context, clans), registered);
             }
         }
         logger.info("Social features on: friends {}, party {}, clans {}, private messages {}, commands {}", friendsOn,
@@ -106,12 +108,11 @@ public final class SocialModule {
         return settings;
     }
 
-    private static void register(Object plugin, CommandManager commands, List<String> names, SimpleCommand command,
-                                 List<String> registered) {
-        commands.register(commands.metaBuilder(names.getFirst())
-                .aliases(names.subList(1, names.size()).toArray(String[]::new))
-                .plugin(plugin)
-                .build(), command);
-        registered.add(names.getFirst());
+    private static void register(ProxyCommands commands, String module, List<String> names,
+                                 SimpleCommand command, List<String> registered) {
+        List<String> taken = commands.registerYielding(module, names, command);
+        if (!taken.isEmpty()) {
+            registered.add(taken.getFirst());
+        }
     }
 }

@@ -153,7 +153,8 @@ public final class ReportsMenu {
                 context.send(staff, "reports.unknown", Placeholder.unparsed("id", id));
                 return;
             }
-            context.proxy().getCommandManager().executeAsync(staff, command + " " + found.get().report().targetName());
+            context.commands().route(staff, "/" + command + " " + found.get().report().targetName())
+                    .ifPresent(line -> context.proxy().getCommandManager().executeAsync(staff, line.substring(1)));
         }).exceptionally(error -> failed(staff, error));
     }
 
@@ -322,17 +323,17 @@ public final class ReportsMenu {
         }
 
         List<Button> buttons = new ArrayList<>();
-        if (hasCommand("goto")) {
+        if (runs(staff, "goto")) {
             buttons.add(online.isPresent()
                     ? new Button("ENDER_PEARL", layout.text("goto"), List.of(
                             context.messages().render(staff, "reports.action.goto-hover")), "goto:" + id, true)
                     : new Button("GRAY_DYE", layout.text("goto-offline"), List.of(), null, false));
         }
-        if (hasCommand("pinfo")) {
+        if (runs(staff, "pinfo")) {
             buttons.add(new Button("KNOWLEDGE_BOOK", layout.text("record-button"), List.of(
                     context.messages().render(staff, "reports.action.info-hover")), "record:" + id, true));
         }
-        if (hasCommand("punish") && PunishmentCommands.entry(staff, PunishmentArguments.Command.PUNISH)) {
+        if (runs(staff, "punish") && PunishmentCommands.entry(staff, PunishmentArguments.Command.PUNISH)) {
             buttons.add(new Button("ANVIL", layout.text("punish"), List.of(
                     context.messages().render(staff, "reports.action.punish-hover")), "punish:" + id, true));
         }
@@ -364,8 +365,8 @@ public final class ReportsMenu {
                 Placeholder.unparsed("age", flow.duration(layout.viewer, ago)));
     }
 
-    private boolean hasCommand(String name) {
-        return context.proxy().getCommandManager().hasCommand(name);
+    private boolean runs(Player staff, String label) {
+        return context.commands().runs(staff, label);
     }
 
     private void show(Player staff, Component title, Layout layout, View view) {

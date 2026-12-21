@@ -5,6 +5,7 @@
 - The proxy side of PRISMARIN: branded MOTD, network and per server maintenance with bypass, `/hub`, `/sendall`, a lobby fallback after kicks and lobby balancing, staff tools, punishments, reports, the chat filter, alt detection, friends, parties, clans, private messages, the server queue, JoinMe, votes and announcements. Each feature is a module that can be switched off under `modules` in `config.yml`.
 - It uses the same `:shared` building blocks as Paper (`CoreServices` with ConfigLoader, storage, YamlLocaleService and MessageBusFactory): profiles, punishments, reports, clans and every other document live in the same storage as on the backends.
 - Changes made at runtime (`/maintenance on|off`) are saved to `proxy.yml` in the background, and reading never takes a lock: the settings are a record behind a `volatile` field.
+- PRISMARIN steps back when another proxy plugin already does the same job: a module whose competitor is installed stays off, a command name another plugin registered first stays with that plugin, and the social commands leave a server to a backend plugin that has the same command there. See [Compatibility with other plugins](#compatibility-with-other-plugins).
 
 ## Architecture
 
@@ -25,6 +26,8 @@ net.prismarin.velocity
 │                             vanish, network alerts, the prismarin:moderation channel and remote calls
 ├── announcement              timed announcements and /announcements
 ├── command                   /hub, /sendall and /maintenance
+├── compat                    compatibility with other proxy plugins: modules that step back, command
+│                             names left to other plugins, commands that yield per server
 ├── config                    proxy.yml: ProxyConfig, ProxyConfigCodec, ProxyConfigStore
 ├── joinme                    JoinMe on the proxy: checks, broadcast with skin faces, joins
 ├── library                   drivers loaded on demand (RuntimeLibraries)
@@ -45,7 +48,7 @@ net.prismarin.velocity
 | Listener | Events |
 | --- | --- |
 | `PrismarinVelocityPlugin` | `ProxyInitializeEvent`, `ProxyShutdownEvent` |
-| `PingListener` (module `motd`) | `ProxyPingEvent`: MOTD and player limit from `proxy.yml`, during maintenance the version `maintenance.version-name` with protocol `-1` |
+| `PingListener` (module `motd`) | `ProxyPingEvent`: MOTD and player limit from `proxy.yml`, during maintenance the version `maintenance.version-name` with protocol `-1`; the maintenance look only while the module `maintenance` is on, so with kennytv's Maintenance installed that plugin shows its own |
 | `VanishRegistry` | `ProxyPingEvent`: vanished players leave the online count and the player sample |
 | `MaintenanceLoginListener` (module `maintenance`) | `LoginEvent`: denied with `maintenance.kick` during network maintenance, unless `prismarin.maintenance.bypass` |
 | `ServerMaintenance` (module `server-maintenance`) | `ServerPreConnectEvent`: a connection to a server or group in maintenance is denied with `maintenance.server-blocked`, unless `prismarin.maintenance.bypass`; it checks the server the connection goes to after earlier plugins changed it and leaves denied connections alone |
@@ -54,6 +57,7 @@ net.prismarin.velocity
 | `LobbyRedirectListener` (module `lobby-fallback`) | `KickedFromServerEvent`: redirect to a lobby with `kick.redirected` or `kick.redirected-reason`, unless the kick came while connecting and the player still stands on his old server, or no lobby other than the kicking server is left |
 | `ServerVisits` | `ServerPostConnectEvent` (first of all listeners) and `DisconnectEvent`: remembers the last server of every player during his proxy session, so an arrival without a previous server in Velocity (the rescue after a refused connect) still names where he came from; an arrival handled after the player already left the proxy is not kept |
 | `ModerationChannel` | `PluginMessageEvent` on `prismarin:moderation`; `ServerPostConnectEvent`: tells the new server where the player came from (`arrival`, `from` empty only for the first server of a proxy session) |
+| `BackendCommands` | `ServerPostConnectEvent`: asks the new server which of the social commands another plugin owns there (`command-owners-query`, at most once a minute per server), see [Compatibility with other plugins](#compatibility-with-other-plugins) |
 | `OperatorRegistry` (`permissions.trust-backend-operators` in `admin.yml`) | `PermissionsSetupEvent`: a player who is OP on his current backend gets every `prismarin.*` permission; `ServerConnectedEvent` and `DisconnectEvent` reset it |
 
 The sections below describe the listeners of the queue, the alt detection, the chat filter, the players, the announcements and JoinMe.
@@ -71,7 +75,7 @@ From Minecraft 1.20.2 on Velocity closes the connection to the old server as soo
 | `/maintenance on\|off\|status` | switches network maintenance or shows it, stored in `proxy.yml` | `prismarin.admin.maintenance` | `maintenance` |
 | `/maintenance server\|group <name> on\|off` | maintenance for one server or group, stored in the document store | `prismarin.admin.maintenance` | `maintenance` and `server-maintenance` |
 | `/sc <message>` (`/staffchat`) | staff chat across the network, with the server of the writer | `prismarin.staff.chat` | `staff-chat` |
-| `/team` (`/stafflist`) | online staff (players with `prismarin.staff`) and their servers, vanished ones only for viewers who may see them | `prismarin.staff.list` | `staff-list` |
+| `/stafflist` | online staff (players with `prismarin.staff`) and their servers, vanished ones only for viewers who may see them; the names come from `staff-list.commands` in `admin.yml`, add `team` there to get `/team` back (it then hides the vanilla `/team` of every backend) | `prismarin.staff.list` | `staff-list` |
 | `/find <player>` | the server a player is on | `prismarin.staff.find` | `find` |
 | `/goto <player>` | connects you to the server of a player | `prismarin.staff.goto` | `goto` |
 | `/send <player\|all\|server:<name>> <server\|group:<name>>` | sends players through the connector, so maintenance and the queue apply; audit entry `send` | `prismarin.staff.send` | `send` |
@@ -79,7 +83,7 @@ From Minecraft 1.20.2 on Velocity closes the connection to the old server as soo
 | `/pinfo <player>` (`/playerinfo`) | record of a player: UUID, online state and server or last seen, first join, level, language, balances, lines of other plugins, punishments, alts | `prismarin.staff.pinfo` | `player-info` |
 | `/audit [<target>]` | the latest 15 audit entries, optionally for one target | `prismarin.staff.audit` | `audit` |
 | `/netexec all\|<server>\|group:<name> <command>` | runs a console command on the matching backends over Redis (their module `netexec` must be on too); audit entry `netexec` | `prismarin.staff.netexec` | `netexec` |
-| `/prismarinproxy` (`/pproxy`) | version, storage, message bus, systems and counts; `migrate <from> <to>` from the console only; `reload` | `prismarin.admin.info`, `reload` needs `prismarin.admin.reload` | always |
+| `/prismarinproxy` (`/pproxy`) | version, storage, message bus, systems and counts; `migrate <from> <to>` from the console only; `compat` lists what PRISMARIN left to other plugins; `reload` | `prismarin.admin.info`, `reload` needs `prismarin.admin.reload` | always |
 
 For staff without `prismarin.vanish.see`, vanished players count as offline in `/find`, `/goto`, `/send <player>`, `/pinfo` and in the tab completion, and the tab completion of the staff commands only offers names to players with the permission of the command. The punishment, report, social, queue, vote and announcement commands are described in their sections.
 
@@ -89,10 +93,10 @@ For staff without `prismarin.vanish.see`, vanished players count as offline in `
 | --- | --- |
 | `prismarin.admin.maintenance` | `/maintenance` |
 | `prismarin.admin.sendall` | `/sendall` |
-| `prismarin.admin.info`, `prismarin.admin.reload` | `/prismarinproxy`, `/prismarinproxy reload` |
+| `prismarin.admin.info`, `prismarin.admin.reload` | `/prismarinproxy` and `/prismarinproxy compat`, `/prismarinproxy reload` |
 | `prismarin.admin.update` | a note about a newer release on join (see [Reload, update check and metrics](#reload-update-check-and-metrics)) |
 | `prismarin.maintenance.bypass` | join during network maintenance and onto servers in maintenance |
-| `prismarin.staff` | counts as staff: listed by `/team`, gets the staff notes about punishments, skips the report cooldown, never gets the public punishment message |
+| `prismarin.staff` | counts as staff: listed by `/stafflist`, gets the staff notes about punishments, skips the report cooldown, never gets the public punishment message |
 | `prismarin.staff.chat`, `.list`, `.find`, `.goto`, `.send`, `.alert`, `.pinfo`, `.audit`, `.netexec` | the staff commands above |
 | `prismarin.staff.alerts` | the network alerts (server down or back, low TPS) |
 | `prismarin.vanish.see` | sees vanished players in the proxy commands and their tab completion |
@@ -122,7 +126,7 @@ Files land in `plugins/prismarin-core/libraries/`. A file whose checksum does no
 
 ## Configuration
 
-- `config.yml` (copied from the jar on the first start): the same `CoreConfig` keys as on Paper, by default `server-id: proxy`, `storage.mode: LOCAL` and Redis off, plus `modules.<name>` for every proxy module (all on by default, a module that is off registers none of its commands and listeners). The storage settings apply to the proxy too and should point to the same storage as the backends.
+- `config.yml` (copied from the jar on the first start): the same `CoreConfig` keys as on Paper, by default `server-id: proxy`, `storage.mode: LOCAL` and Redis off, plus `modules.<name>` for every proxy module (all on by default, a module that is off registers none of its commands and listeners) and `compatibility.<module>` (`auto`, see [Compatibility with other plugins](#compatibility-with-other-plugins)). The storage settings apply to the proxy too and should point to the same storage as the backends.
 - `proxy.yml` (`ProxyConfigCodec`), rewritten by `/maintenance on|off`, so notes of your own in it get lost:
 
 | Key | Default | Meaning |
@@ -139,6 +143,80 @@ Files land in `plugins/prismarin-core/libraries/`. A file whose checksum does no
 - `messages_de.yml` and `messages_en.yml`: the same keys in both, copied into the data folder on start.
 - `admin.yml`, `punishments.yml`, `chat-filter.yml`, `alts.yml`, `social.yml`, `queue.yml`, `votes.yml`, `joinme.yml` and `announcements.yml` are created with comments when their module starts for the first time; the sections below describe them.
 
+## Compatibility with other plugins
+
+PRISMARIN steps back when another proxy plugin already does the same job. Three rules work together: a module steps back as a whole when one of its competitors is installed, a command name another plugin registered first stays with that plugin, and the social commands leave a single server to a backend plugin that has the same command there.
+
+### Modules with a competitor
+
+On start, before any module registers, the proxy checks which of these plugins Velocity loaded. They are optional dependencies of `prismarin-core`, so Velocity always loads them first.
+
+| Module | Steps back for (plugin id) |
+| --- | --- |
+| `motd` | MiniMOTD (`minimotd-velocity`), ServerListPlus (`serverlistplus`) |
+| `maintenance`, `server-maintenance` | Maintenance by kennytv (`maintenance`) |
+| `punishments`, `alts` | LibertyBans (`libertybans`), LiteBans (`litebans`) |
+| `friends`, `party` | Party and Friends (`partyandfriends`) |
+| `private-messages` | HuskChat (`huskchat`) |
+| `votes` | VotingPlugin (`votingplugin`) |
+| `queue` | ajQueue (`ajqueue`) |
+
+AdvancedBan has no Velocity build and is not on the list. What happens is set per module under `compatibility` in `config.yml`; every module of the table gets `auto` on the first start:
+
+| Value | Effect |
+| --- | --- |
+| `auto` | the module stays off while one of its competitors is installed |
+| `keep` | the module runs next to its competitor |
+| `off` | the module stays off, with or without a competitor |
+
+`compatibility.auto-detect: false`, the switch the backends use for their own competitors, makes every `auto` behave like `keep`. A module that steps back behaves exactly like `modules.<name>: false`, only the file keeps `true`, so removing the other plugin brings the module back on the next start. YAML reads a bare `off` as `false`; PRISMARIN takes it as `off` and writes it back as `'off'`. A value that is not `auto`, `keep` or `off` is logged and treated as `auto`. With the `maintenance` module stepped back the server list no longer shows PRISMARIN's maintenance look either, so kennytv's Maintenance shows its own.
+
+### Command names
+
+Before PRISMARIN registers a command name or alias on the proxy, `ProxyCommands` asks Velocity whether the name is taken (`CommandManager#getCommandMeta`). A name another plugin registered first stays with that plugin and the log says so (`Leaving /<name> to <plugin>, which already registered it`); PRISMARIN registers the remaining names and the first free one becomes its main command. Plugins that register without naming themselves, such as kennytv's Maintenance and ajQueue, count as `another plugin`. Velocity's own commands (`velocity`, `server`, `glist`, `send`, `shutdown`) keep today's behaviour: PRISMARIN's `/send` replaces Velocity's as before, but a `/send` of another plugin is left alone. A plugin that loads after PRISMARIN and registers the same name takes it over, because Velocity keeps the last registration.
+
+### Commands per server
+
+The social commands yield per server: `/friend`, `/party`, `/pc`, `/msg`, `/r`, `/msgtoggle`, `/socialspy`, `/clan` and `/cc` with every alias from `social.yml`, and `/vote` (`/votes`). When a player stands on a backend where another plugin owns the same name, the proxy command reports itself as not available for him (`SimpleCommand#hasPermission` answers `false`) and Velocity passes the line on to that backend. On every other server PRISMARIN's command answers. That is why `/f` and `/p` stay among the default aliases: on a Factions server `/f` reaches Factions and on a plot server `/p` reaches PlotSquared, while `/friend` and `/party` still work there. The same goes for EssentialsX: on a server where it owns `/msg`, `/r` or `/msgtoggle`, those reach Essentials there. `compatibility.<module>: keep` (modules `friends`, `party`, `private-messages`, `clans`, `votes`) or `compatibility.auto-detect: false` keeps PRISMARIN's commands of that module on every server.
+
+On every server switch the proxy sends the server a `command-owners-query` with the names it watches, at most once a minute per server. The PRISMARIN backend answers `command-owners` with the names that a plugin other than PRISMARIN owns there, vanilla commands and PRISMARIN's own left out (see `CommandOwnerReporter` in [core-paper](core-paper.md#command-owners-for-the-proxy)). A server without PRISMARIN, or one that has not answered yet, keeps PRISMARIN's command.
+
+### Clickable texts
+
+Buttons and click texts of the proxy (report menu and report notices, punishment and ban lists, the `/check` links, friend, party, clan and message buttons, the vote reminder) run PRISMARIN's own name of the command: when `/friend` belongs to another plugin, a button runs `/friends`, and on a server where `/f` yields it runs `/friend`. When no name of the command is PRISMARIN's, the text keeps no click. Actions configured under `reports.menu-actions` run as written.
+
+### Startup summary and `/prismarinproxy compat`
+
+The proxy log ends its start with one block, for example:
+
+```
+Compatibility with other plugins:
+  Modules left to other plugins: punishments, alts to LibertyBans
+  Commands left to other plugins: /queue, /leavequeue to another plugin
+  Set compatibility.<module>: keep in config.yml to keep a module anyway.
+```
+
+Without any conflict it is one line, `Compatibility: no other plugin provides a PRISMARIN proxy feature`. `/prismarinproxy compat` (permission `prismarin.admin.info`) shows the same in chat and also lists per server which watched commands other plugins answer there (texts `admin.compat-*`).
+
+### Channel messages of the compatibility check
+
+| Type | Direction | Content |
+| --- | --- | --- |
+| `command-owners-query` | proxy to server | `uuid`, `labels[]`: the names the proxy watches, at most 64, each `[a-z0-9_-]` and at most 32 characters |
+| `command-owners` | server to proxy | `uuid`, `labels[]`: the asked names a plugin other than PRISMARIN owns on that server |
+
+The proxy only takes `command-owners` from a `ServerConnection` whose player is the `uuid` of the message and keeps only names it asked for.
+
+### Compatibility classes and tests
+
+`compat`: `Competitors` (the table above), `CompatibilityMode` and `CompatibilitySettings` (the `compatibility` section), `ModuleConflicts` (the decision per module and the effective `CoreConfig`), `ProxyCommands` (registration that skips taken names, the per server check and the routes of click texts, `CommandRoutes`), `YieldingCommand`, `BackendCommands` (queries and answers per server), `ProxyCompatibility` (the summary). The wire format is `CommandReports` in `:shared`.
+
+- `ModuleConflictsTest` (8): nothing steps back without a competitor, `auto` steps the whole module back, kennytv's Maintenance takes both maintenance modules, `keep` and `off`, `auto-detect: false`, a module off in `config.yml` is left alone, every competitor is an optional dependency, the table only names real modules.
+- `CompatibilitySettingsTest` (3): `auto` written for every module with a competitor, values of the owner kept and a bare `off` written back as `'off'`, lenient parsing.
+- `ProxyCommandsTest` (9): free names registered for PRISMARIN, a taken name left to its plugin with the next free name as main command, a name without plugin, Velocity's built in `/send`, click routes, the per server step back, the command's own permission check, commands that never yield, `keep` and `auto-detect: false` keep a command on every server.
+- `BackendCommandsTest` (5): only watched names count, a new answer replaces the old one, one query a minute per server, no query without watched names, only answers carried by their player.
+- `ProxyCompatibilityTest` (2), `CompatMessagesTest` (1), `AdminSettingsTest` (staff list names), `CommandReportsTest` in `:shared` (3).
+
 ## Tests
 
 The tests use JUnit 5 and Mockito and live in `core-velocity/src/test/java`, in the same packages as the code. They cover the pure rules and the YAML settings of every feature (defaults, every option, broken files), the texts of both language files (the same keys and placeholders in German and English) and the commands and listeners with mocked Velocity types. The sections below name the test classes of their feature, the others are listed here.
@@ -150,6 +228,7 @@ The tests use JUnit 5 and Mockito and live in `core-velocity/src/test/java`, in 
 - Punishments, reports and staff tools (`admin`): `PunishmentSettingsTest`, `PunishmentTemplateTest`, `ProxyPunishmentTemplatesTest`, `PunishmentArgumentsTest`, `PunishmentRulesTest`, `PunishmentListsTest`, `PunishmentMessagesTest`, `EscalationTest`, `DurationTextTest`, `AddressKeysTest`, `ReportReasonTest`, `ReportRegistryTest`, `ReportActionsTest`, `ReportBoardTest`, `ReportMessagesTest`, `AdminSettingsTest`, `ChatHistoryTest`, `LoreWrapTest`, `TextColorsTest`, `OperatorRegistryTest`, `VanishRegistryTest`, `ServerMaintenanceTest`, `StaffCommandsTest`, `InfoCommandsTest`, `ProxyInfoCommandTest`, `DiscordWebhookTest`, `ModerationChannelTest`, `ProxyRemoteTest` (15: a vote claim over the bus runs only on the proxy that holds the claimer and is answered with `to`, a call about nobody in particular runs on every proxy, a queue leave or positions call also runs on a proxy that still keeps a place of the player while a queue join does not, a malformed request is ignored, a vote cast runs once on the voter's proxy, a vote cast for a player on no proxy still runs exactly once, an audit entry runs on one proxy only, the same request id from another server still runs, a claim that fails or throws still runs on the proxy of its player and nowhere else, a claim that fails once on the proxy of its player stays with another proxy that took it and runs there when none did, a vote cast for a player on no proxy runs nowhere when the claim fails, an audit entry whose claim fails is still recorded, a report call whose claim fails runs nowhere).
 - Friends, parties and clans (`social`): `FriendRulesTest`, `NameRulesTest`, `PartyManagerTest`, `PartyOptionTest`, `PartyRolesTest`, `FollowPlanTest`, `PageTest`, `SocialProfileTest`, `SocialRequestTest`, `SocialSettingTest`, `SocialSettingsTest`, `SocialMessagesTest`, `PresenceTrackerTest` (3: with `into-lobbies` on, a leader brought back to a lobby without an old server and a leader switching servers take the party along; the first server after the login moves nobody).
 - Lobbies: `LobbyBalancerTest`, `LobbyRescueTest` (4: which results count as refused, a player on a server or offline is left alone, a lobby that refuses too disconnects with `kick.no-lobby`, a player another connect is already moving is not disconnected), `LobbyRedirectListenerTest` (3: a kick while connecting keeps a player on his old server; one whose old server closed before the listener ran, a race Velocity only creates when the old connection ends while the event is handled, goes to a lobby; a kick from the current server redirects, which is also how Velocity reports a refused backend `Connect` that already lost the old server), `ProxyConnectorTransportTest` (2: a rescue that throws still answers `false`, a connect that worked answers `true`), `HubCommandTest` (3: a stranded player the hub refused is left to the rescue without `hub.unreachable`, a player still on his server hears `hub.unreachable`, a rescue that throws is logged and the player hears `hub.unreachable`), `ServerVisitsTest` (6: the first server of a session sends an empty `from` and a switch names the old server, a player brought back to a lobby without an old server comes from his last server, a new login after a disconnect starts fresh, a late disconnect of the old session does not forget the new one, an arrival handled after the disconnect of its session is not kept, without the tracker the arrival names what Velocity knows).
+- Compatibility (`compat`): see [Compatibility with other plugins](#compatibility-classes-and-tests).
 - More: `RuntimeLibrariesTest`, `BuildConstantsTest`.
 
 ## Extension points
@@ -414,6 +493,7 @@ Viewers without `prismarin.staff` see the nick of a nicked player, never the rea
 | `reports.reasons.<id>.color` | hacking `red`, chat `gold`, spam `yellow`, name `aqua`, teaming `light_purple`, bugusing `orange`, other `gray` | colour of the reason in the report menu, chat and `/reports`; a name, `#RRGGBB`, `&c` or `<red>`; missing colours of the bundled ids are added to existing files |
 | `reports.reasons.<id>.name.<language>` | as before | now accepts MiniMessage and `&` codes; reports store the plain text, staff see the reason in their own language |
 | `reports.claim-minutes` | `10` | minutes without action until a claimed case is free again, `0` keeps it until it is closed |
+| `staff-list.commands` | `[stafflist]` | name and aliases of the staff list, the first is the main command; add `team` to get `/team` back, which then hides the vanilla `/team` of every backend |
 | `reports.menu-actions.<id>` | `{}` | extra buttons: `icon`, `name.<language>`, `command` (`%player%`, `%uuid%`, `%id%`, `%server%`, `%staff%`), `permission`, `console` (run as proxy console), `close` (close the menu, default `true`) |
 
 Proxy commands of an action run directly, other commands are sent to the server of the staff member as chat input.
@@ -800,7 +880,7 @@ Module `joinme` in `config.yml` of the proxy and of every game server. A player 
 2. The proxy checks the module, the creator's server group (`create.allowed-groups`, `create.blocked-groups`), vanish, the game state (`create.joinable-state-only`, the state the game server reports), the cooldown of the best tier and whether there is anything to join at all (a handler, `join.same-server` or the world fallback of that server). It answers with the terms: cost, lifetime, max joins, audience.
 3. The game server fires `JoinMeCreateEvent` (cancellable, placeholders, lifetime, max joins and audience can be changed), charges the cost through the economy of that server and sends `joinme-create`. If the proxy refuses now, the game server gives the money back.
 4. The proxy checks again, fires its own `JoinMeCreateEvent` for proxy plugins, ends an older JoinMe of the same creator (`REPLACED`), stores the new one with a six character id, starts the cooldown, tells the other proxies over the message bus and sends the message with the creator's skin face (see below) to every player of the audience on this proxy. `JoinMeCreatedEvent` fires on the proxy and is relayed as `network-event` to every game server with players.
-5. A click runs the hidden `/joinme join <id>` on the server the player is on. That server fires `JoinMeJoinEvent` (cancellable) and sends `joinme-join`, carried by the clicking player.
+5. A click runs the hidden `/prismarincore:joinme join <id>` on the server the player is on, so a `/joinme` of another plugin there does not catch it. That server fires `JoinMeJoinEvent` (cancellable) and sends `joinme-join`, carried by the clicking player.
 6. The proxy checks the click: the JoinMe exists and is open, it is not the own one, the player belongs to the audience's friends, party or clan filter, the join limit (counting players on their way) is not reached, `join.permission`, the target server is not known to be offline, its game state lets players join (`join.joinable-state-only`). It fires `JoinMeJoinEvent` (cancellable) and reserves a join.
 7. A player on another server is connected through `Prismarin.connector()`, the same path `/play`, `/send` and the party use, so server maintenance, a full server and a later queue all apply as usual. A player who is already on the creator's server (another world of a multi world server) is not connected.
 8. When the player arrives on the creator's server (`ServerPostConnectEvent`) or right away when he already is there, the proxy sends `joinme-arrival` with the JoinMe through the player's own connection. The game server runs the handler or the world fallback. The join counts now, the creator reads `joinme.joined`, and a JoinMe whose limit is reached ends with `USED_UP`.

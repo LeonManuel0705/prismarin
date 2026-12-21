@@ -44,7 +44,7 @@ import org.slf4j.Logger;
 
 public final class JoinMeBroadcaster {
 
-    public static final String CLICK = "/joinme join ";
+    public static final String CLICK = "/prismarincore:joinme join ";
     public static final String PREVIEW_ID = "preview";
     private static final Title.Times TIMES = Title.Times.times(Duration.ofMillis(250), Duration.ofSeconds(3),
             Duration.ofMillis(700));

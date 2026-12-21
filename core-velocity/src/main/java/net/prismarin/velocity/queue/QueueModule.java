@@ -1,7 +1,5 @@
 package net.prismarin.velocity.queue;
 
-import com.velocitypowered.api.command.CommandManager;
-import com.velocitypowered.api.command.SimpleCommand;
 import com.velocitypowered.api.event.proxy.ProxyShutdownEvent;
 import com.velocitypowered.api.proxy.ProxyServer;
 import java.nio.file.Path;
@@ -17,6 +15,7 @@ import net.prismarin.api.server.ServerDirectory;
 import net.prismarin.shared.config.CoreConfig;
 import net.prismarin.shared.status.NetworkStatusService;
 import net.prismarin.velocity.ProxyModules;
+import net.prismarin.velocity.compat.ProxyCommands;
 import net.prismarin.velocity.locale.ProxyMessages;
 import net.prismarin.velocity.social.FollowPlan;
 import net.prismarin.velocity.social.SocialSettings;
@@ -43,7 +42,7 @@ public final class QueueModule {
 
     public static void start(QueueManager queue, Object plugin, ProxyServer proxy, Logger logger,
                              ProxyMessages messages, Predicate<String> maintenance, SocialSettings social,
-                             ReloadService reloads) {
+                             ReloadService reloads, ProxyCommands commands) {
         queue.start(maintenance, follows(social));
         QueueApi.register(queue);
         reloads.register("queue", queue::reload);
@@ -52,13 +51,12 @@ public final class QueueModule {
             queue.stop();
         });
         QueueSettings settings = queue.settings();
-        CommandManager commands = proxy.getCommandManager();
         List<String> registered = new ArrayList<>();
-        register(plugin, commands, settings.commands(), QueueCommands.queue(queue, messages, Clock.systemUTC()),
-                registered);
+        registered.addAll(commands.register(settings.commands(), QueueCommands.queue(queue, messages,
+                Clock.systemUTC())).stream().limit(1).toList());
         if (settings.subCommands().on("leave")) {
-            register(plugin, commands, settings.leaveCommands(), QueueCommands.leaveShortcut(queue, messages),
-                    registered);
+            registered.addAll(commands.register(settings.leaveCommands(), QueueCommands.leaveShortcut(queue,
+                    messages)).stream().limit(1).toList());
         }
         logger.info("Queue on with party units {}, display {}, commands {}", settings.party().together(),
                 settings.display().bossBar() ? "boss bar" : settings.display().actionBar() ? "action bar" : "chat",
@@ -72,14 +70,5 @@ public final class QueueModule {
         SocialSettings.Party party = social.party();
         return group -> FollowPlan.follows(party.follow(), party.followIntoLobbies(), party.followSkipGroups(), group,
                 NetworkServer.GROUP_LOBBY.equalsIgnoreCase(group));
-    }
-
-    private static void register(Object plugin, CommandManager commands, List<String> names, SimpleCommand command,
-                                 List<String> registered) {
-        commands.register(commands.metaBuilder(names.getFirst())
-                .aliases(names.subList(1, names.size()).toArray(String[]::new))
-                .plugin(plugin)
-                .build(), command);
-        registered.add(names.getFirst());
     }
 }

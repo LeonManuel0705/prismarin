@@ -40,7 +40,7 @@ public final class FriendService {
     }
 
     public String command() {
-        return "/" + context.settings().friends().commands().getFirst();
+        return context.routes().label(context.settings().friends().commands());
     }
 
     public CompletableFuture<SocialResult> add(Player sender, String input) {

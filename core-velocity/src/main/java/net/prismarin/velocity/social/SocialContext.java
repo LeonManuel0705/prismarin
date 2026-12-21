@@ -30,6 +30,7 @@ import net.prismarin.shared.text.TimeAgo;
 import net.prismarin.velocity.admin.ModerationChannel;
 import net.prismarin.velocity.admin.NickDirectory;
 import net.prismarin.velocity.admin.VanishRegistry;
+import net.prismarin.velocity.compat.CommandRoutes;
 import net.prismarin.velocity.locale.ProxyMessages;
 import net.prismarin.velocity.server.LobbyRescue;
 import org.slf4j.Logger;
@@ -60,6 +61,7 @@ public final class SocialContext {
     private final Set<UUID> spies = ConcurrentHashMap.newKeySet();
     private volatile Function<UUID, Optional<Clan>> clanLookup = uuid -> Optional.empty();
     private volatile LobbyRescue rescue;
+    private volatile CommandRoutes routes = CommandRoutes.ALL;
 
     public SocialContext(Object plugin, ProxyServer proxy, Logger logger, CoreServices services,
                          ProxyMessages messages, SocialSettings settings, SocialStore store, VanishRegistry vanish,
@@ -180,9 +182,11 @@ public final class SocialContext {
     }
 
     public Component button(CommandSource viewer, String key, String command) {
-        return render(viewer, key)
-                .clickEvent(ClickEvent.runCommand(command))
-                .hoverEvent(HoverEvent.showText(render(viewer, key + "-hover")));
+        return routes.route(viewer, command)
+                .map(run -> render(viewer, key)
+                        .clickEvent(ClickEvent.runCommand(run))
+                        .hoverEvent(HoverEvent.showText(render(viewer, key + "-hover"))))
+                .orElse(Component.empty());
     }
 
     public Component time(CommandSource viewer, TimeAgo time) {
@@ -371,6 +375,14 @@ public final class SocialContext {
 
     public void rescueWith(LobbyRescue lobbyRescue) {
         this.rescue = lobbyRescue;
+    }
+
+    public void routeWith(CommandRoutes commandRoutes) {
+        this.routes = commandRoutes;
+    }
+
+    public CommandRoutes routes() {
+        return routes;
     }
 
     public void moved(Player player, String server, ConnectionRequestBuilder.Result result, Throwable error) {

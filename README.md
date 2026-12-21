@@ -215,6 +215,8 @@ compatibility:
 
 `auto` (the default) steps back: the module switches off when a known plugin for it is installed, and a command name that another plugin registers too goes to that plugin, while PRISMARIN's command stays reachable as `/prismarincore:<command>`. `keep` keeps the module and its command names. `off` switches the module off on this server. The console lists on every start what was left to which plugin, `/prismarin compat` shows the same in game. An older `compatibility.auto-detect: false` becomes `keep` for every module on the first start. The lobby has its own `compatibility: auto` or `keep` in its `config.yml` for its commands.
 
+On the proxy, PRISMARIN steps back for plugins that already do the same job. LibertyBans or LiteBans take over punishments and alt checks, kennytv's Maintenance the maintenance, MiniMOTD or ServerListPlus the MOTD, ajQueue the queue, VotingPlugin the votes, HuskChat the private messages and Party and Friends the friends and parties. `compatibility.<module>` in the proxy's `config.yml` is `auto` for each of them, `keep` runs the module anyway and `off` switches it off. A command name another plugin registered first stays with that plugin, and `/friend`, `/party`, `/msg` and the other social commands leave a server to a backend plugin that owns the same name there. The proxy log and `/prismarinproxy compat` list what was left to whom, see [`docs/modules/core-velocity.md`](docs/modules/core-velocity.md#compatibility-with-other-plugins).
+
 `storage.mode` decides where profiles, balances and documents live:
 
 | Mode | Backend | Shared across servers |

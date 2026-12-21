@@ -15,7 +15,6 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
@@ -73,7 +72,7 @@ public final class ClanService {
     }
 
     public String command() {
-        return "/" + settings().commands().getFirst();
+        return context.routes().label(settings().commands());
     }
 
     public void ready() {
@@ -836,8 +835,8 @@ public final class ClanService {
             for (Clan clan : page.clans()) {
                 Component line = context.render(viewer, "clan.list-entry", with(clanResolvers(clan),
                         Placeholder.unparsed("count", String.valueOf(clan.size()))));
-                if (info) {
-                    line = line.clickEvent(ClickEvent.runCommand(command() + " info " + clan.name()))
+                if (info && context.routes().route(viewer, command() + " info " + clan.name()).isPresent()) {
+                    line = context.routes().click(line, viewer, command() + " info " + clan.name())
                             .hoverEvent(HoverEvent.showText(context.render(viewer, "clan.list-entry-hover")));
                 }
                 viewer.sendMessage(line);
