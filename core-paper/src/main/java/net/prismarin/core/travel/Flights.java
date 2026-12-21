@@ -4,18 +4,32 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.LongSupplier;
 
 final class Flights {
 
+    static final long MAX_MILLIS = 30_000L;
+
     private final Map<UUID, Flight> running = new ConcurrentHashMap<>();
+    private final LongSupplier millis;
+
+    Flights() {
+        this(() -> System.nanoTime() / 1_000_000L);
+    }
+
+    Flights(LongSupplier millis) {
+        this.millis = millis;
+    }
 
     boolean flying(UUID player) {
-        return running.containsKey(player);
+        Flight flight = running.get(player);
+        return flight != null && !flight.stale();
     }
 
     Optional<Flight> depart(UUID player) {
-        Flight flight = new Flight(player);
-        return running.putIfAbsent(player, flight) == null ? Optional.of(flight) : Optional.empty();
+        Flight flight = new Flight(player, millis.getAsLong());
+        return running.merge(player, flight, (old, fresh) -> old.stale() ? fresh : old) == flight
+                ? Optional.of(flight) : Optional.empty();
     }
 
     void drop(UUID player) {
@@ -29,13 +43,19 @@ final class Flights {
     final class Flight {
 
         private final UUID player;
+        private final long since;
 
-        private Flight(UUID player) {
+        private Flight(UUID player, long since) {
             this.player = player;
+            this.since = since;
         }
 
         void land() {
             running.remove(player, this);
+        }
+
+        private boolean stale() {
+            return millis.getAsLong() - since >= MAX_MILLIS;
         }
     }
 }

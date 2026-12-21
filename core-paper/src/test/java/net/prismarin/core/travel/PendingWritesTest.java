@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.UUID;
 import net.prismarin.api.queue.QueueTarget;
 import org.junit.jupiter.api.Test;
@@ -20,33 +21,33 @@ class PendingWritesTest {
     void theSourceServerKnowsTheQueueOfItsTeleport() {
         written.remember(player, QueueTarget.server("survival-1"), NOW + 60_000L, NOW);
 
-        assertTrue(written.through(player, QueueTarget.server("Survival-1"), NOW));
-        assertFalse(written.through(player, QueueTarget.group("survival-1"), NOW));
-        assertFalse(written.through(player, QueueTarget.server("lobby"), NOW));
-        assertFalse(written.through(UUID.randomUUID(), QueueTarget.server("survival-1"), NOW));
+        assertEquals(OptionalLong.of(NOW), written.through(player, QueueTarget.server("Survival-1"), NOW + 1L));
+        assertFalse(written.through(player, QueueTarget.group("survival-1"), NOW).isPresent());
+        assertFalse(written.through(player, QueueTarget.server("lobby"), NOW).isPresent());
+        assertFalse(written.through(UUID.randomUUID(), QueueTarget.server("survival-1"), NOW).isPresent());
     }
 
     @Test
     void anExpiredOrForgottenTeleportIsNoLongerOurs() {
         written.remember(player, QueueTarget.group("survival"), NOW + 60_000L, NOW);
 
-        assertTrue(written.through(player, QueueTarget.group("survival"), NOW + 59_999L));
-        assertFalse(written.through(player, QueueTarget.group("survival"), NOW + 60_000L));
-        assertFalse(written.through(player, QueueTarget.group("survival"), NOW));
+        assertTrue(written.through(player, QueueTarget.group("survival"), NOW + 59_999L).isPresent());
+        assertFalse(written.through(player, QueueTarget.group("survival"), NOW + 60_000L).isPresent());
+        assertFalse(written.through(player, QueueTarget.group("survival"), NOW).isPresent());
 
         written.remember(player, QueueTarget.group("survival"), NOW + 60_000L, NOW);
         written.forget(player);
-        assertFalse(written.through(player, QueueTarget.group("survival"), NOW));
+        assertFalse(written.through(player, QueueTarget.group("survival"), NOW).isPresent());
     }
 
     @Test
     void waitingInTheQueueKeepsItLonger() {
         written.extend(player, NOW + PendingTeleports.QUEUED_MILLIS);
-        assertFalse(written.through(player, QueueTarget.group("survival"), NOW));
+        assertFalse(written.through(player, QueueTarget.group("survival"), NOW).isPresent());
 
         written.remember(player, QueueTarget.group("survival"), NOW + 60_000L, NOW);
         written.extend(player, NOW + PendingTeleports.QUEUED_MILLIS);
-        assertTrue(written.through(player, QueueTarget.group("survival"), NOW + 300_000L));
+        assertEquals(OptionalLong.of(NOW), written.through(player, QueueTarget.group("survival"), NOW + 300_000L));
     }
 
     @Test
@@ -73,9 +74,9 @@ class PendingWritesTest {
         written.remember(player, QueueTarget.server("survival-1"), NOW + 60_000L, NOW);
         written.remember(player, QueueTarget.group("skyblock"), NOW + 60_000L, NOW);
 
-        assertFalse(written.through(player, QueueTarget.server("survival-1"), NOW));
-        assertTrue(written.through(player, QueueTarget.group("skyblock"), NOW));
+        assertFalse(written.through(player, QueueTarget.server("survival-1"), NOW).isPresent());
+        assertTrue(written.through(player, QueueTarget.group("skyblock"), NOW).isPresent());
         written.clear();
-        assertFalse(written.through(player, QueueTarget.group("skyblock"), NOW));
+        assertFalse(written.through(player, QueueTarget.group("skyblock"), NOW).isPresent());
     }
 }

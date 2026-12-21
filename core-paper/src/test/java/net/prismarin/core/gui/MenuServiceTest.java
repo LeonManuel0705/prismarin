@@ -4,13 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 import net.kyori.adventure.text.Component;
 import net.prismarin.core.PrismarinCorePlugin;
 import net.prismarin.core.config.MenuSettings;
@@ -24,9 +21,9 @@ import org.junit.jupiter.api.Test;
 
 class MenuServiceTest {
 
-    private final MovingClock clock = new MovingClock();
+    private final AtomicLong time = new AtomicLong(1_000_000L);
     private final MenuService menus = new MenuService(mock(PrismarinCorePlugin.class),
-            new MenuSettings("minecraft:ui.button.click", 0.6f, 1.2f), clock);
+            new MenuSettings("minecraft:ui.button.click", 0.6f, 1.2f), time::get);
     private final List<String> clicks = new ArrayList<>();
     private final Inventory inventory = mock(Inventory.class);
     private final Player leon = player();
@@ -42,9 +39,9 @@ class MenuServiceTest {
     @Test
     void aDoubleClickRunsTheButtonOnce() {
         click(leon, ClickType.LEFT);
-        clock.advance(120L);
+        time.addAndGet(120L);
         click(leon, ClickType.LEFT);
-        clock.advance(10L);
+        time.addAndGet(10L);
         click(leon, ClickType.DOUBLE_CLICK);
 
         assertEquals(1, clicks.size());
@@ -53,13 +50,37 @@ class MenuServiceTest {
     @Test
     void theNextClickCountsAfterAShortPause() {
         click(leon, ClickType.LEFT);
-        clock.advance(MenuService.CLICK_PAUSE_MILLIS - 1L);
+        time.addAndGet(MenuService.CLICK_PAUSE_MILLIS - 1L);
         click(leon, ClickType.RIGHT);
         click(tim, ClickType.LEFT);
-        clock.advance(1L);
+        time.addAndGet(1L);
         click(leon, ClickType.RIGHT);
 
         assertEquals(List.of(leon.getName() + " LEFT", tim.getName() + " LEFT", leon.getName() + " RIGHT"), clicks);
+    }
+
+    @Test
+    void aMenuWithoutTheClickPauseRunsEveryClick() {
+        Menu shop = new Menu(Component.text("Shop"), 1).clickPause(false);
+        shop.button(0, new MenuButton(mock(ItemStack.class), context -> clicks.add("shop " + context.clickType())));
+        Inventory shopInventory = mock(Inventory.class);
+        when(shopInventory.getHolder()).thenReturn(new MenuHolder(shop, shop.buttons()));
+
+        click(leon, ClickType.LEFT, shopInventory);
+        click(leon, ClickType.LEFT, shopInventory);
+        click(leon, ClickType.DOUBLE_CLICK, shopInventory);
+        click(leon, ClickType.LEFT);
+
+        assertEquals(List.of("shop LEFT", "shop LEFT", "shop DOUBLE_CLICK", leon.getName() + " LEFT"), clicks);
+    }
+
+    @Test
+    void aClockThatStepsBackDoesNotBlockTheNextClick() {
+        click(leon, ClickType.LEFT);
+        time.addAndGet(-60_000L);
+        click(leon, ClickType.LEFT);
+
+        assertEquals(2, clicks.size());
     }
 
     @Test
@@ -74,9 +95,13 @@ class MenuServiceTest {
     }
 
     private void click(Player player, ClickType type) {
+        click(player, type, inventory);
+    }
+
+    private void click(Player player, ClickType type, Inventory top) {
         InventoryClickEvent event = mock(InventoryClickEvent.class);
-        when(event.getInventory()).thenReturn(inventory);
-        when(event.getClickedInventory()).thenReturn(inventory);
+        when(event.getInventory()).thenReturn(top);
+        when(event.getClickedInventory()).thenReturn(top);
         when(event.getWhoClicked()).thenReturn(player);
         when(event.getSlot()).thenReturn(0);
         when(event.getClick()).thenReturn(type);
@@ -89,34 +114,5 @@ class MenuServiceTest {
         when(player.getUniqueId()).thenReturn(uuid);
         when(player.getName()).thenReturn("player-" + uuid);
         return player;
-    }
-
-    private static final class MovingClock extends Clock {
-
-        private long millis = 1_000_000L;
-
-        void advance(long by) {
-            millis += by;
-        }
-
-        @Override
-        public ZoneId getZone() {
-            return ZoneOffset.UTC;
-        }
-
-        @Override
-        public Clock withZone(ZoneId zone) {
-            return this;
-        }
-
-        @Override
-        public Instant instant() {
-            return Instant.ofEpochMilli(millis);
-        }
-
-        @Override
-        public long millis() {
-            return millis;
-        }
     }
 }

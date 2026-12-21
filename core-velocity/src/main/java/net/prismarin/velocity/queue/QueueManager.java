@@ -334,10 +334,13 @@ public final class QueueManager implements QueueService {
         names.put(id, event.getPlayer().getUsername());
         expected.remove(id);
         display.forget(id);
-        if (!book.queued(id)) {
+        boolean queued = book.queued(id);
+        if (queued || book.flightOf(id).isPresent()) {
+            gone.put(id, clock.millis());
+        }
+        if (!queued) {
             return;
         }
-        gone.put(id, clock.millis());
         if (settings.graceSeconds() == 0) {
             announce(book.leave(id, null, QueueLeftEvent.Reason.DISCONNECTED));
         } else {
@@ -711,6 +714,9 @@ public final class QueueManager implements QueueService {
     private void failed(QueueBook.Assignment assignment, String server) {
         long now = clock.millis();
         boolean away = proxy.getPlayer(assignment.owner()).isEmpty();
+        if (away) {
+            gone.putIfAbsent(assignment.owner(), now);
+        }
         QueueSettings current = settings;
         announce(book.failed(assignment.owner(), now, current.retryMillis(), current.maxSendAttempts(),
                 current.onePerPlayer()));
@@ -777,7 +783,7 @@ public final class QueueManager implements QueueService {
             long now = clock.millis();
             QueueSettings current = settings;
             announce(book.expire(now, current.graceMillis()));
-            gone.keySet().removeIf(player -> !book.queued(player));
+            gone.keySet().removeIf(player -> !book.queued(player) && book.flightOf(player).isEmpty());
             expected.values().removeIf(entry -> entry.until() <= now);
             refresh(now);
             if (book.empty()) {

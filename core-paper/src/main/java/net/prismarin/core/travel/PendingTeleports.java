@@ -26,7 +26,11 @@ public final class PendingTeleports {
     }
 
     public void write(UUID player, PendingTeleport pending) {
-        documents.save(COLLECTION, player.toString(), encode(pending, System.currentTimeMillis()));
+        write(player, pending, System.currentTimeMillis());
+    }
+
+    public void write(UUID player, PendingTeleport pending, long written) {
+        documents.save(COLLECTION, player.toString(), encode(pending, written));
     }
 
     public Optional<PendingTeleport> find(UUID player) {
@@ -64,6 +68,10 @@ public final class PendingTeleports {
 
     public boolean cancel(UUID player, QueueTarget target) {
         return QueuedTeleports.cancel(documents, player, target);
+    }
+
+    public boolean cancel(UUID player, QueueTarget target, long writtenBy) {
+        return QueuedTeleports.cancel(documents, player, target, writtenBy);
     }
 
     static String encode(PendingTeleport pending, long written) {

@@ -15,6 +15,7 @@ public class Menu {
     private final int rows;
     private final Map<Integer, MenuButton> buttons = new HashMap<>();
     private volatile Consumer<Player> closeAction;
+    private volatile boolean clickPause = true;
 
     public Menu(Component title, int rows) {
         if (rows < 1 || rows > 6) {
@@ -54,6 +55,15 @@ public class Menu {
     public Menu onClose(Consumer<Player> action) {
         this.closeAction = action;
         return this;
+    }
+
+    public Menu clickPause(boolean enabled) {
+        this.clickPause = enabled;
+        return this;
+    }
+
+    public boolean clickPause() {
+        return clickPause;
     }
 
     public MenuButton buttonAt(int slot) {

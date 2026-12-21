@@ -192,8 +192,69 @@ class ProxyRemoteTest {
     }
 
     @Test
-    void aClaimThatFailsRunsNothing() {
-        MessageBus broken = new MessageBus() {
+    void aClaimThatFailsStillRunsOnTheProxyOfItsPlayer() {
+        MessageBus broken = broken(false);
+
+        ProxyRemote.busRequest(message(vote(13, here)), Set.of(here)::contains, Set.of()::contains, dispatcher,
+                broken, handoff, NOPLogger.NOP_LOGGER);
+        ProxyRemote.busRequest(message(vote(13, here)), Set.of(elsewhere)::contains, Set.of()::contains, dispatcher,
+                broken, handoff, NOPLogger.NOP_LOGGER);
+        handedOff.forEach(Runnable::run);
+
+        assertEquals(List.of("vote " + here), calls);
+        assertEquals(1, answers.size());
+    }
+
+    @Test
+    void aClaimThatThrowsStillRunsOnTheProxyOfItsPlayer() {
+        ProxyRemote.busRequest(message(vote(14, here)), Set.of(here)::contains, Set.of()::contains, dispatcher,
+                broken(true), handoff, NOPLogger.NOP_LOGGER);
+
+        assertEquals(List.of("vote " + here), calls);
+    }
+
+    @Test
+    void aClaimThatFailsForAPlayerOnNoProxyRunsNothing() {
+        MessageBus broken = broken(false);
+
+        ProxyRemote.busRequest(message(vote(15, waiting)), Set.of(here)::contains, Set.of()::contains, dispatcher,
+                broken, handoff, NOPLogger.NOP_LOGGER);
+        handedOff.forEach(Runnable::run);
+
+        assertTrue(calls.isEmpty());
+        assertTrue(answers.isEmpty());
+    }
+
+    @Test
+    void anAuditEntryWhoseClaimFailsIsStillRecorded() {
+        when(audit.record("Leon", "kick", "", "")).thenReturn(CompletableFuture.completedFuture(null));
+        JsonObject entry = new JsonObject();
+        entry.addProperty("actor", "Leon");
+        entry.addProperty("action", "kick");
+        JsonObject request = NetworkCalls.request(16, NetworkCalls.Action.AUDIT_RECORD, entry);
+
+        ProxyRemote.busRequest(message(request), Set.of(here)::contains, Set.of()::contains, dispatcher,
+                broken(false), handoff, NOPLogger.NOP_LOGGER);
+
+        verify(audit, times(1)).record("Leon", "kick", "", "");
+        assertEquals(1, answers.size());
+    }
+
+    @Test
+    void aReportCallWhoseClaimFailsRunsNowhere() {
+        JsonObject close = new JsonObject();
+        close.addProperty("id", "r-1");
+        close.addProperty("staff", "Leon");
+
+        ProxyRemote.busRequest(message(NetworkCalls.request(17, NetworkCalls.Action.REPORT_CLOSE, close)),
+                Set.of(here)::contains, Set.of()::contains, dispatcher, broken(false), handoff,
+                NOPLogger.NOP_LOGGER);
+
+        assertTrue(answers.isEmpty());
+    }
+
+    private MessageBus broken(boolean throwing) {
+        return new MessageBus() {
             @Override
             public void publish(String channel, String payloadJson) {
                 answers.add(JsonParser.parseString(payloadJson).getAsJsonObject());
@@ -201,7 +262,10 @@ class ProxyRemoteTest {
 
             @Override
             public CompletableFuture<Boolean> claim(String key, Duration hold) {
-                return CompletableFuture.failedFuture(new IllegalStateException("redis down"));
+                if (throwing) {
+                    throw new IllegalStateException("redis is read only");
+                }
+                return CompletableFuture.failedFuture(new IllegalStateException("redis is out of memory"));
             }
 
             @Override
@@ -217,13 +281,10 @@ class ProxyRemoteTest {
                 return "proxy-b";
             }
         };
+    }
 
-        ProxyRemote.busRequest(new NetworkMessage("m", NetworkCalls.BUS_REQUESTS, "lobby-1", 0L,
-                vote(13, here).toString()), Set.of(here)::contains, Set.of()::contains, dispatcher, broken, handoff,
-                NOPLogger.NOP_LOGGER);
-
-        assertTrue(calls.isEmpty());
-        assertTrue(answers.isEmpty());
+    private static NetworkMessage message(JsonObject request) {
+        return new NetworkMessage("m", NetworkCalls.BUS_REQUESTS, "lobby-1", 0L, request.toString());
     }
 
     private void receive(JsonObject request) {

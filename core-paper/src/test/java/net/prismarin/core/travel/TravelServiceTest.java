@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -38,6 +39,7 @@ import net.prismarin.api.economy.EconomyResult;
 import net.prismarin.api.economy.EconomyService;
 import net.prismarin.api.locale.LocaleService;
 import net.prismarin.api.profile.ProfileService;
+import net.prismarin.api.queue.QueueLeftEvent;
 import net.prismarin.api.queue.QueueResult;
 import net.prismarin.api.queue.QueueService;
 import net.prismarin.api.queue.QueueStatus;
@@ -91,15 +93,17 @@ class TravelServiceTest {
     private final EconomyService economy = mock(EconomyService.class);
     private final QueueService queue = mock(QueueService.class);
     private final NetworkConnector direct = mock(NetworkConnector.class);
+    private final Server server = mock(Server.class);
+    private final SimpleEventBus events = new SimpleEventBus();
     private World standingIn = world;
     private boolean online = true;
+    private JsonFileDocumentStore documents;
     private PendingTeleports pendings;
     private TravelService travel;
 
     @BeforeEach
     void setUp() {
         PrismarinCorePlugin plugin = mock(PrismarinCorePlugin.class);
-        Server server = mock(Server.class);
         when(plugin.isEnabled()).thenReturn(true);
         when(plugin.getServer()).thenReturn(server);
         when(plugin.getLogger()).thenReturn(Logger.getLogger(TravelServiceTest.class.getName()));
@@ -159,9 +163,9 @@ class TravelServiceTest {
         CoreConfig config = new CoreConfig("survival-1", CoreConfig.StorageMode.LOCAL, "", "", false, "", 0, "", "en",
                 Branding.DEFAULT, List.of(Currency.COINS), Currency.COINS, Map.of(), Map.of(), true,
                 SqlSettings.DEFAULT);
-        SimpleEventBus events = new SimpleEventBus();
         events.subscribe(TeleportedEvent.class, landed::add);
-        pendings = new PendingTeleports(new JsonFileDocumentStore(this.directory));
+        documents = new JsonFileDocumentStore(this.directory);
+        pendings = new PendingTeleports(documents);
         travel = new TravelService(plugin, config, directory,
                 new QueueingConnector(direct, directory, () -> Optional.of(queue)), economy, events, new Keys(),
                 mock(ProfileService.class), background, pendings, warmups);
@@ -282,6 +286,146 @@ class TravelServiceTest {
         travel.request(player, home("base", BASE, STILL, notInTheNether));
         runWarmups();
         assertEquals(1, teleports.size());
+    }
+
+    @Test
+    void aPlaceThatRanOutOnAProxyHeLeftKeepsTheTeleportAnotherServerWroteSince() {
+        queuedFar();
+        travel.left(uuid);
+        online = false;
+        PendingTeleport newer = PendingTeleport.to(TeleportKind.HOME, "farther", ArrivalText.PLAIN, FARTHER, INSTANT,
+                System.currentTimeMillis() + PendingTeleports.QUEUED_MILLIS);
+        documents.save(PendingTeleports.COLLECTION, uuid.toString(),
+                PendingTeleports.encode(newer, System.currentTimeMillis() + 5_000L));
+
+        events.publish(new QueueLeftEvent(FAR_QUEUE, uuid, List.of(), QueueLeftEvent.Reason.DISCONNECTED, 0));
+        background.runAll();
+
+        assertEquals(Optional.of(FARTHER), pendings.find(uuid).flatMap(PendingTeleport::location));
+    }
+
+    @Test
+    void aPlaceThatRanOutOnAProxyHeLeftRemovesTheTeleportThisServerWrote() {
+        queuedFar();
+        travel.left(uuid);
+        online = false;
+
+        events.publish(new QueueLeftEvent(FAR_QUEUE, uuid, List.of(), QueueLeftEvent.Reason.DISCONNECTED, 0));
+        background.runAll();
+
+        assertEquals(Optional.empty(), pendings.find(uuid));
+    }
+
+    @Test
+    void theMembersOfALeaderWhosePlaceRanOutLoseTheirTeleportHere() {
+        travel.start();
+        UUID member = UUID.randomUUID();
+        when(server.getPlayer(member)).thenReturn(mock(Player.class));
+        documents.save(PendingTeleports.COLLECTION, member.toString(), PendingTeleports.encode(PendingTeleport.to(
+                TeleportKind.WARP, "arena", ArrivalText.PLAIN, FAR, INSTANT,
+                System.currentTimeMillis() + PendingTeleports.QUEUED_MILLIS), System.currentTimeMillis()));
+
+        events.publish(new QueueLeftEvent(FAR_QUEUE, member, List.of(), QueueLeftEvent.Reason.DISCONNECTED, 0));
+        background.runAll();
+        assertTrue(pendings.find(member).isPresent());
+
+        events.publish(new QueueLeftEvent(FAR_QUEUE, uuid, List.of(member), QueueLeftEvent.Reason.DISCONNECTED, 0));
+        background.runAll();
+        assertEquals(Optional.empty(), pendings.find(member));
+    }
+
+    @Test
+    void aSpawnProviderThatThrowsLetsTheNextTeleportStart() {
+        granted.add(TravelService.PERMISSION_INSTANT);
+        travel.spawns(who -> {
+            throw new IllegalStateException("the provider broke");
+        });
+
+        travel.request(player, spawn());
+
+        assertTrue(said.contains("teleport.failed"));
+        travel.spawns(who -> new Location(world, 0.5, 64, 0.5));
+        travel.request(player, spawn());
+        assertEquals(1, teleports.size());
+    }
+
+    @Test
+    void aTeleportThatThrowsLetsTheNextOneStart() {
+        granted.add(TravelService.PERMISSION_INSTANT);
+        doThrow(new IllegalArgumentException("the world is unloaded")).doAnswer(invocation -> {
+            CompletableFuture<Boolean> teleport = new CompletableFuture<>();
+            teleports.add(teleport);
+            return teleport;
+        }).when(player).teleportAsync(any(Location.class), any(PlayerTeleportEvent.TeleportCause.class));
+
+        travel.request(player, home("base", BASE, INSTANT));
+
+        assertTrue(said.contains("teleport.failed"));
+        travel.request(player, home("base", BASE, INSTANT));
+        assertEquals(1, teleports.size());
+    }
+
+    @Test
+    void aWarmupThatDoesNotEndKeepsThePlaceInTheOldQueue() {
+        queuedFar();
+        granted.clear();
+
+        travel.request(player, home("base", BASE, STILL));
+        background.runAll();
+
+        verify(queue, never()).leave(any(), any());
+        assertEquals(Optional.empty(), pendings.find(uuid));
+
+        runWarmups();
+        background.runAll();
+        verify(queue, times(1)).leave(uuid, FAR_QUEUE);
+        assertEquals(1, teleports.size());
+    }
+
+    @Test
+    void aWarmupEndingInABlockedWorldKeepsThePlaceInTheOldQueue() {
+        queuedFar();
+        granted.clear();
+        PlaceRules notInTheNether = PlaceRules.of(PlaceRules.Mode.BLACKLIST, List.of("*/world_nether"), "rules.use",
+                new ArrayList<>());
+
+        travel.request(player, home("base", BASE, STILL, notInTheNether));
+        standingIn = nether;
+        runWarmups();
+        background.runAll();
+
+        assertTrue(said.contains("teleport.blocked-here"));
+        verify(queue, never()).leave(any(), any());
+    }
+
+    @Test
+    void aWarmupThatReplacesAnotherStillLeavesTheOldQueue() {
+        queuedFar();
+        granted.clear();
+
+        travel.request(player, home("base", BASE, STILL));
+        travel.request(player, home("farm", FARM, STILL));
+        warmingUp.getLast().run();
+        background.runAll();
+
+        verify(queue, times(1)).leave(uuid, FAR_QUEUE);
+        assertEquals(1, teleports.size());
+    }
+
+    private void queuedFar() {
+        travel.start();
+        granted.add(TravelService.PERMISSION_INSTANT);
+        when(queue.join(uuid, FAR_QUEUE)).thenReturn(CompletableFuture.completedFuture(
+                QueueResult.of(QueueStatus.QUEUED)));
+        travel.request(player, home("far", FAR, INSTANT));
+        background.runAll();
+        assertEquals(Optional.of(FAR_QUEUE), pendings.find(uuid).map(PendingTeleport::target));
+    }
+
+    private static TravelRequest spawn() {
+        return new TravelRequest(TeleportKind.SPAWN, "spawn",
+                new TravelRequest.ServerSpawn(QueueTarget.server("survival-1")), INSTANT, PlaceRules.EVERYWHERE, "",
+                true, null, ArrivalText.PLAIN);
     }
 
     private void runWarmups() {

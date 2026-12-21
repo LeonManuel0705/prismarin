@@ -215,6 +215,27 @@ class QueueRetryTest {
     }
 
     @Test
+    void aPlaceThatRunsOutAfterHeDroppedDuringTheSendKeepsTheWarpOfHisNewSession() {
+        queue = running(QueueSettings.standard());
+        CompletableFuture<ConnectionRequestBuilder.Result> connecting = connecting();
+        assertEquals(QueueStatus.SENT, queue.join(uuid, GAME).join().status());
+        queue.onDisconnect(new DisconnectEvent(player, DisconnectEvent.LoginStatus.SUCCESSFUL_LOGIN));
+        when(proxy.getPlayer(uuid)).thenReturn(Optional.empty());
+        tick();
+        connecting.complete(result(ConnectionRequestBuilder.Status.SERVER_DISCONNECTED));
+        assertEquals(1, queue.positions(uuid).join().size());
+        time.set(NOW + 20_000L);
+        String fresh = warpWrittenAt(time.get());
+        documents.save(QueuedTeleports.COLLECTION, uuid.toString(), fresh);
+
+        time.set(NOW + QueueSettings.standard().graceMillis() + 1_000L);
+        tick();
+
+        assertEquals(List.of(QueueLeftEvent.Reason.DISCONNECTED), left.stream().map(QueueLeftEvent::reason).toList());
+        assertEquals(Optional.of(fresh), documents.find(QueuedTeleports.COLLECTION, uuid.toString()));
+    }
+
+    @Test
     void aPlaceThatRunsOutStillRemovesTheWarpFromBeforeTheDisconnect() {
         queue = running(QueueSettings.standard());
         queue.join(uuid, GAME).join();

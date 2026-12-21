@@ -13,6 +13,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import net.prismarin.api.admin.AdminApi;
 import net.prismarin.api.admin.MaintenanceService;
@@ -118,7 +119,10 @@ public final class ProxyRemote {
             boolean holds = subject.isPresent() && connectedHere.test(subject.get());
             if (NetworkCalls.once(request.action())) {
                 String key = CLAIM_PREFIX + message.sourceServer() + ":" + request.id() + ":" + message.id();
-                Runnable claim = () -> claim(bus, key, run, logger);
+                boolean anyway = holds || harmlessTwice(request.action());
+                Consumer<Throwable> unclaimed = error -> unclaimed(key, error, anyway, subject.isPresent(), run,
+                        logger);
+                Runnable claim = () -> claim(bus, key, run, unclaimed);
                 // The player's own proxy claims at once; the others wait a moment and only win when he is on none.
                 if (subject.isEmpty() || holds) {
                     claim.run();
@@ -133,18 +137,38 @@ public final class ProxyRemote {
         }
     }
 
-    private static void claim(MessageBus bus, String key, Runnable run, Logger logger) {
+    private static void claim(MessageBus bus, String key, Runnable run, Consumer<Throwable> unclaimed) {
         try {
             bus.claim(key, CLAIM_HOLD).whenComplete((won, error) -> {
                 if (error != null) {
-                    logger.warn("Could not claim the network request {}: {}", key, error.getMessage());
+                    unclaimed.accept(error);
                 } else if (Boolean.TRUE.equals(won)) {
                     run.run();
                 }
             });
         } catch (RuntimeException e) {
-            logger.warn("Could not claim the network request {}: {}", key, e.getMessage());
+            unclaimed.accept(e);
         }
+    }
+
+    private static void unclaimed(String key, Throwable error, boolean anyway, boolean aboutPlayer, Runnable run,
+                                  Logger logger) {
+        if (anyway) {
+            logger.warn("Redis could not claim the network request {} ({}), this proxy runs it without the claim",
+                    key, error.getMessage());
+            run.run();
+        } else if (aboutPlayer) {
+            logger.warn("Redis could not claim the network request {} ({}), only the proxy its player is "
+                    + "connected to runs it now, so it gets no answer when he is on no proxy", key,
+                    error.getMessage());
+        } else {
+            logger.warn("Redis could not claim the network request {} ({}), it changes shared data that must not "
+                    + "change twice, so no proxy runs it and it gets no answer", key, error.getMessage());
+        }
+    }
+
+    private static boolean harmlessTwice(NetworkCalls.Action action) {
+        return action == NetworkCalls.Action.AUDIT_RECORD;
     }
 
     private static boolean runsHere(NetworkCalls.Request request, Optional<UUID> subject, boolean holds,

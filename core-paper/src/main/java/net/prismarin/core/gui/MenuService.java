@@ -2,11 +2,11 @@ package net.prismarin.core.gui;
 
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
-import java.time.Clock;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.LongSupplier;
 import java.util.logging.Level;
 import net.kyori.adventure.key.InvalidKeyException;
 import net.kyori.adventure.key.Key;
@@ -29,7 +29,7 @@ public final class MenuService implements Listener {
     static final long CLICK_PAUSE_MILLIS = 300L;
 
     private final PrismarinCorePlugin plugin;
-    private final Clock clock;
+    private final LongSupplier millis;
     private final Sound clickSound;
     private final Map<UUID, Menu> openMenus = new ConcurrentHashMap<>();
     private final Map<UUID, Menu> opening = new ConcurrentHashMap<>();
@@ -37,12 +37,12 @@ public final class MenuService implements Listener {
 
     @Inject
     public MenuService(PrismarinCorePlugin plugin, MenuSettings settings) {
-        this(plugin, settings, Clock.systemUTC());
+        this(plugin, settings, () -> System.nanoTime() / 1_000_000L);
     }
 
-    MenuService(PrismarinCorePlugin plugin, MenuSettings settings, Clock clock) {
+    MenuService(PrismarinCorePlugin plugin, MenuSettings settings, LongSupplier millis) {
         this.plugin = plugin;
-        this.clock = clock;
+        this.millis = millis;
         this.clickSound = Sound.sound(
                 soundKey(settings.clickSound()),
                 Sound.Source.MASTER,
@@ -102,7 +102,7 @@ public final class MenuService implements Listener {
             return;
         }
         MenuButton button = holder.buttonAt(event.getSlot());
-        if (button == null || !fresh(player.getUniqueId(), event.getClick())) {
+        if (button == null || holder.menu().clickPause() && !fresh(player.getUniqueId(), event.getClick())) {
             return;
         }
         player.playSound(clickSound, Sound.Emitter.self());
@@ -113,9 +113,9 @@ public final class MenuService implements Listener {
         if (click == ClickType.DOUBLE_CLICK) {
             return false;
         }
-        long now = clock.millis();
+        long now = millis.getAsLong();
         Long last = lastClicks.get(player);
-        if (last != null && now - last < CLICK_PAUSE_MILLIS) {
+        if (last != null && now >= last && now - last < CLICK_PAUSE_MILLIS) {
             return false;
         }
         lastClicks.put(player, now);

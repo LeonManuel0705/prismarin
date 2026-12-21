@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -213,8 +214,7 @@ public final class TravelService {
             if (flights.flying(uuid)) {
                 return;
             }
-            replacePending(uuid, request);
-            warmup(player, request, charge);
+            warmup(player, request, charge, replacePending(uuid, request));
         });
     }
 
@@ -283,20 +283,27 @@ public final class TravelService {
                 : new Charge(currency.get(), amount, cooldownSeconds);
     }
 
-    private void replacePending(UUID uuid, TravelRequest request) {
+    private Optional<QueueTarget> replacePending(UUID uuid, TravelRequest request) {
         Optional<QueueTarget> queued = written.queued(uuid, System.currentTimeMillis());
         if (queued.isPresent() && !request.local(serverId(), group())
                 && queued.get().id().equalsIgnoreCase(request.target().id())) {
-            return;
+            return Optional.empty();
         }
-        written.forget(uuid);
+        if (queued.isEmpty()) {
+            written.forget(uuid);
+        }
         io(uuid, () -> pendings.delete(uuid));
-        queued.ifPresent(target -> connector.leave(uuid, target).whenComplete((left, error) -> {
+        return queued;
+    }
+
+    private void leave(UUID uuid, QueueTarget target) {
+        written.forget(uuid);
+        connector.leave(uuid, target).whenComplete((left, error) -> {
             if (error != null) {
                 plugin.getLogger().log(Level.FINE, "Could not take " + uuid + " out of the queue of " + target.id(),
                         error);
             }
-        }));
+        });
     }
 
     private void affordable(Player player, Charge charge, Runnable next) {
@@ -326,11 +333,11 @@ public final class TravelService {
         }));
     }
 
-    private void warmup(Player player, TravelRequest request, Charge charge) {
+    private void warmup(Player player, TravelRequest request, Charge charge, Optional<QueueTarget> leaving) {
         TravelSettings settings = request.settings();
         int seconds = player.hasPermission(PERMISSION_INSTANT) ? 0 : settings.warmupSeconds();
         Runnable depart = () -> flights.depart(player.getUniqueId())
-                .ifPresent(flight -> execute(player, request, charge, flight));
+                .ifPresent(flight -> execute(player, request, charge, leaving, flight));
         warmups.start(player, seconds, settings.cancelOnMove(), settings.cancelOnDamage(), () -> {
             if (seconds <= 0) {
                 depart.run();
@@ -340,24 +347,38 @@ public final class TravelService {
         });
     }
 
-    private void execute(Player player, TravelRequest request, Charge charge, Flights.Flight flight) {
-        if (!player.isOnline()) {
-            flight.land();
-            return;
+    private void execute(Player player, TravelRequest request, Charge charge, Optional<QueueTarget> leaving,
+                         Flights.Flight flight) {
+        try {
+            if (!player.isOnline()) {
+                flight.land();
+                return;
+            }
+            if (!allowedHere(player, request.rules(), request.bypassRulesPermission())) {
+                flight.land();
+                send(player, "teleport.blocked-here");
+                return;
+            }
+            leaving.ifPresent(target -> leave(player.getUniqueId(), target));
+            if (!request.local(serverId(), group())) {
+                sendAway(player, request, request.target(), charge, flight);
+                return;
+            }
+            switch (request.destination()) {
+                case TravelRequest.ServerSpawn ignored -> here(player, request, located(spawns.apply(player)),
+                        charge, flight);
+                case TravelRequest.Exact exact -> here(player, request, exact.location(), charge, flight);
+            }
+        } catch (RuntimeException e) {
+            failed(player, flight, e);
         }
-        if (!allowedHere(player, request.rules(), request.bypassRulesPermission())) {
-            flight.land();
-            send(player, "teleport.blocked-here");
-            return;
-        }
-        if (!request.local(serverId(), group())) {
-            sendAway(player, request, request.target(), charge, flight);
-            return;
-        }
-        switch (request.destination()) {
-            case TravelRequest.ServerSpawn ignored -> here(player, request, located(spawns.apply(player)), charge,
-                    flight);
-            case TravelRequest.Exact exact -> here(player, request, exact.location(), charge, flight);
+    }
+
+    private void failed(Player player, Flights.Flight flight, RuntimeException error) {
+        flight.land();
+        plugin.getLogger().log(Level.WARNING, "The teleport of " + player.getName() + " failed", error);
+        if (player.isOnline()) {
+            send(player, "teleport.failed");
         }
     }
 
@@ -370,24 +391,28 @@ public final class TravelService {
             return;
         }
         chunks(world, location).whenComplete((unused, error) -> main(() -> {
-            if (!player.isOnline()) {
-                flight.land();
-                return;
-            }
-            Location target = new Location(world, location.x(), location.y(), location.z(), location.yaw(),
-                    location.pitch());
-            if (!request.unsafe()) {
-                Optional<SafeSpots.Spot> spot = SafeSpots.find(new BukkitBlockProbe(world), location.x(),
-                        location.y(), location.z(), maxDrop(player));
-                if (spot.isEmpty()) {
+            try {
+                if (!player.isOnline()) {
                     flight.land();
-                    unsafe(player, request.retry());
                     return;
                 }
-                target = at(world, spot.get(), location);
+                Location target = new Location(world, location.x(), location.y(), location.z(), location.yaw(),
+                        location.pitch());
+                if (!request.unsafe()) {
+                    Optional<SafeSpots.Spot> spot = SafeSpots.find(new BukkitBlockProbe(world), location.x(),
+                            location.y(), location.z(), maxDrop(player));
+                    if (spot.isEmpty()) {
+                        flight.land();
+                        unsafe(player, request.retry());
+                        return;
+                    }
+                    target = at(world, spot.get(), location);
+                }
+                go(player, target, request.kind(), request.name(), request.arrival(), charge, false, false,
+                        flight::land);
+            } catch (RuntimeException e) {
+                failed(player, flight, e);
             }
-            go(player, target, request.kind(), request.name(), request.arrival(), charge, false, false,
-                    flight::land);
         }));
     }
 
@@ -395,10 +420,11 @@ public final class TravelService {
                           Flights.Flight flight) {
         UUID uuid = player.getUniqueId();
         TravelSettings settings = charge.currency() == null ? request.settings().free() : request.settings();
-        long expires = System.currentTimeMillis() + PendingTeleports.SENT_MILLIS;
+        long now = System.currentTimeMillis();
+        long expires = now + PendingTeleports.SENT_MILLIS;
         PendingTeleport pending = PendingTeleport.of(request, target, settings, expires);
-        written.remember(uuid, target, expires, System.currentTimeMillis());
-        stored(uuid, () -> pendings.write(uuid, pending))
+        written.remember(uuid, target, expires, now);
+        stored(uuid, () -> pendings.write(uuid, pending, now))
                 .thenCompose(unused -> player.isOnline() ? connector.travel(uuid, target)
                         : CompletableFuture.completedFuture(QueueResult.of(QueueStatus.OFFLINE)))
                 .whenComplete((result, error) -> main(() -> {
@@ -545,22 +571,25 @@ public final class TravelService {
         players.add(event.player());
         long now = System.currentTimeMillis();
         for (UUID uuid : players) {
-            boolean ours = written.through(uuid, event.target(), now);
-            if (!dropsPending(event.reason(), plugin.getServer().getPlayer(uuid) != null, ours)) {
+            OptionalLong ours = written.through(uuid, event.target(), now);
+            OptionalLong writtenBy = dropsPending(event.reason(), uuid.equals(event.player()),
+                    plugin.getServer().getPlayer(uuid) != null, ours);
+            if (writtenBy.isEmpty()) {
                 continue;
             }
-            if (ours) {
+            if (ours.isPresent()) {
                 written.forget(uuid);
             }
-            io(uuid, () -> pendings.cancel(uuid, event.target()));
+            io(uuid, () -> pendings.cancel(uuid, event.target(), writtenBy.getAsLong()));
         }
     }
 
-    static boolean dropsPending(QueueLeftEvent.Reason reason, boolean here, boolean ours) {
-        if (here && reason == QueueLeftEvent.Reason.DISCONNECTED) {
-            return false;
+    static OptionalLong dropsPending(QueueLeftEvent.Reason reason, boolean subject, boolean here, OptionalLong ours) {
+        if (!here) {
+            return ours;
         }
-        return ours || here;
+        return subject && reason == QueueLeftEvent.Reason.DISCONNECTED ? OptionalLong.empty()
+                : OptionalLong.of(Long.MAX_VALUE);
     }
 
     static double maxDrop(boolean canFly, GameMode mode) {
