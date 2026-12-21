@@ -918,7 +918,7 @@ prismarin.maintenance().ifPresent(maintenance -> {
 });
 ```
 
-`MaintenanceState` holds the network switch and the blocked servers and groups (`blocks(server, group)`). Every switch returns whether something changed, is written to the audit log and fires `MaintenanceChangedEvent` on the proxy. `/maintenance` uses the same service. On the proxy the service exists when `modules.maintenance` or `modules.server-maintenance` is on; `setNetwork` needs the first, `setServer` and `setGroup` the second, otherwise the future fails with the reason. Backends always get the service and forward to the proxy.
+`MaintenanceState` holds the network switch and the blocked servers and groups (`blocks(server, group)`). `true` blocks new joins and removes nobody, without an end; `false` opens the target again, also when the staff started its maintenance, but a planned one stays planned. Calls run in the order they were made. Every switch returns whether something changed, is written to the audit log and fires `MaintenanceChangedEvent` on every proxy that learns of the change, also when the staff switched with `/maintenance` or a planned maintenance started or ended. The event comes after the change is saved. Proxies that share their storage (`MYSQL` or `MONGO`) share the state; with `LOCAL` or `SQLITE` every proxy has its own. On the proxy the service exists when `modules.maintenance` or `modules.server-maintenance` is on; `setNetwork` needs the first, `setServer` and `setGroup` the second, otherwise the future fails with the reason. Backends always get the service and forward to the proxy.
 
 ## Staff alerts, staff chat and broadcasts
 
@@ -1189,7 +1189,7 @@ Subscribe with `prismarin.events().subscribe(Type.class, handler)` and keep the 
 | `QueueJoinEvent`, `QueueSendEvent` (cancellable) | `queue` | the proxy before a player is put into a queue (also when he is sent right away) and before a unit is sent |
 | `AnnouncementSendEvent` (cancellable), `AnnouncementSentEvent`, `AnnouncementVisibilityChangedEvent` | `announcement` | the proxy, before and after an announcement goes out, and when a player switches them off or on |
 | `ProfileSettingChangedEvent` | `profile` | the proxy when it changed the announcement choice of a player, relayed to the server he is on (only PRISMARIN's own changes are relayed) |
-| `MaintenanceChangedEvent` | `admin` | the proxy |
+| `MaintenanceChangedEvent` | `admin` | every proxy that learns of the change |
 | `StaffAlertEvent` | `admin` | the proxy |
 | `PrismarinReloadedEvent`, `UpdateAvailableEvent` | `admin` | the server that reloaded or found the update |
 | `StatChangedEvent`, `StatRecordEvent` | `stats` | the server that changed the stat |

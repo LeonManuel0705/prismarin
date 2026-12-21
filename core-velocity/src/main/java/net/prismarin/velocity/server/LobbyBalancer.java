@@ -9,8 +9,11 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiPredicate;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 import net.prismarin.api.server.NetworkServer;
 import net.prismarin.api.server.ServerDirectory;
 import net.prismarin.api.server.ServerGroup;
@@ -19,7 +22,6 @@ import net.prismarin.api.server.ServerStatusService;
 import net.prismarin.shared.status.LobbySelector;
 import net.prismarin.shared.status.LobbySelector.Candidate;
 import net.prismarin.shared.status.LobbySelector.Strategy;
-import net.prismarin.velocity.admin.ServerMaintenance;
 import net.prismarin.velocity.config.ProxyConfigStore;
 
 public final class LobbyBalancer {
@@ -35,7 +37,8 @@ public final class LobbyBalancer {
     private final ProxyConfigStore configStore;
     private final boolean enabled;
     private volatile ServerStatusService status;
-    private volatile Predicate<String> blocked = server -> false;
+    private volatile Predicate<String> avoided = server -> false;
+    private volatile BiPredicate<Player, String> closed = (player, server) -> false;
     private volatile boolean refreshed;
 
     public LobbyBalancer(ProxyServer proxy, ServerDirectory directory, ProxyConfigStore configStore,
@@ -46,11 +49,13 @@ public final class LobbyBalancer {
         this.enabled = enabled;
     }
 
-    public void start(Object plugin, ServerStatusService status, ServerMaintenance maintenance) {
+    public void avoid(Predicate<String> avoided, BiPredicate<Player, String> closed) {
+        this.avoided = avoided;
+        this.closed = closed;
+    }
+
+    public void start(Object plugin, ServerStatusService status) {
         this.status = status;
-        if (maintenance != null) {
-            this.blocked = maintenance::blocked;
-        }
         if (!enabled) {
             return;
         }
@@ -75,22 +80,45 @@ public final class LobbyBalancer {
     }
 
     public Optional<RegisteredServer> pick(Player player, String exclude) {
-        if (enabled) {
-            Optional<RegisteredServer> balanced = balanced(player, exclude);
-            if (balanced.isPresent()) {
-                return balanced;
-            }
-        }
         String fallback = configStore.config().lobbyServer();
-        if (exclude != null && fallback.equalsIgnoreCase(exclude)) {
+        if (!enabled && fallback.equalsIgnoreCase(exclude) && !closed.test(player, fallback)) {
             return Optional.empty();
         }
-        return proxy.getServer(fallback);
+        return pickExcept(player, exclude == null ? Set.of() : Set.of(exclude));
     }
 
-    private Optional<RegisteredServer> balanced(Player player, String exclude) {
+    public Optional<RegisteredServer> pickExcept(Player player, Set<String> exclude) {
+        String name = configStore.config().lobbyServer();
+        Optional<RegisteredServer> fallback = excluded(name, exclude) || closed.test(player, name)
+                ? Optional.empty() : proxy.getServer(name);
+        Optional<RegisteredServer> open = fallback.filter(server -> !avoided.test(name)
+                && available(name, server.getPlayersConnected().size()));
+        Optional<RegisteredServer> best = enabled ? balanced(player, exclude, false, false).or(() -> open)
+                : open.or(() -> balanced(player, exclude, false, false));
+        return best.or(() -> balanced(player, exclude, true, false)).or(() -> fallback);
+    }
+
+    public boolean mayReturn(Player player, String exclude) {
+        Set<String> excluded = Set.of(exclude);
+        return pickExcept(player, excluded).or(() -> balanced(player, excluded, true, true)).isPresent();
+    }
+
+    private static boolean excluded(String server, Set<String> exclude) {
+        return exclude.stream().anyMatch(server::equalsIgnoreCase);
+    }
+
+    public Optional<String> closedLobby(Player player) {
+        return Stream.concat(directory.byGroup(NetworkServer.GROUP_LOBBY).stream().map(NetworkServer::name),
+                        Stream.of(configStore.config().lobbyServer()))
+                .filter(server -> proxy.getServer(server).isPresent() && closed.test(player, server))
+                .findFirst();
+    }
+
+    private Optional<RegisteredServer> balanced(Player player, Set<String> exclude, boolean avoidedToo,
+                                                boolean offlineToo) {
         List<NetworkServer> lobbies = directory.byGroup(NetworkServer.GROUP_LOBBY).stream()
-                .filter(server -> exclude == null || !server.name().equalsIgnoreCase(exclude))
+                .filter(server -> !excluded(server.name(), exclude))
+                .filter(server -> avoidedToo || !avoided.test(server.name()))
                 .sorted(Comparator.comparing(NetworkServer::name, String.CASE_INSENSITIVE_ORDER))
                 .toList();
         if (lobbies.isEmpty()) {
@@ -103,7 +131,6 @@ public final class LobbyBalancer {
         boolean includePremium = group.flatMap(value -> value.property(PREMIUM_AUTO_JOIN_PROPERTY))
                 .map(Boolean::parseBoolean)
                 .orElse(false);
-        boolean bypass = player.hasPermission(ServerMaintenance.BYPASS);
         List<Candidate<RegisteredServer>> candidates = new ArrayList<>();
         for (NetworkServer server : lobbies) {
             Optional<RegisteredServer> registered = proxy.getServer(server.name());
@@ -113,7 +140,8 @@ public final class LobbyBalancer {
             int players = registered.get().getPlayersConnected().size();
             String permission = server.property(PERMISSION_PROPERTY).map(String::strip).orElse("");
             boolean premium = !permission.isEmpty();
-            boolean available = available(server.name(), players) && (bypass || !blocked.test(server.name()));
+            boolean available = (offlineToo || available(server.name(), players))
+                    && !closed.test(player, server.name());
             candidates.add(new Candidate<>(registered.get(), players, softMax(server), available, premium,
                     !premium || player.hasPermission(permission)));
         }

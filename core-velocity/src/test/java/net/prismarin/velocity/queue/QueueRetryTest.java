@@ -1,6 +1,7 @@
 package net.prismarin.velocity.queue;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.RETURNS_SELF;
@@ -14,6 +15,7 @@ import com.google.gson.JsonParser;
 import com.velocitypowered.api.event.EventManager;
 import com.velocitypowered.api.event.connection.DisconnectEvent;
 import com.velocitypowered.api.event.player.ServerPostConnectEvent;
+import com.velocitypowered.api.event.player.ServerPreConnectEvent;
 import com.velocitypowered.api.proxy.ConnectionRequestBuilder;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
@@ -194,6 +196,61 @@ class QueueRetryTest {
         return "{\"kind\":\"warp\",\"name\":\"arena\",\"target\":\"server:game\",\"cost\":25,"
                 + "\"currency\":\"coins\",\"expires\":" + (written + QueuedTeleports.QUEUED_MILLIS)
                 + ",\"written\":" + written + "}";
+    }
+
+    @Test
+    void anExpectedMovePassesTheQueueThatWouldHoldThePlayerOnHisServer() {
+        queue = running(QueueSettings.standard());
+        queue.pause(GAME, "Leon").join();
+        ServerConnection onLobby = connection("lobby");
+        connected.set(Optional.of(onLobby));
+        ServerPreConnectEvent held = new ServerPreConnectEvent(player, game, lobby);
+        ServerPreConnectEvent expected = new ServerPreConnectEvent(player, game, lobby);
+
+        queue.onPreConnect(held);
+        queue.expectMove(uuid, "game");
+        queue.onPreConnect(expected);
+
+        assertFalse(held.getResult().isAllowed());
+        assertTrue(expected.getResult().isAllowed());
+    }
+
+    @Test
+    void aForcedMoveKeepsThePlaceAndAnOwnSwitchGivesItUp() {
+        queue = running(QueueSettings.standard());
+        queue.pause(GAME, "Leon").join();
+        ServerConnection onLobby = connection("lobby");
+        ServerConnection onOther = connection("survival");
+        connected.set(Optional.of(onLobby));
+        queue.join(uuid, GAME).join();
+
+        queue.expectMove(uuid, "survival");
+        connected.set(Optional.of(onOther));
+        queue.onPostConnect(new ServerPostConnectEvent(player, lobby));
+        assertEquals(1, queue.positions(uuid).join().size());
+        assertTrue(left.isEmpty());
+        connected.set(Optional.of(onLobby));
+        queue.onPostConnect(new ServerPostConnectEvent(player, game));
+
+        assertTrue(queue.positions(uuid).join().isEmpty());
+        assertEquals(List.of(QueueLeftEvent.Reason.SWITCHED_SERVER),
+                left.stream().map(QueueLeftEvent::reason).toList());
+    }
+
+    @Test
+    void aForcedMoveOntoTheServerHeWaitsForEndsTheWait() {
+        queue = running(QueueSettings.standard());
+        queue.pause(GAME, "Leon").join();
+        ServerConnection onLobby = connection("lobby");
+        ServerConnection onGame = connection("game");
+        connected.set(Optional.of(onLobby));
+        queue.join(uuid, GAME).join();
+
+        queue.expectMove(uuid, "game");
+        connected.set(Optional.of(onGame));
+        queue.onPostConnect(new ServerPostConnectEvent(player, lobby));
+
+        assertTrue(queue.positions(uuid).join().isEmpty());
     }
 
     @Test

@@ -76,7 +76,7 @@ public final class QueueManager implements QueueService {
         void answered(UUID player, QueueTarget target, QueueResult result);
     }
 
-    private record Expected(String server, long until) {
+    private record Expected(String server, long until, boolean forced) {
     }
 
     private record Unit(List<UUID> party, boolean refused) {
@@ -311,7 +311,7 @@ public final class QueueManager implements QueueService {
         Player player = event.getPlayer();
         UUID id = player.getUniqueId();
         String server = current(player);
-        expected.computeIfPresent(id, (key, value) -> value.server().equalsIgnoreCase(server) ? null : value);
+        boolean forced = arrivedForced(id, server);
         if (book.flightOf(id).isPresent()) {
             return;
         }
@@ -325,8 +325,23 @@ public final class QueueManager implements QueueService {
             return;
         }
         if (settings.leaveOnServerSwitch() && book.queued(id) && !withLeader(id, server)) {
-            announce(book.leave(id, null, QueueLeftEvent.Reason.SWITCHED_SERVER));
+            announce(forced ? leavePlacesFor(id, server)
+                    : book.leave(id, null, QueueLeftEvent.Reason.SWITCHED_SERVER));
         }
+    }
+
+    private boolean arrivedForced(UUID player, String server) {
+        Expected entry = expected.get(player);
+        return entry != null && entry.server().equalsIgnoreCase(server) && expected.remove(player, entry)
+                && entry.forced();
+    }
+
+    private List<QueueBook.Removal> leavePlacesFor(UUID player, String server) {
+        List<QueueBook.Removal> removed = new ArrayList<>(book.leave(player, QueueTarget.server(server),
+                QueueLeftEvent.Reason.SWITCHED_SERVER));
+        directory.byName(server).map(NetworkServer::group).ifPresent(group -> removed.addAll(book.leave(player,
+                QueueTarget.group(group), QueueLeftEvent.Reason.SWITCHED_SERVER)));
+        return removed;
     }
 
     @Subscribe
@@ -938,8 +953,16 @@ public final class QueueManager implements QueueService {
         return book.positions(player).stream().filter(position -> position.target().equals(target)).findFirst();
     }
 
+    public void expectMove(UUID player, String server) {
+        expect(player, server, true);
+    }
+
     private void expect(UUID player, String server) {
-        expected.put(player, new Expected(server, clock.millis() + EXPECT_MILLIS));
+        expect(player, server, false);
+    }
+
+    private void expect(UUID player, String server, boolean forced) {
+        expected.put(player, new Expected(server, clock.millis() + EXPECT_MILLIS, forced));
     }
 
     private boolean expecting(UUID player, String server) {

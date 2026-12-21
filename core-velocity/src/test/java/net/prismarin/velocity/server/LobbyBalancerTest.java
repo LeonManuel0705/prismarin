@@ -3,18 +3,22 @@ package net.prismarin.velocity.server;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Answers.RETURNS_DEEP_STUBS;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.velocitypowered.api.event.EventManager;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
 import com.velocitypowered.api.proxy.server.ServerInfo;
+import com.velocitypowered.api.scheduler.Scheduler;
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -26,7 +30,6 @@ import net.prismarin.velocity.config.ProxyConfigStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.slf4j.LoggerFactory;
 
 class LobbyBalancerTest {
 
@@ -39,8 +42,9 @@ class LobbyBalancerTest {
 
     @BeforeEach
     void setUp() {
-        configStore = new ProxyConfigStore(directory.resolve("proxy.yml"), Runnable::run,
-                LoggerFactory.getLogger(LobbyBalancerTest.class));
+        configStore = new ProxyConfigStore(directory.resolve("proxy.yml"));
+        when(proxy.getEventManager()).thenReturn(mock(EventManager.class));
+        when(proxy.getScheduler()).thenReturn(mock(Scheduler.class, RETURNS_DEEP_STUBS));
         when(proxy.getServer(anyString())).thenAnswer(invocation ->
                 Optional.ofNullable(registered.get(invocation.getArgument(0, String.class))));
     }
@@ -132,6 +136,37 @@ class LobbyBalancerTest {
         LobbyBalancer disabled = new LobbyBalancer(proxy, directoryOf(List.of(lobby("lobby-2", Map.of())), Map.of()),
                 configStore, false);
         assertEquals("lobby", picked(disabled, player(), null));
+    }
+
+    @Test
+    void aClosedLobbyIsPassedOverAlsoWithoutBalancing() {
+        register("lobby", 0);
+        register("lobby-2", 5);
+        register("lobby-3", 9);
+        ServerDirectory lobbies = directoryOf(List.of(lobby("lobby", Map.of()), lobby("lobby-2", Map.of()),
+                lobby("lobby-3", Map.of())), Map.of());
+        Player builder = player("build");
+        for (boolean balancing : List.of(true, false)) {
+            LobbyBalancer balancer = new LobbyBalancer(proxy, lobbies, configStore, balancing);
+            Set<String> closed = new HashSet<>(Set.of("lobby"));
+            balancer.avoid(closed::contains, (player, server) -> player != builder && closed.contains(server));
+
+            assertEquals("lobby-2", picked(balancer, player(), null));
+            assertEquals("lobby-3", picked(balancer, player(), "lobby-2"));
+            assertEquals("none", balancer.pickExcept(player(), Set.of("lobby-2", "lobby-3"))
+                    .map(server -> server.getServerInfo().getName()).orElse("none"));
+            assertEquals("lobby-2", picked(balancer, builder, null));
+            assertEquals("lobby", balancer.pickExcept(builder, Set.of("lobby-2", "lobby-3")).orElseThrow()
+                    .getServerInfo().getName());
+            assertEquals(Optional.empty(), balancer.closedLobby(builder));
+
+            closed.addAll(Set.of("lobby-2", "lobby-3"));
+
+            Player guest = player();
+            assertEquals("none", picked(balancer, guest, null));
+            assertEquals("lobby", picked(balancer, builder, null));
+            assertEquals(Optional.of("lobby"), balancer.closedLobby(guest));
+        }
     }
 
     @Test

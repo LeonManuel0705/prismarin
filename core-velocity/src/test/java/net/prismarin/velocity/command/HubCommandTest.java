@@ -57,8 +57,7 @@ class HubCommandTest {
         when(player.isActive()).thenReturn(true);
         when(player.getUsername()).thenReturn("Steve");
         when(invocation.source()).thenReturn(player);
-        ProxyConfigStore config = new ProxyConfigStore(directory.resolve("proxy.yml"), Runnable::run,
-                NOPLogger.NOP_LOGGER);
+        ProxyConfigStore config = new ProxyConfigStore(directory.resolve("proxy.yml"));
         String fallback = config.config().lobbyServer();
         hub = server(fallback);
         Map<String, RegisteredServer> servers = Map.of(fallback, hub, "lobby-2", other);
@@ -105,6 +104,17 @@ class HubCommandTest {
         }).execute(invocation);
 
         verify(player).sendMessage(Component.text("hub.unreachable"));
+    }
+
+    @Test
+    void aLobbyUnderMaintenanceIsNamedInsteadOfCalledUnreachable() {
+        lobbies.avoid(server -> true, (who, server) -> true);
+
+        new HubCommand(lobbies, messages, new LobbyRescue((who, refusedBy) -> Optional.empty(), messages),
+                NOPLogger.NOP_LOGGER, who -> Optional.of(Component.text("maintenance"))).execute(invocation);
+
+        verify(player).sendMessage(Component.text("maintenance"));
+        verify(player, never()).createConnectionRequest(any());
     }
 
     private HubCommand command(BiFunction<Player, String, Optional<RegisteredServer>> rescueLobbies) {

@@ -1,5 +1,6 @@
 package net.prismarin.velocity.listener;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.Mockito.mock;
@@ -60,6 +61,43 @@ class LobbyRedirectListenerTest {
         listener.onKickedFromServer(event);
 
         assertSame(lobby, assertInstanceOf(KickedFromServerEvent.RedirectPlayer.class, event.getResult()).getServer());
+    }
+
+    @Test
+    void aKickWhileEveryLobbyIsUnderMaintenanceSaysSo() {
+        when(player.getCurrentServer()).thenReturn(Optional.empty());
+        KickedFromServerEvent event = new KickedFromServerEvent(player, game, Component.text("bye"), false,
+                KickedFromServerEvent.DisconnectPlayer.create(Component.text("bye")));
+
+        underMaintenance("other").onKickedFromServer(event);
+
+        assertEquals(Component.text("maintenance: ").append(Component.text("bye")),
+                assertInstanceOf(KickedFromServerEvent.DisconnectPlayer.class, event.getResult())
+                        .getReasonComponent());
+    }
+
+    @Test
+    void aRedirectOfVelocityStaysWhenThePlayerMayJoinThatServer() {
+        when(player.getCurrentServer()).thenReturn(Optional.empty());
+        KickedFromServerEvent.ServerKickResult redirect = KickedFromServerEvent.RedirectPlayer.create(server("event"));
+        KickedFromServerEvent open = new KickedFromServerEvent(player, game, null, false, redirect);
+        KickedFromServerEvent closed = new KickedFromServerEvent(player, game, null, false,
+                KickedFromServerEvent.RedirectPlayer.create(server("event")));
+
+        underMaintenance("event").onKickedFromServer(open);
+        underMaintenance("other").onKickedFromServer(closed);
+
+        assertSame(redirect, open.getResult());
+        assertEquals(Component.text("maintenance: "), assertInstanceOf(KickedFromServerEvent.DisconnectPlayer.class,
+                closed.getResult()).getReasonComponent());
+    }
+
+    private static LobbyRedirectListener underMaintenance(String open) {
+        return new LobbyRedirectListener((who, kickedFrom) -> Optional.empty(),
+                new ProxyMessages(new Keys(), Locale.ENGLISH, new PlayerLocaleRegistry()),
+                (who, server) -> server.equals(open),
+                (who, reason) -> Optional.of(reason == null ? Component.text("maintenance: ")
+                        : Component.text("maintenance: ").append(reason)));
     }
 
     private static RegisteredServer server(String name) {

@@ -6,6 +6,7 @@ import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
 import java.util.Optional;
 import java.util.function.BiFunction;
+import java.util.function.BiPredicate;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.prismarin.velocity.locale.ProxyMessages;
@@ -14,11 +15,21 @@ public final class LobbyRedirectListener {
 
     private final BiFunction<Player, String, Optional<RegisteredServer>> lobbies;
     private final ProxyMessages messages;
+    private final BiPredicate<Player, String> mayJoin;
+    private final BiFunction<Player, Component, Optional<Component>> closed;
 
     public LobbyRedirectListener(BiFunction<Player, String, Optional<RegisteredServer>> lobbies,
                                  ProxyMessages messages) {
+        this(lobbies, messages, (player, server) -> true, (player, reason) -> Optional.empty());
+    }
+
+    public LobbyRedirectListener(BiFunction<Player, String, Optional<RegisteredServer>> lobbies,
+                                 ProxyMessages messages, BiPredicate<Player, String> mayJoin,
+                                 BiFunction<Player, Component, Optional<Component>> closed) {
         this.lobbies = lobbies;
         this.messages = messages;
+        this.mayJoin = mayJoin;
+        this.closed = closed;
     }
 
     @Subscribe
@@ -30,6 +41,12 @@ public final class LobbyRedirectListener {
         String kickedFrom = event.getServer().getServerInfo().getName();
         Optional<RegisteredServer> lobby = lobbies.apply(player, kickedFrom);
         if (lobby.isEmpty()) {
+            if (event.getResult() instanceof KickedFromServerEvent.RedirectPlayer redirect
+                    && mayJoin.test(player, redirect.getServer().getServerInfo().getName())) {
+                return;
+            }
+            closed.apply(player, event.getServerKickReason().orElse(null)).ifPresent(text ->
+                    event.setResult(KickedFromServerEvent.DisconnectPlayer.create(text)));
             return;
         }
         Component message = event.getServerKickReason()

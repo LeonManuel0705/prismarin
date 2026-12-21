@@ -1,0 +1,172 @@
+package net.prismarin.velocity.maintenance;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.DateTimeException;
+import java.time.Duration;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Pattern;
+import net.prismarin.shared.config.YamlComments;
+import net.prismarin.shared.moderation.Durations;
+import org.spongepowered.configurate.CommentedConfigurationNode;
+import org.spongepowered.configurate.ConfigurateException;
+import org.spongepowered.configurate.ConfigurationNode;
+import org.spongepowered.configurate.serialize.SerializationException;
+import org.spongepowered.configurate.yaml.NodeStyle;
+import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
+
+public record MaintenanceSettings(Set<String> kinds, List<Long> countdown, int bossBarSeconds, int graceSeconds,
+                                  ZoneId zone, List<String> problems) {
+
+    public static final String FILE_NAME = "maintenance.yml";
+    public static final Set<String> RESERVED = Set.of("on", "off", "in", "for", "until", "reason", "confirm",
+            "network", "server", "group");
+    static final int MAX_BOSS_BAR_SECONDS = 3_600;
+    static final int MAX_GRACE_SECONDS = 300;
+    private static final Pattern KIND = Pattern.compile("[a-z0-9_-]{1,32}");
+    private static final List<String> COUNTDOWN = List.of("10m", "5m", "1m", "30s", "10s");
+
+    private static final List<String> HEADER = List.of(
+            "Maintenance of the network, of single servers and of server groups, see /maintenance. Switch it off in",
+            "config.yml under modules: maintenance (network) and server-maintenance (servers and groups).",
+            "/prismarinproxy reload reads this file again. A file that cannot be read keeps the running settings.");
+
+    private static final Map<String, List<String>> COMMENTS = Map.of(
+            "kinds", List.of(
+                    "Kinds of maintenance for /maintenance on <kind>. During one of them players with",
+                    "prismarin.maintenance.join.<kind> can join, or only for one target with",
+                    "prismarin.maintenance.join.<kind>.server.<name> and .group.<name>.",
+                    "Allowed are a-z, 0-9, - and _, but not on, off, in, for, until, reason, confirm, network,",
+                    "server and group. Without a kind only prismarin.maintenance.bypass and the players of",
+                    "/maintenance add can join."),
+            "countdown", List.of(
+                    "When players are told that a planned maintenance is about to start, for example 10m or 30s.",
+                    "[] switches these messages off."),
+            "boss-bar-seconds", List.of("A boss bar counts down the last seconds before the start. 0 switches it off."),
+            "grace-seconds", List.of(
+                    "Time between the start and the moment players without access are moved to a lobby or, for",
+                    "the network, disconnected. 0 to 300."),
+            "timezone", List.of(
+                    "Time zone of the times in commands and messages, for example Europe/Berlin.",
+                    "Empty uses the time zone of the machine."));
+
+    public MaintenanceSettings {
+        kinds = Collections.unmodifiableSet(new LinkedHashSet<>(kinds));
+        countdown = List.copyOf(countdown);
+        problems = List.copyOf(problems);
+    }
+
+    public static MaintenanceSettings load(Path file) {
+        try {
+            Path parent = file.toAbsolutePath().getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+            YamlConfigurationLoader loader = YamlConfigurationLoader.builder().path(file).nodeStyle(NodeStyle.BLOCK)
+                    .indent(2).build();
+            CommentedConfigurationNode root;
+            try {
+                root = Files.exists(file) ? loader.load() : loader.createNode();
+            } catch (ConfigurateException e) {
+                throw new IllegalStateException(FILE_NAME + " could not be read: " + e.getMessage(), e);
+            }
+            if (fillDefaults(root)) {
+                loader.save(root);
+            }
+            YamlComments.apply(file, HEADER, COMMENTS);
+            return read(root);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    public static MaintenanceSettings defaults() {
+        try {
+            CommentedConfigurationNode root = CommentedConfigurationNode.root();
+            fillDefaults(root);
+            return read(root);
+        } catch (SerializationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    static MaintenanceSettings read(ConfigurationNode root) {
+        List<String> problems = new ArrayList<>();
+        Set<String> kinds = new LinkedHashSet<>();
+        for (String value : strings(root.node("kinds"))) {
+            String kind = value.strip().toLowerCase(Locale.ROOT);
+            // YAML reads an unquoted on or off as true or false.
+            if (RESERVED.contains(kind) || kind.equals("true") || kind.equals("false")) {
+                problems.add("kinds: '" + value + "' is a word of the command, use another name");
+            } else if (!KIND.matcher(kind).matches()) {
+                problems.add("kinds: '" + value + "' is no kind, use " + KIND.pattern());
+            } else {
+                kinds.add(kind);
+            }
+        }
+        Set<Long> steps = new TreeSet<>(Collections.reverseOrder());
+        for (String value : strings(root.node("countdown"))) {
+            Durations.parse(value.strip()).map(Duration::toMillis).ifPresentOrElse(steps::add,
+                    () -> problems.add("countdown: '" + value + "' is no time such as 10m or 30s"));
+        }
+        return new MaintenanceSettings(kinds, List.copyOf(steps),
+                Math.clamp(root.node("boss-bar-seconds").getInt(60), 0, MAX_BOSS_BAR_SECONDS),
+                Math.clamp(root.node("grace-seconds").getInt(10), 0, MAX_GRACE_SECONDS),
+                zone(root.node("timezone").getString("").strip(), problems), problems);
+    }
+
+    private static ZoneId zone(String name, List<String> problems) {
+        if (name.isEmpty()) {
+            return ZoneId.systemDefault();
+        }
+        try {
+            return ZoneId.of(name);
+        } catch (DateTimeException e) {
+            problems.add("timezone: '" + name + "' is no time zone, using the one of the machine");
+            return ZoneId.systemDefault();
+        }
+    }
+
+    private static List<String> strings(ConfigurationNode node) {
+        if (!node.isList()) {
+            String single = node.getString("").strip();
+            return single.isEmpty() ? List.of() : List.of(single);
+        }
+        return node.childrenList().stream().map(child -> child.getString("")).filter(value -> !value.isBlank())
+                .toList();
+    }
+
+    private static boolean fillDefaults(ConfigurationNode root) throws SerializationException {
+        boolean changed = false;
+        if (root.node("kinds").virtual()) {
+            root.node("kinds").setList(String.class, List.of("build"));
+            changed = true;
+        }
+        if (root.node("countdown").virtual()) {
+            root.node("countdown").setList(String.class, COUNTDOWN);
+            changed = true;
+        }
+        changed |= setIfAbsent(root.node("boss-bar-seconds"), 60);
+        changed |= setIfAbsent(root.node("grace-seconds"), 10);
+        changed |= setIfAbsent(root.node("timezone"), "");
+        return changed;
+    }
+
+    private static boolean setIfAbsent(ConfigurationNode node, Object value) throws SerializationException {
+        if (!node.virtual()) {
+            return false;
+        }
+        node.set(value);
+        return true;
+    }
+}

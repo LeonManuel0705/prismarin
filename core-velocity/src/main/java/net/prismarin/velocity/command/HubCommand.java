@@ -5,6 +5,8 @@ import com.velocitypowered.api.proxy.ConnectionRequestBuilder;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
 import java.util.Optional;
+import java.util.function.Function;
+import net.kyori.adventure.text.Component;
 import net.prismarin.velocity.locale.ProxyMessages;
 import net.prismarin.velocity.server.LobbyBalancer;
 import net.prismarin.velocity.server.LobbyRescue;
@@ -16,12 +18,19 @@ public final class HubCommand implements SimpleCommand {
     private final ProxyMessages messages;
     private final LobbyRescue rescue;
     private final Logger logger;
+    private final Function<Player, Optional<Component>> closed;
 
     public HubCommand(LobbyBalancer lobbies, ProxyMessages messages, LobbyRescue rescue, Logger logger) {
+        this(lobbies, messages, rescue, logger, player -> Optional.empty());
+    }
+
+    public HubCommand(LobbyBalancer lobbies, ProxyMessages messages, LobbyRescue rescue, Logger logger,
+                      Function<Player, Optional<Component>> closed) {
         this.lobbies = lobbies;
         this.messages = messages;
         this.rescue = rescue;
         this.logger = logger;
+        this.closed = closed;
     }
 
     @Override
@@ -39,7 +48,7 @@ public final class HubCommand implements SimpleCommand {
         }
         Optional<RegisteredServer> lobby = lobbies.pick(player, null);
         if (lobby.isEmpty()) {
-            messages.send(player, "hub.unreachable");
+            player.sendMessage(closed.apply(player).orElseGet(() -> messages.render(player, "hub.unreachable")));
             return;
         }
         player.createConnectionRequest(lobby.get()).connect().whenComplete((result, throwable) -> {

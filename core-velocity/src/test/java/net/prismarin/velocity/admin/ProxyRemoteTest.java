@@ -23,6 +23,7 @@ import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import net.prismarin.api.admin.AuditService;
+import net.prismarin.api.admin.MaintenanceService;
 import net.prismarin.api.messaging.MessageBus;
 import net.prismarin.api.messaging.NetworkMessage;
 import net.prismarin.api.queue.QueueService;
@@ -344,6 +345,91 @@ class ProxyRemoteTest {
                 return "proxy-b";
             }
         };
+    }
+
+    private static JsonObject close(int id) {
+        JsonObject body = new JsonObject();
+        body.addProperty("kind", "server");
+        body.addProperty("name", "bw-1");
+        body.addProperty("active", true);
+        body.addProperty("actor", "BedwarsReset");
+        return NetworkCalls.request(id, NetworkCalls.Action.MAINTENANCE_SET, body);
+    }
+
+    private RemoteDispatcher switching(String proxy) {
+        MaintenanceService maintenance = mock(MaintenanceService.class);
+        when(maintenance.setServer("bw-1", true, "BedwarsReset")).thenAnswer(call -> {
+            calls.add(proxy);
+            return CompletableFuture.completedFuture(true);
+        });
+        return new RemoteDispatcher(audit, () -> Optional.of(maintenance), mock(RemoteDispatcher.NoticeSink.class),
+                Optional::empty, Optional::empty, Optional::empty, Optional::empty, Optional::empty, Optional::empty,
+                Optional::empty);
+    }
+
+    private void maintenance(String proxy, MessageBus on, Predicate<NetworkCalls.Request> shared) {
+        ProxyRemote.busRequest(message(close(20)), Set.of()::contains, Set.of()::contains, switching(proxy), on,
+                handoff, NOPLogger.NOP_LOGGER, shared);
+    }
+
+    @Test
+    void aMaintenanceSwitchRunsOnceWhenTheProxiesShareTheirStorage() {
+        maintenance("a", bus, request -> true);
+        maintenance("b", bus, request -> true);
+        drain();
+
+        assertEquals(List.of("a"), calls);
+        assertEquals(1, answers.size());
+    }
+
+    @Test
+    void aMaintenanceSwitchRunsOnEveryProxyWithItsOwnStorage() {
+        maintenance("a", bus, null);
+        maintenance("b", bus, null);
+
+        assertEquals(List.of("a", "b"), calls);
+        assertEquals(2, answers.size());
+    }
+
+    @Test
+    void aProxyWithoutTheModuleLeavesTheMaintenanceSwitchToTheOthers() {
+        maintenance("without", bus, request -> false);
+        turn();
+        turn();
+        turn();
+        assertEquals(List.of(), calls);
+        maintenance("with", bus, request -> true);
+        drain();
+
+        assertEquals(List.of("with"), calls);
+    }
+
+    @Test
+    void withoutAnyProxyThatHasTheModuleTheSwitchIsAnsweredAfterTwoSeconds() {
+        maintenance("without", bus, request -> false);
+        for (int turn = 1; turn < ProxyRemote.TURNS_WITHOUT_MODULE; turn++) {
+            turn();
+        }
+        assertEquals(List.of(), answers);
+        turn();
+
+        assertEquals(1, answers.size());
+        assertEquals(2_000L, ProxyRemote.HANDOFF_MILLIS * ProxyRemote.TURNS_WITHOUT_MODULE);
+    }
+
+    private void turn() {
+        List<Runnable> due = List.copyOf(handedOff);
+        handedOff.clear();
+        due.forEach(Runnable::run);
+    }
+
+    @Test
+    void aMaintenanceSwitchWhoseClaimFailsStillHappens() {
+        maintenance("without", broken(false), request -> false);
+        maintenance("with", broken(false), request -> true);
+        drain();
+
+        assertEquals(List.of("with"), calls);
     }
 
     private static NetworkMessage message(JsonObject request) {

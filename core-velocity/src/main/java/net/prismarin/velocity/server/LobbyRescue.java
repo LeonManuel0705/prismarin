@@ -5,6 +5,8 @@ import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
 import java.util.Optional;
 import java.util.function.BiFunction;
+import java.util.function.Function;
+import net.kyori.adventure.text.Component;
 import net.prismarin.velocity.locale.ProxyMessages;
 
 public final class LobbyRescue {
@@ -13,10 +15,17 @@ public final class LobbyRescue {
 
     private final BiFunction<Player, String, Optional<RegisteredServer>> lobbies;
     private final ProxyMessages messages;
+    private final Function<Player, Optional<Component>> closed;
 
     public LobbyRescue(BiFunction<Player, String, Optional<RegisteredServer>> lobbies, ProxyMessages messages) {
+        this(lobbies, messages, player -> Optional.empty());
+    }
+
+    public LobbyRescue(BiFunction<Player, String, Optional<RegisteredServer>> lobbies, ProxyMessages messages,
+                       Function<Player, Optional<Component>> closed) {
         this.lobbies = lobbies;
         this.messages = messages;
+        this.closed = closed;
     }
 
     public static boolean refused(ConnectionRequestBuilder.Result result, Throwable error) {
@@ -36,16 +45,20 @@ public final class LobbyRescue {
         }
         Optional<RegisteredServer> lobby = lobbies.apply(player, server);
         if (lobby.isEmpty()) {
-            player.disconnect(messages.render(player, NO_LOBBY));
+            player.disconnect(noLobby(player));
             return true;
         }
         player.createConnectionRequest(lobby.get()).connect().whenComplete((landed, failure) -> {
             boolean elsewhere = failure == null && landed != null
                     && landed.getStatus() == ConnectionRequestBuilder.Status.CONNECTION_IN_PROGRESS;
             if (!elsewhere && stranded(player)) {
-                player.disconnect(messages.render(player, NO_LOBBY));
+                player.disconnect(noLobby(player));
             }
         });
         return true;
+    }
+
+    private Component noLobby(Player player) {
+        return closed.apply(player).orElseGet(() -> messages.render(player, NO_LOBBY));
     }
 }

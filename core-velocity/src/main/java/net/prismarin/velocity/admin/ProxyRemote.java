@@ -1,5 +1,6 @@
 package net.prismarin.velocity.admin;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.velocitypowered.api.proxy.Player;
@@ -33,11 +34,14 @@ import net.prismarin.shared.joinme.JoinMeEndpoint;
 import net.prismarin.shared.network.NetworkCalls;
 import net.prismarin.shared.network.NetworkEvents;
 import net.prismarin.shared.network.RemoteDispatcher;
+import net.prismarin.velocity.maintenance.ProxyMaintenance;
+import net.prismarin.velocity.queue.QueuedTeleportSync;
 import org.slf4j.Logger;
 
 public final class ProxyRemote {
 
     static final long HANDOFF_MILLIS = 500L;
+    static final int TURNS_WITHOUT_MODULE = 4;
     static final Duration CLAIM_HOLD = Duration.ofMinutes(1);
     static final String CLAIM_PREFIX = "prismarin:network-claim:";
     private static final Executor HANDOFF = CompletableFuture.delayedExecutor(HANDOFF_MILLIS, TimeUnit.MILLISECONDS);
@@ -45,16 +49,19 @@ public final class ProxyRemote {
     private final AdminContext context;
     private final RemoteDispatcher dispatcher;
     private final Logger logger;
+    private final Predicate<NetworkCalls.Request> maintenance;
 
-    private ProxyRemote(AdminContext context, RemoteDispatcher dispatcher, Logger logger) {
+    private ProxyRemote(AdminContext context, RemoteDispatcher dispatcher, Logger logger,
+                        Predicate<NetworkCalls.Request> maintenance) {
         this.context = context;
         this.dispatcher = dispatcher;
         this.logger = logger;
+        this.maintenance = maintenance;
     }
 
     public static void register(AdminContext context, ProxyMaintenance maintenance, Logger logger) {
         ProxyNotifications notifications = new ProxyNotifications(context);
-        MaintenanceService available = maintenance != null && maintenance.available() ? maintenance : null;
+        MaintenanceService available = maintenance.scope().any() ? maintenance : null;
         AdminApi.register(context.services().auditService(), available, notifications);
         StorageApi.register(context.services().dataStorage());
         RemoteDispatcher dispatcher = new RemoteDispatcher(context.services().auditService(),
@@ -64,7 +71,9 @@ public final class ProxyRemote {
                         .filter(JoinMeEndpoint.class::isInstance).map(JoinMeEndpoint.class::cast),
                 () -> AnnouncementApi.service().filter(AnnouncementEndpoint.class::isInstance)
                         .map(AnnouncementEndpoint.class::cast));
-        new ProxyRemote(context, dispatcher, logger).start();
+        boolean shared = QueuedTeleportSync.wanted(context.services().config().storageMode());
+        new ProxyRemote(context, dispatcher, logger, shared ? request -> switches(maintenance, request) : null)
+                .start();
     }
 
     public static void unregister() {
@@ -99,11 +108,17 @@ public final class ProxyRemote {
 
     private void busRequest(NetworkMessage message) {
         busRequest(message, player -> context.proxy().getPlayer(player).isPresent(), ProxyRemote::queuedHere,
-                dispatcher, context.services().messageBus(), HANDOFF, logger);
+                dispatcher, context.services().messageBus(), HANDOFF, logger, maintenance);
     }
 
     static void busRequest(NetworkMessage message, Predicate<UUID> connectedHere, Predicate<UUID> queuedHere,
                            RemoteDispatcher dispatcher, MessageBus bus, Executor handoff, Logger logger) {
+        busRequest(message, connectedHere, queuedHere, dispatcher, bus, handoff, logger, null);
+    }
+
+    static void busRequest(NetworkMessage message, Predicate<UUID> connectedHere, Predicate<UUID> queuedHere,
+                           RemoteDispatcher dispatcher, MessageBus bus, Executor handoff, Logger logger,
+                           Predicate<NetworkCalls.Request> sharedMaintenance) {
         try {
             JsonObject payload = JsonParser.parseString(message.payloadJson()).getAsJsonObject();
             Optional<NetworkCalls.Request> parsed = NetworkCalls.parseRequest(payload);
@@ -117,21 +132,24 @@ public final class ProxyRemote {
             });
             Optional<UUID> subject = NetworkCalls.subject(request);
             boolean holds = subject.isPresent() && connectedHere.test(subject.get());
-            if (NetworkCalls.once(request.action())) {
+            boolean switching = sharedMaintenance != null
+                    && request.action() == NetworkCalls.Action.MAINTENANCE_SET;
+            boolean able = !switching || sharedMaintenance.test(request);
+            if (switching || NetworkCalls.once(request.action())) {
                 String key = CLAIM_PREFIX + message.sourceServer() + ":" + request.id() + ":" + message.id();
-                boolean anyway = holds || harmlessTwice(request.action());
-                Consumer<Throwable> unclaimed = error -> unclaimed(key, error, anyway, subject.isPresent(), run,
-                        logger);
+                boolean anyway = holds || able && harmlessTwice(request.action());
+                Consumer<Throwable> unclaimed = able
+                        ? error -> unclaimed(key, error, anyway, subject.isPresent(), run, logger) : error -> { };
                 Consumer<Throwable> failed = holds
-                        ? error -> handoff.execute(() -> handoff.execute(() -> claim(bus, key, run, unclaimed)))
+                        ? error -> handOff(handoff, 2, () -> claim(bus, key, run, unclaimed))
                         : unclaimed;
                 Runnable claim = () -> claim(bus, key, run, failed);
                 // The player's own proxy claims at once; the others wait a moment and only win when he is on none.
                 // When its claim fails it tries again after their turn, so a call that one of them took runs once.
-                if (subject.isEmpty() || holds) {
+                if (able && (subject.isEmpty() || holds)) {
                     claim.run();
                 } else {
-                    handoff.execute(claim);
+                    handOff(handoff, able ? 1 : TURNS_WITHOUT_MODULE, claim);
                 }
             } else if (runsHere(request, subject, holds, queuedHere)) {
                 run.run();
@@ -139,6 +157,10 @@ public final class ProxyRemote {
         } catch (RuntimeException e) {
             logger.warn("Ignoring malformed network request from {}: {}", message.sourceServer(), e.getMessage());
         }
+    }
+
+    private static void handOff(Executor handoff, int turns, Runnable task) {
+        handoff.execute(turns == 1 ? task : () -> handOff(handoff, turns - 1, task));
     }
 
     private static void claim(MessageBus bus, String key, Runnable run, Consumer<Throwable> unclaimed) {
@@ -171,8 +193,14 @@ public final class ProxyRemote {
         }
     }
 
+    private static boolean switches(ProxyMaintenance maintenance, NetworkCalls.Request request) {
+        JsonElement kind = request.body().get("kind");
+        boolean network = kind != null && kind.isJsonPrimitive() && "network".equals(kind.getAsString());
+        return network ? maintenance.scope().network() : maintenance.scope().servers();
+    }
+
     private static boolean harmlessTwice(NetworkCalls.Action action) {
-        return action == NetworkCalls.Action.AUDIT_RECORD;
+        return action == NetworkCalls.Action.AUDIT_RECORD || action == NetworkCalls.Action.MAINTENANCE_SET;
     }
 
     private static boolean runsHere(NetworkCalls.Request request, Optional<UUID> subject, boolean holds,

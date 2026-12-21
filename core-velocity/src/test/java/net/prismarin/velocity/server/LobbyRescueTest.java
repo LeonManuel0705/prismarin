@@ -72,6 +72,19 @@ class LobbyRescueTest {
         verify(player, never()).disconnect(any());
     }
 
+    @Test
+    void withoutAnOpenLobbyTheMaintenanceTextReplacesTheUsualOne() {
+        ConnectionRequestBuilder.Result refused = result(ConnectionRequestBuilder.Status.SERVER_DISCONNECTED);
+        stranded(refused);
+        LobbyRescue closed = new LobbyRescue((who, refusedBy) -> Optional.empty(),
+                new ProxyMessages(new Keys(), Locale.ENGLISH, new PlayerLocaleRegistry()),
+                who -> Optional.of(Component.text("maintenance")));
+
+        assertTrue(closed.after(player, "game", refused, null));
+
+        verify(player).disconnect(Component.text("maintenance"));
+    }
+
     private void stranded(ConnectionRequestBuilder.Result lobbyAnswer) {
         when(player.isActive()).thenReturn(true);
         when(player.getCurrentServer()).thenReturn(Optional.empty());

@@ -16,8 +16,8 @@ public final class MotdBuilder {
         this.formatter = formatter;
     }
 
-    public Component description(ProxyConfig config) {
-        if (config.maintenance()) {
+    public Component description(ProxyConfig config, boolean maintenance) {
+        if (maintenance) {
             return lines(config.maintenanceMotdLine1(), config.maintenanceMotdLine2());
         }
         return lines(config.motdLine1(), config.motdLine2());

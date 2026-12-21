@@ -1,0 +1,85 @@
+package net.prismarin.velocity.maintenance;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class MaintenanceSettingsTest {
+
+    @TempDir
+    Path folder;
+
+    @Test
+    void theDefaultsAreWrittenWithComments() throws IOException {
+        Path file = folder.resolve("maintenance.yml");
+
+        MaintenanceSettings settings = MaintenanceSettings.load(file);
+
+        assertEquals(MaintenanceSettings.defaults(), settings);
+        assertEquals(new MaintenanceSettings(Set.of("build"), List.of(600_000L, 300_000L, 60_000L, 30_000L, 10_000L),
+                60, 10, ZoneId.systemDefault(), List.of()), settings);
+        String text = Files.readString(file);
+        assertTrue(text.startsWith("# Maintenance of the network"), text);
+        assertTrue(text.contains("# Kinds of maintenance for /maintenance on <kind>."), text);
+        assertEquals(settings, MaintenanceSettings.load(file));
+        assertEquals(text, Files.readString(file));
+    }
+
+    @Test
+    void wrongValuesAreReportedAndLeftOut() throws IOException {
+        Path file = folder.resolve("maintenance.yml");
+        Files.writeString(file, """
+                kinds: [Build, off, "two words", event]
+                countdown: [10s, 2m, soon]
+                boss-bar-seconds: 99999
+                grace-seconds: -5
+                timezone: Europe/Atlantis
+                """);
+
+        MaintenanceSettings settings = MaintenanceSettings.load(file);
+
+        assertEquals(List.of("build", "event"), List.copyOf(settings.kinds()));
+        assertEquals(List.of(120_000L, 10_000L), settings.countdown());
+        assertEquals(3_600, settings.bossBarSeconds());
+        assertEquals(0, settings.graceSeconds());
+        assertEquals(ZoneId.systemDefault(), settings.zone());
+        assertEquals(4, settings.problems().size(), settings.problems().toString());
+    }
+
+    @Test
+    void anEmptyCountdownStaysEmpty() throws IOException {
+        Path file = folder.resolve("maintenance.yml");
+        Files.writeString(file, "countdown: []\nkinds: []\ntimezone: Asia/Tokyo\n");
+
+        MaintenanceSettings settings = MaintenanceSettings.load(file);
+
+        assertEquals(List.of(), settings.countdown());
+        assertEquals(Set.of(), settings.kinds());
+        assertEquals(ZoneId.of("Asia/Tokyo"), settings.zone());
+    }
+
+    @Test
+    void aBrokenFileIsRefusedAndLeftAlone() throws IOException {
+        Path file = folder.resolve("maintenance.yml");
+        Files.writeString(file, "kinds: [build\ncountdown: {");
+
+        assertThrows(IllegalStateException.class, () -> MaintenanceSettings.load(file));
+
+        assertEquals("kinds: [build\ncountdown: {", Files.readString(file));
+    }
+
+    @Test
+    void theWordsOfTheCommandAreNoKinds() {
+        assertEquals(Set.of("on", "off", "in", "for", "until", "reason", "confirm", "network", "server", "group"),
+                MaintenanceSettings.RESERVED);
+    }
+}

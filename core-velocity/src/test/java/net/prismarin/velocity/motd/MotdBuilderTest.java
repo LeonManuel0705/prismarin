@@ -15,13 +15,13 @@ class MotdBuilderTest {
 
     @Test
     void rendersTwoLineDescription() {
-        String plain = plain(config(false));
+        String plain = plain(false);
         assertEquals("PRISMARIN\nLobby · Creative · Minigame — 1.8 bis 1.21", plain);
     }
 
     @Test
     void rendersMaintenanceVariantWhenActive() {
-        String plain = plain(config(true));
+        String plain = plain(true);
         assertEquals("PRISMARIN — Wartung\nBald zurück.", plain);
     }
 
@@ -29,20 +29,20 @@ class MotdBuilderTest {
     void rendersDefaultConfigWithBrandTag() {
         MotdBuilder branded = new MotdBuilder(BrandingTags.formatter(Branding.DEFAULT));
         String plain = PlainTextComponentSerializer.plainText()
-                .serialize(branded.description(ProxyConfigCodec.defaults()));
+                .serialize(branded.description(ProxyConfigCodec.defaults(), false));
         assertEquals("PRISMARIN\nLobby, games and more", plain);
     }
 
-    private String plain(ProxyConfig config) {
-        return PlainTextComponentSerializer.plainText().serialize(builder.description(config));
+    private String plain(boolean maintenance) {
+        return PlainTextComponentSerializer.plainText().serialize(builder.description(config(), maintenance));
     }
 
-    private ProxyConfig config(boolean maintenance) {
+    private ProxyConfig config() {
         return new ProxyConfig(
                 "<gradient:#22D3EE:#2DD4BF><b>PRISMARIN</b></gradient>",
                 "<gray>Lobby · Creative · Minigame</gray> <dark_gray>—</dark_gray> <gray>1.8 bis 1.21</gray>",
                 "<gradient:#22D3EE:#2DD4BF><b>PRISMARIN</b></gradient> <dark_gray>—</dark_gray> <color:#FBBF24><b>Wartung</b></color>",
                 "<gray>Bald zurück.</gray>",
-                "Wartung", maintenance, 200, "lobby");
+                "Wartung", 200, "lobby");
     }
 }
