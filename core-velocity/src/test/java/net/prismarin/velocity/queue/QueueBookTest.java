@@ -261,10 +261,112 @@ class QueueBookTest {
         book.join(BEDWARS, ben, List.of(), 0, true, 100L);
         book.join(SKYWARS, cara, List.of(), 0, true, 100L);
         QueueBook.Joined joined = book.join(BEDWARS, anna, List.of(ben, cara, anna), 0, true, 200L);
-        assertEquals(2, joined.removed().size());
+        assertEquals(List.of(new QueueBook.Removal(SKYWARS, cara, List.of(), QueueLeftEvent.Reason.OTHER_QUEUE)),
+                joined.removed());
         assertEquals(List.of(ben, cara), book.position(anna).orElseThrow().party());
         assertEquals(1, book.size(BEDWARS));
         assertEquals(0, book.size(SKYWARS));
+    }
+
+    @Test
+    void aPartyJoinTakesOverTheOwnPlaceOfAMemberForTheSameTargetWithoutReportingHimAsLeft() {
+        book.join(BEDWARS, ben, List.of(), 0, true, 100L);
+        book.join(BEDWARS, cara, List.of(dana), 0, false, 150L);
+
+        QueueBook.Joined joined = book.join(BEDWARS, anna, List.of(ben, cara), 0, false, 200L);
+
+        assertEquals(List.of(new QueueBook.Removal(BEDWARS, dana, List.of(), QueueLeftEvent.Reason.PARTY_CHANGED)),
+                joined.removed());
+        assertEquals(List.of(anna), book.positions(ben).stream().map(QueuePosition::owner).toList());
+        assertEquals(List.of(anna), book.positions(cara).stream().map(QueuePosition::owner).toList());
+        assertFalse(book.queued(dana));
+        assertEquals(1, book.size(BEDWARS));
+    }
+
+    @Test
+    void aMemberWhoStillWaitsForTheSameTargetInAnotherUnitIsNotReportedAsLeft() {
+        book.join(BEDWARS, anna, List.of(ben), 0, true, 100L);
+        book.plan(slots(Map.of(BEDWARS, List.of(slot("bw-1", 2)))), target -> true, 1_000L);
+        book.join(BEDWARS, cara, List.of(ben), 0, true, 1_100L);
+        book.join(SKYWARS, anna, List.of(), 0, true, 1_200L);
+
+        assertEquals(List.of(new QueueBook.Removal(BEDWARS, anna, List.of(), QueueLeftEvent.Reason.OTHER_QUEUE)),
+                book.retry(anna, 1_300L, 1_000L, 1_000L, true));
+        assertEquals(List.of(cara), book.positions(ben).stream().map(QueuePosition::owner).toList());
+    }
+
+    @Test
+    void aFailedSendUnderOneQueuePerPlayerDoesNotReportAMemberWhoWaitsForTheSameTargetElsewhere() {
+        book.join(BEDWARS, dana, List.of(emil), 0, true, 100L);
+        book.plan(slots(Map.of(BEDWARS, List.of(slot("bw-1", 2)))), target -> true, 1_000L);
+        book.join(BEDWARS, cara, List.of(emil), 0, true, 1_100L);
+        book.join(SKYWARS, dana, List.of(), 0, true, 1_200L);
+
+        assertEquals(List.of(new QueueBook.Removal(BEDWARS, dana, List.of(), QueueLeftEvent.Reason.OTHER_QUEUE)),
+                book.failed(dana, 1_300L, 1_000L, 3, true));
+        assertEquals(List.of(cara), book.positions(emil).stream().map(QueuePosition::owner).toList());
+    }
+
+    @Test
+    void aFailedSendDoesNotReportAMemberWhoWaitsForTheSameTargetElsewhere() {
+        book.join(BEDWARS, anna, List.of(ben), 0, false, 100L);
+        book.plan(slots(Map.of(BEDWARS, List.of(slot("bw-1", 2)))), target -> true, 1_000L);
+        book.join(BEDWARS, cara, List.of(ben), 0, false, 1_100L);
+
+        assertEquals(List.of(new QueueBook.Removal(BEDWARS, anna, List.of(), QueueLeftEvent.Reason.FAILED)),
+                book.failed(anna, 1_200L, 1_000L, 1, false));
+        assertEquals(List.of(cara), book.positions(ben).stream().map(QueuePosition::owner).toList());
+    }
+
+    @Test
+    void aStaleMembershipIsDroppedQuietlyWhileTheMemberWaitsForTheSameTargetElsewhere() {
+        book.join(BEDWARS, anna, List.of(ben), 0, true, 100L);
+        book.plan(slots(Map.of(BEDWARS, List.of(slot("bw-1", 2)))), target -> true, 1_000L);
+        book.join(BEDWARS, cara, List.of(ben), 0, true, 1_100L);
+        assertEquals(List.of(), book.retry(anna, 1_200L, 1_000L, 1_000L, true));
+        assertEquals(List.of(anna, cara), book.positions(ben).stream().map(QueuePosition::owner).toList());
+
+        assertEquals(List.of(), book.prune((owner, member) -> !owner.equals(anna),
+                QueueLeftEvent.Reason.PARTY_CHANGED));
+
+        assertEquals(List.of(), book.position(anna).orElseThrow().party());
+        assertEquals(List.of(cara), book.positions(ben).stream().map(QueuePosition::owner).toList());
+    }
+
+    @Test
+    void anOwnerWhoLeavesDoesNotTakeAMemberAlongWhoWaitsForTheSameTargetElsewhere() {
+        book.join(BEDWARS, anna, List.of(ben), 0, true, 100L);
+        book.plan(slots(Map.of(BEDWARS, List.of(slot("bw-1", 2)))), target -> true, 1_000L);
+        book.join(BEDWARS, cara, List.of(ben), 0, true, 1_100L);
+        book.retry(anna, 1_200L, 1_000L, 1_000L, true);
+
+        assertEquals(List.of(new QueueBook.Removal(BEDWARS, anna, List.of(), QueueLeftEvent.Reason.LEFT)),
+                book.leave(anna, null, QueueLeftEvent.Reason.LEFT));
+        assertTrue(book.queued(ben));
+    }
+
+    @Test
+    void underSeveralQueuesTheMembersOfAnotherUnitOfTheLeaderLeaveWhenHeIsSentElsewhere() {
+        book.join(BEDWARS, anna, List.of(ben), 0, false, 100L);
+        book.join(SKYWARS, anna, List.of(cara), 0, false, 200L);
+        book.plan(slots(Map.of(SKYWARS, List.of(slot("sw-1", 2)))), target -> true, 1_000L);
+
+        assertEquals(List.of(new QueueBook.Removal(BEDWARS, anna, List.of(), QueueLeftEvent.Reason.SENT_ELSEWHERE),
+                new QueueBook.Removal(BEDWARS, ben, List.of(), QueueLeftEvent.Reason.PARTY_CHANGED)),
+                book.landed(anna));
+        assertFalse(book.queued(ben));
+        assertTrue(book.empty());
+    }
+
+    @Test
+    void underSeveralQueuesMembersWhoLandedWithTheLeaderLeaveHisOtherUnitWithHim() {
+        book.join(BEDWARS, anna, List.of(ben), 0, false, 100L);
+        book.join(SKYWARS, anna, List.of(ben), 0, false, 200L);
+        book.plan(slots(Map.of(SKYWARS, List.of(slot("sw-1", 2)))), target -> true, 1_000L);
+
+        assertEquals(List.of(new QueueBook.Removal(BEDWARS, anna, List.of(ben),
+                QueueLeftEvent.Reason.SENT_ELSEWHERE)), book.landed(anna));
+        assertFalse(book.queued(ben));
     }
 
     @Test

@@ -119,13 +119,23 @@ public final class NetworkCalls {
     public static Optional<UUID> subject(Request request) {
         JsonObject body = request.body();
         return switch (request.action()) {
-            case QUEUE_JOIN, QUEUE_LEAVE, QUEUE_POSITIONS, VOTE_CLAIM, JOINME_JOIN, ANNOUNCEMENT_CHOICE,
+            case QUEUE_JOIN, QUEUE_LEAVE, QUEUE_POSITIONS, VOTE_CLAIM, VOTE_CAST, JOINME_JOIN, ANNOUNCEMENT_CHOICE,
                  ANNOUNCEMENT_CHOOSE -> uuid(body, "player");
             case CLAN_ACT -> uuid(body, "actor");
+            case TEMPLATE_PUNISH -> uuid(body, "target");
+            case JOINME_CANCEL -> uuid(body, "creator");
             case JOINME_CHECK, JOINME_CREATE, JOINME_PREVIEW -> object(body, "draft")
                     .flatMap(draft -> object(draft, "spot"))
                     .flatMap(spot -> uuid(spot, "creator"));
             default -> Optional.empty();
+        };
+    }
+
+    public static boolean once(Action action) {
+        return switch (action) {
+            case AUDIT_RECORD, REPORT_FILE, REPORT_CLAIM, REPORT_RELEASE, REPORT_CLOSE, TEMPLATE_PUNISH, CLAN_MANAGE,
+                 VOTE_CAST, JOINME_CANCEL -> true;
+            default -> false;
         };
     }
 

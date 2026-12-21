@@ -147,18 +147,27 @@ public final class QueueBook {
             }
         }
         List<Removal> removed = new ArrayList<>();
+        List<Entry> replaced = new ArrayList<>();
         List<UUID> unit = new ArrayList<>(members.size() + 1);
         unit.add(owner);
         unit.addAll(members);
         for (UUID player : unit) {
             for (Entry entry : entriesOf(player)) {
-                if (onePerPlayer || entry.target.equals(target)) {
+                if (entry.target.equals(target)) {
+                    removePlayer(entry, player, QueueLeftEvent.Reason.OTHER_QUEUE);
+                    if (entry.owner.equals(player)) {
+                        replaced.add(entry);
+                    }
+                } else if (onePerPlayer) {
                     removed.add(removePlayer(entry, player, QueueLeftEvent.Reason.OTHER_QUEUE));
                 }
             }
         }
         Entry entry = new Entry(target, owner, members, priority, now, ++sequence);
         queues.computeIfAbsent(target, key -> new TreeSet<>(ORDER)).add(entry);
+        for (Entry old : replaced) {
+            removed.addAll(membersLeft(old));
+        }
         return new Joined(QueueStatus.QUEUED, position(entry), removed);
     }
 
@@ -184,7 +193,9 @@ public final class QueueBook {
                     UUID member = members.next();
                     if (!keep.test(entry.owner, member)) {
                         members.remove();
-                        removed.add(new Removal(entry.target, member, List.of(), reason));
+                        if (!waitsFor(entriesOf(member), entry.target)) {
+                            removed.add(new Removal(entry.target, member, List.of(), reason));
+                        }
                     }
                 }
             }
@@ -411,12 +422,20 @@ public final class QueueBook {
         }
         List<Removal> removed = new ArrayList<>();
         QueueTarget target = flight.entry().target;
-        for (UUID player : flight.entry().players()) {
+        List<UUID> arrived = flight.entry().players();
+        for (UUID player : arrived) {
             for (Entry entry : entriesOf(player)) {
                 Removal removal = removePlayer(entry, player, QueueLeftEvent.Reason.SENT_ELSEWHERE);
+                List<Removal> behind = List.of();
+                if (entry.owner.equals(player)) {
+                    removal = new Removal(removal.target(), player,
+                            removal.party().stream().filter(arrived::contains).toList(), removal.reason());
+                    behind = membersLeft(entry).stream().filter(left -> !arrived.contains(left.player())).toList();
+                }
                 if (!entry.target.equals(target)) {
                     removed.add(removal);
                 }
+                removed.addAll(behind);
             }
             if (entriesOf(player).isEmpty()) {
                 offline.remove(player);
@@ -437,11 +456,11 @@ public final class QueueBook {
             return membersLeft(entry);
         }
         if (onePerPlayer && !others.isEmpty()) {
-            return List.of(new Removal(entry.target, owner, entry.party, QueueLeftEvent.Reason.OTHER_QUEUE));
+            return List.of(new Removal(entry.target, owner, leaving(entry), QueueLeftEvent.Reason.OTHER_QUEUE));
         }
         entry.failures++;
         if (entry.failures >= maxAttempts) {
-            return List.of(new Removal(entry.target, owner, entry.party, QueueLeftEvent.Reason.FAILED));
+            return List.of(new Removal(entry.target, owner, leaving(entry), QueueLeftEvent.Reason.FAILED));
         }
         entry.notBefore = now + retryMillis;
         entry.quietUntil = Long.MIN_VALUE;
@@ -461,7 +480,7 @@ public final class QueueBook {
             return membersLeft(entry);
         }
         if (onePerPlayer && !others.isEmpty()) {
-            return List.of(new Removal(entry.target, owner, entry.party, QueueLeftEvent.Reason.OTHER_QUEUE));
+            return List.of(new Removal(entry.target, owner, leaving(entry), QueueLeftEvent.Reason.OTHER_QUEUE));
         }
         entry.notBefore = now + delayMillis;
         entry.quietUntil = quietMillis > 0 ? entry.notBefore + quietMillis : Long.MIN_VALUE;
@@ -574,18 +593,26 @@ public final class QueueBook {
 
     private List<Removal> membersLeft(Entry entry) {
         List<Removal> removed = new ArrayList<>(entry.party.size());
-        for (UUID member : entry.party) {
-            if (!waitsFor(entriesOf(member), entry.target)) {
-                removed.add(new Removal(entry.target, member, List.of(), QueueLeftEvent.Reason.PARTY_CHANGED));
-            }
+        for (UUID member : leaving(entry)) {
+            removed.add(new Removal(entry.target, member, List.of(), QueueLeftEvent.Reason.PARTY_CHANGED));
         }
         return removed;
+    }
+
+    private List<UUID> leaving(Entry entry) {
+        List<UUID> leaving = new ArrayList<>(entry.party.size());
+        for (UUID member : entry.party) {
+            if (!waitsFor(entriesOf(member), entry.target)) {
+                leaving.add(member);
+            }
+        }
+        return leaving;
     }
 
     private Removal removePlayer(Entry entry, UUID player, QueueLeftEvent.Reason reason) {
         if (entry.owner.equals(player)) {
             detach(entry);
-            return new Removal(entry.target, player, entry.party, reason);
+            return new Removal(entry.target, player, leaving(entry), reason);
         }
         entry.party.remove(player);
         return new Removal(entry.target, player, List.of(), reason);

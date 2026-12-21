@@ -3,13 +3,16 @@ package net.prismarin.shared.messaging;
 import com.google.gson.Gson;
 import io.lettuce.core.RedisClient;
 import io.lettuce.core.RedisURI;
+import io.lettuce.core.SetArgs;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.lettuce.core.pubsub.RedisPubSubAdapter;
 import io.lettuce.core.pubsub.StatefulRedisPubSubConnection;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
@@ -89,6 +92,12 @@ public final class RedisMessageBus implements MessageBus {
                 LOGGER.log(Level.WARNING, "Could not publish message on channel " + channel, throwable);
             }
         });
+    }
+
+    @Override
+    public CompletableFuture<Boolean> claim(String key, Duration hold) {
+        return pubConnection.async().set(key, serverId, SetArgs.Builder.nx().px(Math.max(1L, hold.toMillis())))
+                .toCompletableFuture().thenApply("OK"::equals);
     }
 
     @Override

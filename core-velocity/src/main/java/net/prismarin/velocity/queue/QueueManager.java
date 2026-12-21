@@ -101,6 +101,7 @@ public final class QueueManager implements QueueService {
     private final Map<UUID, Expected> expected = new ConcurrentHashMap<>();
     private final Map<UUID, String> names = new ConcurrentHashMap<>();
     private final Map<UUID, String> publicNames = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> gone = new ConcurrentHashMap<>();
     private final AtomicBoolean refreshing = new AtomicBoolean();
     private final AtomicBoolean pending = new AtomicBoolean();
     private volatile QueueSettings settings;
@@ -314,6 +315,7 @@ public final class QueueManager implements QueueService {
             return;
         }
         if (event.getPreviousServer() == null) {
+            gone.remove(id);
             List<QueuePosition> back = book.online(id);
             if (!back.isEmpty()) {
                 messages.send(player, "queue.reconnected", display.resolvers(back.getFirst()));
@@ -321,7 +323,7 @@ public final class QueueManager implements QueueService {
             }
             return;
         }
-        if (settings.leaveOnServerSwitch() && book.queued(id)) {
+        if (settings.leaveOnServerSwitch() && book.queued(id) && !withLeader(id, server)) {
             announce(book.leave(id, null, QueueLeftEvent.Reason.SWITCHED_SERVER));
         }
     }
@@ -335,6 +337,7 @@ public final class QueueManager implements QueueService {
         if (!book.queued(id)) {
             return;
         }
+        gone.put(id, clock.millis());
         if (settings.graceSeconds() == 0) {
             announce(book.leave(id, null, QueueLeftEvent.Reason.DISCONNECTED));
         } else {
@@ -412,6 +415,23 @@ public final class QueueManager implements QueueService {
 
     boolean away(UUID player) {
         return book.away(player);
+    }
+
+    long seenUntil(UUID player) {
+        if (proxy.getPlayer(player).isPresent()) {
+            return Long.MAX_VALUE;
+        }
+        return gone.getOrDefault(player, Long.MAX_VALUE);
+    }
+
+    private boolean withLeader(UUID member, String server) {
+        for (QueuePosition position : book.positions(member)) {
+            if (!position.owner().equals(member) && proxy.getPlayer(position.owner()).map(this::current)
+                    .filter(server::equalsIgnoreCase).isPresent()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private QueueResult request(UUID id, QueueTarget target) {
@@ -621,6 +641,7 @@ public final class QueueManager implements QueueService {
             return;
         }
         List<CompletableFuture<?>> moves = new ArrayList<>();
+        Set<UUID> behind = ConcurrentHashMap.newKeySet();
         for (UUID id : assignment.players()) {
             proxy.getPlayer(id).ifPresent(player -> {
                 if (!assignment.announced() && (!quiet || !id.equals(assignment.owner()))) {
@@ -629,6 +650,9 @@ public final class QueueManager implements QueueService {
                 display.hide(id, true);
                 if (!id.equals(assignment.owner())) {
                     moves.add(player.createConnectionRequest(server.get()).connect().handle((result, error) -> {
+                        if (!arrived(result, error) && !busy(result, error)) {
+                            behind.add(id);
+                        }
                         rescue(player, name, result, error);
                         return null;
                     }));
@@ -639,9 +663,10 @@ public final class QueueManager implements QueueService {
                 .thenCompose(done -> owner.get().createConnectionRequest(server.get()).connect())
                 .whenComplete((result, error) -> {
                     try {
-                        if (error == null && (result.isSuccessful()
-                                || result.getStatus() == ConnectionRequestBuilder.Status.ALREADY_CONNECTED)) {
+                        if (arrived(result, error)) {
                             landed(assignment, name);
+                            behind.forEach(member -> proxy.getPlayer(member).ifPresent(player ->
+                                    messages.send(player, "queue.connect-failed", server(name))));
                         } else if (busy(result, error) && proxy.getPlayer(assignment.owner()).isPresent()) {
                             retryLater(assignment, true);
                         } else {
@@ -663,6 +688,11 @@ public final class QueueManager implements QueueService {
                 display.hide(player, false);
             }
         }
+    }
+
+    private static boolean arrived(ConnectionRequestBuilder.Result result, Throwable error) {
+        return error == null && result != null && (result.isSuccessful()
+                || result.getStatus() == ConnectionRequestBuilder.Status.ALREADY_CONNECTED);
     }
 
     private static boolean busy(ConnectionRequestBuilder.Result result, Throwable error) {
@@ -692,9 +722,15 @@ public final class QueueManager implements QueueService {
             announce(book.offline(assignment.owner(), now));
             return;
         }
-        if (server != null) {
-            proxy.getPlayer(assignment.owner()).ifPresent(player -> messages.send(player, "queue.send-failed",
-                    server(server)));
+        if (server == null) {
+            return;
+        }
+        for (UUID id : assignment.players()) {
+            boolean owner = id.equals(assignment.owner());
+            if (owner || positionIn(id, assignment.target()).isPresent()) {
+                proxy.getPlayer(id).filter(player -> owner || !server.equalsIgnoreCase(current(player)))
+                        .ifPresent(player -> messages.send(player, "queue.send-failed", server(server)));
+            }
         }
     }
 
@@ -741,6 +777,7 @@ public final class QueueManager implements QueueService {
             long now = clock.millis();
             QueueSettings current = settings;
             announce(book.expire(now, current.graceMillis()));
+            gone.keySet().removeIf(player -> !book.queued(player));
             expected.values().removeIf(entry -> entry.until() <= now);
             refresh(now);
             if (book.empty()) {

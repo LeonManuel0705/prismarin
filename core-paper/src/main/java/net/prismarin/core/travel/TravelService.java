@@ -546,13 +546,21 @@ public final class TravelService {
         long now = System.currentTimeMillis();
         for (UUID uuid : players) {
             boolean ours = written.through(uuid, event.target(), now);
+            if (!dropsPending(event.reason(), plugin.getServer().getPlayer(uuid) != null, ours)) {
+                continue;
+            }
             if (ours) {
                 written.forget(uuid);
             }
-            if (ours || plugin.getServer().getPlayer(uuid) != null) {
-                io(uuid, () -> pendings.cancel(uuid, event.target()));
-            }
+            io(uuid, () -> pendings.cancel(uuid, event.target()));
         }
+    }
+
+    static boolean dropsPending(QueueLeftEvent.Reason reason, boolean here, boolean ours) {
+        if (here && reason == QueueLeftEvent.Reason.DISCONNECTED) {
+            return false;
+        }
+        return ours || here;
     }
 
     static double maxDrop(boolean canFly, GameMode mode) {

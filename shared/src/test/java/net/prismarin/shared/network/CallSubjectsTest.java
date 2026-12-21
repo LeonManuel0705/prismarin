@@ -1,6 +1,8 @@
 package net.prismarin.shared.network;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -62,16 +64,43 @@ class CallSubjectsTest {
     }
 
     @Test
+    void callsThatChangeSharedDataAboutAPlayerNameHimSoHisOwnProxyRunsThem() {
+        new RemoteVotes(link).vote(player, "site");
+        new JoinMeCalls(link).cancel(null, player);
+        new RemoteTemplates(link, new ModerationCatalog(link, Clock.systemUTC())).punish(player, "spam", "Leon", "");
+
+        assertEquals(List.of("vote-cast", "joinme-cancel", "template-punish"),
+                sent.stream().map(request -> request.action().id()).toList());
+        for (NetworkCalls.Request request : sent) {
+            assertEquals(Optional.of(player), NetworkCalls.subject(request), request.action().id());
+            assertTrue(NetworkCalls.once(request.action()), request.action().id());
+        }
+    }
+
+    @Test
+    void onlyCallsThatWriteSharedDataRunOnASingleProxy() {
+        List<NetworkCalls.Action> once = List.of(NetworkCalls.Action.AUDIT_RECORD, NetworkCalls.Action.REPORT_FILE,
+                NetworkCalls.Action.REPORT_CLAIM, NetworkCalls.Action.REPORT_RELEASE, NetworkCalls.Action.REPORT_CLOSE,
+                NetworkCalls.Action.TEMPLATE_PUNISH, NetworkCalls.Action.CLAN_MANAGE, NetworkCalls.Action.VOTE_CAST,
+                NetworkCalls.Action.JOINME_CANCEL);
+        once.forEach(action -> assertTrue(NetworkCalls.once(action), action.id()));
+        List.of(NetworkCalls.Action.STAFF_ALERT, NetworkCalls.Action.STAFF_CHAT, NetworkCalls.Action.BROADCAST,
+                NetworkCalls.Action.MAINTENANCE_SET, NetworkCalls.Action.QUEUE_MANAGE, NetworkCalls.Action.QUEUE_LIST,
+                NetworkCalls.Action.JOINME_LIST, NetworkCalls.Action.VOTE_STATS, NetworkCalls.Action.VOTE_CLAIM,
+                NetworkCalls.Action.CLAN_ACT, NetworkCalls.Action.QUEUE_JOIN)
+                .forEach(action -> assertFalse(NetworkCalls.once(action), action.id()));
+    }
+
+    @Test
     void callsAnyProxyCanAnswerNameNobody() {
         RemoteVotes votes = new RemoteVotes(link);
-        votes.vote(player, "site");
         votes.vote("Leon", "site");
         votes.stats(player);
         votes.pending(player);
         ClanCalls clans = new ClanCalls(link);
         clans.lookup(player);
         clans.manage("add", UUID.randomUUID(), player, null, null, "member");
-        new JoinMeCalls(link).cancel(null, player);
+        new JoinMeCalls(link).cancel("k3f9a2", null);
         new JoinMeCalls(link).list(player);
         new QueueCalls(link).queue(QueueTarget.server("arena"));
         new RemoteReports(link, new ModerationCatalog(link, Clock.systemUTC())).file(player, "Leon", other, "spam");

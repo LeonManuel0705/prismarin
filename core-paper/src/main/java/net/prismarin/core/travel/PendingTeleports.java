@@ -26,7 +26,7 @@ public final class PendingTeleports {
     }
 
     public void write(UUID player, PendingTeleport pending) {
-        documents.save(COLLECTION, player.toString(), encode(pending));
+        documents.save(COLLECTION, player.toString(), encode(pending, System.currentTimeMillis()));
     }
 
     public Optional<PendingTeleport> find(UUID player) {
@@ -51,7 +51,8 @@ public final class PendingTeleports {
 
     public boolean extend(UUID player, long expiresAt) {
         return documents.update(COLLECTION, player.toString(), current -> current == null ? null
-                        : decode(current).map(pending -> encode(pending.expiringAt(expiresAt))).orElse(null))
+                        : decode(current).map(pending -> encode(pending.expiringAt(expiresAt),
+                                QueuedTeleports.written(current))).orElse(null))
                 .flatMap(PendingTeleports::decode)
                 .map(pending -> pending.expiresAt() == expiresAt)
                 .orElse(false);
@@ -65,7 +66,7 @@ public final class PendingTeleports {
         return QueuedTeleports.cancel(documents, player, target);
     }
 
-    static String encode(PendingTeleport pending) {
+    static String encode(PendingTeleport pending, long written) {
         JsonObject object = new JsonObject();
         object.addProperty("kind", pending.kind().id());
         object.addProperty("name", pending.name());
@@ -87,6 +88,9 @@ public final class PendingTeleports {
         }
         if (pending.unsafe()) {
             object.addProperty("unsafe", true);
+        }
+        if (written > 0L) {
+            object.addProperty(QueuedTeleports.WRITTEN, written);
         }
         return object.toString();
     }

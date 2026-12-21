@@ -15,6 +15,7 @@ public final class QueuedTeleports {
     public static final String COLLECTION = "pending-teleports";
     public static final String TARGET = "target";
     public static final String EXPIRES = "expires";
+    public static final String WRITTEN = "written";
     public static final long QUEUED_MILLIS = 600_000L;
 
     private QueuedTeleports() {
@@ -22,7 +23,17 @@ public final class QueuedTeleports {
     }
 
     public static boolean cancel(DocumentStore documents, UUID player, QueueTarget target) {
-        return documents.deleteIf(COLLECTION, player.toString(), json -> through(json, target));
+        return cancel(documents, player, target, Long.MAX_VALUE);
+    }
+
+    public static boolean cancel(DocumentStore documents, UUID player, QueueTarget target, long writtenBy) {
+        return documents.deleteIf(COLLECTION, player.toString(),
+                json -> through(json, target) && written(json) <= writtenBy);
+    }
+
+    public static long written(String json) {
+        return object(json).map(object -> object.get(WRITTEN) instanceof JsonPrimitive value && value.isNumber()
+                ? value.getAsLong() : 0L).orElse(0L);
     }
 
     public static boolean extend(DocumentStore documents, UUID player, QueueTarget target, long now) {

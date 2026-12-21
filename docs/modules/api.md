@@ -104,7 +104,7 @@ net.prismarin.api
 │   ├── MentionEvent         cancellable, once per mentioned player before the effects; everyone, hidden, ping
 │   └── MentionApi           holder behind Prismarin.mentions()
 ├── messaging
-│   ├── MessageBus           publish/subscribe/close/serverId, JSON payloads
+│   ├── MessageBus           publish/subscribe/close/serverId, claim (once per key across servers), JSON payloads
 │   └── NetworkMessage       record envelope
 ├── moderation
 │   ├── ModerationApi        holders behind reports(), punishmentTemplates(), chatFilter(), alts()

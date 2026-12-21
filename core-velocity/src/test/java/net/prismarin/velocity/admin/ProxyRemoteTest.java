@@ -5,22 +5,28 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import net.prismarin.api.admin.AuditService;
 import net.prismarin.api.messaging.MessageBus;
 import net.prismarin.api.messaging.NetworkMessage;
 import net.prismarin.api.queue.QueueService;
+import net.prismarin.api.reward.Reward;
 import net.prismarin.api.reward.Vote;
 import net.prismarin.api.reward.VoteService;
 import net.prismarin.api.reward.VoteSite;
@@ -38,6 +44,10 @@ class ProxyRemoteTest {
     private final QueueService queue = mock(QueueService.class);
     private final List<String> calls = new ArrayList<>();
     private final List<JsonObject> answers = new ArrayList<>();
+    private final Set<String> claimed = new HashSet<>();
+    private final List<Runnable> handedOff = new ArrayList<>();
+    private final Executor handoff = handedOff::add;
+    private final AuditService audit = mock(AuditService.class);
     private final MessageBus bus = new MessageBus() {
         @Override
         public void publish(String channel, String payloadJson) {
@@ -50,6 +60,11 @@ class ProxyRemoteTest {
         }
 
         @Override
+        public CompletableFuture<Boolean> claim(String key, Duration hold) {
+            return CompletableFuture.completedFuture(claimed.add(key));
+        }
+
+        @Override
         public void close() {
         }
 
@@ -58,7 +73,7 @@ class ProxyRemoteTest {
             return "proxy-a";
         }
     };
-    private final RemoteDispatcher dispatcher = new RemoteDispatcher(mock(AuditService.class), Optional::empty,
+    private final RemoteDispatcher dispatcher = new RemoteDispatcher(audit, Optional::empty,
             mock(RemoteDispatcher.NoticeSink.class), Optional::empty, Optional::empty, Optional::empty,
             Optional::empty, () -> Optional.of(new Votes()), () -> Optional.of(queue), Optional::empty);
 
@@ -110,7 +125,102 @@ class ProxyRemoteTest {
     @Test
     void aMalformedRequestIsIgnored() {
         ProxyRemote.busRequest(new NetworkMessage("m", NetworkCalls.BUS_REQUESTS, "lobby-1", 0L, "[1,2"),
-                Set.of(here)::contains, Set.of(waiting)::contains, dispatcher, bus, NOPLogger.NOP_LOGGER);
+                Set.of(here)::contains, Set.of(waiting)::contains, dispatcher, bus, handoff, NOPLogger.NOP_LOGGER);
+
+        assertTrue(calls.isEmpty());
+        assertTrue(answers.isEmpty());
+    }
+
+    @Test
+    void aVoteCastOverTheBusIsCountedOnceOnTheVotersProxy() {
+        JsonObject request = vote(9, here);
+
+        receiveOn(Set.of(elsewhere)::contains, request);
+        receiveOn(Set.of(here)::contains, request);
+        handedOff.forEach(Runnable::run);
+
+        assertEquals(List.of("vote " + here), calls);
+        assertEquals(1, answers.size());
+        assertTrue(answers.getFirst().get("ok").getAsBoolean());
+    }
+
+    @Test
+    void aVoteCastForAPlayerOnNoProxyIsStillCountedExactlyOnce() {
+        JsonObject request = vote(10, waiting);
+
+        receiveOn(Set.of(here)::contains, request);
+        receiveOn(Set.of(elsewhere)::contains, request);
+
+        assertTrue(calls.isEmpty());
+
+        handedOff.forEach(Runnable::run);
+
+        assertEquals(List.of("vote " + waiting), calls);
+        assertEquals(1, answers.size());
+    }
+
+    @Test
+    void aCallThatWritesSharedDataAboutNobodyRunsOnOneProxyOnly() {
+        JsonObject entry = new JsonObject();
+        entry.addProperty("actor", "Leon");
+        entry.addProperty("action", "kick");
+        when(audit.record("Leon", "kick", "", "")).thenReturn(CompletableFuture.completedFuture(null));
+        JsonObject request = NetworkCalls.request(11, NetworkCalls.Action.AUDIT_RECORD, entry);
+
+        receiveOn(Set.of(here)::contains, request);
+        receiveOn(Set.of(elsewhere)::contains, request);
+        handedOff.forEach(Runnable::run);
+
+        verify(audit, times(1)).record("Leon", "kick", "", "");
+        assertEquals(1, answers.size());
+    }
+
+    @Test
+    void aRequestWithTheSameIdFromAnotherServerStillRuns() {
+        when(audit.record("Leon", "kick", "", "")).thenReturn(CompletableFuture.completedFuture(null));
+        JsonObject entry = new JsonObject();
+        entry.addProperty("actor", "Leon");
+        entry.addProperty("action", "kick");
+        JsonObject request = NetworkCalls.request(12, NetworkCalls.Action.AUDIT_RECORD, entry);
+
+        ProxyRemote.busRequest(new NetworkMessage("m", NetworkCalls.BUS_REQUESTS, "lobby-1", 0L, request.toString()),
+                Set.of(here)::contains, Set.of()::contains, dispatcher, bus, handoff, NOPLogger.NOP_LOGGER);
+        ProxyRemote.busRequest(new NetworkMessage("m", NetworkCalls.BUS_REQUESTS, "lobby-2", 0L, request.toString()),
+                Set.of(here)::contains, Set.of()::contains, dispatcher, bus, handoff, NOPLogger.NOP_LOGGER);
+
+        verify(audit, times(2)).record("Leon", "kick", "", "");
+    }
+
+    @Test
+    void aClaimThatFailsRunsNothing() {
+        MessageBus broken = new MessageBus() {
+            @Override
+            public void publish(String channel, String payloadJson) {
+                answers.add(JsonParser.parseString(payloadJson).getAsJsonObject());
+            }
+
+            @Override
+            public CompletableFuture<Boolean> claim(String key, Duration hold) {
+                return CompletableFuture.failedFuture(new IllegalStateException("redis down"));
+            }
+
+            @Override
+            public void subscribe(String channel, Consumer<NetworkMessage> handler) {
+            }
+
+            @Override
+            public void close() {
+            }
+
+            @Override
+            public String serverId() {
+                return "proxy-b";
+            }
+        };
+
+        ProxyRemote.busRequest(new NetworkMessage("m", NetworkCalls.BUS_REQUESTS, "lobby-1", 0L,
+                vote(13, here).toString()), Set.of(here)::contains, Set.of()::contains, dispatcher, broken, handoff,
+                NOPLogger.NOP_LOGGER);
 
         assertTrue(calls.isEmpty());
         assertTrue(answers.isEmpty());
@@ -118,7 +228,19 @@ class ProxyRemoteTest {
 
     private void receive(JsonObject request) {
         ProxyRemote.busRequest(new NetworkMessage("m", NetworkCalls.BUS_REQUESTS, "lobby-1", 0L, request.toString()),
-                Set.of(here)::contains, Set.of(waiting)::contains, dispatcher, bus, NOPLogger.NOP_LOGGER);
+                Set.of(here)::contains, Set.of(waiting)::contains, dispatcher, bus, handoff, NOPLogger.NOP_LOGGER);
+    }
+
+    private void receiveOn(Predicate<UUID> connected, JsonObject request) {
+        ProxyRemote.busRequest(new NetworkMessage("m", NetworkCalls.BUS_REQUESTS, "lobby-1", 0L, request.toString()),
+                connected, Set.of()::contains, dispatcher, bus, handoff, NOPLogger.NOP_LOGGER);
+    }
+
+    private static JsonObject vote(int id, UUID player) {
+        JsonObject body = new JsonObject();
+        body.addProperty("player", player.toString());
+        body.addProperty("service", "TopList");
+        return NetworkCalls.request(id, NetworkCalls.Action.VOTE_CAST, body);
     }
 
     private static JsonObject queueCall(int id, NetworkCalls.Action action, UUID player) {
@@ -153,7 +275,8 @@ class ProxyRemoteTest {
 
         @Override
         public CompletableFuture<Vote> vote(UUID player, String service) {
-            return CompletableFuture.failedFuture(new UnsupportedOperationException());
+            calls.add("vote " + player);
+            return CompletableFuture.completedFuture(new Vote("v", player, "Leon", service, "", 0L, 1, Reward.EMPTY));
         }
 
         @Override

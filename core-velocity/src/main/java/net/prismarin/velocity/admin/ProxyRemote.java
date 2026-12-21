@@ -6,9 +6,13 @@ import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 import net.prismarin.api.admin.AdminApi;
 import net.prismarin.api.admin.MaintenanceService;
@@ -31,6 +35,11 @@ import net.prismarin.shared.network.RemoteDispatcher;
 import org.slf4j.Logger;
 
 public final class ProxyRemote {
+
+    static final long HANDOFF_MILLIS = 500L;
+    static final Duration CLAIM_HOLD = Duration.ofMinutes(1);
+    static final String CLAIM_PREFIX = "prismarin:network-claim:";
+    private static final Executor HANDOFF = CompletableFuture.delayedExecutor(HANDOFF_MILLIS, TimeUnit.MILLISECONDS);
 
     private final AdminContext context;
     private final RemoteDispatcher dispatcher;
@@ -89,28 +98,58 @@ public final class ProxyRemote {
 
     private void busRequest(NetworkMessage message) {
         busRequest(message, player -> context.proxy().getPlayer(player).isPresent(), ProxyRemote::queuedHere,
-                dispatcher, context.services().messageBus(), logger);
+                dispatcher, context.services().messageBus(), HANDOFF, logger);
     }
 
     static void busRequest(NetworkMessage message, Predicate<UUID> connectedHere, Predicate<UUID> queuedHere,
-                           RemoteDispatcher dispatcher, MessageBus bus, Logger logger) {
+                           RemoteDispatcher dispatcher, MessageBus bus, Executor handoff, Logger logger) {
         try {
             JsonObject payload = JsonParser.parseString(message.payloadJson()).getAsJsonObject();
-            NetworkCalls.parseRequest(payload)
-                    .filter(request -> runsHere(request, connectedHere, queuedHere))
-                    .ifPresent(request -> dispatcher.dispatch(request, message.sourceServer()).thenAccept(answer -> {
-                        answer.addProperty("to", message.sourceServer());
-                        bus.publish(NetworkCalls.BUS_ANSWERS, answer.toString());
-                    }));
+            Optional<NetworkCalls.Request> parsed = NetworkCalls.parseRequest(payload);
+            if (parsed.isEmpty()) {
+                return;
+            }
+            NetworkCalls.Request request = parsed.get();
+            Runnable run = () -> dispatcher.dispatch(request, message.sourceServer()).thenAccept(answer -> {
+                answer.addProperty("to", message.sourceServer());
+                bus.publish(NetworkCalls.BUS_ANSWERS, answer.toString());
+            });
+            Optional<UUID> subject = NetworkCalls.subject(request);
+            boolean holds = subject.isPresent() && connectedHere.test(subject.get());
+            if (NetworkCalls.once(request.action())) {
+                String key = CLAIM_PREFIX + message.sourceServer() + ":" + request.id() + ":" + message.id();
+                Runnable claim = () -> claim(bus, key, run, logger);
+                // The player's own proxy claims at once; the others wait a moment and only win when he is on none.
+                if (subject.isEmpty() || holds) {
+                    claim.run();
+                } else {
+                    handoff.execute(claim);
+                }
+            } else if (runsHere(request, subject, holds, queuedHere)) {
+                run.run();
+            }
         } catch (RuntimeException e) {
             logger.warn("Ignoring malformed network request from {}: {}", message.sourceServer(), e.getMessage());
         }
     }
 
-    private static boolean runsHere(NetworkCalls.Request request, Predicate<UUID> connectedHere,
+    private static void claim(MessageBus bus, String key, Runnable run, Logger logger) {
+        try {
+            bus.claim(key, CLAIM_HOLD).whenComplete((won, error) -> {
+                if (error != null) {
+                    logger.warn("Could not claim the network request {}: {}", key, error.getMessage());
+                } else if (Boolean.TRUE.equals(won)) {
+                    run.run();
+                }
+            });
+        } catch (RuntimeException e) {
+            logger.warn("Could not claim the network request {}: {}", key, e.getMessage());
+        }
+    }
+
+    private static boolean runsHere(NetworkCalls.Request request, Optional<UUID> subject, boolean holds,
                                     Predicate<UUID> queuedHere) {
-        Optional<UUID> subject = NetworkCalls.subject(request);
-        if (subject.isEmpty() || connectedHere.test(subject.get())) {
+        if (subject.isEmpty() || holds) {
             return true;
         }
         // A disconnected owner keeps his place for reconnect-grace-seconds on the proxy he left.

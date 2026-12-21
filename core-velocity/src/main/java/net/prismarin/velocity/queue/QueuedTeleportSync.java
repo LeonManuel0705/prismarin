@@ -1,10 +1,12 @@
 package net.prismarin.velocity.queue;
 
 import java.time.Clock;
-import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Executor;
+import java.util.function.ToLongFunction;
 import net.prismarin.api.event.EventBus;
 import net.prismarin.api.event.Subscription;
 import net.prismarin.api.queue.QueueLeftEvent;
@@ -21,6 +23,7 @@ public final class QueuedTeleportSync {
     private final Executor executor;
     private final Logger logger;
     private final Clock clock;
+    private volatile ToLongFunction<UUID> seen = player -> Long.MAX_VALUE;
 
     public QueuedTeleportSync(DocumentStore documents, Executor executor, Logger logger, Clock clock) {
         this.documents = documents;
@@ -34,6 +37,7 @@ public final class QueuedTeleportSync {
     }
 
     public void attach(EventBus events, QueueManager queue) {
+        seen = queue::seenUntil;
         subscribe(events);
         queue.onRequeue(this::requeued);
         queue.onJoinAnswer(this::answered);
@@ -44,12 +48,17 @@ public final class QueuedTeleportSync {
     }
 
     void left(QueueLeftEvent event) {
-        List<UUID> players = new ArrayList<>(event.party());
-        players.add(event.player());
+        Map<UUID, Long> players = new LinkedHashMap<>();
+        ToLongFunction<UUID> current = seen;
+        for (UUID player : event.party()) {
+            players.put(player, current.applyAsLong(player));
+        }
+        players.put(event.player(), current.applyAsLong(event.player()));
         executor.execute(() -> {
-            for (UUID player : players) {
+            for (Map.Entry<UUID, Long> entry : players.entrySet()) {
+                UUID player = entry.getKey();
                 try {
-                    QueuedTeleports.cancel(documents, player, event.target());
+                    QueuedTeleports.cancel(documents, player, event.target(), entry.getValue());
                 } catch (RuntimeException e) {
                     logger.warn("Could not remove the pending teleport of {} through {}", player,
                             event.target().id(), e);

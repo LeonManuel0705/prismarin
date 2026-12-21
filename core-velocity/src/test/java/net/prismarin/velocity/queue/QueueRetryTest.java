@@ -3,6 +3,7 @@ package net.prismarin.velocity.queue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -10,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.google.gson.JsonParser;
+import com.velocitypowered.api.event.EventManager;
 import com.velocitypowered.api.event.connection.DisconnectEvent;
 import com.velocitypowered.api.event.player.ServerPostConnectEvent;
 import com.velocitypowered.api.proxy.ConnectionRequestBuilder;
@@ -25,14 +27,17 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
@@ -42,6 +47,7 @@ import net.prismarin.api.queue.QueuePosition;
 import net.prismarin.api.queue.QueueResult;
 import net.prismarin.api.queue.QueueStatus;
 import net.prismarin.api.queue.QueueTarget;
+import net.prismarin.api.server.NetworkServer;
 import net.prismarin.api.server.ServerDirectory;
 import net.prismarin.api.social.Party;
 import net.prismarin.api.social.PartyMember;
@@ -79,8 +85,28 @@ class QueueRetryTest {
     private final RegisteredServer lobby = server("lobby");
     private final AtomicReference<Optional<ServerConnection>> connected = new AtomicReference<>(Optional.empty());
     private final ProxyMessages messages = new ProxyMessages(new Keys(), Locale.ENGLISH, new PlayerLocaleRegistry());
-    private final Clock clock = Clock.fixed(Instant.ofEpochMilli(NOW), ZoneOffset.UTC);
+    private final AtomicLong time = new AtomicLong(NOW);
+    private final Clock clock = new Clock() {
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return Instant.ofEpochMilli(time.get());
+        }
+    };
     private final List<QueueLeftEvent> left = new ArrayList<>();
+    private final List<Runnable> tasks = new ArrayList<>();
+    private final UUID mateId = UUID.randomUUID();
+    private final Player mate = mock(Player.class);
+    private final AtomicReference<Optional<ServerConnection>> mateOn = new AtomicReference<>(Optional.empty());
     private JsonFileDocumentStore documents;
     private QueueManager queue;
 
@@ -116,6 +142,158 @@ class QueueRetryTest {
                 messages, events, settings, directory.resolve(QueueSettings.FILE_NAME), clock);
         new QueuedTeleportSync(documents, Runnable::run, NOPLogger.NOP_LOGGER, clock).attach(events, manager);
         return manager;
+    }
+
+    private QueueManager running(QueueSettings settings) {
+        Scheduler scheduler = mock(Scheduler.class);
+        Scheduler.TaskBuilder task = mock(Scheduler.TaskBuilder.class, RETURNS_SELF);
+        when(proxy.getScheduler()).thenReturn(scheduler);
+        when(scheduler.buildTask(any(), any(Runnable.class))).thenAnswer(invocation -> {
+            tasks.add(invocation.getArgument(1));
+            return task;
+        });
+        when(proxy.getEventManager()).thenReturn(mock(EventManager.class));
+        ServerDirectory probed = mock(ServerDirectory.class);
+        when(probed.servers()).thenReturn(List.of(new NetworkServer("game", "Game", "localhost", 25566, "game",
+                Map.of())));
+        SimpleEventBus events = new SimpleEventBus();
+        events.subscribe(QueueLeftEvent.class, left::add);
+        QueueManager manager = new QueueManager(new Object(), proxy, NOPLogger.NOP_LOGGER,
+                mock(ServerDirectory.class), new NetworkStatusService(probed, new LocalMessageBus("proxy"), ping -> {
+                }), messages, events, settings, directory.resolve(QueueSettings.FILE_NAME), clock);
+        new QueuedTeleportSync(documents, Runnable::run, NOPLogger.NOP_LOGGER, clock).attach(events, manager);
+        manager.start(null, group -> true);
+        return manager;
+    }
+
+    private void tick() {
+        tasks.getFirst().run();
+    }
+
+    private ConnectionRequestBuilder partyWithMate(ConnectionRequestBuilder.Status mateResult) {
+        when(proxy.getPlayer(mateId)).thenReturn(Optional.of(mate));
+        when(mate.getUniqueId()).thenReturn(mateId);
+        when(mate.getUsername()).thenReturn("Alex");
+        ServerConnection onLobby = connection("lobby");
+        mateOn.set(Optional.of(onLobby));
+        when(mate.getCurrentServer()).thenAnswer(invocation -> mateOn.get());
+        ConnectionRequestBuilder.Result answer = result(mateResult);
+        ConnectionRequestBuilder request = mock(ConnectionRequestBuilder.class);
+        when(request.connect()).thenReturn(CompletableFuture.completedFuture(answer));
+        when(mate.createConnectionRequest(game)).thenReturn(request);
+        PartyService parties = mock(PartyService.class);
+        Party party = new Party(UUID.randomUUID(), uuid, List.of(new PartyMember(uuid, "Steve", PartyRole.LEADER),
+                new PartyMember(mateId, "Alex", PartyRole.MEMBER)), Set.of(), PartySettings.DEFAULT);
+        when(parties.partyOf(uuid)).thenReturn(Optional.of(party));
+        when(parties.partyOf(mateId)).thenReturn(Optional.of(party));
+        SocialApi.register(null, parties);
+        return request;
+    }
+
+    private String warpWrittenAt(long written) {
+        return "{\"kind\":\"warp\",\"name\":\"arena\",\"target\":\"server:game\",\"cost\":25,"
+                + "\"currency\":\"coins\",\"expires\":" + (written + QueuedTeleports.QUEUED_MILLIS)
+                + ",\"written\":" + written + "}";
+    }
+
+    @Test
+    void aPlaceThatRunsOutOnAProxyHeLeftKeepsTheWarpOfHisNewSession() {
+        queue = running(QueueSettings.standard());
+        queue.join(uuid, GAME).join();
+        queue.onDisconnect(new DisconnectEvent(player, DisconnectEvent.LoginStatus.SUCCESSFUL_LOGIN));
+        when(proxy.getPlayer(uuid)).thenReturn(Optional.empty());
+        time.set(NOW + 20_000L);
+        String fresh = warpWrittenAt(time.get());
+        documents.save(QueuedTeleports.COLLECTION, uuid.toString(), fresh);
+
+        time.set(NOW + QueueSettings.standard().graceMillis() + 1_000L);
+        tick();
+
+        assertEquals(List.of(QueueLeftEvent.Reason.DISCONNECTED), left.stream().map(QueueLeftEvent::reason).toList());
+        assertTrue(queue.positions(uuid).join().isEmpty());
+        assertEquals(Optional.of(fresh), documents.find(QueuedTeleports.COLLECTION, uuid.toString()));
+    }
+
+    @Test
+    void aPlaceThatRunsOutStillRemovesTheWarpFromBeforeTheDisconnect() {
+        queue = running(QueueSettings.standard());
+        queue.join(uuid, GAME).join();
+        documents.save(QueuedTeleports.COLLECTION, uuid.toString(), warpWrittenAt(NOW - 1_000L));
+        queue.onDisconnect(new DisconnectEvent(player, DisconnectEvent.LoginStatus.SUCCESSFUL_LOGIN));
+        when(proxy.getPlayer(uuid)).thenReturn(Optional.empty());
+
+        time.set(NOW + QueueSettings.standard().graceMillis() + 1_000L);
+        tick();
+
+        assertEquals(List.of(QueueLeftEvent.Reason.DISCONNECTED), left.stream().map(QueueLeftEvent::reason).toList());
+        assertEquals(Optional.empty(), expires());
+    }
+
+    @Test
+    void aRefusedSendTellsTheMembersWhoStayedBehindThatTheUnitKeepsItsPlace() {
+        queue = running(QueueSettings.standard());
+        partyWithMate(ConnectionRequestBuilder.Status.SERVER_DISCONNECTED);
+
+        assertEquals(QueueStatus.SENT, queue.join(uuid, GAME).join().status());
+
+        verify(player).sendMessage(Component.text("queue.send-failed"));
+        verify(mate).sendMessage(Component.text("queue.send-failed"));
+        verify(mate, never()).sendMessage(Component.text("queue.connect-failed"));
+        assertEquals(List.of(mateId), queue.positions(uuid).join().getFirst().party());
+    }
+
+    @Test
+    void aMemberAlreadyOnTheServerHearsNothingWhenOnlyTheLeaderWasRefused() {
+        queue = running(QueueSettings.standard());
+        ConnectionRequestBuilder moving = partyWithMate(ConnectionRequestBuilder.Status.SUCCESS);
+        ServerConnection onGame = connection("game");
+        ConnectionRequestBuilder.Result arrived = result(ConnectionRequestBuilder.Status.SUCCESS);
+        when(moving.connect()).thenAnswer(invocation -> {
+            mateOn.set(Optional.of(onGame));
+            return CompletableFuture.completedFuture(arrived);
+        });
+
+        queue.join(uuid, GAME).join();
+
+        verify(player).sendMessage(Component.text("queue.send-failed"));
+        verify(mate, never()).sendMessage(Component.text("queue.send-failed"));
+    }
+
+    @Test
+    void aMemberWhoCouldNotFollowHisLeaderHearsThatHeStayedBehind() {
+        queue = running(QueueSettings.standard());
+        partyWithMate(ConnectionRequestBuilder.Status.SERVER_DISCONNECTED);
+        ConnectionRequestBuilder.Result success = result(ConnectionRequestBuilder.Status.SUCCESS);
+        ConnectionRequestBuilder landing = mock(ConnectionRequestBuilder.class);
+        when(landing.connect()).thenReturn(CompletableFuture.completedFuture(success));
+        when(player.createConnectionRequest(game)).thenReturn(landing);
+
+        assertEquals(QueueStatus.SENT, queue.join(uuid, GAME).join().status());
+
+        verify(mate).sendMessage(Component.text("queue.connect-failed"));
+        verify(player, never()).sendMessage(Component.text("queue.connect-failed"));
+        assertTrue(queue.positions(mateId).join().isEmpty());
+    }
+
+    @Test
+    void aMemberWhoFollowsHisRescuedLeaderToTheLobbyKeepsHisPlace() {
+        queue = running(QueueSettings.standard());
+        partyWithMate(ConnectionRequestBuilder.Status.SUCCESS);
+        queue.join(uuid, GAME).join();
+        assertEquals(List.of(mateId), queue.positions(uuid).join().getFirst().party());
+        connected.set(Optional.of(connection("lobby")));
+        mateOn.set(Optional.of(connection("lobby")));
+
+        queue.onPostConnect(new ServerPostConnectEvent(mate, game));
+
+        verify(mate, never()).sendMessage(Component.text("queue.left-switch"));
+        assertEquals(List.of(mateId), queue.positions(uuid).join().getFirst().party());
+
+        mateOn.set(Optional.of(connection("hub")));
+        queue.onPostConnect(new ServerPostConnectEvent(mate, lobby));
+
+        verify(mate).sendMessage(Component.text("queue.left-switch"));
+        assertTrue(queue.positions(mateId).join().isEmpty());
     }
 
     private QueueSettings settings(String yaml) throws IOException {

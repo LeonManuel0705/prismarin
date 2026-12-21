@@ -39,6 +39,36 @@ class QueuedTeleportsTest {
     }
 
     @Test
+    void aPlaceGivenUpBeforeTheTeleportWasWrittenLeavesItAlone() {
+        String fresh = "{\"kind\":\"home\",\"name\":\"base\",\"target\":\"server:survival-2\","
+                + "\"expires\":900000,\"written\":300000}";
+        documents.save(QueuedTeleports.COLLECTION, player.toString(), fresh);
+
+        assertFalse(QueuedTeleports.cancel(documents, player, QueueTarget.server("survival-2"), 299_999L));
+        assertEquals(Optional.of(fresh), documents.find(QueuedTeleports.COLLECTION, player.toString()));
+        assertTrue(QueuedTeleports.cancel(documents, player, QueueTarget.server("survival-2"), 300_000L));
+        assertEquals(Optional.empty(), documents.find(QueuedTeleports.COLLECTION, player.toString()));
+    }
+
+    @Test
+    void aTeleportWithoutWriteTimeCountsAsOld() {
+        documents.save(QueuedTeleports.COLLECTION, player.toString(), TO_SURVIVAL);
+
+        assertEquals(0L, QueuedTeleports.written(TO_SURVIVAL));
+        assertTrue(QueuedTeleports.cancel(documents, player, QueueTarget.server("survival-2"), 1L));
+    }
+
+    @Test
+    void anExtendedTeleportKeepsItsWriteTime() {
+        documents.save(QueuedTeleports.COLLECTION, player.toString(), "{\"kind\":\"home\",\"name\":\"base\","
+                + "\"target\":\"server:survival-2\",\"expires\":1000,\"written\":400}");
+
+        assertTrue(QueuedTeleports.extend(documents, player, QueueTarget.server("survival-2"), 500L));
+        assertEquals(400L, QueuedTeleports.written(
+                documents.find(QueuedTeleports.COLLECTION, player.toString()).orElseThrow()));
+    }
+
+    @Test
     void leavingAnotherQueueKeepsIt() {
         documents.save(QueuedTeleports.COLLECTION, player.toString(), TO_SURVIVAL);
 
