@@ -32,6 +32,8 @@ public final class Compatibility {
     private final Map<String, String> leftLater = new ConcurrentHashMap<>();
     private final Map<String, String> keptLater = new ConcurrentHashMap<>();
     private final Map<String, LabelClaim> labels = new ConcurrentHashMap<>();
+    private final List<Runnable> afterSettling = new ArrayList<>();
+    private boolean settled;
 
     @Inject
     public Compatibility(ModuleState modules) {
@@ -78,6 +80,38 @@ public final class Compatibility {
 
     public void labels(List<LabelClaim> claims) {
         claims.forEach(claim -> labels.put(claim.label(), claim));
+    }
+
+    public List<LabelClaim> claims() {
+        return List.copyOf(labels.values());
+    }
+
+    public Map<String, String> routes() {
+        Map<String, String> routes = new TreeMap<>();
+        labels.values().stream()
+                .filter(claim -> !claim.kept())
+                .forEach(claim -> routes.put(claim.label(), claim.fallback()));
+        return routes;
+    }
+
+    public String typed(String label) {
+        LabelClaim claim = labels.get(label);
+        return "/" + (claim == null || claim.kept() ? label : claim.fallback());
+    }
+
+    public void whenSettled(Runnable action) {
+        if (settled) {
+            action.run();
+        } else {
+            afterSettling.add(action);
+        }
+    }
+
+    public void settled() {
+        settled = true;
+        List<Runnable> waiting = List.copyOf(afterSettling);
+        afterSettling.clear();
+        waiting.forEach(Runnable::run);
     }
 
     public boolean leftTo(Predicate<String> plugin) {

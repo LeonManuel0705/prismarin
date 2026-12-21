@@ -16,15 +16,15 @@ class JumpFlightTest {
         assertFalse(jumps.grant(player, true));
         assertFalse(jumps.owns(player, true));
         assertFalse(jumps.jump(player, true, false));
-        assertFalse(jumps.release(player, true));
+        assertFalse(jumps.release(player, true, false));
     }
 
     @Test
     void theLobbyOnlyTakesBackWhatItGave() {
         assertTrue(jumps.grant(player, false));
         assertTrue(jumps.owns(player, true));
-        assertTrue(jumps.release(player, true));
-        assertFalse(jumps.release(player, true));
+        assertTrue(jumps.release(player, true, false));
+        assertFalse(jumps.release(player, true, false));
     }
 
     @Test
@@ -37,11 +37,37 @@ class JumpFlightTest {
     }
 
     @Test
-    void freeFlightIsNoDoubleJumpButStaysOurs() {
+    void flightPrismarinGivesElsewhereIsNoDoubleJumpButStaysOurs() {
         jumps.grant(player, false);
 
         assertFalse(jumps.jump(player, true, true));
         assertTrue(jumps.owns(player, true));
+    }
+
+    @Test
+    void vanishOfAnotherPluginLeavesTheGrantedFlightADoubleJump() {
+        boolean hiddenElsewhere = JumpFlight.prismarinFlight(false, false, false);
+        assertTrue(JumpFlight.free(false, false, true, false));
+        assertFalse(hiddenElsewhere);
+        jumps.grant(player, false);
+
+        assertTrue(jumps.jump(player, true, hiddenElsewhere));
+        assertFalse(jumps.owns(player, true));
+    }
+
+    @Test
+    void leavingTakesBackTheGrantedFlightUnlessPrismarinGivesFlightOtherwise() {
+        jumps.grant(player, false);
+        assertTrue(jumps.release(player, true, JumpFlight.prismarinFlight(false, false, false)));
+
+        jumps.grant(player, false);
+        assertFalse(jumps.release(player, true, JumpFlight.prismarinFlight(true, false, false)));
+        assertFalse(jumps.owns(player, true));
+
+        jumps.grant(player, false);
+        assertFalse(jumps.release(player, true, JumpFlight.prismarinFlight(false, true, true)));
+        jumps.grant(player, false);
+        assertTrue(jumps.release(player, true, JumpFlight.prismarinFlight(false, true, false)));
     }
 
     @Test

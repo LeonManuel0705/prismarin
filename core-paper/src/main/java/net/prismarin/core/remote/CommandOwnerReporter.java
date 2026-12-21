@@ -25,6 +25,7 @@ public final class CommandOwnerReporter implements PluginMessageListener, Listen
 
     private final PrismarinCorePlugin plugin;
     private volatile boolean loaded;
+    private Set<String> reported;
 
     @Inject
     public CommandOwnerReporter(PrismarinCorePlugin plugin) {
@@ -76,12 +77,16 @@ public final class CommandOwnerReporter implements PluginMessageListener, Listen
                 plugin.getServer().getCommandMap().getCommand(label), CommandOwners::prismarin));
         carrier.sendPluginMessage(plugin, ModerationChannel.ID, CommandReports.report(carrier.getUniqueId(), owned)
                 .toString().getBytes(StandardCharsets.UTF_8));
-        if (owned.isEmpty()) {
+        boolean changed = !owned.equals(reported);
+        reported = owned;
+        if (!changed && owned.isEmpty()) {
             return;
         }
         // Velocity already merged its commands into the client's tree and reads this answer on an async thread.
         plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
-            if (carrier.isOnline()) {
+            if (changed) {
+                plugin.getServer().getOnlinePlayers().forEach(Player::updateCommands);
+            } else if (carrier.isOnline()) {
                 carrier.updateCommands();
             }
         }, RESEND_TICKS);

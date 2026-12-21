@@ -1,6 +1,7 @@
 package net.prismarin.core.compat;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -10,7 +11,12 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandMap;
 import org.bukkit.command.PluginIdentifiableCommand;
@@ -137,9 +143,41 @@ public final class CommandLabels {
             }
             known.put(label, own);
             claims.add(new LabelClaim(label, other.get(), own.getName(), fallback(own, label),
-                    known.get(label) == own ? LabelClaim.Outcome.TAKEN_BACK : LabelClaim.Outcome.NOT_KEPT));
+                    LabelClaim.Outcome.TAKEN_BACK));
         }
         return claims;
+    }
+
+    public static List<LabelClaim> check(Map<String, Command> known, Collection<LabelClaim> claims,
+                                         Predicate<Command> ours) {
+        List<LabelClaim> checked = new ArrayList<>();
+        for (LabelClaim claim : claims) {
+            if (claim.outcome() == LabelClaim.Outcome.LEFT) {
+                checked.add(claim);
+                continue;
+            }
+            Command holder = known.get(claim.label());
+            if (holder != null && ours.test(holder)) {
+                checked.add(claim.outcome() == LabelClaim.Outcome.NOT_KEPT
+                        ? claim.with(LabelClaim.Outcome.TAKEN_BACK, claim.plugin()) : claim);
+            } else {
+                String plugin = holder == null ? claim.plugin() : owner(holder).orElse(claim.plugin());
+                checked.add(claim.with(LabelClaim.Outcome.NOT_KEPT, plugin));
+            }
+        }
+        return checked;
+    }
+
+    public static UnaryOperator<String> router(Map<String, String> fallbacks) {
+        if (fallbacks.isEmpty()) {
+            return UnaryOperator.identity();
+        }
+        Map<String, String> targets = new HashMap<>();
+        fallbacks.forEach((label, fallback) -> targets.put(label.toLowerCase(Locale.ROOT), fallback));
+        Pattern pattern = Pattern.compile("(?<![\\w:/.<])/(" + new TreeSet<>(targets.keySet()).stream()
+                .map(Pattern::quote).collect(Collectors.joining("|")) + ")(?![\\w:-])", Pattern.CASE_INSENSITIVE);
+        return text -> text == null ? null : pattern.matcher(text).replaceAll(match -> Matcher.quoteReplacement(
+                "/" + targets.get(match.group(1).toLowerCase(Locale.ROOT))));
     }
 
     private static String fallback(Command own, String label) {

@@ -88,6 +88,19 @@ class YamlLocaleServiceTest {
     }
 
     @Test
+    void aTextFilterReachesRawAndAlreadyRenderedTextsButNoMissingKey() throws IOException {
+        YamlLocaleService service = serviceWithCustomFiles();
+        service.render("test.styled", Locale.ENGLISH);
+
+        service.textFilter(text -> text.replace("hello", "hi"));
+
+        assertEquals("<gray>hi</gray>", service.raw("test.styled", Locale.ENGLISH));
+        assertEquals(MiniMessage.miniMessage().deserialize("<gray>hi</gray>"),
+                service.render("test.styled", Locale.ENGLISH));
+        assertEquals("say hello", service.raw("say hello", Locale.ENGLISH));
+    }
+
+    @Test
     void seedsBundledLocaleFilesOnFirstRun() {
         YamlLocaleService service = new YamlLocaleService(dataDirectory, "de");
         assertTrue(Files.exists(dataDirectory.resolve("messages_de.yml")));

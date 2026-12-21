@@ -14,6 +14,10 @@ public final class JumpFlight {
         return flyGranted || hidden && (!vanished || vanishFlight);
     }
 
+    public static boolean prismarinFlight(boolean flyGranted, boolean vanished, boolean vanishFlight) {
+        return flyGranted || vanished && vanishFlight;
+    }
+
     public boolean grant(UUID player, boolean allowFlight) {
         if (allowFlight) {
             return false;
@@ -26,8 +30,8 @@ public final class JumpFlight {
         return allowFlight && granted.contains(player);
     }
 
-    public boolean jump(UUID player, boolean allowFlight, boolean freeFlight) {
-        if (!owns(player, allowFlight) || freeFlight) {
+    public boolean jump(UUID player, boolean allowFlight, boolean prismarinFlight) {
+        if (!owns(player, allowFlight) || prismarinFlight) {
             return false;
         }
         granted.remove(player);
@@ -40,8 +44,8 @@ public final class JumpFlight {
         }
     }
 
-    public boolean release(UUID player, boolean allowFlight) {
-        return granted.remove(player) && allowFlight;
+    public boolean release(UUID player, boolean allowFlight, boolean prismarinFlight) {
+        return granted.remove(player) && allowFlight && !prismarinFlight;
     }
 
     public void forget(UUID player) {

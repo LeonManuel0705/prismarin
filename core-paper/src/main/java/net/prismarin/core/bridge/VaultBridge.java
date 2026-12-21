@@ -57,8 +57,17 @@ public final class VaultBridge {
         return registrations(plugin, api).stream().anyMatch(registration -> registration.getPlugin() == plugin);
     }
 
-    public static List<String> otherProviders(Plugin plugin, Api api) {
-        return VaultProviders.others(registrations(plugin, api), plugin);
+    public static boolean economy(Class<?> service) {
+        return service != null
+                && (LEGACY_ECONOMY.equals(service.getName()) || MODERN_ECONOMY.equals(service.getName()));
+    }
+
+    public static List<String> otherProviders(Plugin plugin) {
+        List<RegisteredServiceProvider<?>> registrations = new ArrayList<>();
+        for (Api api : apis(plugin)) {
+            registrations.addAll(registrations(plugin, api));
+        }
+        return VaultProviders.others(registrations, plugin);
     }
 
     public static List<String> outranking(Plugin plugin) {

@@ -1,9 +1,19 @@
 package net.prismarin.lobby;
 
 import com.google.inject.Injector;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.function.Function;
 import net.prismarin.api.event.Subscription;
 import net.prismarin.api.stats.StatsApi;
 import net.prismarin.core.CoreApi;
+import net.prismarin.core.CoreModules;
+import net.prismarin.core.ModuleState;
 import net.prismarin.core.PrismarinCorePlugin;
 import net.prismarin.core.api.SidebarService;
 import net.prismarin.core.compat.CommandLabels;
@@ -17,6 +27,7 @@ import net.prismarin.lobby.command.LobbyBuildCommand;
 import net.prismarin.lobby.command.SetSpawnCommand;
 import net.prismarin.lobby.command.SetVoidCommand;
 import net.prismarin.lobby.config.LobbySettings;
+import net.prismarin.lobby.config.LobbyUpgrade;
 import net.prismarin.lobby.config.LocationsFile;
 import net.prismarin.lobby.extension.PaperLobbyService;
 import net.prismarin.lobby.jumppad.JumpPadCommand;
@@ -46,6 +57,8 @@ import net.prismarin.lobby.world.LobbySpawns;
 import net.prismarin.lobby.world.LobbyWorlds;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.command.TabExecutor;
+import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.PluginDescriptionFile;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -70,7 +83,11 @@ public final class LobbyPlugin extends JavaPlugin {
         getServer().getMessenger().registerOutgoingPluginChannel(this, ServerConnector.CHANNEL);
         LobbySettings settings = injector.getInstance(LobbySettings.class);
         settings.warnings().forEach(warning -> getLogger().warning("config.yml: " + warning));
-        injector.getInstance(Compatibility.class).keepCommandsOf(getName(), settings.keepCommands());
+        if (settings.upgrade().warns()) {
+            getLogger().warning(String.join(System.lineSeparator(), settings.upgrade().notice()));
+        }
+        Compatibility compatibility = injector.getInstance(Compatibility.class);
+        compatibility.keepCommandsOf(getName(), settings.keepCommands());
         LobbyWorlds worlds = injector.getInstance(LobbyWorlds.class);
         worlds.lockWeather();
 
@@ -169,13 +186,21 @@ public final class LobbyPlugin extends JavaPlugin {
                 + " in worlds " + worlds.names());
         LocationsFile locations = injector.getInstance(LocationsFile.class);
         locations.warnings().forEach(warning -> getLogger().warning("locations.yml: " + warning));
+        compatibility.whenSettled(() -> spawnHints(settings, locations, compatibility));
+    }
+
+    private void spawnHints(LobbySettings settings, LocationsFile locations, Compatibility compatibility) {
+        if (!isEnabled()) {
+            return;
+        }
         if (locations.spawns().isEmpty()) {
-            getLogger().info("No lobby spawn is set yet, players stay where they join. Use /setspawn in the lobby.");
+            getLogger().info("No lobby spawn is set yet, players stay where they join. Use "
+                    + compatibility.typed("setspawn") + " in the lobby.");
         } else if (settings.enabled(LobbySettings.VOID_TELEPORT)) {
             locations.spawns().keySet().stream()
                     .filter(world -> locations.voidHeight(world).isEmpty())
-                    .forEach(world -> getLogger().info("Void teleport in " + world
-                            + " is off until /setvoid <height> is used there"));
+                    .forEach(world -> getLogger().info("Void teleport in " + world + " is off until "
+                            + compatibility.typed("setvoid") + " <height> is used there"));
         }
     }
 
@@ -225,6 +250,41 @@ public final class LobbyPlugin extends JavaPlugin {
         }
         getServer().getMessenger().unregisterOutgoingPluginChannel(this);
         injector = null;
+    }
+
+    Function<String, Optional<String>> upgradeRivals() {
+        Map<String, Set<String>> others = new TreeMap<>();
+        return command -> {
+            PluginCommand own = getCommand(command);
+            if (own == null || command.equals("setspawn") && coreOwnsSetSpawn()
+                    || command.equals("leaderboard") && StatsApi.service().isEmpty()) {
+                return Optional.empty();
+            }
+            if (others.isEmpty()) {
+                others.putAll(otherCommands());
+            }
+            List<String> labels = new ArrayList<>(own.getAliases());
+            labels.add(own.getName());
+            return LobbyUpgrade.rival(labels, others);
+        };
+    }
+
+    private Map<String, Set<String>> otherCommands() {
+        List<String> spawnPlugins = ModuleState.rivals(CoreModules.SPAWN);
+        Map<String, Set<String>> commands = new TreeMap<>();
+        for (Plugin other : getServer().getPluginManager().getPlugins()) {
+            if (CommandLabels.PRISMARIN_PLUGINS.contains(other.getName())) {
+                continue;
+            }
+            Set<String> labels = new HashSet<>(LobbyUpgrade.labels(
+                    other.getPluginMeta() instanceof PluginDescriptionFile description
+                            ? description.getCommands() : Map.of()));
+            if (spawnPlugins.contains(other.getName())) {
+                labels.add("setspawn");
+            }
+            commands.put(other.getName(), labels);
+        }
+        return commands;
     }
 
     private boolean coreOwnsSetSpawn() {

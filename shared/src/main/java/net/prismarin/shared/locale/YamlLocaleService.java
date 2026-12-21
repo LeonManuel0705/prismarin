@@ -22,6 +22,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.UnaryOperator;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
@@ -52,6 +53,7 @@ public final class YamlLocaleService implements LocaleService {
     private final String fallbackLanguage;
     private final Path dataDirectory;
     private volatile Set<String> languages;
+    private volatile UnaryOperator<String> textFilter = UnaryOperator.identity();
 
     public YamlLocaleService(Path dataDirectory, String defaultLanguage) {
         this(dataDirectory, defaultLanguage, TextFormatter.plain());
@@ -64,6 +66,11 @@ public final class YamlLocaleService implements LocaleService {
         Map<String, Map<String, String>> loaded = load(dataDirectory);
         messages.putAll(loaded);
         this.languages = Collections.unmodifiableSet(new LinkedHashSet<>(loaded.keySet()));
+    }
+
+    public void textFilter(UnaryOperator<String> filter) {
+        textFilter = filter;
+        componentCache.clear();
     }
 
     public synchronized int reload() {
@@ -150,14 +157,14 @@ public final class YamlLocaleService implements LocaleService {
         if (primary != null) {
             String value = primary.get(key);
             if (value != null) {
-                return value;
+                return textFilter.apply(value);
             }
         }
         Map<String, String> fallback = messages.get(fallbackLanguage);
         if (fallback != null) {
             String value = fallback.get(key);
             if (value != null) {
-                return value;
+                return textFilter.apply(value);
             }
         }
         return key;

@@ -29,6 +29,9 @@ dependencies {
 
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.paper.api)
+    testImplementation(libs.vaultunlocked.api) {
+        isTransitive = false
+    }
     testRuntimeOnly(libs.junit.platform.launcher)
     testRuntimeOnly(libs.guice)
     testImplementation(libs.mockito.core)

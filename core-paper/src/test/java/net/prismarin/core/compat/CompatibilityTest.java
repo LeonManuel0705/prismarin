@@ -134,6 +134,35 @@ class CompatibilityTest {
     }
 
     @Test
+    void textsAndHintsNameTheLabelThatStillReachesPrismarin() {
+        Compatibility compatibility = new Compatibility(state(CompatibilitySettings.DEFAULT, name -> false));
+        compatibility.labels(List.of(
+                new LabelClaim("setspawn", "EssentialsSpawn", "setspawn", "prismarinlobby:setspawn", Outcome.LEFT),
+                new LabelClaim("nick", "EazyNick", "nick", "prismarincore:nick", Outcome.NOT_KEPT),
+                new LabelClaim("fly", "CMI", "fly", "prismarincore:fly", Outcome.TAKEN_BACK)));
+
+        assertEquals(Map.of("nick", "prismarincore:nick", "setspawn", "prismarinlobby:setspawn"),
+                compatibility.routes());
+        assertEquals("/prismarinlobby:setspawn", compatibility.typed("setspawn"));
+        assertEquals("/fly", compatibility.typed("fly"));
+        assertEquals("/setvoid", compatibility.typed("setvoid"));
+    }
+
+    @Test
+    void hintsWaitUntilTheNamesAreSettled() {
+        Compatibility compatibility = new Compatibility(state(CompatibilitySettings.DEFAULT, name -> false));
+        List<String> ran = new ArrayList<>();
+
+        compatibility.whenSettled(() -> ran.add("early"));
+        assertTrue(ran.isEmpty());
+        compatibility.settled();
+        compatibility.whenSettled(() -> ran.add("late"));
+        compatibility.settled();
+
+        assertEquals(List.of("early", "late"), ran);
+    }
+
+    @Test
     void theVaultEconomyRegistersLowestSoAnyOtherWinsAtOnceUnlessKept() {
         assertEquals(ServicePriority.Lowest, Compatibility.vaultPriority(CompatibilityMode.AUTO));
         assertEquals(ServicePriority.High, Compatibility.vaultPriority(CompatibilityMode.KEEP));

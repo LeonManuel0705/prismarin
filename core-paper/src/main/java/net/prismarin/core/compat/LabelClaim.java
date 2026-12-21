@@ -12,4 +12,8 @@ public record LabelClaim(String label, String plugin, String command, String fal
     public boolean kept() {
         return outcome == Outcome.KEPT || outcome == Outcome.TAKEN_BACK;
     }
+
+    public LabelClaim with(Outcome outcome, String plugin) {
+        return new LabelClaim(label, plugin, command, fallback, outcome);
+    }
 }

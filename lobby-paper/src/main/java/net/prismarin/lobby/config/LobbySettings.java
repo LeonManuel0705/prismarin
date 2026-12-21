@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Function;
 import net.prismarin.lobby.action.ItemAction;
 import net.prismarin.lobby.action.ItemClick;
 import net.prismarin.shared.config.YamlComments;
@@ -27,7 +28,7 @@ import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
 public record LobbySettings(Map<String, Boolean> features, List<String> worlds, Strategy distribution,
                             boolean premiumAutoJoin, List<WorldLobby> lobbies, Map<String, HotbarItem> items,
                             List<CustomItem> customItems, ProfileLayout profile, SpawnRules spawning,
-                            boolean keepCommands, List<String> warnings) {
+                            boolean keepCommands, List<String> warnings, LobbyUpgrade upgrade) {
 
     public static final String NAVIGATOR = "navigator";
     public static final String LOBBY_SELECTOR = "lobby-selector";
@@ -119,6 +120,10 @@ public record LobbySettings(Map<String, Boolean> features, List<String> worlds, 
     }
 
     public static LobbySettings load(Path file, String defaultWorld) {
+        return load(file, defaultWorld, command -> Optional.empty());
+    }
+
+    public static LobbySettings load(Path file, String defaultWorld, Function<String, Optional<String>> rival) {
         try {
             Path parent = file.toAbsolutePath().getParent();
             if (parent != null) {
@@ -130,17 +135,19 @@ public record LobbySettings(Map<String, Boolean> features, List<String> worlds, 
                     .indent(2)
                     .build();
             CommentedConfigurationNode root = Files.exists(file) ? loader.load() : loader.createNode();
-            if (writeDefaults(root, defaultWorld == null || defaultWorld.isBlank() ? DEFAULT_WORLD : defaultWorld)) {
+            LobbyUpgrade upgrade = LobbyUpgrade.detect(root, rival);
+            if (writeDefaults(root, defaultWorld == null || defaultWorld.isBlank() ? DEFAULT_WORLD : defaultWorld,
+                    upgrade.warns() ? KEEP : AUTO)) {
                 loader.save(root);
             }
             YamlComments.apply(file, HEADER, COMMENTS);
-            return read(root);
+            return read(root, upgrade);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
     }
 
-    private static boolean writeDefaults(CommentedConfigurationNode root, String defaultWorld)
+    private static boolean writeDefaults(CommentedConfigurationNode root, String defaultWorld, String compatibility)
             throws SerializationException {
         boolean changed = false;
         for (String feature : ALL) {
@@ -154,7 +161,7 @@ public record LobbySettings(Map<String, Boolean> features, List<String> worlds, 
         CommentedConfigurationNode spawning = root.node("protection", "spawning");
         changed |= fillList(spawning.node("allow-entities"), SpawnRules.DEFAULT_ENTITIES);
         changed |= fillList(spawning.node("allow-reasons"), SpawnRules.DEFAULT_REASONS);
-        changed |= fill(root.node(COMPATIBILITY), AUTO);
+        changed |= fill(root.node(COMPATIBILITY), compatibility);
         changed |= fill(root.node("lobbies", "distribution"), DEFAULT_DISTRIBUTION.id());
         changed |= fill(root.node("lobbies", "premium-auto-join"), false);
         CommentedConfigurationNode lobbies = root.node("lobbies", "worlds");
@@ -279,7 +286,7 @@ public record LobbySettings(Map<String, Boolean> features, List<String> worlds, 
         return true;
     }
 
-    private static LobbySettings read(ConfigurationNode root) {
+    private static LobbySettings read(ConfigurationNode root, LobbyUpgrade upgrade) {
         List<String> warnings = new ArrayList<>();
         Map<String, Boolean> features = new LinkedHashMap<>();
         for (String feature : ALL) {
@@ -339,7 +346,7 @@ public record LobbySettings(Map<String, Boolean> features, List<String> worlds, 
                 strings(spawningNode.node("allow-reasons"), "protection.spawning.allow-reasons", warnings));
         warnings.addAll(slotConflicts(items, customItems));
         return new LobbySettings(features, List.copyOf(worlds), distribution, premiumAutoJoin, lobbies, items,
-                customItems, profile, spawning, keepCommands(root.node(COMPATIBILITY), warnings), warnings);
+                customItems, profile, spawning, keepCommands(root.node(COMPATIBILITY), warnings), warnings, upgrade);
     }
 
     static boolean keepCommands(ConfigurationNode node, List<String> warnings) {

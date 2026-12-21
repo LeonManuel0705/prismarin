@@ -32,7 +32,8 @@ net.prismarin.shared
 │   └── ProfileLevelService      LevelService on top of ProfileService.modify, levels between 0 and MAX_LEVEL
 ├── locale
 │   ├── YamlLocaleService        seeds messages_de/en.yml, flattens YAML to dotted keys,
-│   │                            fallback chain language -> locale.default -> key, component cache
+│   │                            fallback chain language -> locale.default -> key, component cache,
+│   │                            an optional text filter over every text found
 │   └── BrandingTags             %brand%, %brand_prefix%, %success_prefix%, %error_prefix%, <brand_primary>,
 │                                <brand_accent> as TagResolver and TextFormatter
 ├── admin
@@ -231,7 +232,7 @@ Unit (the default `test` task):
 
 - `ProfileLevelServiceTest`: XP, setting and moving levels, limits, offline profiles, order of `XpGainedEvent` and `LevelChangedEvent`.
 - `EconomyServiceImplTest`: reading balances, deposit and withdraw delegation, `INSUFFICIENT_FUNDS`, refusing amounts that are not positive.
-- `YamlLocaleServiceTest`: seeding, flattening to dotted keys, fallback language → `locale.default` → key, placeholder resolvers.
+- `YamlLocaleServiceTest`: seeding, flattening to dotted keys, fallback language → `locale.default` → key, placeholder resolvers, the text filter (PrismarinCore uses it to name the label that still reaches its commands; a missing key comes back unchanged).
 - `LocalMessageBusTest`: publish/subscribe, envelope fields, channel isolation, close.
 - `JsonFileProfileRepositoryTest`: round trip, upsert, atomic increments, protection against negative balances, missing profile.
 - `SqliteProfileRepositoryTest`: `ProfileRepositoryContract` against SQLite plus reopening the file and an idempotent schema.

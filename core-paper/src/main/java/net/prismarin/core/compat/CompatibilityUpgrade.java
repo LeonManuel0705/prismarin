@@ -69,21 +69,25 @@ public record CompatibilityUpgrade(boolean found, boolean everyModule, Map<Strin
         }
         if (everyModule) {
             lines.add("PRISMARIN 1.2 steps back where another plugin already does the same. This config.yml comes from"
-                    + " 1.1 with compatibility.auto-detect: false, so every module was set to keep and PRISMARIN runs"
-                    + " as before.");
+                    + " 1.1 with compatibility.auto-detect: false, so every module was set to keep and stays on as in"
+                    + " 1.1.");
         } else if (kept.isEmpty()) {
             lines.add("compatibility.auto-detect from 1.1 was removed from config.yml. None of the installed plugins"
                     + " makes PRISMARIN 1.2 switch off a module that 1.1 kept.");
-            return lines;
         } else {
-            lines.add("PRISMARIN 1.2 steps back where another plugin already does the same. So that this server runs"
-                    + " as it did on 1.1, these modules were set to keep in config.yml:");
+            lines.add("PRISMARIN 1.2 steps back where another plugin already does the same. These modules were set to"
+                    + " keep in config.yml, so they stay on as in 1.1:");
             kept.forEach((module, plugin) -> lines.add("  compatibility." + module + ": keep ("
                     + (module.equals(CoreModules.VAULT) ? "PRISMARIN stays the Vault economy, as in 1.1"
                     : plugin + " is installed") + ")"));
         }
-        lines.add("To let PRISMARIN step back for a module, set compatibility.<module> to auto in config.yml and"
-                + " restart. /prismarin compat shows what is left to which plugin.");
+        lines.add("A command name that another plugin also registers follows the 1.2 rules: a module on keep keeps"
+                + " the name, even where the other plugin registered it first, and a module on auto leaves it to that"
+                + " plugin. /prismarin compat lists where each name went.");
+        if (warns()) {
+            lines.add("To let PRISMARIN step back for a module, set compatibility.<module> to auto in config.yml and"
+                    + " restart.");
+        }
         return lines;
     }
 }

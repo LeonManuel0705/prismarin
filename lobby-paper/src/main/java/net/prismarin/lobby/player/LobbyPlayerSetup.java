@@ -77,9 +77,9 @@ public final class LobbyPlayerSetup {
     public void leave(Player player) {
         items.removeAll(player);
         silent.end(player);
-        boolean jumpFlight = jumps.release(player.getUniqueId(), player.getAllowFlight());
-        if (jumpFlight && settings.enabled(LobbySettings.DOUBLE_JUMP) && flightManaged(player)
-                && !vanish.hidden(player) && !grants.granted(player)) {
+        boolean jumpFlight = jumps.release(player.getUniqueId(), player.getAllowFlight(), JumpFlight.prismarinFlight(
+                grants.granted(player), vanish.vanished(player), vanish.settings().flight()));
+        if (jumpFlight && settings.enabled(LobbySettings.DOUBLE_JUMP) && flightManaged(player)) {
             player.setFlying(false);
             player.setAllowFlight(false);
         }

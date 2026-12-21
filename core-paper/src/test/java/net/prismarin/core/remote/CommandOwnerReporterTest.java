@@ -5,8 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -37,6 +39,7 @@ class CommandOwnerReporterTest {
     private final BukkitScheduler scheduler = mock(BukkitScheduler.class);
     private final CommandMap commands = mock(CommandMap.class);
     private final Player carrier = mock(Player.class);
+    private final Player other = mock(Player.class);
     private final List<Runnable> later = new ArrayList<>();
     private final List<Long> delays = new ArrayList<>();
     private final CommandOwnerReporter reporter = new CommandOwnerReporter(plugin);
@@ -55,6 +58,7 @@ class CommandOwnerReporterTest {
             delays.add(invocation.getArgument(2, Long.class));
             return null;
         });
+        doReturn(List.of(carrier, other)).when(server).getOnlinePlayers();
         when(carrier.getUniqueId()).thenReturn(UUID.randomUUID());
         when(carrier.isOnline()).thenReturn(true);
         when(carrier.isConnected()).thenReturn(true);
@@ -65,32 +69,70 @@ class CommandOwnerReporterTest {
     }
 
     @Test
-    void aNonEmptyAnswerResendsTheCommandsShortlyAfter() {
+    void aChangedAnswerResendsTheCommandsOfEveryPlayerShortlyAfter() {
         ask("f", "friend");
 
         verify(carrier).sendPluginMessage(eq(plugin), eq(ModerationChannel.ID), any(byte[].class));
         assertEquals(List.of(2L), delays);
         verify(carrier, never()).updateCommands();
-        later.getFirst().run();
+        runLater();
         verify(carrier).updateCommands();
+        verify(other).updateCommands();
     }
 
     @Test
-    void anEmptyAnswerChangesNothingOnTheClient() {
+    void anUnchangedAnswerResendsOnlyTheCarrierAndOnlyWhenItNamesACommand() {
+        ask("f");
+        runLater();
+        ask("f");
+        runLater();
+
+        verify(carrier, times(2)).updateCommands();
+        verify(other, times(1)).updateCommands();
+    }
+
+    @Test
+    void anEmptyAnswerAfterANonEmptyOneResendsToEveryone() {
+        ask("f");
+        runLater();
+        when(commands.getCommand("f")).thenReturn(null);
+        ask("f");
+        runLater();
+
+        verify(carrier, times(2)).updateCommands();
+        verify(other, times(2)).updateCommands();
+    }
+
+    @Test
+    void theFirstAnswerCountsAsAChangeAndARepeatedEmptyOneChangesNothing() {
+        ask("friend");
+        assertEquals(1, later.size());
+        runLater();
+
         ask("friend");
 
-        verify(carrier).sendPluginMessage(eq(plugin), eq(ModerationChannel.ID), any(byte[].class));
+        verify(carrier, times(2)).sendPluginMessage(eq(plugin), eq(ModerationChannel.ID), any(byte[].class));
         assertTrue(later.isEmpty());
+        verify(other, times(1)).updateCommands();
     }
 
     @Test
     void aPlayerWhoLeftInTheMeantimeGetsNoResend() {
         ask("f");
+        runLater();
+        ask("f");
         when(carrier.isOnline()).thenReturn(false);
 
-        later.getFirst().run();
+        runLater();
 
-        verify(carrier, never()).updateCommands();
+        verify(carrier, times(1)).updateCommands();
+    }
+
+    private void runLater() {
+        List<Runnable> due = List.copyOf(later);
+        later.clear();
+        delays.clear();
+        due.forEach(Runnable::run);
     }
 
     private void ask(String... labels) {

@@ -162,7 +162,21 @@ class CompatibilitySettingsTest {
         assertTrue(notice.stream().anyMatch(line -> line.contains("vault") && line.contains("Vault economy")));
         assertTrue(notice.stream().anyMatch(line -> line.contains("compatibility.<module>")
                 && line.contains("auto")));
+        assertTrue(notice.stream().anyMatch(line -> line.contains("1.2 rules") && line.contains("registered it first")
+                && line.contains("/prismarin compat")));
         assertFalse(String.join("\n", notice).contains("\u2014"));
+    }
+
+    @Test
+    void theNoticeForEveryModuleKeptPromisesTheModulesAndNotTheOldNames() throws IOException {
+        Path file = directory.resolve("config.yml");
+        Files.write(file, List.of("compatibility:", "  auto-detect: false"));
+
+        List<String> notice = CompatibilitySettings.load(file, NOTHING).upgrade().notice();
+
+        assertTrue(notice.getFirst().contains("every module was set to keep and stays on as in 1.1"));
+        assertFalse(String.join(" ", notice).contains("as before"));
+        assertTrue(notice.stream().anyMatch(line -> line.contains("1.2 rules")));
     }
 
     @Test

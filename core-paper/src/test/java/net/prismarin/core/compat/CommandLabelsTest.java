@@ -16,6 +16,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 import net.prismarin.core.compat.LabelClaim.Outcome;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandMap;
@@ -188,17 +189,57 @@ class CommandLabelsTest {
     }
 
     @Test
-    void aNameThatCannotBeTakenBackIsReportedAsNotKept() {
+    void aNameThatCannotBeTakenBackIsReportedAsNotKeptByTheCheck() {
         Command other = register(new Owned("EazyNick", "nick"));
         register(new Owned("PrismarinCore", "nick"));
         refused.add("nick");
 
-        List<LabelClaim> claims = settle(command -> true);
+        List<LabelClaim> claims = check(settle(command -> true));
 
         assertSame(other, known.get("nick"));
         assertEquals(List.of(new LabelClaim("nick", "EazyNick", "nick", "prismarincore:nick", Outcome.NOT_KEPT)),
                 claims);
         assertFalse(claims.getFirst().kept());
+    }
+
+    @Test
+    void theCheckLooksAtWhoHoldsTheNameAfterTheFact() {
+        Command other = register(new Owned("EazyNick", "nick"));
+        Command own = register(new Owned("PrismarinCore", "nick"));
+        LabelClaim taken = new LabelClaim("nick", "EazyNick", "nick", "prismarincore:nick", Outcome.TAKEN_BACK);
+        assertEquals(List.of(taken), settle(command -> true));
+
+        known.put("nick", other);
+        List<LabelClaim> overridden = check(List.of(taken));
+
+        assertEquals(List.of(taken.with(Outcome.NOT_KEPT, "EazyNick")), overridden);
+        assertEquals(List.of(taken), settle(command -> true));
+        assertSame(own, known.get("nick"));
+        assertEquals(List.of(taken), check(overridden));
+    }
+
+    @Test
+    void theCheckLeavesNamesLeftToAnotherPluginAlone() {
+        register(new Owned("PrismarinCore", "vanish"));
+        register(new Owned("SuperVanish", "vanish"));
+        List<LabelClaim> claims = settle(command -> false);
+
+        assertEquals(claims, check(claims));
+    }
+
+    @Test
+    void textsNameTheLabelThatStillReachesPrismarin() {
+        UnaryOperator<String> route = CommandLabels.router(Map.of("setspawn", "prismarinlobby:setspawn",
+                "warp", "prismarincore:warp"));
+
+        assertEquals("Tip: set a spawn with <color:#22D3EE>/prismarinlobby:setspawn</color> as well.",
+                route.apply("Tip: set a spawn with <color:#22D3EE>/setspawn</color> as well."));
+        assertEquals("/prismarincore:warp edit spawn, /warps, /prismarinlobby:setspawn [clear] or /SetSpawnX",
+                route.apply("/warp edit spawn, /warps, /SetSpawn [clear] or /SetSpawnX"));
+        assertEquals("example.org/setspawn, /essentials:setspawn, </warp>, /setspawn:x",
+                route.apply("example.org/setspawn, /essentials:setspawn, </warp>, /setspawn:x"));
+        String untouched = "/setspawn";
+        assertSame(untouched, CommandLabels.router(Map.of()).apply(untouched));
     }
 
     @Test
@@ -257,6 +298,10 @@ class CommandLabelsTest {
 
     private List<LabelClaim> settle(Predicate<Command> keep) {
         return CommandLabels.settle(known, CommandLabels::prismarin, keep);
+    }
+
+    private List<LabelClaim> check(List<LabelClaim> claims) {
+        return CommandLabels.check(known, claims, CommandLabels::prismarin);
     }
 
     private static List<LabelClaim> sorted(List<LabelClaim> claims) {

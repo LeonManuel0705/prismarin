@@ -131,7 +131,8 @@ public final class LobbyModule extends AbstractModule {
     @Singleton
     LobbySettings lobbySettings(LocationsFile locations) {
         String defaultWorld = locations.firstSpawnWorld().orElseGet(this::mainWorld);
-        return LobbySettings.load(plugin.getDataFolder().toPath().resolve("config.yml"), defaultWorld);
+        return LobbySettings.load(plugin.getDataFolder().toPath().resolve("config.yml"), defaultWorld,
+                plugin.upgradeRivals());
     }
 
     @Provides
