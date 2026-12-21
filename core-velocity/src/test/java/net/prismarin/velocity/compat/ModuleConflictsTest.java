@@ -82,12 +82,14 @@ class ModuleConflictsTest {
     }
 
     @Test
-    void autoDetectFalseTreatsAutoAsKeep() {
-        ModuleConflicts conflicts = ModuleConflicts.decide(config(Map.of()), settings(Map.of(), false),
-                "huskchat"::equals);
+    void autoDetectFalseKeepsAutoModulesUnderItsOwnReason() {
+        ModuleConflicts conflicts = ModuleConflicts.decide(config(Map.of()), settings(Map.of(ProxyModules.VOTES,
+                CompatibilityMode.KEEP), false), Set.of("huskchat", "votingplugin")::contains);
 
         assertEquals(Map.of(), conflicts.steppedBack());
-        assertEquals(Map.of(ProxyModules.PRIVATE_MESSAGES, "HuskChat"), conflicts.kept());
+        assertEquals(Map.of(ProxyModules.PRIVATE_MESSAGES, "HuskChat"), conflicts.undetected());
+        assertEquals(Map.of(ProxyModules.VOTES, "VotingPlugin"), conflicts.kept());
+        assertTrue(conflicts.active(ProxyModules.PRIVATE_MESSAGES));
     }
 
     @Test

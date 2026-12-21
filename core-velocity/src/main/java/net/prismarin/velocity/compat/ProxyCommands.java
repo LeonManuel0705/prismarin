@@ -1,9 +1,12 @@
 package net.prismarin.velocity.compat;
 
+import com.velocitypowered.api.command.BrigadierCommand;
 import com.velocitypowered.api.command.CommandManager;
 import com.velocitypowered.api.command.CommandMeta;
 import com.velocitypowered.api.command.CommandSource;
 import com.velocitypowered.api.command.SimpleCommand;
+import com.velocitypowered.api.plugin.PluginContainer;
+import com.velocitypowered.api.plugin.PluginDescription;
 import com.velocitypowered.api.proxy.Player;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -23,9 +26,11 @@ public final class ProxyCommands implements CommandRoutes {
     public static final Set<String> VELOCITY_COMMANDS = Set.of("velocity", "server", "glist", "send", "shutdown");
     public static final String UNKNOWN_OWNER = "another plugin";
 
+    private static final String VELOCITY_ID = "velocity";
+
     private final CommandManager commands;
     private final Object plugin;
-    private final Function<Object, String> pluginNames;
+    private final Function<Object, Optional<PluginContainer>> plugins;
     private final BackendCommands backends;
     private final CompatibilitySettings settings;
     private final Logger logger;
@@ -33,11 +38,11 @@ public final class ProxyCommands implements CommandRoutes {
     private final Map<String, String> skipped = new ConcurrentSkipListMap<>();
     private final Set<String> yielding = ConcurrentHashMap.newKeySet();
 
-    public ProxyCommands(CommandManager commands, Object plugin, Function<Object, String> pluginNames,
+    public ProxyCommands(CommandManager commands, Object plugin, Function<Object, Optional<PluginContainer>> plugins,
                          BackendCommands backends, CompatibilitySettings settings, Logger logger) {
         this.commands = commands;
         this.plugin = plugin;
-        this.pluginNames = pluginNames;
+        this.plugins = plugins;
         this.backends = backends;
         this.settings = settings;
         this.logger = logger;
@@ -67,15 +72,20 @@ public final class ProxyCommands implements CommandRoutes {
             return List.of();
         }
         List<String> registered = List.copyOf(free);
-        commands.register(commands.metaBuilder(registered.getFirst())
-                .aliases(registered.subList(1, registered.size()).toArray(String[]::new))
-                .plugin(plugin)
-                .build(), yields ? new YieldingCommand(command, this::yields) : command);
-        requested.forEach(name -> groups.put(name, registered));
         if (yields) {
+            for (String name : registered) {
+                BrigadierCommand alias = YieldingCommand.create(name, command, this::yields);
+                commands.register(commands.metaBuilder(alias).plugin(plugin).build(), alias);
+            }
             yielding.addAll(registered);
             backends.watch(registered);
+        } else {
+            commands.register(commands.metaBuilder(registered.getFirst())
+                    .aliases(registered.subList(1, registered.size()).toArray(String[]::new))
+                    .plugin(plugin)
+                    .build(), command);
         }
+        requested.forEach(name -> groups.put(name, registered));
         return registered;
     }
 
@@ -89,9 +99,15 @@ public final class ProxyCommands implements CommandRoutes {
             return Optional.empty();
         }
         if (owner == null) {
-            return VELOCITY_COMMANDS.contains(name) ? Optional.empty() : Optional.of(UNKNOWN_OWNER);
+            return Optional.of(UNKNOWN_OWNER);
         }
-        return Optional.of(pluginNames.apply(owner));
+        Optional<PluginDescription> description = plugins.apply(owner).map(PluginContainer::getDescription);
+        if (VELOCITY_COMMANDS.contains(name) && description.map(PluginDescription::getId).filter(VELOCITY_ID::equals)
+                .isPresent()) {
+            return Optional.empty();
+        }
+        return Optional.of(description.map(found -> found.getName().orElse(found.getId()))
+                .orElseGet(() -> owner.getClass().getSimpleName()));
     }
 
     public boolean ours(String label) {

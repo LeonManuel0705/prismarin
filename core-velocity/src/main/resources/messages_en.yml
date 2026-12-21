@@ -307,6 +307,7 @@ admin:
   compat-header: "%brand_prefix%Compatibility with other plugins</gray>"
   compat-module: " <gray>Module</gray> <white>%module%</white> <gray>left to</gray> <color:#22D3EE>%plugin%</color>"
   compat-kept: " <gray>Module</gray> <white>%module%</white> <gray>kept next to</gray> <color:#22D3EE>%plugin%</color> <dark_gray>(keep)</dark_gray>"
+  compat-undetected: " <gray>Module</gray> <white>%module%</white> <gray>kept next to</gray> <color:#22D3EE>%plugin%</color> <dark_gray>(auto-detect: false)</dark_gray>"
   compat-off: " <gray>Module</gray> <white>%module%</white> <gray>switched off</gray> <dark_gray>(off)</dark_gray>"
   compat-command: " <gray>Command</gray> <white>/%command%</white> <gray>left to</gray> <color:#22D3EE>%plugin%</color>"
   compat-server: " <gray>On</gray> <white>%server%</white> <gray>other plugins answer</gray> <white>%commands%</white>"

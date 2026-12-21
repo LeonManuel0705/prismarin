@@ -176,8 +176,8 @@ public final class PrismarinVelocityPlugin {
         proxy.getEventManager().register(this, moderationChannel);
         BackendCommands backendCommands = new BackendCommands(moderationChannel, System::currentTimeMillis);
         proxy.getEventManager().register(this, backendCommands);
-        ProxyCommands commands = new ProxyCommands(proxy.getCommandManager(), this, this::pluginName,
-                backendCommands, compatibilitySettings, logger);
+        ProxyCommands commands = new ProxyCommands(proxy.getCommandManager(), this,
+                proxy.getPluginManager()::fromInstance, backendCommands, compatibilitySettings, logger);
         ProxyCompatibility compatibility = new ProxyCompatibility(conflicts, commands, backendCommands);
         ServerDirectory directory = new ProxyServerDirectory(proxy,
                 new YamlServerDirectory(dataDirectory.resolve("servers.yml")), configStore.config().lobbyServer());
@@ -253,12 +253,6 @@ public final class PrismarinVelocityPlugin {
                 services.enabledSystems().stream().sorted().toList(),
                 ProxyModules.ALL.stream().filter(coreConfig::moduleEnabled).toList());
         logger.info(String.join(System.lineSeparator(), compatibility.summary()));
-    }
-
-    private String pluginName(Object instance) {
-        return proxy.getPluginManager().fromInstance(instance)
-                .map(container -> container.getDescription().getName().orElse(container.getDescription().getId()))
-                .orElseGet(() -> instance.getClass().getSimpleName());
     }
 
     private void registerAdmin(CoreConfig config, AdminContext context, ProxyCommands commands,

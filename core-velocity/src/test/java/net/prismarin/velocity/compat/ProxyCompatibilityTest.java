@@ -44,4 +44,22 @@ class ProxyCompatibilityTest {
                 "  Set compatibility.<module>: keep in config.yml to keep a module anyway."),
                 ProxyCompatibility.lines(conflicts, skipped));
     }
+
+    @Test
+    void autoDetectOffGetsItsOwnReason() {
+        CoreConfig config = new CoreConfig("proxy", CoreConfig.StorageMode.LOCAL, "", "", false, "", 0, "", "en",
+                Branding.DEFAULT, List.of(Currency.COINS), Currency.COINS, Map.of(), Map.of(), true,
+                SqlSettings.DEFAULT);
+        CompatibilitySettings settings = new CompatibilitySettings(Map.of(ProxyModules.PUNISHMENTS,
+                CompatibilityMode.KEEP), false, List.of());
+        ModuleConflicts conflicts = ModuleConflicts.decide(config, settings,
+                Set.of("libertybans", "huskchat")::contains);
+
+        assertEquals(List.of(
+                "Compatibility with other plugins:",
+                "  Modules kept by compatibility keep: punishments next to LibertyBans",
+                "  Modules kept because compatibility.auto-detect is false: alts next to LibertyBans;"
+                        + " private-messages next to HuskChat"),
+                ProxyCompatibility.lines(conflicts, Map.of()));
+    }
 }

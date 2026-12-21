@@ -9,19 +9,25 @@ import static org.mockito.Mockito.when;
 
 import com.velocitypowered.api.command.CommandSource;
 import com.velocitypowered.api.command.SimpleCommand;
+import com.velocitypowered.api.plugin.PluginContainer;
+import com.velocitypowered.api.plugin.PluginDescription;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ServerConnection;
 import com.velocitypowered.api.proxy.server.ServerInfo;
 import java.net.InetSocketAddress;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import net.prismarin.shared.network.CommandReports;
 import net.prismarin.velocity.ProxyModules;
 import net.prismarin.velocity.admin.ModerationChannel;
 import net.prismarin.velocity.admin.VanishRegistry;
+import net.prismarin.velocity.compat.FakeCommandManager.Outcome;
 import net.prismarin.velocity.locale.PlayerLocaleRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,6 +37,7 @@ class ProxyCommandsTest {
 
     private final Object prismarin = new Object();
     private final Object libertyBans = new Object();
+    private final Object velocity = new Object();
     private final FakeCommandManager manager = new FakeCommandManager();
     private final SimpleCommand command = invocation -> {
     };
@@ -75,16 +82,24 @@ class ProxyCommandsTest {
     }
 
     @Test
-    void velocityBuiltInCommandsKeepTodaysBehaviourButAnotherPluginsSendIsLeftAlone() {
-        manager.take(null, "send");
+    void velocitysOwnSendIsReplacedButASendOfAnotherPluginOrWithoutPluginIsLeftAlone() {
+        manager.take(velocity, "send");
+        manager.take(velocity, "callback");
 
         assertEquals(List.of("send"), commands.register(List.of("send"), command));
         assertTrue(commands.ours("send"));
+        assertEquals(List.of(), commands.register(List.of("callback"), command));
+        assertEquals(Map.of("callback", "Velocity"), commands.skipped());
 
         FakeCommandManager other = new FakeCommandManager();
         other.take(libertyBans, "send");
-        ProxyCommands second = commands(other, CompatibilitySettings.DEFAULT);
-        assertEquals(List.of(), second.register(List.of("send"), command));
+        assertEquals(List.of(), commands(other, CompatibilitySettings.DEFAULT).register(List.of("send"), command));
+
+        FakeCommandManager unnamed = new FakeCommandManager();
+        unnamed.take(null, "send");
+        ProxyCommands third = commands(unnamed, CompatibilitySettings.DEFAULT);
+        assertEquals(List.of(), third.register(List.of("send"), command));
+        assertEquals(Map.of("send", ProxyCommands.UNKNOWN_OWNER), third.skipped());
     }
 
     @Test
@@ -103,23 +118,43 @@ class ProxyCommandsTest {
     }
 
     @Test
-    void aSocialCommandStepsBackOnlyOnServersWhereAnotherPluginOwnsIt() {
-        List<String> names = commands.registerYielding(ProxyModules.FRIENDS, List.of("friend", "friends", "f"),
-                command);
-        assertEquals(List.of("friend", "friends", "f"), names);
-        assertEquals(Set.of("friend", "friends", "f"), backends.watched());
-        backends.report("factions", CommandReports.report(UUID.randomUUID(), List.of("f", "warp")));
+    void whereABackendPluginOwnsTheNameTheCommandIsUnknownWithAndWithoutArguments() {
+        Recorder recorder = new Recorder();
+        commands.registerYielding(ProxyModules.PRIVATE_MESSAGES, List.of("msg", "tell"), recorder);
+        backends.report("survival", CommandReports.report(UUID.randomUUID(), List.of("msg")));
+        Player onSurvival = player("survival");
 
-        Player onFactions = player("factions");
+        assertEquals(Outcome.FORWARDED, manager.run(onSurvival, "msg"));
+        assertEquals(Outcome.FORWARDED, manager.run(onSurvival, "msg Bob hi"));
+        assertFalse(manager.hasCommand("msg", onSurvival));
+        assertEquals(Optional.empty(), manager.complete(onSurvival, "msg b"));
+        assertEquals(List.of(), recorder.calls);
+
+        assertEquals(Outcome.EXECUTED, manager.run(onSurvival, "tell Bob hi"));
+        assertTrue(manager.hasCommand("tell", onSurvival));
+        assertEquals(List.of("tell [Bob, hi]"), recorder.calls);
+    }
+
+    @Test
+    void everywhereElseTheYieldingCommandKeepsArgumentsPermissionsSuggestionsAndTheConsole() {
+        Recorder recorder = new Recorder();
+        commands.registerYielding(ProxyModules.PRIVATE_MESSAGES, List.of("msg"), recorder);
+        backends.report("survival", CommandReports.report(UUID.randomUUID(), List.of("msg")));
         Player inLobby = player("lobby");
-        SimpleCommand registered = (SimpleCommand) manager.command("f");
+        CommandSource console = mock(CommandSource.class);
 
-        assertFalse(registered.hasPermission(invocation(onFactions, "f")));
-        assertTrue(registered.hasPermission(invocation(onFactions, "friend")));
-        assertTrue(registered.hasPermission(invocation(inLobby, "f")));
-        assertTrue(registered.hasPermission(invocation(player(null), "f")));
-        assertTrue(registered.hasPermission(invocation(mock(CommandSource.class), "f")));
-        assertEquals(Optional.of("/friend list"), commands.route(onFactions, "/f list"));
+        assertEquals(Outcome.EXECUTED, manager.run(inLobby, "msg"));
+        assertEquals(Outcome.EXECUTED, manager.run(inLobby, "msg Bob  hi"));
+        assertEquals(Outcome.EXECUTED, manager.run(console, "msg Bob hi"));
+        assertEquals(Outcome.EXECUTED, manager.run(player(null), "msg Bob hi"));
+        assertEquals(List.of("msg []", "msg [Bob, , hi]", "msg [Bob, hi]", "msg [Bob, hi]"), recorder.calls);
+        assertEquals(Outcome.SYNTAX_ERROR, manager.run(inLobby, "msg secret hi"));
+        assertTrue(manager.hasCommand("msg", inLobby));
+
+        assertEquals(Optional.of(List.of("alex", "anna")), manager.complete(inLobby, "msg a").map(this::sorted));
+        assertEquals(Optional.of(List.of("alex", "anna", "bob")), manager.complete(inLobby, "msg ").map(this::sorted));
+        assertEquals(Optional.of(List.of("bob")), manager.complete(inLobby, "msg alex b"));
+        assertEquals(Optional.of(List.of()), manager.complete(inLobby, "msg secret b"));
     }
 
     @Test
@@ -136,8 +171,27 @@ class ProxyCommandsTest {
         };
         commands.registerYielding(ProxyModules.PRIVATE_MESSAGES, List.of("socialspy"), guarded);
 
-        assertFalse(((SimpleCommand) manager.command("socialspy")).hasPermission(invocation(player("lobby"),
-                "socialspy")));
+        assertEquals(Outcome.FORWARDED, manager.run(player("lobby"), "socialspy"));
+        assertEquals(Outcome.SYNTAX_ERROR, manager.run(player("lobby"), "socialspy on"));
+    }
+
+    @Test
+    void aSocialCommandStepsBackOnlyOnServersWhereAnotherPluginOwnsIt() {
+        List<String> names = commands.registerYielding(ProxyModules.FRIENDS, List.of("friend", "friends", "f"),
+                command);
+        assertEquals(List.of("friend", "friends", "f"), names);
+        assertEquals(Set.of("friend", "friends", "f"), backends.watched());
+        backends.report("factions", CommandReports.report(UUID.randomUUID(), List.of("f", "warp")));
+
+        Player onFactions = player("factions");
+        assertFalse(manager.hasCommand("f", onFactions));
+        assertEquals(Outcome.FORWARDED, manager.run(onFactions, "f claim"));
+        assertEquals(Outcome.EXECUTED, manager.run(onFactions, "friend list"));
+        assertEquals(Outcome.EXECUTED, manager.run(player("lobby"), "f list"));
+        assertTrue(commands.ours("f"));
+        assertTrue(commands.yields(onFactions, "f"));
+        assertFalse(commands.yields(mock(CommandSource.class), "f"));
+        assertEquals(Optional.of("/friend list"), commands.route(onFactions, "/f list"));
     }
 
     @Test
@@ -145,7 +199,8 @@ class ProxyCommandsTest {
         commands.register(List.of("goto"), command);
         backends.report("factions", CommandReports.report(UUID.randomUUID(), List.of("goto")));
 
-        assertTrue(((SimpleCommand) manager.command("goto")).hasPermission(invocation(player("factions"), "goto")));
+        assertEquals(Outcome.EXECUTED, manager.run(player("factions"), "goto Alex"));
+        assertTrue(manager.hasCommand("goto", player("factions")));
         assertFalse(commands.yields(player("factions"), "goto"));
     }
 
@@ -162,14 +217,37 @@ class ProxyCommandsTest {
         assertEquals(Set.of("friend", "f"), keep.yielding());
         assertEquals(Set.of(), noDetection.yielding());
         backends.report("plots", CommandReports.report(UUID.randomUUID(), List.of("p", "f", "msg")));
-        assertTrue(((SimpleCommand) manager.command("p")).hasPermission(invocation(player("plots"), "p")));
-        assertFalse(((SimpleCommand) manager.command("f")).hasPermission(invocation(player("plots"), "f")));
-        assertTrue(((SimpleCommand) other.command("msg")).hasPermission(invocation(player("plots"), "msg")));
+        assertEquals(Outcome.EXECUTED, manager.run(player("plots"), "p h"));
+        assertEquals(Outcome.FORWARDED, manager.run(player("plots"), "f claim"));
+        assertEquals(Outcome.EXECUTED, other.run(player("plots"), "msg Bob hi"));
+    }
+
+    private List<String> sorted(List<String> values) {
+        return values.stream().sorted().toList();
     }
 
     private ProxyCommands commands(FakeCommandManager target, CompatibilitySettings settings) {
-        return new ProxyCommands(target, prismarin, owner -> owner == libertyBans ? "LibertyBans" : "Other",
-                backends, settings, NOPLogger.NOP_LOGGER);
+        Map<Object, PluginContainer> containers = Map.of(prismarin, container("prismarin-core", "PRISMARIN"),
+                libertyBans, container("libertybans", "LibertyBans"), velocity, container("velocity", "Velocity"));
+        return new ProxyCommands(target, prismarin, owner -> Optional.ofNullable(containers.get(owner)), backends,
+                settings, NOPLogger.NOP_LOGGER);
+    }
+
+    private static PluginContainer container(String id, String name) {
+        PluginDescription description = new PluginDescription() {
+            @Override
+            public String getId() {
+                return id;
+            }
+
+            @Override
+            public Optional<String> getName() {
+                return Optional.of(name);
+            }
+        };
+        PluginContainer container = mock(PluginContainer.class);
+        when(container.getDescription()).thenReturn(description);
+        return container;
     }
 
     private static Player player(String server) {
@@ -184,11 +262,27 @@ class ProxyCommandsTest {
         return player;
     }
 
-    private static SimpleCommand.Invocation invocation(CommandSource source, String alias) {
-        SimpleCommand.Invocation invocation = mock(SimpleCommand.Invocation.class);
-        when(invocation.source()).thenReturn(source);
-        when(invocation.alias()).thenReturn(alias);
-        when(invocation.arguments()).thenReturn(new String[0]);
-        return invocation;
+    private static final class Recorder implements SimpleCommand {
+
+        private final List<String> calls = new ArrayList<>();
+
+        @Override
+        public void execute(Invocation invocation) {
+            calls.add(invocation.alias() + " " + Arrays.toString(invocation.arguments()));
+        }
+
+        @Override
+        public boolean hasPermission(Invocation invocation) {
+            return !Arrays.asList(invocation.arguments()).contains("secret");
+        }
+
+        @Override
+        public CompletableFuture<List<String>> suggestAsync(Invocation invocation) {
+            String[] arguments = invocation.arguments();
+            String typed = arguments.length == 0 ? "" : arguments[arguments.length - 1];
+            return CompletableFuture.completedFuture(List.of("alex", "anna", "bob").stream()
+                    .filter(name -> name.startsWith(typed))
+                    .toList());
+        }
     }
 }

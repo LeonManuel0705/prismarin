@@ -12,21 +12,25 @@ import net.prismarin.velocity.ProxyModules;
 
 public final class ModuleConflicts {
 
-    public static final ModuleConflicts NONE = new ModuleConflicts(Map.of(), Map.of(), List.of());
+    public static final ModuleConflicts NONE = new ModuleConflicts(Map.of(), Map.of(), Map.of(), List.of());
 
     private final Map<String, String> steppedBack;
     private final Map<String, String> kept;
+    private final Map<String, String> undetected;
     private final List<String> off;
 
-    private ModuleConflicts(Map<String, String> steppedBack, Map<String, String> kept, List<String> off) {
+    private ModuleConflicts(Map<String, String> steppedBack, Map<String, String> kept, Map<String, String> undetected,
+                            List<String> off) {
         this.steppedBack = Collections.unmodifiableMap(new LinkedHashMap<>(steppedBack));
         this.kept = Collections.unmodifiableMap(new LinkedHashMap<>(kept));
+        this.undetected = Collections.unmodifiableMap(new LinkedHashMap<>(undetected));
         this.off = List.copyOf(off);
     }
 
     public static ModuleConflicts decide(CoreConfig config, CompatibilitySettings settings, Predicate<String> loaded) {
         Map<String, String> steppedBack = new LinkedHashMap<>();
         Map<String, String> kept = new LinkedHashMap<>();
+        Map<String, String> undetected = new LinkedHashMap<>();
         List<String> off = new ArrayList<>();
         for (String module : ProxyModules.ALL) {
             if (!config.moduleEnabled(module)) {
@@ -43,13 +47,15 @@ public final class ModuleConflicts {
             if (competitor.isEmpty()) {
                 continue;
             }
-            if (mode == CompatibilityMode.AUTO && settings.autoDetect()) {
+            if (mode == CompatibilityMode.KEEP) {
+                kept.put(module, competitor.get().name());
+            } else if (settings.autoDetect()) {
                 steppedBack.put(module, competitor.get().name());
             } else {
-                kept.put(module, competitor.get().name());
+                undetected.put(module, competitor.get().name());
             }
         }
-        return new ModuleConflicts(steppedBack, kept, off);
+        return new ModuleConflicts(steppedBack, kept, undetected, off);
     }
 
     public boolean active(String module) {
@@ -62,6 +68,10 @@ public final class ModuleConflicts {
 
     public Map<String, String> kept() {
         return kept;
+    }
+
+    public Map<String, String> undetected() {
+        return undetected;
     }
 
     public List<String> off() {

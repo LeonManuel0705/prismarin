@@ -2,6 +2,7 @@ package net.prismarin.velocity.compat;
 
 import com.google.gson.JsonObject;
 import com.velocitypowered.api.event.Subscribe;
+import com.velocitypowered.api.event.connection.DisconnectEvent;
 import com.velocitypowered.api.event.player.ServerPostConnectEvent;
 import com.velocitypowered.api.proxy.Player;
 import java.util.Collection;
@@ -20,12 +21,19 @@ import net.prismarin.velocity.admin.ModerationChannel;
 public final class BackendCommands {
 
     static final long ASK_AGAIN_MILLIS = 60_000L;
+    static final long ANSWER_MILLIS = 5_000L;
+
+    private record Report(Set<String> labels, long received) {
+    }
+
+    private record Question(UUID carrier, long sent) {
+    }
 
     private final ModerationChannel channel;
     private final LongSupplier clock;
     private final Set<String> watched = ConcurrentHashMap.newKeySet();
-    private final Map<String, Set<String>> owned = new ConcurrentHashMap<>();
-    private final Map<String, Long> asked = new ConcurrentHashMap<>();
+    private final Map<String, Report> reports = new ConcurrentHashMap<>();
+    private final Map<String, Question> open = new ConcurrentHashMap<>();
 
     public BackendCommands(ModerationChannel channel, LongSupplier clock) {
         this.channel = channel;
@@ -42,31 +50,40 @@ public final class BackendCommands {
     }
 
     public boolean owned(String server, String label) {
-        return owned.getOrDefault(server, Set.of()).contains(label);
+        Report report = reports.get(server);
+        return report != null && !unanswered(server, clock.getAsLong()) && report.labels().contains(label);
     }
 
     public Map<String, Set<String>> reports() {
-        Map<String, Set<String>> reports = new TreeMap<>();
-        owned.forEach((server, labels) -> {
-            if (!labels.isEmpty()) {
-                reports.put(server, new TreeSet<>(labels));
+        long now = clock.getAsLong();
+        Map<String, Set<String>> current = new TreeMap<>();
+        reports.forEach((server, report) -> {
+            if (!report.labels().isEmpty() && !unanswered(server, now)) {
+                current.put(server, new TreeSet<>(report.labels()));
             }
         });
-        return reports;
+        return current;
     }
 
-    Optional<JsonObject> query(UUID player, String server) {
+    Optional<JsonObject> query(UUID player, String server, boolean firstOnServer) {
         if (watched.isEmpty()) {
             return Optional.empty();
         }
         long now = clock.getAsLong();
         AtomicBoolean due = new AtomicBoolean();
-        asked.compute(server, (name, last) -> {
-            if (last == null || now - last >= ASK_AGAIN_MILLIS) {
-                due.set(true);
-                return now;
+        open.compute(server, (name, question) -> {
+            if (question != null && now - question.sent() < ANSWER_MILLIS) {
+                return question;
             }
-            return last;
+            if (question != null) {
+                reports.remove(name);
+            }
+            Report report = reports.get(name);
+            if (report != null && !firstOnServer && now - report.received() < ASK_AGAIN_MILLIS) {
+                return null;
+            }
+            due.set(true);
+            return new Question(player, now);
         });
         return due.get() ? Optional.of(CommandReports.query(player, watched)) : Optional.empty();
     }
@@ -74,13 +91,33 @@ public final class BackendCommands {
     void report(String server, JsonObject message) {
         Set<String> labels = new TreeSet<>(CommandReports.labels(message.get("labels")));
         labels.retainAll(watched);
-        owned.put(server, Set.copyOf(labels));
+        reports.put(server, new Report(Set.copyOf(labels), clock.getAsLong()));
+        open.remove(server);
+    }
+
+    private boolean unanswered(String server, long now) {
+        Question question = open.get(server);
+        return question != null && now - question.sent() >= ANSWER_MILLIS;
+    }
+
+    private void forget(UUID carrier) {
+        open.values().removeIf(question -> question.carrier().equals(carrier));
     }
 
     @Subscribe
     public void onServerPostConnect(ServerPostConnectEvent event) {
         Player player = event.getPlayer();
-        player.getCurrentServer().ifPresent(connection -> query(player.getUniqueId(),
-                connection.getServerInfo().getName()).ifPresent(message -> channel.sendCommandQuery(player, message)));
+        forget(player.getUniqueId());
+        player.getCurrentServer().ifPresent(connection -> {
+            boolean first = connection.getServer().getPlayersConnected().stream()
+                    .allMatch(other -> other.getUniqueId().equals(player.getUniqueId()));
+            query(player.getUniqueId(), connection.getServerInfo().getName(), first)
+                    .ifPresent(message -> channel.sendCommandQuery(player, message));
+        });
+    }
+
+    @Subscribe
+    public void onDisconnect(DisconnectEvent event) {
+        forget(event.getPlayer().getUniqueId());
     }
 }

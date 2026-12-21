@@ -21,8 +21,8 @@ class CompatMessagesTest {
         Map<String, String> german = compat("messages_de.yml");
         Map<String, String> english = compat("messages_en.yml");
 
-        assertEquals(Set.of("compat-header", "compat-module", "compat-kept", "compat-off", "compat-command",
-                "compat-server", "compat-hint", "compat-none"), english.keySet());
+        assertEquals(Set.of("compat-header", "compat-module", "compat-kept", "compat-undetected", "compat-off",
+                "compat-command", "compat-server", "compat-hint", "compat-none"), english.keySet());
         assertEquals(english.keySet(), german.keySet());
         assertEquals(Set.of("%command%", "%plugin%"), placeholders(english.get("compat-command")));
         german.forEach((key, text) -> {

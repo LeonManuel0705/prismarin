@@ -13,13 +13,16 @@ public record ProxyCompatibility(ModuleConflicts modules, ProxyCommands commands
     }
 
     public boolean quiet() {
-        return modules.steppedBack().isEmpty() && modules.kept().isEmpty() && modules.off().isEmpty()
-                && commands.skipped().isEmpty();
+        return quiet(modules, commands.skipped());
+    }
+
+    private static boolean quiet(ModuleConflicts modules, Map<String, String> skippedCommands) {
+        return modules.steppedBack().isEmpty() && modules.kept().isEmpty() && modules.undetected().isEmpty()
+                && modules.off().isEmpty() && skippedCommands.isEmpty();
     }
 
     static List<String> lines(ModuleConflicts modules, Map<String, String> skippedCommands) {
-        if (modules.steppedBack().isEmpty() && modules.kept().isEmpty() && modules.off().isEmpty()
-                && skippedCommands.isEmpty()) {
+        if (quiet(modules, skippedCommands)) {
             return List.of("Compatibility: no other plugin provides a PRISMARIN proxy feature");
         }
         List<String> lines = new ArrayList<>();
@@ -29,6 +32,10 @@ public record ProxyCompatibility(ModuleConflicts modules, ProxyCommands commands
         }
         if (!modules.kept().isEmpty()) {
             lines.add("  Modules kept by compatibility keep: " + byPlugin(modules.kept(), " next to "));
+        }
+        if (!modules.undetected().isEmpty()) {
+            lines.add("  Modules kept because compatibility.auto-detect is false: "
+                    + byPlugin(modules.undetected(), " next to "));
         }
         if (!modules.off().isEmpty()) {
             lines.add("  Modules switched off by compatibility off: " + String.join(", ", modules.off()));

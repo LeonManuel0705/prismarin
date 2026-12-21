@@ -94,6 +94,8 @@ public final class ProxyInfoCommand implements SimpleCommand {
                 Placeholder.unparsed("module", module), Placeholder.unparsed("plugin", plugin)));
         modules.kept().forEach((module, plugin) -> context.send(source, "admin.compat-kept",
                 Placeholder.unparsed("module", module), Placeholder.unparsed("plugin", plugin)));
+        modules.undetected().forEach((module, plugin) -> context.send(source, "admin.compat-undetected",
+                Placeholder.unparsed("module", module), Placeholder.unparsed("plugin", plugin)));
         modules.off().forEach(module -> context.send(source, "admin.compat-off",
                 Placeholder.unparsed("module", module)));
         skipped.forEach((name, plugin) -> context.send(source, "admin.compat-command",
