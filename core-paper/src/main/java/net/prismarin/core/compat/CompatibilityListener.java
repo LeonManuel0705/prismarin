@@ -64,6 +64,9 @@ public final class CompatibilityListener implements Listener {
             settleVault();
             compatibility.whenSettled(() -> {
                 if (settleEconomyCommands()) {
+                    Map<String, Command> known = commandMap().getKnownCommands();
+                    compatibility.forget(claim -> !known.containsKey(claim.fallback()));
+                    routeTexts();
                     plugin.getServer().getOnlinePlayers().forEach(Player::updateCommands);
                 }
             });
@@ -146,9 +149,13 @@ public final class CompatibilityListener implements Listener {
         plugin.getLogger().info(rival.get() + " is the Vault economy, PRISMARIN no longer registers as one on "
                 + String.join(" and ", registered.stream().map(VaultBridge.Api::label).toList())
                 + ", so the server runs one economy (set compatibility.vault to keep to stay the Vault economy)");
-        if (registered.contains(VaultBridge.Api.MODERN) && !VaultBridge.provided(plugin, VaultBridge.Api.MODERN)) {
-            plugin.getLogger().warning(rival.get() + " registers on Vault only, so plugins that only use the"
-                    + " VaultUnlocked API find no economy");
+        if (registered.contains(VaultBridge.Api.MODERN)) {
+            plugin.getServer().getScheduler().runTask(plugin, () -> {
+                if (!VaultBridge.provided(plugin, VaultBridge.Api.MODERN)) {
+                    plugin.getLogger().warning(rival.get() + " registers on Vault only, so plugins that only use"
+                            + " the VaultUnlocked API find no economy");
+                }
+            });
         }
     }
 

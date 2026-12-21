@@ -24,6 +24,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import net.milkbowl.vault.economy.Economy;
 import net.prismarin.api.brand.Branding;
@@ -130,25 +133,33 @@ class CompatibilityListenerTest {
 
         ServiceRegisterEvent event = mock(ServiceRegisterEvent.class);
         doReturn(other).when(event).getProvider();
+        List<String> warnings = warnings();
         listener.onServiceRegister(event);
+        tick();
 
         assertTrue(modern.isEmpty());
         assertEquals(List.of(other), legacy);
+        assertEquals(List.of("Essentials registers on Vault only, so plugins that only use the VaultUnlocked API"
+                + " find no economy"), warnings);
     }
 
     @Test
     void anEconomyThatRegistersAfterTheStartAlsoTakesTheBalanceCommands() {
+        when(plugin.getName()).thenReturn(CommandLabels.CORE_PLUGIN);
         legacy.add(provider(Economy.class, plugin, ServicePriority.Lowest));
         CompatibilityListener listener = listener(CompatibilityMode.AUTO, CompatibilityMode.AUTO);
         BalanceCommand balance = new BalanceCommand("balance", List.of("bal"), Currency.COINS, plugin,
                 mock(ProfileService.class), mock(EconomyService.class), locale, mock(CoreConfig.class));
         known.put("prismarincore:balance", balance);
+        known.put("prismarincore:bal", balance);
         known.put("balance", balance);
         known.put("bal", balance);
+        register("CMI", "bal", false);
         listener.onServerLoad(mock(ServerLoadEvent.class));
         tick();
         tick();
         assertSame(balance, known.get("balance"));
+        assertEquals(Map.of("bal", "prismarincore:bal"), compatibility.routes());
 
         RegisteredServiceProvider<Economy> other = provider(Economy.class, essentials, ServicePriority.Normal);
         legacy.add(other);
@@ -158,7 +169,27 @@ class CompatibilityListenerTest {
 
         assertEquals(List.of(other), legacy);
         assertFalse(known.containsValue(balance));
+        assertEquals(Map.of(), compatibility.routes());
+        assertTrue(compatibility.overview().commandsLeft().isEmpty());
         verify(online, atLeastOnce()).updateCommands();
+    }
+
+    @Test
+    void theVaultOnlyWarningWaitsUntilTheOtherEconomyHasRegisteredEverywhere() {
+        List<String> warnings = warnings();
+        legacy.add(provider(Economy.class, plugin, ServicePriority.Lowest));
+        modern.add(provider(net.milkbowl.vault2.economy.Economy.class, plugin, ServicePriority.Lowest));
+        CompatibilityListener listener = listener(CompatibilityMode.AUTO);
+        RegisteredServiceProvider<Economy> other = provider(Economy.class, essentials, ServicePriority.Normal);
+        legacy.add(other);
+        ServiceRegisterEvent event = mock(ServiceRegisterEvent.class);
+        doReturn(other).when(event).getProvider();
+
+        listener.onServiceRegister(event);
+        modern.add(provider(net.milkbowl.vault2.economy.Economy.class, essentials, ServicePriority.Normal));
+        tick();
+
+        assertEquals(List.of(), warnings);
     }
 
     @Test
@@ -242,6 +273,27 @@ class CompatibilityListenerTest {
         ModuleState modules = ModuleState.compute(config, settings, name -> false);
         compatibility = new Compatibility(modules);
         return new CompatibilityListener(plugin, compatibility, modules, locale);
+    }
+
+    private List<String> warnings() {
+        List<String> warnings = new ArrayList<>();
+        plugin.getLogger().addHandler(new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                if (record.getLevel() == Level.WARNING) {
+                    warnings.add(record.getMessage());
+                }
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        });
+        return warnings;
     }
 
     private void tick() {

@@ -240,9 +240,13 @@ class CommandLabelsTest {
                 route.apply("example.org/setspawn, /essentials:setspawn, </warp>, /setspawn:x"));
         assertEquals("&b/prismarinlobby:setspawn, \u00a7b/prismarinlobby:setspawn, &#22D3EE/prismarincore:warp",
                 route.apply("&b/setspawn, \u00a7b/setspawn, &#22D3EE/warp"));
+        assertEquals("&b&l/prismarincore:warp, &l&#22d3ee/prismarincore:warp",
+                route.apply("&b&l/warp, &l&#22d3ee/warp"));
         assertEquals("<click:run_command:/prismarincore:warp>go</click>"
                         + " <click:suggest_command:/prismarinlobby:setspawn>set</click>",
                 route.apply("<click:run_command:/warp>go</click> <click:suggest_command:/setspawn>set</click>"));
+        String loose = "Q&A/warp, https://example.org/&b/warp, https://example.org/run_command:/warp";
+        assertEquals(loose, route.apply(loose));
         String untouched = "/setspawn";
         assertSame(untouched, CommandLabels.router(Map.of()).apply(untouched));
     }

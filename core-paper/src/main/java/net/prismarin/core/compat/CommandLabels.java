@@ -30,8 +30,10 @@ public final class CommandLabels {
     public static final Set<String> PRISMARIN_PLUGINS = Set.of(CORE_PLUGIN, LOBBY_PLUGIN);
 
     private static final String MINECRAFT = "minecraft";
-    private static final String BEFORE_LABEL = "(?:(?<![\\w:/.<])|(?<=[&\u00a7][0-9a-fk-or])|(?<=&#\\p{XDigit}{6})"
-            + "|(?<=_command:))";
+    private static final String FREE = "(?<![\\w:/.<])";
+    private static final String STYLE = "(?:[&\u00a7][0-9a-fk-or]|&#\\p{XDigit}{6})";
+    private static final String BEFORE_LABEL = "(?:" + FREE + "|(?<=(?:" + FREE + "|(?<=" + STYLE + "))" + STYLE + ")"
+            + "|(?<=<click:(?:run|suggest)_command:))";
 
     private CommandLabels() {
         throw new AssertionError();

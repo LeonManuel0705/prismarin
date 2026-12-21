@@ -30,6 +30,8 @@ public final class ProxyCommands implements CommandRoutes {
             ProxyModules.PRIVATE_MESSAGES, ProxyModules.CLANS, ProxyModules.VOTES);
 
     private static final String VELOCITY_ID = "velocity";
+    private static final String KEPT = "the module is set to keep";
+    private static final String UNDETECTED = "compatibility.auto-detect is false";
 
     private final CommandManager commands;
     private final Object plugin;
@@ -40,6 +42,7 @@ public final class ProxyCommands implements CommandRoutes {
     private final Map<String, List<String>> groups = new ConcurrentHashMap<>();
     private final Map<String, String> skipped = new ConcurrentSkipListMap<>();
     private final Map<String, String> takenBack = new ConcurrentSkipListMap<>();
+    private final Map<String, String> takenBackUndetected = new ConcurrentSkipListMap<>();
     private final Set<String> yielding = ConcurrentHashMap.newKeySet();
 
     public ProxyCommands(CommandManager commands, Object plugin, Function<Object, Optional<PluginContainer>> plugins,
@@ -72,9 +75,9 @@ public final class ProxyCommands implements CommandRoutes {
     private String takeBack(String module) {
         CompatibilityMode mode = settings.mode(module);
         if (mode == CompatibilityMode.KEEP) {
-            return "the module is set to keep";
+            return KEPT;
         }
-        return mode == CompatibilityMode.AUTO && !settings.autoDetect() ? "compatibility.auto-detect is false" : null;
+        return mode == CompatibilityMode.AUTO && !settings.autoDetect() ? UNDETECTED : null;
     }
 
     private List<String> register(List<String> names, SimpleCommand command, boolean yields, String takeBack) {
@@ -83,7 +86,7 @@ public final class ProxyCommands implements CommandRoutes {
         for (String name : requested) {
             Optional<String> owner = owner(name);
             if (owner.isPresent() && takeBack != null) {
-                takenBack.put(name, owner.get());
+                (KEPT.equals(takeBack) ? takenBack : takenBackUndetected).put(name, owner.get());
                 logger.info("Taking /{} back from {}, {}", name, owner.get(), takeBack);
                 free.add(name);
             } else if (owner.isPresent()) {
@@ -172,6 +175,10 @@ public final class ProxyCommands implements CommandRoutes {
 
     public Map<String, String> takenBack() {
         return Collections.unmodifiableMap(new LinkedHashMap<>(takenBack));
+    }
+
+    public Map<String, String> takenBackUndetected() {
+        return Collections.unmodifiableMap(new LinkedHashMap<>(takenBackUndetected));
     }
 
     public Set<String> yielding() {

@@ -82,6 +82,10 @@ public final class Compatibility {
         claims.forEach(claim -> labels.put(claim.label(), claim));
     }
 
+    public void forget(Predicate<LabelClaim> gone) {
+        labels.values().removeIf(gone);
+    }
+
     public List<LabelClaim> claims() {
         return List.copyOf(labels.values());
     }

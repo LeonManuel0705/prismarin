@@ -9,27 +9,27 @@ import java.util.stream.Collectors;
 public record ProxyCompatibility(ModuleConflicts modules, ProxyCommands commands, BackendCommands backends) {
 
     public List<String> summary() {
-        return lines(modules, commands.skipped(), commands.takenBack());
+        return lines(modules, commands.skipped(), commands.takenBack(), commands.takenBackUndetected());
     }
 
     public boolean quiet() {
-        return quiet(modules, commands.skipped(), commands.takenBack());
+        return quiet(modules, commands.skipped(), commands.takenBack(), commands.takenBackUndetected());
     }
 
     private static boolean quiet(ModuleConflicts modules, Map<String, String> skippedCommands,
-                                 Map<String, String> takenBack) {
+                                 Map<String, String> takenBack, Map<String, String> takenBackUndetected) {
         return modules.steppedBack().isEmpty() && modules.kept().isEmpty() && modules.undetected().isEmpty()
                 && modules.off().isEmpty() && modules.keptCommands().isEmpty() && skippedCommands.isEmpty()
-                && takenBack.isEmpty();
+                && takenBack.isEmpty() && takenBackUndetected.isEmpty();
     }
 
     static List<String> lines(ModuleConflicts modules, Map<String, String> skippedCommands) {
-        return lines(modules, skippedCommands, Map.of());
+        return lines(modules, skippedCommands, Map.of(), Map.of());
     }
 
     static List<String> lines(ModuleConflicts modules, Map<String, String> skippedCommands,
-                              Map<String, String> takenBack) {
-        if (quiet(modules, skippedCommands, takenBack)) {
+                              Map<String, String> takenBack, Map<String, String> takenBackUndetected) {
+        if (quiet(modules, skippedCommands, takenBack, takenBackUndetected)) {
             return List.of("Compatibility: no other plugin provides a PRISMARIN proxy feature");
         }
         List<String> lines = new ArrayList<>();
@@ -52,19 +52,25 @@ public record ProxyCompatibility(ModuleConflicts modules, ProxyCommands commands
             lines.add("  Modules switched off by compatibility off: " + String.join(", ", modules.off()));
         }
         if (!skippedCommands.isEmpty()) {
-            Map<String, String> commands = new LinkedHashMap<>();
-            skippedCommands.forEach((name, owner) -> commands.put("/" + name, owner));
-            lines.add("  Commands left to other plugins: " + byPlugin(commands, " to "));
+            lines.add("  Commands left to other plugins: " + byPlugin(slashed(skippedCommands), " to "));
         }
         if (!takenBack.isEmpty()) {
-            Map<String, String> commands = new LinkedHashMap<>();
-            takenBack.forEach((name, owner) -> commands.put("/" + name, owner));
-            lines.add("  Commands taken back by compatibility keep: " + byPlugin(commands, " from "));
+            lines.add("  Commands taken back by compatibility keep: " + byPlugin(slashed(takenBack), " from "));
+        }
+        if (!takenBackUndetected.isEmpty()) {
+            lines.add("  Commands taken back because compatibility.auto-detect is false: "
+                    + byPlugin(slashed(takenBackUndetected), " from "));
         }
         if (!modules.steppedBack().isEmpty()) {
             lines.add("  Set compatibility.<module>: keep in config.yml to keep a module anyway.");
         }
         return List.copyOf(lines);
+    }
+
+    private static Map<String, String> slashed(Map<String, String> commands) {
+        Map<String, String> slashed = new LinkedHashMap<>();
+        commands.forEach((name, owner) -> slashed.put("/" + name, owner));
+        return slashed;
     }
 
     private static String byPlugin(Map<String, String> owners, String joiner) {

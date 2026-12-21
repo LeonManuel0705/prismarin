@@ -101,7 +101,8 @@ class ProxyCommandsTest {
         assertEquals(List.of("party"), noDetection.registerYielding(ProxyModules.PARTY, List.of("party"), command));
 
         assertSame(prismarin, manager.getCommandMeta("ban").getPlugin());
-        assertEquals(Map.of("ban", "LibertyBans", "party", "LibertyBans"), noDetection.takenBack());
+        assertEquals(Map.of("ban", "LibertyBans", "party", "LibertyBans"), noDetection.takenBackUndetected());
+        assertEquals(Map.of(), noDetection.takenBack());
     }
 
     @Test

@@ -69,7 +69,12 @@ class ProxyCompatibilityTest {
                 "Compatibility with other plugins:",
                 "  Commands taken back by compatibility keep: /ban, /mute from LibertyBans"),
                 ProxyCompatibility.lines(ModuleConflicts.NONE, Map.of(),
-                        new TreeMap<>(Map.of("ban", "LibertyBans", "mute", "LibertyBans"))));
+                        new TreeMap<>(Map.of("ban", "LibertyBans", "mute", "LibertyBans")), Map.of()));
+        assertEquals(List.of(
+                "Compatibility with other plugins:",
+                "  Commands taken back because compatibility.auto-detect is false: /maintenance from Maintenance"),
+                ProxyCompatibility.lines(ModuleConflicts.NONE, Map.of(), Map.of(),
+                        Map.of("maintenance", "Maintenance")));
     }
 
     @Test
