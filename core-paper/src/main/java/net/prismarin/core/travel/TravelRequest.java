@@ -53,4 +53,11 @@ public record TravelRequest(TeleportKind kind, String name, Destination destinat
                     : spawn.target().name().equalsIgnoreCase(group);
         };
     }
+
+    public QueueTarget target() {
+        return switch (destination) {
+            case Exact exact -> QueueTarget.server(exact.location().server());
+            case ServerSpawn spawn -> spawn.target();
+        };
+    }
 }

@@ -199,6 +199,18 @@ public final class PaperHomes implements HomeService, Listener {
                 .whenComplete((result, error) -> changed(player, error));
     }
 
+    public CompletableFuture<HomeStore.MoveResult> move(UUID player, Home home, NetworkLocation to) {
+        Predicate<Home> scope = scope();
+        return CompletableFuture.supplyAsync(() -> {
+                    HomeSetEvent event = new HomeSetEvent(player, home.withLocation(to), home);
+                    events.publish(event);
+                    return !event.isCancelled();
+                }, main)
+                .thenApplyAsync(allowed -> allowed ? store.move(player, home.name(), to, scope)
+                        : HomeStore.MoveResult.CANCELLED, executor)
+                .whenComplete((result, error) -> changed(player, error));
+    }
+
     @Override
     public CompletableFuture<OptionalInt> limit(UUID player) {
         return CompletableFuture.supplyAsync(() -> {

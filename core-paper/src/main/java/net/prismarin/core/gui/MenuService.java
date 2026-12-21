@@ -2,6 +2,7 @@ package net.prismarin.core.gui;
 
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
+import java.time.Clock;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -15,22 +16,33 @@ import net.prismarin.core.config.MenuSettings;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 
 @Singleton
 public final class MenuService implements Listener {
 
+    static final long CLICK_PAUSE_MILLIS = 300L;
+
     private final PrismarinCorePlugin plugin;
+    private final Clock clock;
     private final Sound clickSound;
     private final Map<UUID, Menu> openMenus = new ConcurrentHashMap<>();
     private final Map<UUID, Menu> opening = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> lastClicks = new ConcurrentHashMap<>();
 
     @Inject
     public MenuService(PrismarinCorePlugin plugin, MenuSettings settings) {
+        this(plugin, settings, Clock.systemUTC());
+    }
+
+    MenuService(PrismarinCorePlugin plugin, MenuSettings settings, Clock clock) {
         this.plugin = plugin;
+        this.clock = clock;
         this.clickSound = Sound.sound(
                 soundKey(settings.clickSound()),
                 Sound.Source.MASTER,
@@ -90,11 +102,24 @@ public final class MenuService implements Listener {
             return;
         }
         MenuButton button = holder.buttonAt(event.getSlot());
-        if (button == null) {
+        if (button == null || !fresh(player.getUniqueId(), event.getClick())) {
             return;
         }
         player.playSound(clickSound, Sound.Emitter.self());
         button.action().accept(new ClickContext(player, event.getSlot(), event.getClick(), holder.menu(), this));
+    }
+
+    private boolean fresh(UUID player, ClickType click) {
+        if (click == ClickType.DOUBLE_CLICK) {
+            return false;
+        }
+        long now = clock.millis();
+        Long last = lastClicks.get(player);
+        if (last != null && now - last < CLICK_PAUSE_MILLIS) {
+            return false;
+        }
+        lastClicks.put(player, now);
+        return true;
     }
 
     @EventHandler
@@ -120,6 +145,11 @@ public final class MenuService implements Listener {
                 plugin.getLogger().log(Level.WARNING, "A menu close action failed", e);
             }
         }
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        lastClicks.remove(event.getPlayer().getUniqueId());
     }
 
     private static Key soundKey(String configured) {

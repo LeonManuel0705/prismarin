@@ -1,6 +1,7 @@
 package net.prismarin.core.spawn;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -55,5 +56,42 @@ class LobbySpawnRegistryTest {
         };
 
         assertEquals(List.of(), provider.setSpawnSuggestions(mock(Player.class), new String[] {"c"}));
+    }
+
+    @Test
+    void aProviderTakesJoinAndRespawnOnlyWhereItSaysSo() {
+        World lobby = mock(World.class);
+        World arena = mock(World.class);
+        LobbySpawnProvider everything = provider(lobby, false, false);
+        LobbySpawnProvider withoutProtection = provider(lobby, true, false);
+
+        assertTrue(everything.handlesJoin(lobby));
+        assertTrue(everything.handlesRespawn(lobby));
+        assertFalse(everything.handlesRespawn(arena));
+        assertTrue(withoutProtection.handlesJoin(lobby));
+        assertFalse(withoutProtection.handlesRespawn(lobby));
+    }
+
+    private static LobbySpawnProvider provider(World handled, boolean ownRules, boolean respawns) {
+        return new LobbySpawnProvider() {
+            @Override
+            public boolean handles(World world) {
+                return world == handled;
+            }
+
+            @Override
+            public boolean handlesRespawn(World world) {
+                return ownRules ? respawns && handles(world) : LobbySpawnProvider.super.handlesRespawn(world);
+            }
+
+            @Override
+            public Optional<Location> spawn(Player player, World world) {
+                return Optional.empty();
+            }
+
+            @Override
+            public void setSpawn(Player player, String[] args) {
+            }
+        };
     }
 }

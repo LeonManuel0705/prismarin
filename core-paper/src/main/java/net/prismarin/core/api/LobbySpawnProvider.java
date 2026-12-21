@@ -10,6 +10,14 @@ public interface LobbySpawnProvider {
 
     boolean handles(World world);
 
+    default boolean handlesJoin(World world) {
+        return handles(world);
+    }
+
+    default boolean handlesRespawn(World world) {
+        return handles(world);
+    }
+
     Optional<Location> spawn(Player player, World world);
 
     void setSpawn(Player player, String[] args);

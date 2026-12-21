@@ -1,8 +1,10 @@
 package net.prismarin.core.travel;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Optional;
 import java.util.UUID;
 import net.prismarin.api.queue.QueueTarget;
 import org.junit.jupiter.api.Test;
@@ -45,6 +47,25 @@ class PendingWritesTest {
         written.remember(player, QueueTarget.group("survival"), NOW + 60_000L, NOW);
         written.extend(player, NOW + PendingTeleports.QUEUED_MILLIS);
         assertTrue(written.through(player, QueueTarget.group("survival"), NOW + 300_000L));
+    }
+
+    @Test
+    void onlyATeleportWaitingInItsQueueCountsAsQueued() {
+        written.remember(player, QueueTarget.server("survival-1"), NOW + 60_000L, NOW);
+        assertEquals(Optional.empty(), written.queued(player, NOW));
+
+        written.extend(player, NOW + PendingTeleports.QUEUED_MILLIS);
+        assertEquals(Optional.of(QueueTarget.server("survival-1")), written.queued(player, NOW));
+        assertEquals(Optional.empty(), written.queued(UUID.randomUUID(), NOW));
+        assertEquals(Optional.empty(), written.queued(player, NOW + PendingTeleports.QUEUED_MILLIS));
+
+        written.remember(player, QueueTarget.group("survival"), NOW + 60_000L, NOW);
+        written.extend(player, NOW + PendingTeleports.QUEUED_MILLIS);
+        written.remember(player, QueueTarget.group("skyblock"), NOW + 60_000L, NOW);
+        assertEquals(Optional.empty(), written.queued(player, NOW));
+        written.extend(player, NOW + PendingTeleports.QUEUED_MILLIS);
+        written.forget(player);
+        assertEquals(Optional.empty(), written.queued(player, NOW));
     }
 
     @Test

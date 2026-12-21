@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 import net.prismarin.api.home.Home;
 import net.prismarin.api.home.HomeSetResult;
 import net.prismarin.api.teleport.NetworkLocation;
@@ -31,6 +32,12 @@ public final class HomeStore {
     }
 
     public record RenameOutcome(RenameResult result, Optional<Home> before, Optional<Home> after) {
+    }
+
+    public enum MoveResult {
+        MOVED,
+        NOT_FOUND,
+        CANCELLED
     }
 
     private final DocumentStore documents;
@@ -114,6 +121,15 @@ public final class HomeStore {
     }
 
     public Optional<Home> icon(UUID owner, String name, String icon, Predicate<Home> scope) {
+        return change(owner, name, scope, home -> home.withIcon(icon));
+    }
+
+    public MoveResult move(UUID owner, String name, NetworkLocation location, Predicate<Home> scope) {
+        return change(owner, name, scope, home -> home.withLocation(location)).isPresent() ? MoveResult.MOVED
+                : MoveResult.NOT_FOUND;
+    }
+
+    private Optional<Home> change(UUID owner, String name, Predicate<Home> scope, UnaryOperator<Home> step) {
         List<Optional<Home>> changed = new ArrayList<>(List.of(Optional.empty()));
         documents.update(COLLECTION, owner.toString(), current -> {
             changed.set(0, Optional.empty());
@@ -125,7 +141,7 @@ public final class HomeStore {
             if (index < 0) {
                 return null;
             }
-            Home updated = homes.get(index).withIcon(icon);
+            Home updated = step.apply(homes.get(index));
             homes.set(index, updated);
             changed.set(0, Optional.of(updated));
             return encode(homes);

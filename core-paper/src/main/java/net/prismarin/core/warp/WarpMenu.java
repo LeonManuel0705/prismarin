@@ -26,7 +26,6 @@ import net.prismarin.core.travel.MenuYaml;
 import net.prismarin.core.travel.TravelSettings;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
-import org.bukkit.event.inventory.ClickType;
 import org.bukkit.inventory.ItemStack;
 
 @Singleton
@@ -202,9 +201,6 @@ public final class WarpMenu {
                 .build();
         return new MenuButton(icon, context -> {
             Player clicker = context.player();
-            if (context.clickType() == ClickType.DOUBLE_CLICK) {
-                return;
-            }
             if (admin && (context.clickType().isLeftClick() || context.clickType().isRightClick())) {
                 edit(clicker, warp, true);
             } else if (!admin && context.clickType().isRightClick() && manager) {
@@ -272,9 +268,6 @@ public final class WarpMenu {
         menu.button(shape.category().slot(), new MenuButton(action(shape.category(), Material.BOOKSHELF, "category",
                 target, List.of(Placeholder.component("category", texts.category(warp.category(), target)))),
                 context -> {
-                    if (context.clickType() == ClickType.DOUBLE_CLICK) {
-                        return;
-                    }
                     List<String> options = new ArrayList<>(List.of(WarpLayout.ALL));
                     options.addAll(warps.settings().categoryIds());
                     String next = WarpLayout.cycle(options, warp.category(), context.clickType().isRightClick()
@@ -293,9 +286,6 @@ public final class WarpMenu {
                 List.of(Placeholder.component("cost", texts.cost(settings.teleport(warp), target)))),
                 player -> ask(player, warp, admin, "cost")));
         menu.button(shape.rules().slot(), new MenuButton(rulesItem(shape.rules(), warp, target), context -> {
-            if (context.clickType() == ClickType.DOUBLE_CLICK) {
-                return;
-            }
             WarpRules own = warps.settings().ownRules(warp);
             if (context.clickType().isShiftClick()) {
                 change(context.player(), warp, admin, new WarpCommandParser.RulesDefault());
@@ -422,11 +412,7 @@ public final class WarpMenu {
     }
 
     private static MenuButton click(ItemStack item, Consumer<Player> action) {
-        return new MenuButton(item, context -> {
-            if (context.clickType() != ClickType.DOUBLE_CLICK) {
-                action.accept(context.player());
-            }
-        });
+        return MenuButton.of(item, action);
     }
 
     private MenuButton close(MenuYaml.Button button, Locale target) {

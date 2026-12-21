@@ -63,6 +63,11 @@ public final class QueueingConnector implements NetworkConnector {
                         : CompletableFuture.completedFuture(result));
     }
 
+    public CompletableFuture<Boolean> leave(UUID player, QueueTarget target) {
+        return queue.get().map(service -> service.leave(player, target))
+                .orElseGet(() -> CompletableFuture.completedFuture(false));
+    }
+
     private CompletableFuture<QueueResult> fallback(UUID player, QueueTarget target) {
         if (target.isGroup()) {
             if (directory.byGroup(target.name()).isEmpty()) {

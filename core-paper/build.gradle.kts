@@ -30,6 +30,7 @@ dependencies {
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.paper.api)
     testRuntimeOnly(libs.junit.platform.launcher)
+    testRuntimeOnly(libs.guice)
     testImplementation(libs.mockito.core)
     testImplementation(libs.mockito.junit.jupiter)
     testImplementation(libs.adventure.api)

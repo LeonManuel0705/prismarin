@@ -52,6 +52,16 @@ class TravelRequestTest {
     }
 
     @Test
+    void aTeleportElsewhereGoesThroughTheQueueOfItsServerOrTarget() {
+        TravelRequest home = new TravelRequest(TeleportKind.HOME, "base", new TravelRequest.Exact(HOME), SETTINGS,
+                null, null, false, null, null);
+
+        assertEquals(QueueTarget.server("survival-1"), home.target());
+        assertEquals(QueueTarget.group("survival"), spawn(QueueTarget.group("survival")).target());
+        assertEquals(QueueTarget.server("lobby"), spawn(QueueTarget.server("lobby")).target());
+    }
+
+    @Test
     void settingsStayInRangeAndCanBeFree() {
         TravelSettings settings = new TravelSettings(-1, 1_000_000, false, true, 20L, " Gems ");
 

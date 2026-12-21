@@ -100,6 +100,16 @@ class QueueingConnectorTest {
     }
 
     @Test
+    void leavingAQueueNeedsTheQueue() {
+        when(queue.leave(player, QueueTarget.server("bw-1"))).thenReturn(CompletableFuture.completedFuture(true));
+
+        assertEquals(true, new QueueingConnector(direct, directory, () -> Optional.of(queue))
+                .leave(player, QueueTarget.server("bw-1")).join());
+        assertEquals(false, new QueueingConnector(direct, directory, Optional::empty)
+                .leave(player, QueueTarget.server("bw-1")).join());
+    }
+
+    @Test
     void aPlayerWhoLeftWhileJoiningIsNotSentAgainDirectly() {
         QueueCalls gone = new QueueCalls((action, body, avoid) ->
                 CompletableFuture.failedFuture(new CarrierLeftException()));

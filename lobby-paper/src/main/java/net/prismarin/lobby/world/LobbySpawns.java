@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import net.prismarin.core.api.LobbySpawnProvider;
 import net.prismarin.lobby.command.SetSpawnCommand;
+import net.prismarin.lobby.config.LobbySettings;
 import net.prismarin.lobby.network.LobbyDirectory;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -17,17 +18,29 @@ public final class LobbySpawns implements LobbySpawnProvider {
     private final LobbyWorlds worlds;
     private final LobbyDirectory lobbies;
     private final SetSpawnCommand setSpawn;
+    private final LobbySettings settings;
 
     @Inject
-    public LobbySpawns(LobbyWorlds worlds, LobbyDirectory lobbies, SetSpawnCommand setSpawn) {
+    public LobbySpawns(LobbyWorlds worlds, LobbyDirectory lobbies, SetSpawnCommand setSpawn, LobbySettings settings) {
         this.worlds = worlds;
         this.lobbies = lobbies;
         this.setSpawn = setSpawn;
+        this.settings = settings;
     }
 
     @Override
     public boolean handles(World world) {
         return worlds.isLobbyWorld(world);
+    }
+
+    @Override
+    public boolean handlesJoin(World world) {
+        return settings.enabled(LobbySettings.SPAWN_ON_JOIN) && handles(world);
+    }
+
+    @Override
+    public boolean handlesRespawn(World world) {
+        return settings.enabled(LobbySettings.PROTECTION) && handles(world);
     }
 
     @Override

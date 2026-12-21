@@ -41,7 +41,8 @@ public final class WarpChanges {
             case RulesMode mode -> warp -> warp.withRules(own(warp, general).withMode(mode.mode()));
             case RulesAdd add -> warp -> fits(own(warp, general), add.place())
                     ? warp.withRules(own(warp, general).with(add.place())) : warp;
-            case RulesRemove remove -> warp -> warp.withRules(own(warp, general).without(remove.place()));
+            case RulesRemove remove -> warp -> own(warp, general).contains(remove.place())
+                    ? warp.withRules(own(warp, general).without(remove.place())) : warp;
             case RulesClear ignored -> warp -> warp.withRules(own(warp, general).cleared());
             case RulesDefault ignored -> warp -> warp.withRules(null);
             case DisplayName name -> warp -> warp.withDisplayName(name.text());

@@ -157,6 +157,22 @@ class HomeStoreTest {
     }
 
     @Test
+    void movingNeverBringsBackADeletedHome() {
+        store.set(owner, home("a", "survival-1", 0, ""), NETWORK, 1);
+        store.icon(owner, "a", "BEACON", NETWORK);
+        NetworkLocation here = new NetworkLocation("survival-1", "world", 40, 70, 8, 90f, 0f);
+
+        assertEquals(HomeStore.MoveResult.MOVED, store.move(owner, "A", here, NETWORK));
+        Home moved = store.find(owner, "a", NETWORK).orElseThrow();
+        assertEquals(here, moved.location());
+        assertEquals("BEACON", moved.icon());
+
+        store.delete(owner, "a", NETWORK);
+        assertEquals(HomeStore.MoveResult.NOT_FOUND, store.move(owner, "a", here, NETWORK));
+        assertEquals(List.of(), store.all(owner));
+    }
+
+    @Test
     void brokenEntriesAreSkipped() {
         String json = "{\"homes\":[{\"name\":\"ok\",\"server\":\"lobby\",\"world\":\"world\",\"x\":1,\"y\":2,"
                 + "\"z\":3,\"yaw\":0,\"pitch\":0,\"icon\":\"bad icon\"},{\"name\":\"no.dots\",\"server\":\"lobby\","

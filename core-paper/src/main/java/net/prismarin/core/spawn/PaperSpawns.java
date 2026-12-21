@@ -12,6 +12,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.BiPredicate;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import net.prismarin.api.event.EventBus;
@@ -118,9 +119,9 @@ public final class PaperSpawns implements SpawnService, Listener {
                 settings.lobbyWorld(world.getName())));
     }
 
-    private boolean leftToLobby(World world) {
+    private boolean leftToLobby(World world, BiPredicate<LobbySpawnProvider, World> handled) {
         return world != null && lobbies.provider()
-                .filter(provider -> SpawnChoice.leftToLobby(true, provider.handles(world)))
+                .filter(provider -> SpawnChoice.leftToLobby(true, handled.test(provider, world)))
                 .isPresent();
     }
 
@@ -192,7 +193,7 @@ public final class PaperSpawns implements SpawnService, Listener {
         Player player = event.getPlayer();
         boolean respawnPoint = player.getRespawnLocation(false) != null && !event.isMissingRespawnBlock();
         if (!SpawnChoice.takesRespawn(settings.respawnAtSpawn(), event.isBedSpawn() || event.isAnchorSpawn(),
-                respawnPoint, leftToLobby(player.getWorld()))) {
+                respawnPoint, leftToLobby(player.getWorld(), LobbySpawnProvider::handlesRespawn))) {
             return;
         }
         String world = event.getRespawnReason() == PlayerRespawnEvent.RespawnReason.END_PORTAL
@@ -203,7 +204,7 @@ public final class PaperSpawns implements SpawnService, Listener {
     private void joined(Player player, boolean first) {
         SpawnSettings current = settings;
         if (!SpawnChoice.takesJoin(current.teleportOnJoin(), current.teleportOnFirstJoin(), first,
-                leftToLobby(player.getWorld()))) {
+                leftToLobby(player.getWorld(), LobbySpawnProvider::handlesJoin))) {
             return;
         }
         setSpawn(player, player.getWorld().getName()).ifPresent(location ->

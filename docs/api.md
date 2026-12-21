@@ -800,7 +800,7 @@ Events of homes and teleports, all on the local `EventBus`:
 
 | Event | Fires |
 |:---|:---|
-| `TeleportStartEvent` (cancellable) | before every home, warp and spawn teleport: on the main thread of the server the player stands on, before rules, cooldown, cost and warmup. `kind()` is `HOME`, `WARP` or `SPAWN`, `name()` the home or warp, `destination()` empty for the spawn of another server |
+| `TeleportStartEvent` (cancellable) | before every home, warp and spawn teleport: on the main thread of the server the player stands on, before rules, cooldown, cost and warmup. A request that comes while another teleport of the player is past its warmup and not over yet is ignored and fires nothing. `kind()` is `HOME`, `WARP` or `SPAWN`, `name()` the home or warp, `destination()` empty for the spawn of another server |
 | `TeleportedEvent` | after the teleport on the main thread of the server the player arrived on, with the real `location()` and `switchedServer()` |
 | `HomeSetEvent` (cancellable) | on the main thread before a home is created, moved, renamed or gets another icon; `previous()` is the home before the change, empty for a new one |
 | `HomeDeletedEvent` | on the main thread after a home was deleted |

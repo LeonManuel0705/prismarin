@@ -127,6 +127,20 @@ class WarpRulesTest {
     }
 
     @Test
+    void removingAPlaceThatIsNotListedKeepsTheGeneralRules() {
+        Change typo = new WarpCommandParser.RulesRemove("arna");
+
+        Warp result = apply(warp, typo);
+
+        assertSame(warp, result);
+        assertEquals(Optional.empty(), result.rules());
+        assertEquals(Optional.of(ADMIN), result.updatedBy());
+        assertEquals("warps.edit.rules-not-listed", message(typo, warp, result));
+        Warp removed = apply(warp, new WarpCommandParser.RulesRemove("group:pvp"));
+        assertEquals(List.of("survival-1/world_nether"), removed.rules().orElseThrow().places());
+    }
+
+    @Test
     void otherChangesSetOneField() {
         Warp shop = apply(warp, new WarpCommandParser.Icon(Optional.of("EMERALD")));
         assertEquals("EMERALD", shop.icon());

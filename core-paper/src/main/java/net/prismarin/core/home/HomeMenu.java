@@ -154,9 +154,16 @@ public final class HomeMenu {
                 edit(clicker, owner, home);
             } else if (context.clickType().isLeftClick()) {
                 menus.close(clicker);
-                homes.teleport(clicker, home, owner, false, HomeCommand.retry(homes.settings(), owner, home));
+                teleport(clicker, owner, home);
             }
         });
+    }
+
+    private void teleport(Player viewer, Owner owner, Home home) {
+        act(viewer, () -> homes.home(owner.uuid(), home.name()), (player, found) -> found.ifPresentOrElse(
+                current -> homes.teleport(player, current, owner, false,
+                        HomeCommand.retry(homes.settings(), owner, current)),
+                () -> send(player, "homes.not-found", Placeholder.unparsed("home", home.name()))));
     }
 
     private List<Component> details(Home home, Locale target) {
@@ -278,11 +285,18 @@ public final class HomeMenu {
             send(viewer, "homes.set-blocked");
             return;
         }
-        Home moved = home.withLocation(homes.here(viewer));
-        act(viewer, () -> homes.set(owner.uuid(), moved, HomeLimits.UNLIMITED), (player, result) -> {
-            if (result.success()) {
-                send(player, "homes.moved", Placeholder.unparsed("home", home.name()));
-                open(player, owner, 0);
+        act(viewer, () -> homes.move(owner.uuid(), home, homes.here(viewer)), (player, result) -> {
+            switch (result) {
+                case MOVED -> {
+                    send(player, "homes.moved", Placeholder.unparsed("home", home.name()));
+                    open(player, owner, 0);
+                }
+                case NOT_FOUND -> {
+                    send(player, "homes.not-found", Placeholder.unparsed("home", home.name()));
+                    open(player, owner, 0);
+                }
+                case CANCELLED -> {
+                }
             }
         });
     }

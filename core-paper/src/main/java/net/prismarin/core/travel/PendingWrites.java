@@ -1,24 +1,25 @@
 package net.prismarin.core.travel;
 
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import net.prismarin.api.queue.QueueTarget;
 
 public final class PendingWrites {
 
-    private record Written(QueueTarget target, long expiresAt) {
+    private record Written(QueueTarget target, long expiresAt, boolean queued) {
     }
 
     private final Map<UUID, Written> written = new ConcurrentHashMap<>();
 
     public void remember(UUID player, QueueTarget target, long expiresAt, long now) {
         purge(now);
-        written.put(player, new Written(target, expiresAt));
+        written.put(player, new Written(target, expiresAt, false));
     }
 
     public void extend(UUID player, long expiresAt) {
-        written.computeIfPresent(player, (uuid, entry) -> new Written(entry.target(), expiresAt));
+        written.computeIfPresent(player, (uuid, entry) -> new Written(entry.target(), expiresAt, true));
     }
 
     public void forget(UUID player) {
@@ -29,6 +30,12 @@ public final class PendingWrites {
         purge(now);
         Written entry = written.get(player);
         return entry != null && entry.target().id().equalsIgnoreCase(target.id());
+    }
+
+    public Optional<QueueTarget> queued(UUID player, long now) {
+        purge(now);
+        Written entry = written.get(player);
+        return entry != null && entry.queued() ? Optional.of(entry.target()) : Optional.empty();
     }
 
     public void clear() {

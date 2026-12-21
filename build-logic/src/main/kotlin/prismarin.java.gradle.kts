@@ -36,6 +36,7 @@ tasks.named<Test>("test") {
         excludeTags("integration")
     }
     jvmArgs("-XX:+EnableDynamicAgentLoading")
+    systemProperty("net.bytebuddy.experimental", "true")
 }
 
 tasks.register<Test>("integrationTest") {
@@ -47,5 +48,6 @@ tasks.register<Test>("integrationTest") {
         includeTags("integration")
     }
     jvmArgs("-XX:+EnableDynamicAgentLoading")
+    systemProperty("net.bytebuddy.experimental", "true")
     shouldRunAfter(tasks.test)
 }
