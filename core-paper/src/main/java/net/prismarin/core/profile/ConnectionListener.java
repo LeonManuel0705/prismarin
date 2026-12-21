@@ -8,7 +8,9 @@ import io.papermc.paper.connection.PlayerConnection;
 import io.papermc.paper.connection.PlayerLoginConnection;
 import io.papermc.paper.event.connection.PlayerConnectionValidateLoginEvent;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -52,6 +54,7 @@ public final class ConnectionListener implements Listener {
     private final ModuleState modules;
     private final VanishService vanish;
     private final FirstJoins firstJoins;
+    private final Set<UUID> leavingHidden = ConcurrentHashMap.newKeySet();
 
     @Inject
     public ConnectionListener(PrismarinCorePlugin plugin, ProfileService profiles, LocaleService locale,
@@ -106,19 +109,25 @@ public final class ConnectionListener implements Listener {
 
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
-        Player player = event.getPlayer();
-        snapshots.refresh(player);
-        boolean firstJoin = firstJoins.consume(player.getUniqueId(), player.hasPlayedBefore());
-        if (modules.enabled(CoreModules.JOIN_MESSAGES)) {
-            event.joinMessage(null);
-            if (!vanish.vanished(player)) {
-                broadcast(firstJoin ? "join.first-message" : "join.message", player.getName(), null);
-            }
-        } else if (vanish.vanished(player)) {
-            event.joinMessage(null);
-        }
+        snapshots.refresh(event.getPlayer());
         if (modules.enabled(CoreModules.TABLIST)) {
             tablist.handleJoin();
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onJoinLine(PlayerJoinEvent event) {
+        Player player = event.getPlayer();
+        boolean firstJoin = firstJoins.consume(player.getUniqueId(), player.hasPlayedBefore());
+        boolean removed = event.joinMessage() == null;
+        boolean hidden = vanish.hidden(player);
+        if (modules.enabled(CoreModules.JOIN_MESSAGES)) {
+            event.joinMessage(null);
+            if (JoinLines.announce(hidden, removed)) {
+                broadcast(firstJoin ? "join.first-message" : "join.message", player.getName(), null);
+            }
+        } else if (hidden) {
+            event.joinMessage(null);
         }
     }
 
@@ -135,17 +144,31 @@ public final class ConnectionListener implements Listener {
         });
     }
 
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onQuitStart(PlayerQuitEvent event) {
+        if (vanish.hidden(event.getPlayer())) {
+            leavingHidden.add(event.getPlayer().getUniqueId());
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onQuitLine(PlayerQuitEvent event) {
+        Player player = event.getPlayer();
+        boolean removed = event.quitMessage() == null;
+        boolean hidden = leavingHidden.remove(player.getUniqueId()) | vanish.hidden(player);
+        if (modules.enabled(CoreModules.JOIN_MESSAGES)) {
+            event.quitMessage(null);
+            if (JoinLines.announce(hidden, removed)) {
+                broadcast("quit.message", player.getName(), player.getUniqueId());
+            }
+        } else if (hidden) {
+            event.quitMessage(null);
+        }
+    }
+
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
-        if (modules.enabled(CoreModules.JOIN_MESSAGES)) {
-            event.quitMessage(null);
-            if (!vanish.vanished(player)) {
-                broadcast("quit.message", player.getName(), player.getUniqueId());
-            }
-        } else if (vanish.vanished(player)) {
-            event.quitMessage(null);
-        }
         sidebar.handleQuit(player);
         if (modules.enabled(CoreModules.TABLIST)) {
             tablist.handleQuit(player);

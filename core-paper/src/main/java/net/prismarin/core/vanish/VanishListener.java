@@ -66,6 +66,7 @@ public final class VanishListener implements Listener {
     }
 
     public void stop() {
+        vanish.clearMarks();
         if (reminder != null) {
             reminder.cancel();
             reminder = null;
@@ -237,12 +238,12 @@ public final class VanishListener implements Listener {
 
     @EventHandler
     public void onPing(PaperServerListPingEvent event) {
-        if (!vanish.any()) {
+        if (!vanish.anyHidden()) {
             return;
         }
         event.getListedPlayers().removeIf(listed -> {
             Player player = plugin.getServer().getPlayer(listed.id());
-            return player != null && vanish.vanished(player);
+            return player != null && vanish.hidden(player);
         });
         event.setNumPlayers(vanish.visibleCount(null));
     }

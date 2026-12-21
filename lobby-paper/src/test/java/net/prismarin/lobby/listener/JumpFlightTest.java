@@ -1,0 +1,66 @@
+package net.prismarin.lobby.listener;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+class JumpFlightTest {
+
+    private final JumpFlight jumps = new JumpFlight();
+    private final UUID player = UUID.randomUUID();
+
+    @Test
+    void flightAnotherPluginGaveIsNeverTouched() {
+        assertFalse(jumps.grant(player, true));
+        assertFalse(jumps.owns(player, true));
+        assertFalse(jumps.jump(player, true, false));
+        assertFalse(jumps.release(player, true));
+    }
+
+    @Test
+    void theLobbyOnlyTakesBackWhatItGave() {
+        assertTrue(jumps.grant(player, false));
+        assertTrue(jumps.owns(player, true));
+        assertTrue(jumps.release(player, true));
+        assertFalse(jumps.release(player, true));
+    }
+
+    @Test
+    void aDoubleJumpUsesUpTheGrantedFlight() {
+        jumps.grant(player, false);
+
+        assertTrue(jumps.jump(player, true, false));
+        assertFalse(jumps.owns(player, true));
+        assertFalse(jumps.jump(player, true, false));
+    }
+
+    @Test
+    void freeFlightIsNoDoubleJumpButStaysOurs() {
+        jumps.grant(player, false);
+
+        assertFalse(jumps.jump(player, true, true));
+        assertTrue(jumps.owns(player, true));
+    }
+
+    @Test
+    void flightTakenByAnotherPluginIsNoLongerOurs() {
+        jumps.grant(player, false);
+        jumps.lost(player, false);
+
+        assertFalse(jumps.owns(player, true));
+        assertFalse(jumps.jump(player, true, false));
+        jumps.grant(player, false);
+        jumps.lost(player, true);
+        assertTrue(jumps.owns(player, true));
+    }
+
+    @Test
+    void leavingForgetsThePlayer() {
+        jumps.grant(player, false);
+        jumps.forget(player);
+
+        assertFalse(jumps.owns(player, true));
+    }
+}

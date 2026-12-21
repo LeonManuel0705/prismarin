@@ -6,6 +6,13 @@ softdepend:
   - LuckPerms
   - Vault
   - PlaceholderAPI
+loadbefore:
+  - Essentials
+  - EssentialsSpawn
+  - CMI
+  - HuskHomes
+  - SuperVanish
+  - PremiumVanish
 libraries:
   - com.google.inject:guice:${guice}
   - org.spongepowered:configurate-yaml:${configurate}
@@ -26,7 +33,7 @@ commands:
     description: Sends you to a free server of a group.
     permission: prismarin.command.play
   prismarin:
-    description: Shows the PRISMARIN status, reloads it or moves data between storages.
+    description: Shows the PRISMARIN status and what it left to other plugins, reloads it or moves data between storages.
     permission: prismarin.admin.info;prismarin.admin.reload
   mod:
     description: Turns the staff mode on or off (nick and or vanish, see staff-mode in config.yml).

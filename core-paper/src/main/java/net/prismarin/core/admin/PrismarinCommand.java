@@ -15,6 +15,7 @@ import net.prismarin.api.locale.LocaleService;
 import net.prismarin.api.profile.ProfileService;
 import net.prismarin.core.ModuleState;
 import net.prismarin.core.PrismarinCorePlugin;
+import net.prismarin.core.compat.Compatibility;
 import net.prismarin.core.locale.PlayerLocales;
 import net.prismarin.core.platform.PlatformFeatures;
 import net.prismarin.shared.config.CoreConfig;
@@ -41,11 +42,12 @@ public final class PrismarinCommand implements TabExecutor {
     private final ExecutorService executor;
     private final PlatformFeatures platform;
     private final ProfileService profiles;
+    private final Compatibility compatibility;
 
     @Inject
     public PrismarinCommand(PrismarinCorePlugin plugin, Prismarin prismarin, CoreConfig config, ModuleState modules,
                             LocaleService locale, ExecutorService executor, PlatformFeatures platform,
-                            ProfileService profiles) {
+                            ProfileService profiles, Compatibility compatibility) {
         this.plugin = plugin;
         this.prismarin = prismarin;
         this.config = config;
@@ -54,6 +56,7 @@ public final class PrismarinCommand implements TabExecutor {
         this.executor = executor;
         this.platform = platform;
         this.profiles = profiles;
+        this.compatibility = compatibility;
     }
 
     @Override
@@ -72,6 +75,10 @@ public final class PrismarinCommand implements TabExecutor {
             migrate(sender, target, args[1], args[2]);
             return true;
         }
+        if (args.length == 1 && args[0].equalsIgnoreCase("compat")) {
+            compat(sender, target);
+            return true;
+        }
         info(sender, target);
         return true;
     }
@@ -79,7 +86,7 @@ public final class PrismarinCommand implements TabExecutor {
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1) {
-            return Stream.of("info", "migrate", "reload")
+            return Stream.of("compat", "info", "migrate", "reload")
                     .filter(option -> sender.hasPermission(option.equals("reload")
                             ? PlatformFeatures.RELOAD_PERMISSION : PERMISSION))
                     .filter(option -> option.startsWith(args[0].toLowerCase(Locale.ROOT)))
@@ -124,6 +131,26 @@ public final class PrismarinCommand implements TabExecutor {
         sender.sendMessage(locale.render("admin.info-players", target,
                 Placeholder.unparsed("players", Numbers.format(plugin.getServer().getOnlinePlayers().size(), target)),
                 Placeholder.unparsed("servers", String.valueOf(prismarin.servers().servers().size()))));
+    }
+
+    private void compat(CommandSender sender, Locale target) {
+        Compatibility.Overview overview = compatibility.overview();
+        sender.sendMessage(locale.render("admin.compat-header", target));
+        if (overview.empty()) {
+            sender.sendMessage(locale.render("admin.compat-none", target));
+        }
+        overview.modulesLeft().forEach((owner, names) -> sender.sendMessage(locale.render("admin.compat-modules",
+                target, Placeholder.unparsed("plugin", owner), Placeholder.unparsed("modules", joined(names)))));
+        overview.commandsLeft().forEach((owner, claims) -> sender.sendMessage(locale.render("admin.compat-commands",
+                target, Placeholder.unparsed("plugin", owner), Placeholder.unparsed("commands", joined(claims.stream()
+                        .map(claim -> "/" + claim.label() + " (/" + claim.fallback() + ")").toList())))));
+        overview.kept().forEach((owner, items) -> sender.sendMessage(locale.render("admin.compat-kept", target,
+                Placeholder.unparsed("plugin", owner), Placeholder.unparsed("items", joined(items)))));
+        sender.sendMessage(locale.render("admin.compat-hint", target));
+    }
+
+    private static String joined(List<String> items) {
+        return String.join(", ", items);
     }
 
     private void migrate(CommandSender sender, Locale target, String fromName, String toName) {

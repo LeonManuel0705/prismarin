@@ -6,6 +6,7 @@ import net.prismarin.core.essentials.FlightGrants;
 import net.prismarin.core.vanish.VanishService;
 import net.prismarin.lobby.config.LobbySettings;
 import net.prismarin.lobby.item.LobbyItems;
+import net.prismarin.lobby.listener.JumpFlight;
 import net.prismarin.lobby.parkour.ParkourTracker;
 import org.bukkit.GameMode;
 import org.bukkit.attribute.Attribute;
@@ -25,11 +26,13 @@ public final class LobbyPlayerSetup {
     private final FlightGrants grants;
     private final SilentLobbyService silent;
     private final ParkourTracker parkour;
+    private final JumpFlight jumps;
 
     @Inject
     public LobbyPlayerSetup(LobbySettings settings, LobbyItems items, PlayerHiderService hider,
                             BuildModeService buildMode, VanishService vanish, FlightGrants grants,
-                            SilentLobbyService silent, ParkourTracker parkour) {
+                            SilentLobbyService silent, ParkourTracker parkour, JumpFlight jumps) {
+        this.jumps = jumps;
         this.silent = silent;
         this.parkour = parkour;
         this.settings = settings;
@@ -51,7 +54,8 @@ public final class LobbyPlayerSetup {
         if (parkour.running(player.getUniqueId())) {
             return;
         }
-        if (settings.enabled(LobbySettings.DOUBLE_JUMP) && flightManaged(player)) {
+        if (settings.enabled(LobbySettings.DOUBLE_JUMP) && flightManaged(player)
+                && jumps.grant(player.getUniqueId(), player.getAllowFlight())) {
             player.setAllowFlight(true);
         }
         if (!buildMode.active(player)) {
@@ -73,8 +77,9 @@ public final class LobbyPlayerSetup {
     public void leave(Player player) {
         items.removeAll(player);
         silent.end(player);
-        if (settings.enabled(LobbySettings.DOUBLE_JUMP) && flightManaged(player) && !vanish.vanished(player)
-                && !grants.granted(player)) {
+        boolean jumpFlight = jumps.release(player.getUniqueId(), player.getAllowFlight());
+        if (jumpFlight && settings.enabled(LobbySettings.DOUBLE_JUMP) && flightManaged(player)
+                && !vanish.vanished(player) && !grants.granted(player)) {
             player.setFlying(false);
             player.setAllowFlight(false);
         }

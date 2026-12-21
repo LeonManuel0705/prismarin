@@ -53,9 +53,9 @@ class StatsArgumentsTest {
 
     @Test
     void linksPointBackToTheSameView() {
-        assertEquals("/stats Leon", StatsArguments.command("Leon", null, 1));
-        assertEquals("/stats Leon 2", StatsArguments.command("Leon", null, 2));
-        assertEquals("/stats Leon bedwars", StatsArguments.command("Leon", "bedwars", 1));
-        assertEquals("/stats Leon bedwars 3", StatsArguments.command("Leon", "bedwars", 3));
+        assertEquals("/prismarincore:stats Leon", StatsArguments.command("Leon", null, 1));
+        assertEquals("/prismarincore:stats Leon 2", StatsArguments.command("Leon", null, 2));
+        assertEquals("/prismarincore:stats Leon bedwars", StatsArguments.command("Leon", "bedwars", 1));
+        assertEquals("/prismarincore:stats Leon bedwars 3", StatsArguments.command("Leon", "bedwars", 3));
     }
 }

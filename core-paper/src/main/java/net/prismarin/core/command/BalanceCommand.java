@@ -21,9 +21,10 @@ import net.prismarin.shared.text.Numbers;
 import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
+import org.bukkit.command.PluginIdentifiableCommand;
 import org.bukkit.entity.Player;
 
-public final class BalanceCommand extends Command {
+public final class BalanceCommand extends Command implements PluginIdentifiableCommand {
 
     public static final String OTHERS = "prismarin.command.balance.others";
 
@@ -44,6 +45,11 @@ public final class BalanceCommand extends Command {
         this.config = config;
         this.currency = currency;
         setPermission(CorePermissions.COMMAND_COINS);
+    }
+
+    @Override
+    public PrismarinCorePlugin getPlugin() {
+        return plugin;
     }
 
     @Override

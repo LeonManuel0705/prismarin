@@ -74,7 +74,7 @@ Taken on a test network running PRISMARIN 1.1.
 | Plugin API | One interface for every service, storage for other plugins, audit log, maintenance and staff alerts reachable from backends, see `docs/api.md` |
 | Vault | Registers as the Vault economy for the classic API and the multi currency VaultUnlocked API, so every shop or game plugin pays out network currency |
 | PlaceholderAPI | `%prismarin_balance%`, `%prismarin_group_online_bedwars%`, `%prismarin_rank_prefix%`, `%prismarin_language%`, `%prismarin_data_<key>%` for attributes of other plugins and more, and PlaceholderAPI placeholders inside PRISMARIN's own tablist, sidebar and chat |
-| Compatibility | Switches its own tablist, sidebar or chat format off when TAB, a scoreboard plugin or a chat plugin is installed |
+| Compatibility | Steps back wherever another plugin already does the same: its tablist, sidebar, chat format, vanish, nicks, homes, warps, spawn, essentials commands and more switch off when TAB, EssentialsX, CMI, SuperVanish, HuskHomes or a similar plugin is installed, a command name another plugin also registers goes to that plugin (PRISMARIN's stays reachable as `/prismarincore:<command>`), another Vault economy wins, and the console and `/prismarin compat` show what was left to whom; `compatibility.<module>: keep` keeps any part |
 | Systems and modules | Whole systems (economy, levels, network status) and single features (chat, tablist, sidebar, join messages, commands, proxy features, lobby parts) can each be switched off |
 | Lobby | An optional ready made lobby with navigator, lobby selector for several lobby worlds or servers with premium lobbies, profile menu, language menu, nick tool, silent lobby, player hider, double jump, void teleport and custom hotbar items with click actions |
 | Lobby NPCs | Player figures as server selectors in the lobby, placed with `/lobbynpc`: a floating text shows the group, its players, its state and its queue in the language of each player, and a click sends the player there or runs actions like the custom items; mannequins with any skin on 1.21.9 and newer, armor stands wearing the skin as a head on 1.21.7 and 1.21.8; an API to spawn NPCs from plugins and a cancellable click event |
@@ -203,6 +203,17 @@ modules:
 ```
 
 A network that keeps its own coin plugin sets `systems.economy: false`. Commands, displays and transactions disappear, and `prismarin.systemEnabled("economy")` tells other plugins about it.
+
+On Paper, `compatibility` in `config.yml` decides per module what happens when another plugin already does the same:
+
+```yaml
+compatibility:
+  vanish: auto
+  homes: keep
+  nick: off
+```
+
+`auto` (the default) steps back: the module switches off when a known plugin for it is installed, and a command name that another plugin registers too goes to that plugin, while PRISMARIN's command stays reachable as `/prismarincore:<command>`. `keep` keeps the module and its command names. `off` switches the module off on this server. The console lists on every start what was left to which plugin, `/prismarin compat` shows the same in game. An older `compatibility.auto-detect: false` becomes `keep` for every module on the first start. The lobby has its own `compatibility: auto` or `keep` in its `config.yml` for its commands.
 
 `storage.mode` decides where profiles, balances and documents live:
 

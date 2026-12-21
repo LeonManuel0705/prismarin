@@ -3,6 +3,7 @@ package net.prismarin.core.stats;
 import java.util.Locale;
 import java.util.OptionalInt;
 import java.util.function.Predicate;
+import net.prismarin.core.compat.CommandLabels;
 
 public final class StatsArguments {
 
@@ -57,7 +58,7 @@ public final class StatsArguments {
     }
 
     public static String command(String player, String game, int page) {
-        StringBuilder command = new StringBuilder("/stats ").append(player);
+        StringBuilder command = new StringBuilder(CommandLabels.core("stats ")).append(player);
         if (game != null) {
             command.append(' ').append(game);
         }

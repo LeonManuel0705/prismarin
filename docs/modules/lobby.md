@@ -57,7 +57,7 @@ net.prismarin.lobby
 | `HotbarListener` | `PlayerInteractEvent` (clicks on lobby items), `InventoryClickEvent`, `InventoryDragEvent`, `PlayerSwapHandItemsEvent`, `PlayerDropItemEvent` (lobby items stay in place) |
 | `ProtectionListener`, feature `protection` | `BlockBreakEvent`, `BlockPlaceEvent`, `EntityDamageEvent` (players; the void and `/kill` still hurt), `PlayerDeathEvent` (no drops, the inventory stays), `PlayerRespawnEvent` (lobby spawn), `FoodLevelChangeEvent`, `PlayerDropItemEvent`, `EntityPickupItemEvent`, `WeatherChangeEvent`, `ThunderChangeEvent`, `CreatureSpawnEvent` (except the entity types and spawn reasons in `protection.spawning`, and PRISMARIN NPCs and cosmetics), `BlockIgniteEvent`, `BlockBurnEvent`, `EntityExplodeEvent`, `BlockExplodeEvent`. Players in build mode may break and place blocks, drop and pick up items |
 | `VoidTeleportListener`, feature `void-teleport` | `PlayerMoveEvent` (below the void height of the world back to the spawn) |
-| `DoubleJumpListener`, feature `double-jump` | `PlayerToggleFlightEvent` (the jump), `PlayerMoveEvent` (flight back on solid ground); not in creative or spectator mode, not with flight from `/fly` or vanish and not during a parkour run |
+| `DoubleJumpListener`, feature `double-jump` | `PlayerToggleFlightEvent` (the jump), `PlayerMoveEvent` (flight back on solid ground); not in creative or spectator mode, not with flight from `/fly` or vanish and not during a parkour run. It only turns on and takes back the flight it gave itself (`JumpFlight`), see [Compatibility](#compatibility) |
 | `PlayerHiderService`, feature `player-hider` | `PlayerJoinEvent` (applies the player hider to a joining player) |
 | `SilentLobbyService`, feature `silent-lobby` | `PlayerJoinEvent`, `PlayerQuitEvent`, `AsyncChatEvent` (players in the silent lobby read no chat) |
 
@@ -113,6 +113,7 @@ A new world lobby that the lobby does not know yet (no world lobby, no spawn) ca
 | `items.<item>` | see below | `enabled`, `slot` (0 to 8), `material`; `player-hider` also has `hidden-material`, `silent-lobby` `active-material` and `permission`, `nick-tool` `permission` and `premium-lobby` `target` (a lobby id or server name, empty picks one) |
 | `custom-items.<id>` | a switched off `example` | own hotbar items: `enabled`, `slot`, `material`, `name`, `lore`, `glow`, `custom-model-data`, `permission` and `actions` per click (`player:`, `console:`, `message:`, `actionbar:`, `menu:`, `server:`, `group:`, `lobby:`, `sound:`, with `%player%` (the name on this server, so the nick of a nicked player), `%uuid%` and `%world%`) |
 | `profile.head` | `currencies`, `level` | lore of the profile item: `currencies`, `currency: <id>`, `level`, `rank`, `clan`, `empty`, `text: <text>`, `attribute: <key>`, `attributes` |
+| `compatibility` | `auto` | `auto` gives a command name of the lobby to another plugin that registers it too, the lobby command stays reachable as `/prismarinlobby:<command>`; `keep` keeps the names. Any other value logs a warning and counts as `auto` |
 | `profile.menu.*` | 5 rows | `rows`, `head-slot`, `entry-row`, `action-row`, `back-slot`, `close-slot` (-1 hides), `language-click` (`menu` or `toggle`) and `entries.<entry>` (`auto`, a slot or `off`) |
 
 The section `protection.spawning` is new in 1.1.1; an older `config.yml` gets it on the next start.
@@ -123,9 +124,18 @@ Spawns and void heights live in `locations.yml`, written by the commands: `spawn
 
 Texts: `lobby.join.*`, `lobby.item.*`, `lobby.navigator.*`, `lobby.profile.*`, `lobby.selector.*`, `lobby.premium.*`, `lobby.hider.*`, `lobby.silent.*`, `lobby.nick-tool.*`, `lobby.build.*`, `lobby.setspawn.*`, `lobby.setvoid.*` and `lobby.sidebar.*` in `core-paper/src/main/resources/messages_de.yml` and `messages_en.yml`, plus the keys named in the sections below. The last line of the sidebar, `lobby.sidebar.footer`, shows `%server%`: the display name of this server in `servers.yml`, or its `server-id` when it is not listed there.
 
+## Compatibility
+
+The lobby follows the same rule as the core (see [`core-paper.md`](core-paper.md#compatibility)): it steps back where another plugin already does the same.
+
+- **Command names**: with `compatibility: auto` in the lobby `config.yml` (the default) a command of the lobby, for example `/parkour` or `/build`, whose name another plugin registers too goes to that plugin after all plugins are enabled. The lobby command stays reachable as `/prismarinlobby:<command>`, the console of the core lists it under "Commands left to". `compatibility: keep` keeps every name. When the lobby removes a command of its own (its `/setspawn` next to the core spawn module, a switched off feature), the name goes back to the plugin command it hid.
+- **Double jump**: the lobby only manages flight it turned on itself. A player who already may fly when entering a lobby world or standing on the ground (`/fly` of EssentialsX or CMI, vanish of another plugin, a game mode plugin) keeps that flight, a jump with it is a normal flight and leaving the lobby does not take it away. When another plugin takes the flight away, the lobby gives it back on solid ground as a double jump only. One case stays: EssentialsX and CMI switch `/fly` by the current state, so `/fly` typed while the lobby holds the double jump flight on the ground switches it off instead of on; typed in the air or before entering a lobby world it works as expected.
+- **Load order**: `plugin.yml` has `loadbefore: [EssentialsSpawn, CMI, HuskHomes]`, so these plugins enable after the lobby and their `/spawn` and similar names win.
+- **Clickable texts**: the stats and JoinMe entries of the profile menu run `/prismarincore:stats` and `/prismarincore:joinme join <id>`, so they reach PRISMARIN's view when another plugin holds `/stats` or `/joinme`.
+
 ## Tests
 
-Pure logic is tested with JUnit 5, the classes bound to Bukkit stay thin. Besides the tests named in the sections below: `LobbySettingsTest`, `SpawnRulesTest`, `LocationsFileTest`, `ProfileLayoutTest`, `ProfileAttributeLinesTest`, `SocialEntriesSettingsTest`, `ItemActionTest`, `SocialMenuActionTest`, `EntryRegistryTest`, `LobbyModelTest`, `MenuLayoutTest`, `SocialLayoutTest`, `LobbyArrangementTest`, `QueueBoardTest`, `VisibilityRuleTest`, `CooldownTrackerTest`, `LanguagesTest`, `XpProgressBarTest`, `SetSpawnArgumentsTest` (also the `/setspawn` entry of `plugin.yml`) and `SpawnFallbackTest`.
+Pure logic is tested with JUnit 5, the classes bound to Bukkit stay thin. Besides the tests named in the sections below: `LobbySettingsTest`, `SpawnRulesTest`, `LocationsFileTest`, `ProfileLayoutTest`, `ProfileAttributeLinesTest`, `SocialEntriesSettingsTest`, `ItemActionTest`, `SocialMenuActionTest`, `EntryRegistryTest`, `LobbyModelTest`, `MenuLayoutTest`, `SocialLayoutTest`, `LobbyArrangementTest`, `QueueBoardTest`, `VisibilityRuleTest`, `CooldownTrackerTest`, `LanguagesTest`, `XpProgressBarTest`, `SetSpawnArgumentsTest` (also the `/setspawn` entry of `plugin.yml`), `SpawnFallbackTest` and `JumpFlightTest` (6: flight another plugin gave is never touched, a double jump uses up only the lobby's own flight). `LobbySettingsTest` also covers `compatibility`.
 
 ## Extension points
 

@@ -6,6 +6,8 @@ import net.prismarin.api.stats.StatsApi;
 import net.prismarin.core.CoreApi;
 import net.prismarin.core.PrismarinCorePlugin;
 import net.prismarin.core.api.SidebarService;
+import net.prismarin.core.compat.CommandLabels;
+import net.prismarin.core.compat.Compatibility;
 import net.prismarin.core.scoreboard.SidebarManager;
 import net.prismarin.lobby.api.LobbyApi;
 import net.prismarin.lobby.api.LobbyNpcService;
@@ -68,6 +70,7 @@ public final class LobbyPlugin extends JavaPlugin {
         getServer().getMessenger().registerOutgoingPluginChannel(this, ServerConnector.CHANNEL);
         LobbySettings settings = injector.getInstance(LobbySettings.class);
         settings.warnings().forEach(warning -> getLogger().warning("config.yml: " + warning));
+        injector.getInstance(Compatibility.class).keepCommandsOf(getName(), settings.keepCommands());
         LobbyWorlds worlds = injector.getInstance(LobbyWorlds.class);
         worlds.lockWeather();
 
@@ -234,8 +237,7 @@ public final class LobbyPlugin extends JavaPlugin {
         if (command == null) {
             return;
         }
-        command.unregister(getServer().getCommandMap());
-        getServer().getCommandMap().getKnownCommands().values().removeIf(known -> known == command);
+        CommandLabels.unregister(getServer().getCommandMap(), command);
     }
 
     private void registerCommand(String name, TabExecutor executor) {

@@ -89,7 +89,7 @@ The event types are part of `:api` (see the table under Events in [`docs/api.md`
 
 ## Commands
 
-Commands of the core. The modules (essentials, mentions, stats, cosmetics and the others) describe their commands in their own sections. A command whose module is off (`economy-commands`, `level-commands`, `rank-commands`, `vanish`, `staff-mode`, `nick`, `network-menu`, `play-command`) is removed and does not show up in suggestions.
+Commands of the core. The modules (essentials, mentions, stats, cosmetics and the others) describe their commands in their own sections. A command whose module is off (`economy-commands`, `level-commands`, `rank-commands`, `vanish`, `staff-mode`, `nick`, `network-menu`, `play-command`) is removed and does not show up in suggestions. A command name that another plugin registers too goes to that plugin, see [Compatibility](#compatibility).
 
 | Command | Effect | Permission |
 | --- | --- | --- |
@@ -112,7 +112,7 @@ Commands of the core. The modules (essentials, mentions, stats, cosmetics and th
 | `/setwarp <name>`, `/delwarp <name>`, `/warp edit [name] ...` | sets or moves a warp here, deletes one after a question, changes icon, category, permission, price, rules, name or description | `prismarin.warps.manage` |
 | `/spawn` | to the spawn of your world, else of the main world, or to the server of `target` (see [Spawn](#spawn)) | `prismarin.spawn.use` |
 | `/setspawn [clear]` | sets or clears the spawn of your world; in lobby worlds the lobby spawn | `prismarin.spawn.set`, in lobby worlds `prismarin.lobby.setspawn` |
-| `/prismarin [info]`, `/prismarin migrate <from> <to>`, `/prismarin reload` | status, moving data between storages (console only), reload | `prismarin.admin.info`, reload `prismarin.admin.reload` |
+| `/prismarin [info]`, `/prismarin compat`, `/prismarin migrate <from> <to>`, `/prismarin reload` | status, what PRISMARIN left to other plugins (see [Compatibility](#compatibility)), moving data between storages (console only), reload | `prismarin.admin.info`, reload `prismarin.admin.reload` |
 
 ## Permissions
 
@@ -153,13 +153,80 @@ Commands of the core. The modules (essentials, mentions, stats, cosmetics and th
 
 ## Configuration
 
-- `config.yml`: every `CoreConfig` key (see `docs/modules/shared.md`), plus `menu.click-sound` (`minecraft:ui.button.click`), `menu.click-volume` (`0.6`), `menu.click-pitch` (`1.2`), `game-state.*` (the game state from a placeholder, the MOTD; the `mapping` words are compared without case and only as whole words, so `wait` does not match `waiting`), `rank-display.*` (see [How the rank appears](#how-the-rank-appears)), `vanish.*`, `staff-mode.nick` and `.vanish`, and `essentials.*`. Every section is commented in the file.
+- `config.yml`: every `CoreConfig` key (see `docs/modules/shared.md`), plus `menu.click-sound` (`minecraft:ui.button.click`), `menu.click-volume` (`0.6`), `menu.click-pitch` (`1.2`), `game-state.*` (the game state from a placeholder, the MOTD; the `mapping` words are compared without case and only as whole words, so `wait` does not match `waiting`), `rank-display.*` (see [How the rank appears](#how-the-rank-appears)), `vanish.*`, `staff-mode.nick` and `.vanish`, `essentials.*` and `compatibility.<module>` (see [Compatibility](#compatibility)). Every section is commented in the file.
 - `servers.yml`: `servers.<name>.display-name` (MiniMessage or `&` codes), `.host`, `.port`, `.group`, `.icon` and any further key as a property; optionally `groups.<group>` with an own name and icon. Older files with `.category` (`LOBBY`, `GAME`, `BUILD`) are read as the groups `lobby`, `game` and `build`. Default seed: `lobby` (25566, group `lobby`), `creative` (25567, `build`), `minigame` (25568, `game`).
 - `settings.yml`: sound, group order and hidden entries of the settings menu, see [Player settings](#player-settings).
 - `homes.yml`: scope, limit, teleport settings, rules, icons and command switches of the homes, see [Homes](#homes).
 - `warps.yml`: teleport settings, rules, categories, menus and command switches of the warps, see [Warps](#warps).
 - `spawn.yml`: teleport settings, `target`, join, first join and respawn, lobby worlds and command switches of the spawn, see [Spawn](#spawn).
 - `messages_de.yml` and `messages_en.yml`: complete language files with the same keys, including every `lobby.*` key, because the lobby reads its texts through the `LocaleService` of the core.
+
+## Compatibility
+
+PRISMARIN steps back wherever another plugin already does the same. `compatibility` in `config.yml` holds one switch per module that has known rivals:
+
+| Value | Effect |
+| --- | --- |
+| `auto` (default) | the module switches off when one of its known plugins is installed, and its command names go to any plugin that registers them too |
+| `keep` | the module stays on and keeps its command names, the console still names the plugin it competes with |
+| `off` | the module is off on this server, whatever is installed (`modules.<name>: false` does the same for every server that shares the file) |
+
+Missing switches are added as `auto`. A `config.yml` from 1.1 with `compatibility.auto-detect: false` gets `keep` for every module on the first start and the old key is removed; `auto-detect: true` is simply removed. An unknown value logs a warning and counts as `auto`; an unquoted `off` is read as the YAML boolean and still means `off`.
+
+### Known plugins per module
+
+The plugin names are the names in their `plugin.yml`, so `/plugins` shows them the same way.
+
+| Module | Steps back for |
+| --- | --- |
+| `tablist` | TAB, TAB-Bridge |
+| `sidebar` | FeatherBoard, AnimatedScoreboard, SimpleScore |
+| `chat` | EssentialsChat, ChatControl, ChatControlRed, VentureChat, LPC, DeluxeChat, CarbonChat, ChatManager |
+| `join-messages` | CMI, CustomJoinMessages, RocketJoin |
+| `economy-commands` | Essentials, CMI, and any other plugin registered as a Vault economy |
+| `vault` | any other plugin registered as a Vault or VaultUnlocked economy |
+| `vanish` | SuperVanish, PremiumVanish, Essentials, CMI |
+| `nick` | EazyNick, NickNamer, BetterNick, Essentials, CMI |
+| `essentials` | Essentials, CMI, zEssentials |
+| `chat-filter` | ChatSentry, ChatControl, ChatControlRed |
+| `daily-rewards` | DailyRewards, DailyRewardsPlus |
+| `vote-rewards` | VotingPlugin, SuperbVote |
+| `cosmetics` | UltraCosmetics, ProCosmetics, GadgetsMenu, HMCCosmetics |
+| `playtime` | Essentials, CMI |
+| `homes`, `warps` | Essentials, CMI, HuskHomes, zEssentials, AdvancedTeleport |
+| `spawn` | EssentialsSpawn, CMI, HuskHomes, zEssentials, AdvancedTeleport |
+
+The other modules (`network-menu`, `play-command`, `level-commands`, `rank-commands`, `staff-mode`, `mentions`, `stats`, `joinme`, `settings`) have no known rival, their switch only matters for command names and for `off`. `mute-enforcement`, `netexec`, `placeholderapi` and `queue` have no switch.
+
+### Command names
+
+After every plugin is enabled (`ServerLoadEvent`, at startup and after `/reload`, and once more one tick later for plugins that register their commands late) PRISMARIN walks through every plain command name it holds, its own and those of PrismarinLobby. When another plugin registers the same name, as its command name, as an alias or only under its own namespace because PRISMARIN was first, and the module of the command is on `auto`, the plain name goes to that plugin. A command name beats an alias; between two plugins with the same rank the alphabetically first one wins. PRISMARIN's command stays reachable as `/prismarincore:<command>` (lobby commands as `/prismarinlobby:<command>`), and online players get the new command list right away. Commands of Minecraft, Bukkit and Paper themselves do not count, so `/list` stays PRISMARIN's. `/prismarin` itself is never given away.
+
+When PRISMARIN removes one of its commands, because a module or a single essentials command is off or the plugin shuts down, it removes exactly its own entries and gives the plain name back to the plugin command it hid, so another plugin never loses a name to PRISMARIN. Clickable texts of the server (the `/stats` pages, the daily reward hint, JoinMe invites drawn on the server, the stats and JoinMe entries of the lobby profile) run the namespaced form, so they keep opening PRISMARIN's view when another plugin holds the plain name.
+
+`plugin.yml` has `loadbefore: [Essentials, EssentialsSpawn, CMI, HuskHomes, SuperVanish, PremiumVanish]`, so these plugins enable after PRISMARIN and win plain names through Bukkit's own rules even before the pass runs.
+
+### Vault
+
+PRISMARIN registers as Vault economy (legacy Vault and VaultUnlocked) at priority `Normal`, so a plugin that registers with a higher priority wins straight away. When all plugins are enabled and another economy provider exists, PRISMARIN unregisters its own and logs which plugin is the Vault economy now; with `compatibility.vault: keep` it registers at `High` and stays. The same check switches the balance commands (`/balance`, `/<currency>`, `/economy`) off unless `compatibility.economy-commands` is `keep`.
+
+### Vanish of other plugins
+
+While a player is vanished through PRISMARIN, the player carries the Bukkit metadata `vanished` with `true`, the convention of SuperVanish, PremiumVanish, EssentialsX and CMI; it is removed when the player reappears, quits or the plugin shuts down. The other way round, a player whose `vanished` metadata from another plugin is `true` counts as hidden for PRISMARIN's join and quit lines, for the player count in the server list, the counts in the tab list and the lobby sidebar and the count this server reports to the network. PRISMARIN writes its join and quit lines at `MONITOR`: when another plugin already removed the vanilla message (a silent join, a custom join message), PRISMARIN adds no line of its own.
+
+### Console and `/prismarin compat`
+
+The start ends with one block in the console:
+
+```text
+Compatibility: PRISMARIN steps back where another plugin already does the same
+  Modules left to Essentials: economy-commands, essentials, homes, nick, playtime, vanish, warps
+  Commands left to Parkour: /parkour (PRISMARIN: /prismarinlobby:parkour)
+  Kept although TAB does the same: tablist
+  compatibility.<module> in config.yml: auto steps back, keep keeps PRISMARIN, off turns the module off.
+```
+
+`/prismarin compat` (permission `prismarin.admin.info`) shows the same in the language of the player, texts under `admin.compat-*`.
 
 ## Tests
 
@@ -170,7 +237,8 @@ Commands of the core. The modules (essentials, mentions, stats, cosmetics and th
 - `PriorityRegistryTest` (9): priority, order on a tie, unsubscribing, failing plugins.
 - `DisplayPartsTest` (7): prefix and suffix parts, extra lines, chat placeholders.
 - `VanishRulesTest` (6): visibility by level and permission, the level from permissions.
-- `ModuleStateTest` (12): switches, conflicting plugins, systems and the modules that depend on them (playtime on stats), reward, cosmetic, home and spawn plugins that take over (homes, warps and spawn), staff mode.
+- `ModuleStateTest` (16): switches, conflicting plugins, systems and the modules that depend on them (playtime on stats), reward, cosmetic, home and spawn plugins that take over (homes, warps and spawn), staff mode, `keep` and `off` per module, the old `auto-detect: false`, every known rival.
+- Compatibility: `CommandLabelsTest` (11, against a command map that follows Paper's registration rules: a freed label goes back to the command it hid, names beat aliases, aliases that failed to register still count, built-in and PRISMARIN commands are no rivals, `keep`, the lobby namespace), `CompatibilitySettingsTest` (6: defaults written, the old switch migrated, YAML booleans, unknown values), `CompatibilityTest` (7: when to step back, which module a command belongs to, the console summary), `VanishMarksTest` (4) and `JoinLinesTest` (3).
 - Nicks: `NickStoreTest` (17, also two servers claiming the same nick at once and a login that must not take back a nick another server claimed after its check), `NickSettingsTest`, `NickPolicyTest`, `NickNamesTest`, `NickWorldsTest`, `NickPlaceholdersTest`, `FakeRankResolverTest`, `NickMessagesTest`.
 - `LoginPermissionsTest` (6) and `QueueBypassListenerTest` (5): permissions before a `Player` exists, an explicit denial beating operator status, the bypass nodes for server and group, a full server opened only for them.
 - `PaperProxyLinkTest` (4): a player who listens on `prismarin:moderation` carries his own call, a joining player the proxy has not registered yet and a quitting player leave it to another player, without anyone else the call takes the bus or has no route.
@@ -191,7 +259,7 @@ Classes bound to Bukkit (listeners, managers) are kept thin on purpose and are n
 
 ## Essentials module
 
-Switch `modules.essentials`; it steps aside when `Essentials` (EssentialsX) or `CMI` is installed. `EssentialsCommands.install` registers the commands from `plugin.yml` or removes them, each one can be switched off under `essentials.commands.<name>` in `config.yml`. Vanished players show up neither in suggestions nor as a target for players who cannot see them; `/tpall` never pulls vanished players. Acting on another player needs `.others`; a note to the target only names who did it when the target can see him.
+Switch `modules.essentials`; it steps aside when `Essentials` (EssentialsX), `CMI` or `zEssentials` is installed (`compatibility.essentials`). With the module on, a single command such as `/hat` still goes to another plugin that registers the same name, see [Compatibility](#compatibility). `EssentialsCommands.install` registers the commands from `plugin.yml` or removes them, each one can be switched off under `essentials.commands.<name>` in `config.yml`. Vanished players show up neither in suggestions nor as a target for players who cannot see them; `/tpall` never pulls vanished players. Acting on another player needs `.others`; a note to the target only names who did it when the target can see him.
 
 | Switch | Commands | Permissions (default op, except ping, pingtest and list) |
 | --- | --- | --- |
@@ -254,6 +322,8 @@ prismarin.events().subscribe(VanishChangedEvent.class, event -> spectators.updat
 | `level(uuid)` | the level a vanished player hides at, for a visible online player the level he would vanish at (`prismarin.vanish.level.<n>`, at least 1), 0 when offline |
 | `canSee(viewer, target)` | the player himself, or `prismarin.vanish.see` plus a level at least as high as the target's. A `null` viewer (console, everyone) never sees vanished players |
 | `vanish(uuid)`, `reveal(uuid)`, `toggle(uuid)` | main thread only, same effect as `/vanish` (hidden, silent, flight, remembered across server switches, the proxy is told). `vanish` and `reveal` return `false` for offline players and when nothing changed, `toggle` returns the new state |
+
+Vanished players carry the Bukkit metadata `vanished` (`true`) like with SuperVanish or EssentialsX, and a `true` from another vanish plugin hides the player in PRISMARIN's join lines and counts too, see [Vanish of other plugins](#vanish-of-other-plugins).
 
 `VanishChangedEvent(player, vanished, level, cause)` fires on the main thread for every real change with the cause `COMMAND`, `STAFF_MODE`, `PLUGIN` or `JOIN` (vanish restored after a server switch). A vanished player who quits fires no event.
 
@@ -677,7 +747,7 @@ The queue itself runs on the proxy (see [`core-velocity.md`](core-velocity.md#se
 
 ## Chat filter
 
-`PaperChatFilter` (module `chat-filter`) checks every chat message before it is sent. It listens to `AsyncChatEvent` at priority `LOW` with `ignoreCancelled`: muted players are already stopped by `MuteListener` (`LOWEST`), and the filter runs before PRISMARIN's chat format (`NORMAL`) and before most chat plugins. It works the same when `modules.chat` is off and another plugin formats the chat. A blocked message is cancelled, a changed one continues with the new text. With `compatibility.auto-detect` the module steps aside when ChatSentry, ChatControl or ChatControlRed is installed.
+`PaperChatFilter` (module `chat-filter`) checks every chat message before it is sent. It listens to `AsyncChatEvent` at priority `LOW` with `ignoreCancelled`: muted players are already stopped by `MuteListener` (`LOWEST`), and the filter runs before PRISMARIN's chat format (`NORMAL`) and before most chat plugins. It works the same when `modules.chat` is off and another plugin formats the chat. A blocked message is cancelled, a changed one continues with the new text. With `compatibility.chat-filter: auto` (the default) the module steps aside when ChatSentry, ChatControl or ChatControlRed is installed.
 
 The rules come from the shared engine (`net.prismarin.shared.chatfilter`, see [`shared.md`](shared.md#chat-filter-engine)) in this order: `flood`, `repeat`, `words`, `links`, `caps`, then plugin rules. A `flood` block stops the check, every other rule is checked so staff see all hits. Flood and repeat are counted per player and channel and forgotten on quit.
 
@@ -758,7 +828,7 @@ The writer is never told anything about a mention: no message, no sound and no h
 
 ### Other chat plugins
 
-When a chat plugin formats the chat, PRISMARIN's chat module steps aside (`modules.chat`, `compatibility.auto-detect`). Mentions keep working: the sound, the action bar, the cooldown, `/mentions` and `MentionEvent` only need the chat event. Only the highlight needs PRISMARIN's chat format, because it is drawn into PRISMARIN's chat line as a `ChatDecorator` with priority 1000; with another chat plugin the line keeps that plugin's look. Chat plugins that cancel the chat event and send the lines themselves, as some channel plugins do, leave no message to react to, so their chat mentions nobody. If another plugin already pings on mentions, switch `modules.mentions` off.
+When a chat plugin formats the chat, PRISMARIN's chat module steps aside (`modules.chat`, `compatibility.chat`). Mentions keep working: the sound, the action bar, the cooldown, `/mentions` and `MentionEvent` only need the chat event. Only the highlight needs PRISMARIN's chat format, because it is drawn into PRISMARIN's chat line as a `ChatDecorator` with priority 1000; with another chat plugin the line keeps that plugin's look. Chat plugins that cancel the chat event and send the lines themselves, as some channel plugins do, leave no message to react to, so their chat mentions nobody. If another plugin already pings on mentions, switch `modules.mentions` off.
 
 ### `mentions.yml`
 
@@ -1052,7 +1122,7 @@ Classes: `playtime/PaperPlaytime` (listener, timers, service), `BreakWatcher` (r
 
 ## Daily rewards
 
-Module `daily-rewards` in `config.yml`; it steps aside when DailyRewards or DailyRewardsPlus is installed (`compatibility.auto-detect`). `PaperDailyRewards` is the `DailyRewardService` behind `Prismarin.dailyRewards()`.
+Module `daily-rewards` in `config.yml`; it steps aside when DailyRewards or DailyRewardsPlus is installed (`compatibility.daily-rewards`). `PaperDailyRewards` is the `DailyRewardService` behind `Prismarin.dailyRewards()`.
 
 | Command | Effect | Permission |
 | --- | --- | --- |
@@ -1155,7 +1225,7 @@ Under `joinme.*` in the PrismarinCore message files: `created`, `cooldown` (`%ti
 
 ## Cosmetics
 
-Module `cosmetics` in `config.yml` (on by default); it steps aside when UltraCosmetics, ProCosmetics, GadgetsMenu or HMCCosmetics is installed (`compatibility.auto-detect`). `PaperCosmetics` is the `CosmeticService` behind `Prismarin.cosmetics()` and in the `ServicesManager` (API in [`docs/api.md`](../api.md#cosmetics)). With the module off there is no `/cosmetics`, no placeholder, no lobby item, no `cosmetic` reward type, no listener and no task.
+Module `cosmetics` in `config.yml` (on by default); it steps aside when UltraCosmetics, ProCosmetics, GadgetsMenu or HMCCosmetics is installed (`compatibility.cosmetics`). `PaperCosmetics` is the `CosmeticService` behind `Prismarin.cosmetics()` and in the `ServicesManager` (API in [`docs/api.md`](../api.md#cosmetics)). With the module off there is no `/cosmetics`, no placeholder, no lobby item, no `cosmetic` reward type, no listener and no task.
 
 Categories are slots, a player wears one cosmetic per slot: `trail` (particles that follow while walking), `aura` (particles around a standing player, also while walking when no trail is worn), `hat` (any item or block or a player head by texture on the head slot), `projectile-trail` (follows the arrows, tridents, snowballs and other projectiles the player shoots), `kill-effect` (plays where the victim fell), `win-effect` (plays through `/cosmetics play` or the API) and `tag` (a title next to the name in chat, the tab list and the name tag, see [Tags](#tags)). Projectile trails and kill effects play by themselves, no game plugin needed (see [Automatic triggers](#automatic-triggers)). Plugins can add slots of their own.
 
@@ -1446,7 +1516,7 @@ Classes: `travel/TravelService` (the flow, tested with mocked Paper objects in `
 
 ## Homes
 
-Module `homes` in `config.yml`, on by default. Players save places with `/sethome` and return with `/home` or the menu of `/homes`, also on other servers of the network. With EssentialsX, CMI or HuskHomes installed the module steps aside (`compatibility.auto-detect: false` keeps it on). Homes are stored per player in the PRISMARIN storage (collection `homes`). Homes on other servers need shared storage (`storage.mode` `MYSQL`, `MARIADB` or `MONGO`) and the PRISMARIN proxy, see [Teleports to another server](#teleports-to-another-server); with `LOCAL` or `SQLITE` every server keeps its own storage and only knows its own homes.
+Module `homes` in `config.yml`, on by default. Players save places with `/sethome` and return with `/home` or the menu of `/homes`, also on other servers of the network. With EssentialsX, CMI, HuskHomes, zEssentials or AdvancedTeleport installed the module steps aside (`compatibility.homes: keep` keeps it on). Homes are stored per player in the PRISMARIN storage (collection `homes`). Homes on other servers need shared storage (`storage.mode` `MYSQL`, `MARIADB` or `MONGO`) and the PRISMARIN proxy, see [Teleports to another server](#teleports-to-another-server); with `LOCAL` or `SQLITE` every server keeps its own storage and only knows its own homes.
 
 ### Behaviour
 
@@ -1518,7 +1588,7 @@ Classes: `home/PaperHomes` (service, cache for tab completion), `HomeCommand`, `
 
 ## Warps
 
-Module `warps` in `config.yml`, on by default. Staff set warps with `/setwarp`, players teleport with `/warp <name>` or pick one in the menu of `/warps`, also on other servers of the network. With EssentialsX, CMI or HuskHomes installed the module steps aside (`compatibility.auto-detect: false` keeps it on). Warps belong to the whole network, not to a player: they are stored once in the PRISMARIN storage (collection `warps`, one document per warp, its name is the id). With shared storage (`storage.mode` `MYSQL`, `MARIADB` or `MONGO`) every server sees the same warps and a warp on another server sends the player there, see [Teleports to another server](#teleports-to-another-server); with `LOCAL` or `SQLITE` every server keeps its own storage and has its own warps.
+Module `warps` in `config.yml`, on by default. Staff set warps with `/setwarp`, players teleport with `/warp <name>` or pick one in the menu of `/warps`, also on other servers of the network. With EssentialsX, CMI, HuskHomes, zEssentials or AdvancedTeleport installed the module steps aside (`compatibility.warps: keep` keeps it on). Warps belong to the whole network, not to a player: they are stored once in the PRISMARIN storage (collection `warps`, one document per warp, its name is the id). With shared storage (`storage.mode` `MYSQL`, `MARIADB` or `MONGO`) every server sees the same warps and a warp on another server sends the player there, see [Teleports to another server](#teleports-to-another-server); with `LOCAL` or `SQLITE` every server keeps its own storage and has its own warps.
 
 ### Behaviour
 
@@ -1617,7 +1687,7 @@ Classes: `warp/PaperWarps` (service, cache for the suggestions), `WarpCommand`, 
 
 ## Spawn
 
-Module `spawn` in `config.yml`, on by default. `/spawn` takes players to the spawn, `/setspawn` sets one spawn per world on every server, and players can be taken to the spawn when they join and when they respawn. With EssentialsSpawn, CMI or HuskHomes installed the module steps aside (`compatibility.auto-detect: false` keeps it on). The spawns are stored per server in the PRISMARIN storage (collection `spawns`, one document per server id with the position, yaw and pitch of each world's spawn). `/spawn` runs through the [Teleport basics](#teleport-basics) like a home, as `TeleportKind.SPAWN`: warmup, cooldown, cost and the safe arrival check, and `teleport.arrived.spawn` at the end. Its `use` list (see [Rule lists](#rule-lists)) blocks `group:game` by default, the minigame group of the default `servers.yml`, so `/spawn` cannot be used to leave a running round; `prismarin.spawn.bypass-rules` (default `op`) ignores it.
+Module `spawn` in `config.yml`, on by default. `/spawn` takes players to the spawn, `/setspawn` sets one spawn per world on every server, and players can be taken to the spawn when they join and when they respawn. With EssentialsSpawn, CMI, HuskHomes, zEssentials or AdvancedTeleport installed the module steps aside (`compatibility.spawn: keep` keeps it on). The spawns are stored per server in the PRISMARIN storage (collection `spawns`, one document per server id with the position, yaw and pitch of each world's spawn). `/spawn` runs through the [Teleport basics](#teleport-basics) like a home, as `TeleportKind.SPAWN`: warmup, cooldown, cost and the safe arrival check, and `teleport.arrived.spawn` at the end. Its `use` list (see [Rule lists](#rule-lists)) blocks `group:game` by default, the minigame group of the default `servers.yml`, so `/spawn` cannot be used to leave a running round; `prismarin.spawn.bypass-rules` (default `op`) ignores it.
 
 ### Where `/spawn` leads
 

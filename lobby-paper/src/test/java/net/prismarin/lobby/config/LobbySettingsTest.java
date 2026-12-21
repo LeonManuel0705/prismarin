@@ -21,6 +21,21 @@ class LobbySettingsTest {
     Path directory;
 
     @Test
+    void lobbyCommandsStepBackUnlessKept() throws IOException {
+        Path file = directory.resolve("config.yml");
+        assertFalse(LobbySettings.load(file).keepCommands());
+        assertTrue(Files.readString(file).contains("compatibility: auto"));
+
+        Files.writeString(file, Files.readString(file).replace("compatibility: auto", "compatibility: keep"));
+        assertTrue(LobbySettings.load(file).keepCommands());
+
+        Files.writeString(file, Files.readString(file).replace("compatibility: keep", "compatibility: maybe"));
+        LobbySettings unknown = LobbySettings.load(file);
+        assertFalse(unknown.keepCommands());
+        assertTrue(unknown.warnings().contains("compatibility: 'maybe' is no mode, use auto or keep. Using auto."));
+    }
+
+    @Test
     void freshFileEnablesEverything() throws IOException {
         Path file = directory.resolve("config.yml");
         LobbySettings settings = LobbySettings.load(file);

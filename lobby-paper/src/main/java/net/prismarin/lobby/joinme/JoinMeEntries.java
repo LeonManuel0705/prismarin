@@ -17,6 +17,7 @@ import net.prismarin.api.player.PlayerService;
 import net.prismarin.api.player.ViewerRules;
 import net.prismarin.core.CoreModules;
 import net.prismarin.core.ModuleState;
+import net.prismarin.core.compat.CommandLabels;
 import net.prismarin.core.gui.ClickContext;
 import net.prismarin.core.gui.ItemBuilder;
 import net.prismarin.core.gui.MenuService;
@@ -134,7 +135,7 @@ public final class JoinMeEntries {
                     String id = ids.get(stack);
                     if (id != null) {
                         kit.closeLater(context.player());
-                        context.player().performCommand("joinme join " + id);
+                        context.player().performCommand(CommandLabels.CORE_NAMESPACE + ":joinme join " + id);
                     }
                 }, view.render(viewer, "joinme.menu.previous"), view.render(viewer, "joinme.menu.next"));
         return menu;

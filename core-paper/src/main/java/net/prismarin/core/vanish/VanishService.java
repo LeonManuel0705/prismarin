@@ -60,6 +60,15 @@ public final class VanishService {
         return vanished.containsKey(player);
     }
 
+    public boolean hidden(Player player) {
+        return vanished(player) || VanishMarks.markedElsewhere(player, plugin);
+    }
+
+    public boolean anyHidden() {
+        return any() || plugin.getServer().getOnlinePlayers().stream()
+                .anyMatch(player -> VanishMarks.markedElsewhere(player, plugin));
+    }
+
     public Set<UUID> vanishedIds() {
         return Set.copyOf(vanished.keySet());
     }
@@ -80,7 +89,8 @@ public final class VanishService {
     public int visibleCount(Player viewer) {
         int count = 0;
         for (Player player : plugin.getServer().getOnlinePlayers()) {
-            if (viewer == null ? !vanished(player) : canSee(viewer, player)) {
+            if (viewer == null ? !hidden(player) : canSee(viewer, player)
+                    && (!VanishMarks.markedElsewhere(player, plugin) || viewer.canSee(player))) {
                 count++;
             }
         }
@@ -93,6 +103,7 @@ public final class VanishService {
         }
         int level = level(player);
         vanished.put(player.getUniqueId(), level);
+        VanishMarks.mark(player, plugin);
         for (Player viewer : plugin.getServer().getOnlinePlayers()) {
             if (!canSee(viewer, player)) {
                 viewer.hidePlayer(plugin, player);
@@ -113,6 +124,7 @@ public final class VanishService {
         if (vanished.remove(player.getUniqueId()) == null) {
             return false;
         }
+        VanishMarks.clear(player, plugin);
         for (Player viewer : plugin.getServer().getOnlinePlayers()) {
             viewer.showPlayer(plugin, player);
         }
@@ -147,6 +159,7 @@ public final class VanishService {
     void restoreSilently(Player player) {
         int level = level(player);
         vanished.put(player.getUniqueId(), level);
+        VanishMarks.mark(player, plugin);
         for (Player viewer : plugin.getServer().getOnlinePlayers()) {
             if (!canSee(viewer, player)) {
                 viewer.hidePlayer(plugin, player);
@@ -165,6 +178,7 @@ public final class VanishService {
     }
 
     void forget(Player player) {
+        VanishMarks.clear(player, plugin);
         if (vanished.remove(player.getUniqueId()) != null && grantedFlight.remove(player.getUniqueId())
                 && survivalLike(player)) {
             player.setFlying(false);
@@ -242,6 +256,15 @@ public final class VanishService {
 
     private static boolean survivalLike(Player player) {
         return player.getGameMode() == GameMode.SURVIVAL || player.getGameMode() == GameMode.ADVENTURE;
+    }
+
+    void clearMarks() {
+        for (UUID id : vanished.keySet()) {
+            Player player = plugin.getServer().getPlayer(id);
+            if (player != null) {
+                VanishMarks.clear(player, plugin);
+            }
+        }
     }
 
     boolean any() {

@@ -22,6 +22,7 @@ import net.prismarin.api.profile.ProfileService;
 import net.prismarin.api.queue.QueueApi;
 import net.prismarin.api.server.NetworkConnector;
 import net.prismarin.api.server.ServerDirectory;
+import net.prismarin.core.compat.CompatibilitySettings;
 import net.prismarin.core.config.GameStateSettings;
 import net.prismarin.core.config.RankDisplayHolder;
 import net.prismarin.core.config.RankDisplaySettings;
@@ -90,8 +91,15 @@ public final class CoreModule extends AbstractModule {
 
     @Provides
     @Singleton
-    ModuleState moduleState(CoreConfig config) {
-        return ModuleState.compute(config, name -> plugin.getServer().getPluginManager().getPlugin(name) != null);
+    CompatibilitySettings compatibilitySettings(CoreConfig config) {
+        return CompatibilitySettings.load(configPath());
+    }
+
+    @Provides
+    @Singleton
+    ModuleState moduleState(CoreConfig config, CompatibilitySettings compatibility) {
+        return ModuleState.compute(config, compatibility,
+                name -> plugin.getServer().getPluginManager().getPlugin(name) != null);
     }
 
     @Provides

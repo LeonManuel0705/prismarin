@@ -722,6 +722,12 @@ admin:
   migrate-start: "%brand_prefix%Ziehe Daten von <color:#22D3EE>%from%</color> nach <color:#22D3EE>%to%</color> um ...</gray>"
   migrate-done: "%success_prefix%Fertig: <white>%profiles%</white> Profile, <white>%balances%</white> Kontostände, <white>%documents%</white> Dokumente. Stell jetzt <color:#22D3EE>storage.mode: %to%</color> ein und starte neu.</gray>"
   migrate-failed: "%error_prefix%Umzug abgebrochen: <white>%reason%</white></gray>"
+  compat-header: "%brand_prefix%Kompatibilität mit anderen Plugins</gray>"
+  compat-none: " <gray>Kein anderes Plugin macht hier dasselbe wie PRISMARIN.</gray>"
+  compat-modules: " <gray>An</gray> <white>%plugin%</white> <gray>abgegeben:</gray> <white>%modules%</white>"
+  compat-commands: " <gray>Befehle an</gray> <white>%plugin%</white> <gray>abgegeben:</gray> <white>%commands%</white>"
+  compat-kept: " <gray>Behalten, obwohl</gray> <white>%plugin%</white> <gray>dasselbe macht:</gray> <white>%items%</white>"
+  compat-hint: " <dark_gray>compatibility.\\<Modul> in der config.yml: auto tritt zurück, keep behält PRISMARIN, off schaltet das Modul ab.</dark_gray>"
 nick:
   usage: "%brand_prefix%Verwendung: <color:#22D3EE>/nick</color>, <color:#22D3EE>/nick \\<Name></color> oder <color:#22D3EE>/nick auto</color></gray>"
   applied: "%success_prefix%Du bist jetzt als <color:#22D3EE>%nick%</color> genickt<gray>.</gray>"

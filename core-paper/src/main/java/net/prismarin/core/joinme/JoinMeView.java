@@ -17,6 +17,7 @@ import net.prismarin.api.profile.ProfileService;
 import net.prismarin.api.server.NetworkServer;
 import net.prismarin.api.server.ServerDirectory;
 import net.prismarin.api.server.ServerGroup;
+import net.prismarin.core.compat.CommandLabels;
 import net.prismarin.core.locale.PlayerLocales;
 import net.prismarin.shared.config.CoreConfig;
 import net.prismarin.shared.joinme.JoinMePlaceholders;
@@ -26,7 +27,7 @@ import org.bukkit.entity.Player;
 @Singleton
 public final class JoinMeView {
 
-    public static final String CLICK = "/joinme join ";
+    public static final String CLICK = CommandLabels.core("joinme join ");
 
     private final LocaleService locale;
     private final ProfileService profiles;

@@ -4,6 +4,10 @@ main: net.prismarin.lobby.LobbyPlugin
 api-version: "1.21"
 depend:
   - PrismarinCore
+loadbefore:
+  - EssentialsSpawn
+  - CMI
+  - HuskHomes
 commands:
   lobbybuild:
     description: Toggles the lobby build mode, or ends it for another player.

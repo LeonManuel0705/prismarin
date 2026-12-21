@@ -35,6 +35,7 @@ import net.prismarin.api.stats.StatsApi;
 import net.prismarin.core.CoreModules;
 import net.prismarin.core.ModuleState;
 import net.prismarin.core.PrismarinCorePlugin;
+import net.prismarin.core.compat.CommandLabels;
 import net.prismarin.core.locale.PlayerLocales;
 import net.prismarin.core.network.ArrivalTracker;
 import net.prismarin.core.stats.StatsSettings;
@@ -50,7 +51,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 @Singleton
 public final class PaperDailyRewards implements DailyRewardService, Listener {
 
-    public static final String COMMAND = "/daily";
+    public static final String COMMAND = CommandLabels.core("daily");
 
     private final PrismarinCorePlugin plugin;
     private final CoreServices services;

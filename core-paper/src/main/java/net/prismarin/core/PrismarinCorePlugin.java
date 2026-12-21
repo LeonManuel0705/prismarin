@@ -2,6 +2,7 @@ package net.prismarin.core;
 
 import com.google.inject.Guice;
 import com.google.inject.Injector;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -36,6 +37,10 @@ import net.prismarin.core.command.EconomyCommand;
 import net.prismarin.core.command.LevelCommand;
 import net.prismarin.core.config.CoreConfigComments;
 import net.prismarin.core.config.RankDisplaySettings;
+import net.prismarin.core.compat.CommandLabels;
+import net.prismarin.core.compat.CompatibilityListener;
+import net.prismarin.core.compat.CompatibilityMode;
+import net.prismarin.core.compat.CompatibilitySettings;
 import net.prismarin.core.cosmetics.CosmeticsCommand;
 import net.prismarin.core.cosmetics.PaperCosmetics;
 import net.prismarin.core.platform.PlatformFeatures;
@@ -145,9 +150,18 @@ public final class PrismarinCorePlugin extends JavaPlugin {
 
     @Override
     public void onLoad() {
-        CoreConfig config = ConfigLoader.load(getDataFolder().toPath().resolve("config.yml"), CoreModules.ALL);
-        if (ModuleState.compute(config, name -> false).enabled(CoreModules.VAULT) && VaultBridge.available(this)) {
-            boolean modern = VaultBridge.register(this);
+        Path configFile = getDataFolder().toPath().resolve("config.yml");
+        CoreConfig config = ConfigLoader.load(configFile, CoreModules.ALL);
+        CompatibilitySettings compatibility = CompatibilitySettings.load(configFile);
+        if (compatibility.legacyKeep()) {
+            getLogger().info("compatibility.auto-detect: false is now compatibility.<module>: keep for every module"
+                    + " in config.yml, PRISMARIN keeps all its modules as before");
+        }
+        compatibility.warnings().forEach(warning -> getLogger().warning("config.yml: " + warning));
+        if (ModuleState.compute(config, compatibility, name -> false).enabled(CoreModules.VAULT)
+                && VaultBridge.available(this)) {
+            boolean modern = VaultBridge.register(this, compatibility.mode(CoreModules.VAULT) == CompatibilityMode.KEEP
+                    ? ServicePriority.High : ServicePriority.Normal);
             getLogger().info(modern
                     ? "Registered as Vault economy provider for the legacy and the VaultUnlocked API"
                     : "Registered as Vault economy provider");
@@ -167,6 +181,7 @@ public final class PrismarinCorePlugin extends JavaPlugin {
             pluginManager.registerEvents(injector.getInstance(AsyncChatListener.class), this);
         }
         pluginManager.registerEvents(injector.getInstance(ConnectionListener.class), this);
+        pluginManager.registerEvents(injector.getInstance(CompatibilityListener.class), this);
         pluginManager.registerEvents(injector.getInstance(MenuService.class), this);
         pluginManager.registerEvents(injector.getInstance(ChatPrompt.class), this);
 
@@ -441,8 +456,7 @@ public final class PrismarinCorePlugin extends JavaPlugin {
     @Override
     public void onDisable() {
         for (Command command : balanceCommands) {
-            command.unregister(getServer().getCommandMap());
-            getServer().getCommandMap().getKnownCommands().values().removeIf(known -> known == command);
+            CommandLabels.unregister(getServer().getCommandMap(), command);
         }
         balanceCommands.clear();
         if (placeholderBridge != null) {
@@ -627,8 +641,7 @@ public final class PrismarinCorePlugin extends JavaPlugin {
         if (command == null) {
             return;
         }
-        command.unregister(getServer().getCommandMap());
-        getServer().getCommandMap().getKnownCommands().values().removeIf(known -> known == command);
+        CommandLabels.unregister(getServer().getCommandMap(), command);
     }
 
     private void registerCommand(String name, TabExecutor executor) {

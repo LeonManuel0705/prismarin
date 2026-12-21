@@ -27,7 +27,7 @@ import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
 public record LobbySettings(Map<String, Boolean> features, List<String> worlds, Strategy distribution,
                             boolean premiumAutoJoin, List<WorldLobby> lobbies, Map<String, HotbarItem> items,
                             List<CustomItem> customItems, ProfileLayout profile, SpawnRules spawning,
-                            List<String> warnings) {
+                            boolean keepCommands, List<String> warnings) {
 
     public static final String NAVIGATOR = "navigator";
     public static final String LOBBY_SELECTOR = "lobby-selector";
@@ -65,6 +65,10 @@ public record LobbySettings(Map<String, Boolean> features, List<String> worlds, 
     public static final String SILENT_ITEM = "silent-lobby";
     public static final String COSMETICS_ITEM = "cosmetics";
     public static final String SILENT_PERMISSION = "prismarin.lobby.silent";
+
+    public static final String COMPATIBILITY = "compatibility";
+    public static final String AUTO = "auto";
+    public static final String KEEP = "keep";
 
     public static final String DEFAULT_WORLD = "world";
     public static final Strategy DEFAULT_DISTRIBUTION = Strategy.LEAST_PLAYERS;
@@ -150,6 +154,7 @@ public record LobbySettings(Map<String, Boolean> features, List<String> worlds, 
         CommentedConfigurationNode spawning = root.node("protection", "spawning");
         changed |= fillList(spawning.node("allow-entities"), SpawnRules.DEFAULT_ENTITIES);
         changed |= fillList(spawning.node("allow-reasons"), SpawnRules.DEFAULT_REASONS);
+        changed |= fill(root.node(COMPATIBILITY), AUTO);
         changed |= fill(root.node("lobbies", "distribution"), DEFAULT_DISTRIBUTION.id());
         changed |= fill(root.node("lobbies", "premium-auto-join"), false);
         CommentedConfigurationNode lobbies = root.node("lobbies", "worlds");
@@ -334,7 +339,19 @@ public record LobbySettings(Map<String, Boolean> features, List<String> worlds, 
                 strings(spawningNode.node("allow-reasons"), "protection.spawning.allow-reasons", warnings));
         warnings.addAll(slotConflicts(items, customItems));
         return new LobbySettings(features, List.copyOf(worlds), distribution, premiumAutoJoin, lobbies, items,
-                customItems, profile, spawning, warnings);
+                customItems, profile, spawning, keepCommands(root.node(COMPATIBILITY), warnings), warnings);
+    }
+
+    static boolean keepCommands(ConfigurationNode node, List<String> warnings) {
+        Object raw = node.raw();
+        if (raw == null || AUTO.equalsIgnoreCase(String.valueOf(raw).strip())) {
+            return false;
+        }
+        if (KEEP.equalsIgnoreCase(String.valueOf(raw).strip())) {
+            return true;
+        }
+        warnings.add(COMPATIBILITY + ": '" + raw + "' is no mode, use auto or keep. Using auto.");
+        return false;
     }
 
     private static List<String> slotConflicts(Map<String, HotbarItem> items, List<CustomItem> customItems) {
@@ -523,6 +540,10 @@ public record LobbySettings(Map<String, Boolean> features, List<String> worlds, 
 
     private static Map<String, List<String>> comments() {
         Map<String, List<String>> comments = new LinkedHashMap<>();
+        comments.put(COMPATIBILITY, List.of(
+                "auto: a lobby command such as /parkour or /setspawn leaves its name to another plugin that",
+                "registers the same command, the lobby's own stays reachable as /prismarinlobby:<command>.",
+                "keep: the lobby keeps its command names."));
         comments.put("features", List.of("Switch whole lobby features on or off."));
         comments.put("features.lobby-selector", List.of(
                 "Lobby selector item and menu. The item only shows up when there is more than one lobby."));

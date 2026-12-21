@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import net.prismarin.core.PrismarinCorePlugin;
+import net.prismarin.core.compat.CommandLabels;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.command.TabExecutor;
 
@@ -58,8 +59,7 @@ public final class EssentialsCommands {
                     command.setExecutor(executor);
                     command.setTabCompleter(executor);
                 } else {
-                    command.unregister(plugin.getServer().getCommandMap());
-                    plugin.getServer().getCommandMap().getKnownCommands().values().removeIf(known -> known == command);
+                    CommandLabels.unregister(plugin.getServer().getCommandMap(), command);
                 }
             }
             if (enabled) {

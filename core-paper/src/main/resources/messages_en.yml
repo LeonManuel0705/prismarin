@@ -722,6 +722,12 @@ admin:
   migrate-start: "%brand_prefix%Moving data from <color:#22D3EE>%from%</color> to <color:#22D3EE>%to%</color> ...</gray>"
   migrate-done: "%success_prefix%Done: <white>%profiles%</white> profiles, <white>%balances%</white> balances, <white>%documents%</white> documents. Now set <color:#22D3EE>storage.mode: %to%</color> and restart.</gray>"
   migrate-failed: "%error_prefix%Migration stopped: <white>%reason%</white></gray>"
+  compat-header: "%brand_prefix%Compatibility with other plugins</gray>"
+  compat-none: " <gray>No other plugin does the same as PRISMARIN here.</gray>"
+  compat-modules: " <gray>Left to</gray> <white>%plugin%</white><gray>:</gray> <white>%modules%</white>"
+  compat-commands: " <gray>Commands left to</gray> <white>%plugin%</white><gray>:</gray> <white>%commands%</white>"
+  compat-kept: " <gray>Kept although</gray> <white>%plugin%</white> <gray>does the same:</gray> <white>%items%</white>"
+  compat-hint: " <dark_gray>compatibility.\\<module> in config.yml: auto steps back, keep keeps PRISMARIN, off turns the module off.</dark_gray>"
 nick:
   usage: "%brand_prefix%Usage: <color:#22D3EE>/nick</color>, <color:#22D3EE>/nick \\<name></color> or <color:#22D3EE>/nick auto</color></gray>"
   applied: "%success_prefix%You are now nicked as <color:#22D3EE>%nick%</color><gray>.</gray>"

@@ -1,0 +1,46 @@
+package net.prismarin.lobby.listener;
+
+import com.google.inject.Singleton;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+@Singleton
+public final class JumpFlight {
+
+    private final Set<UUID> granted = ConcurrentHashMap.newKeySet();
+
+    public boolean grant(UUID player, boolean allowFlight) {
+        if (allowFlight) {
+            return false;
+        }
+        granted.add(player);
+        return true;
+    }
+
+    public boolean owns(UUID player, boolean allowFlight) {
+        return allowFlight && granted.contains(player);
+    }
+
+    public boolean jump(UUID player, boolean allowFlight, boolean freeFlight) {
+        if (!owns(player, allowFlight) || freeFlight) {
+            return false;
+        }
+        granted.remove(player);
+        return true;
+    }
+
+    public void lost(UUID player, boolean allowFlight) {
+        if (!allowFlight) {
+            granted.remove(player);
+        }
+    }
+
+    public boolean release(UUID player, boolean allowFlight) {
+        return granted.remove(player) && allowFlight;
+    }
+
+    public void forget(UUID player) {
+        granted.remove(player);
+    }
+}

@@ -20,6 +20,7 @@ import net.prismarin.api.stats.PlayerStats;
 import net.prismarin.api.stats.StatDefinition;
 import net.prismarin.core.CoreModules;
 import net.prismarin.core.ModuleState;
+import net.prismarin.core.compat.CommandLabels;
 import net.prismarin.core.gui.ClickContext;
 import net.prismarin.core.gui.ItemBuilder;
 import net.prismarin.core.locale.PlayerLocales;
@@ -110,7 +111,7 @@ public final class ProfileEntries {
             return ItemBuilder.of(Material.BOOK).name(locale.render("stats.menu.name", target)).lore(lore).build();
         }, context -> {
             kit.closeLater(context.player());
-            context.player().performCommand("stats");
+            context.player().performCommand(CommandLabels.CORE_NAMESPACE + ":stats");
         });
     }
 
