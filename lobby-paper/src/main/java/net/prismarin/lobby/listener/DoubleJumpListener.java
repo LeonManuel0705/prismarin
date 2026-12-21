@@ -53,6 +53,8 @@ public final class DoubleJumpListener implements Listener {
             return;
         }
         if (!worlds.isLobbyWorld(player.getWorld()) || parkour.running(player.getUniqueId())
+                || JumpFlight.otherVanish(grants.granted(player), vanish.vanished(player), vanish.hidden(player),
+                        vanish.settings().flight())
                 || !jumps.jump(player.getUniqueId(), player.getAllowFlight(), JumpFlight.prismarinFlight(
                         grants.granted(player), vanish.vanished(player), vanish.settings().flight()))) {
             return;

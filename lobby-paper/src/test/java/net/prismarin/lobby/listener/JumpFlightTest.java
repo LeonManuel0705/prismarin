@@ -45,14 +45,15 @@ class JumpFlightTest {
     }
 
     @Test
-    void vanishOfAnotherPluginLeavesTheGrantedFlightADoubleJump() {
-        boolean hiddenElsewhere = JumpFlight.prismarinFlight(false, false, false);
-        assertTrue(JumpFlight.free(false, false, true, false));
-        assertFalse(hiddenElsewhere);
+    void vanishOfAnotherPluginFliesWithTheGrantedFlightAndLeavesItOurs() {
+        assertTrue(JumpFlight.otherVanish(false, false, true, false));
+        assertFalse(JumpFlight.otherVanish(false, true, true, true));
+        assertFalse(JumpFlight.otherVanish(true, false, true, false));
+        assertFalse(JumpFlight.otherVanish(false, false, false, false));
         jumps.grant(player, false);
 
-        assertTrue(jumps.jump(player, true, hiddenElsewhere));
-        assertFalse(jumps.owns(player, true));
+        assertTrue(jumps.owns(player, true));
+        assertTrue(jumps.release(player, true, JumpFlight.prismarinFlight(false, false, false)));
     }
 
     @Test

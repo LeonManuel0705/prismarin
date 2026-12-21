@@ -18,6 +18,10 @@ public final class JumpFlight {
         return flyGranted || vanished && vanishFlight;
     }
 
+    public static boolean otherVanish(boolean flyGranted, boolean vanished, boolean hidden, boolean vanishFlight) {
+        return free(flyGranted, vanished, hidden, vanishFlight) && !prismarinFlight(flyGranted, vanished, vanishFlight);
+    }
+
     public boolean grant(UUID player, boolean allowFlight) {
         if (allowFlight) {
             return false;

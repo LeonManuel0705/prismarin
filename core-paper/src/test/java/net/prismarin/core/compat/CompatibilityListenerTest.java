@@ -1,10 +1,12 @@
 package net.prismarin.core.compat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -26,9 +28,12 @@ import java.util.logging.Logger;
 import net.milkbowl.vault.economy.Economy;
 import net.prismarin.api.brand.Branding;
 import net.prismarin.api.economy.Currency;
+import net.prismarin.api.economy.EconomyService;
+import net.prismarin.api.profile.ProfileService;
 import net.prismarin.core.CoreModules;
 import net.prismarin.core.ModuleState;
 import net.prismarin.core.PrismarinCorePlugin;
+import net.prismarin.core.command.BalanceCommand;
 import net.prismarin.shared.config.CoreConfig;
 import net.prismarin.shared.config.SqlSettings;
 import net.prismarin.shared.locale.YamlLocaleService;
@@ -132,6 +137,31 @@ class CompatibilityListenerTest {
     }
 
     @Test
+    void anEconomyThatRegistersAfterTheStartAlsoTakesTheBalanceCommands() {
+        legacy.add(provider(Economy.class, plugin, ServicePriority.Lowest));
+        CompatibilityListener listener = listener(CompatibilityMode.AUTO, CompatibilityMode.AUTO);
+        BalanceCommand balance = new BalanceCommand("balance", List.of("bal"), Currency.COINS, plugin,
+                mock(ProfileService.class), mock(EconomyService.class), locale, mock(CoreConfig.class));
+        known.put("prismarincore:balance", balance);
+        known.put("balance", balance);
+        known.put("bal", balance);
+        listener.onServerLoad(mock(ServerLoadEvent.class));
+        tick();
+        tick();
+        assertSame(balance, known.get("balance"));
+
+        RegisteredServiceProvider<Economy> other = provider(Economy.class, essentials, ServicePriority.Normal);
+        legacy.add(other);
+        ServiceRegisterEvent event = mock(ServiceRegisterEvent.class);
+        doReturn(other).when(event).getProvider();
+        listener.onServiceRegister(event);
+
+        assertEquals(List.of(other), legacy);
+        assertFalse(known.containsValue(balance));
+        verify(online, atLeastOnce()).updateCommands();
+    }
+
+    @Test
     void keepStaysTheEconomyOnEveryApi() {
         legacy.add(provider(Economy.class, plugin, ServicePriority.High));
         modern.add(provider(net.milkbowl.vault2.economy.Economy.class, plugin, ServicePriority.High));
@@ -200,11 +230,15 @@ class CompatibilityListenerTest {
     }
 
     private CompatibilityListener listener(CompatibilityMode mode) {
+        return listener(mode, CompatibilityMode.KEEP);
+    }
+
+    private CompatibilityListener listener(CompatibilityMode mode, CompatibilityMode economyCommands) {
         CoreConfig config = new CoreConfig("lobby", CoreConfig.StorageMode.LOCAL, "", "", false, "", 0, "", "de",
                 Branding.DEFAULT, List.of(Currency.COINS), Currency.COINS, Map.of(), Map.of(), true,
                 SqlSettings.DEFAULT);
         CompatibilitySettings settings = new CompatibilitySettings(Map.of(CoreModules.VAULT, mode, CoreModules.NICK,
-                mode, CoreModules.ECONOMY_COMMANDS, CompatibilityMode.KEEP), false, List.of());
+                mode, CoreModules.ECONOMY_COMMANDS, economyCommands), false, List.of());
         ModuleState modules = ModuleState.compute(config, settings, name -> false);
         compatibility = new Compatibility(modules);
         return new CompatibilityListener(plugin, compatibility, modules, locale);

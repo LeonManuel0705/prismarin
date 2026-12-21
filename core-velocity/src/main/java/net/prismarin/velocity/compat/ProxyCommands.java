@@ -53,11 +53,11 @@ public final class ProxyCommands implements CommandRoutes {
     }
 
     public List<String> register(List<String> names, SimpleCommand command) {
-        return register(names, command, false, false);
+        return register(names, command, false, null);
     }
 
     public List<String> register(String module, List<String> names, SimpleCommand command) {
-        return register(names, command, false, settings.mode(module) == CompatibilityMode.KEEP);
+        return register(names, command, false, takeBack(module));
     }
 
     public List<String> registerYielding(String module, List<String> names, SimpleCommand command) {
@@ -65,19 +65,26 @@ public final class ProxyCommands implements CommandRoutes {
             throw new IllegalArgumentException(module + " is not in YIELDING_MODULES, so an update from 1.1 would"
                     + " not keep it");
         }
-        CompatibilityMode mode = settings.mode(module);
-        return register(names, command, settings.autoDetect() && mode == CompatibilityMode.AUTO,
-                mode == CompatibilityMode.KEEP);
+        return register(names, command, settings.autoDetect() && settings.mode(module) == CompatibilityMode.AUTO,
+                takeBack(module));
     }
 
-    private List<String> register(List<String> names, SimpleCommand command, boolean yields, boolean takeBack) {
+    private String takeBack(String module) {
+        CompatibilityMode mode = settings.mode(module);
+        if (mode == CompatibilityMode.KEEP) {
+            return "the module is set to keep";
+        }
+        return mode == CompatibilityMode.AUTO && !settings.autoDetect() ? "compatibility.auto-detect is false" : null;
+    }
+
+    private List<String> register(List<String> names, SimpleCommand command, boolean yields, String takeBack) {
         List<String> requested = names.stream().map(name -> name.toLowerCase(Locale.ROOT)).distinct().toList();
         List<String> free = new ArrayList<>();
         for (String name : requested) {
             Optional<String> owner = owner(name);
-            if (owner.isPresent() && takeBack) {
+            if (owner.isPresent() && takeBack != null) {
                 takenBack.put(name, owner.get());
-                logger.info("Taking /{} back from {}, the module is set to keep", name, owner.get());
+                logger.info("Taking /{} back from {}, {}", name, owner.get(), takeBack);
                 free.add(name);
             } else if (owner.isPresent()) {
                 skipped.put(name, owner.get());

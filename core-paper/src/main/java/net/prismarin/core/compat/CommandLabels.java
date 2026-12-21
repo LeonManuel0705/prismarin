@@ -30,6 +30,8 @@ public final class CommandLabels {
     public static final Set<String> PRISMARIN_PLUGINS = Set.of(CORE_PLUGIN, LOBBY_PLUGIN);
 
     private static final String MINECRAFT = "minecraft";
+    private static final String BEFORE_LABEL = "(?:(?<![\\w:/.<])|(?<=[&\u00a7][0-9a-fk-or])|(?<=&#\\p{XDigit}{6})"
+            + "|(?<=_command:))";
 
     private CommandLabels() {
         throw new AssertionError();
@@ -174,7 +176,7 @@ public final class CommandLabels {
         }
         Map<String, String> targets = new HashMap<>();
         fallbacks.forEach((label, fallback) -> targets.put(label.toLowerCase(Locale.ROOT), fallback));
-        Pattern pattern = Pattern.compile("(?<![\\w:/.<])/(" + new TreeSet<>(targets.keySet()).stream()
+        Pattern pattern = Pattern.compile(BEFORE_LABEL + "/(" + new TreeSet<>(targets.keySet()).stream()
                 .map(Pattern::quote).collect(Collectors.joining("|")) + ")(?![\\w:-])", Pattern.CASE_INSENSITIVE);
         return text -> text == null ? null : pattern.matcher(text).replaceAll(match -> Matcher.quoteReplacement(
                 "/" + targets.get(match.group(1).toLowerCase(Locale.ROOT))));

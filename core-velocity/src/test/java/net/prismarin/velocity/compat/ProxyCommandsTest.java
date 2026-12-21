@@ -93,6 +93,18 @@ class ProxyCommandsTest {
     }
 
     @Test
+    void autoDetectOffTakesTheNamesBackLikeKeep() {
+        manager.take(libertyBans, "ban", "party");
+        ProxyCommands noDetection = commands(manager, new CompatibilitySettings(Map.of(), false, List.of()));
+
+        assertEquals(List.of("ban"), noDetection.register(ProxyModules.PUNISHMENTS, List.of("ban"), command));
+        assertEquals(List.of("party"), noDetection.registerYielding(ProxyModules.PARTY, List.of("party"), command));
+
+        assertSame(prismarin, manager.getCommandMeta("ban").getPlugin());
+        assertEquals(Map.of("ban", "LibertyBans", "party", "LibertyBans"), noDetection.takenBack());
+    }
+
+    @Test
     void aModuleOnAutoLeavesItsNamesToAnotherPlugin() {
         manager.take(libertyBans, "ban");
 

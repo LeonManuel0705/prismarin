@@ -53,6 +53,10 @@ public final class VaultBridge {
         return true;
     }
 
+    public static boolean provided(Plugin plugin, Api api) {
+        return !registrations(plugin, api).isEmpty();
+    }
+
     public static boolean registered(Plugin plugin, Api api) {
         return registrations(plugin, api).stream().anyMatch(registration -> registration.getPlugin() == plugin);
     }
