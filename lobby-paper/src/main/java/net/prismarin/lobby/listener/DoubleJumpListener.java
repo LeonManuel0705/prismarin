@@ -42,7 +42,8 @@ public final class DoubleJumpListener implements Listener {
     }
 
     private boolean freeFlight(Player player) {
-        return grants.granted(player) || vanish.vanished(player) && vanish.settings().flight();
+        return JumpFlight.free(grants.granted(player), vanish.vanished(player), vanish.hidden(player),
+                vanish.settings().flight());
     }
 
     @EventHandler

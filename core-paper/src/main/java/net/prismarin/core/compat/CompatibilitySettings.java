@@ -10,13 +10,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import net.prismarin.core.CoreModules;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurationNode;
 import org.spongepowered.configurate.yaml.NodeStyle;
 import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
 
-public record CompatibilitySettings(Map<String, CompatibilityMode> modes, boolean legacyKeep, List<String> warnings) {
+public record CompatibilitySettings(Map<String, CompatibilityMode> modes, boolean legacyKeep, List<String> warnings,
+                                    CompatibilityUpgrade upgrade) {
 
     public static final String SECTION = "compatibility";
     public static final String LEGACY_KEY = "auto-detect";
@@ -35,6 +37,10 @@ public record CompatibilitySettings(Map<String, CompatibilityMode> modes, boolea
         warnings = List.copyOf(warnings);
     }
 
+    public CompatibilitySettings(Map<String, CompatibilityMode> modes, boolean legacyKeep, List<String> warnings) {
+        this(modes, legacyKeep, warnings, CompatibilityUpgrade.NONE);
+    }
+
     public CompatibilityMode mode(String module) {
         return modes.getOrDefault(module, legacyKeep ? CompatibilityMode.KEEP : CompatibilityMode.AUTO);
     }
@@ -43,7 +49,7 @@ public record CompatibilitySettings(Map<String, CompatibilityMode> modes, boolea
         return new CompatibilitySettings(Map.of(), true, List.of());
     }
 
-    public static CompatibilitySettings load(Path file) {
+    public static CompatibilitySettings load(Path file, Predicate<String> installed) {
         try {
             YamlConfigurationLoader loader = YamlConfigurationLoader.builder()
                     .path(file)
@@ -52,14 +58,15 @@ public record CompatibilitySettings(Map<String, CompatibilityMode> modes, boolea
                     .build();
             CommentedConfigurationNode root = Files.exists(file) ? loader.load() : loader.createNode();
             CommentedConfigurationNode section = root.node(SECTION);
-            boolean legacyKeep = migrate(section);
-            boolean changed = legacyKeep || !section.node(LEGACY_KEY).virtual();
+            CompatibilityUpgrade upgrade = detectUpgrade(section, installed);
+            boolean legacyKeep = upgrade.everyModule();
+            boolean changed = upgrade.found();
             section.removeChild(LEGACY_KEY);
             CompatibilityMode fallback = legacyKeep ? CompatibilityMode.KEEP : CompatibilityMode.AUTO;
             for (String module : MODULES) {
                 CommentedConfigurationNode node = section.node(module);
                 if (node.virtual()) {
-                    node.set(fallback.id());
+                    node.set(upgrade.kept().containsKey(module) ? CompatibilityMode.KEEP.id() : fallback.id());
                     changed = true;
                 } else if (node.raw() instanceof Boolean value) {
                     node.set(parse(value).orElseThrow().id());
@@ -70,10 +77,21 @@ public record CompatibilitySettings(Map<String, CompatibilityMode> modes, boolea
                 loader.save(root);
             }
             CompatibilitySettings read = read(section);
-            return new CompatibilitySettings(read.modes(), legacyKeep, read.warnings());
+            return new CompatibilitySettings(read.modes(), legacyKeep, read.warnings(), upgrade);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    private static CompatibilityUpgrade detectUpgrade(ConfigurationNode section, Predicate<String> installed) {
+        if (section.node(LEGACY_KEY).virtual()) {
+            return CompatibilityUpgrade.NONE;
+        }
+        if (migrate(section)) {
+            return CompatibilityUpgrade.keepEveryModule();
+        }
+        return CompatibilityUpgrade.compute(MODULES.stream().filter(module -> section.node(module).virtual())
+                .toList(), installed);
     }
 
     static CompatibilitySettings read(ConfigurationNode section) {

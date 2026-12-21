@@ -146,6 +146,9 @@ public final class PrismarinCommand implements TabExecutor {
                         .map(claim -> "/" + claim.label() + " (/" + claim.fallback() + ")").toList())))));
         overview.kept().forEach((owner, items) -> sender.sendMessage(locale.render("admin.compat-kept", target,
                 Placeholder.unparsed("plugin", owner), Placeholder.unparsed("items", joined(items)))));
+        overview.notKept().forEach((owner, claims) -> sender.sendMessage(locale.render("admin.compat-not-kept",
+                target, Placeholder.unparsed("plugin", owner), Placeholder.unparsed("commands", joined(claims.stream()
+                        .map(claim -> "/" + claim.label() + " (/" + claim.fallback() + ")").toList())))));
         sender.sendMessage(locale.render("admin.compat-hint", target));
     }
 

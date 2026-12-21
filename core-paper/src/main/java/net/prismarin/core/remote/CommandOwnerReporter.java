@@ -21,6 +21,7 @@ public final class CommandOwnerReporter implements PluginMessageListener, Listen
 
     private static final int TRIES = 10;
     private static final long RETRY_TICKS = 10L;
+    private static final long RESEND_TICKS = 2L;
 
     private final PrismarinCorePlugin plugin;
     private volatile boolean loaded;
@@ -75,5 +76,14 @@ public final class CommandOwnerReporter implements PluginMessageListener, Listen
                 plugin.getServer().getCommandMap().getCommand(label), CommandOwners::prismarin));
         carrier.sendPluginMessage(plugin, ModerationChannel.ID, CommandReports.report(carrier.getUniqueId(), owned)
                 .toString().getBytes(StandardCharsets.UTF_8));
+        if (owned.isEmpty()) {
+            return;
+        }
+        // Velocity already merged its commands into the client's tree and reads this answer on an async thread.
+        plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+            if (carrier.isOnline()) {
+                carrier.updateCommands();
+            }
+        }, RESEND_TICKS);
     }
 }

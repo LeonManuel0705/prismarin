@@ -1,7 +1,9 @@
 package net.prismarin.core.compat;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -21,6 +23,8 @@ public final class CommandLabels {
     public static final String CORE_NAMESPACE = "prismarincore";
     public static final Set<String> PRISMARIN_PLUGINS = Set.of(CORE_PLUGIN, LOBBY_PLUGIN);
 
+    private static final String MINECRAFT = "minecraft";
+
     private CommandLabels() {
         throw new AssertionError();
     }
@@ -35,6 +39,11 @@ public final class CommandLabels {
             return plugin == null ? Optional.empty() : Optional.ofNullable(plugin.getName());
         }
         return Optional.empty();
+    }
+
+    private static boolean enabled(Command command) {
+        return command instanceof PluginIdentifiableCommand identifiable && identifiable.getPlugin() != null
+                && identifiable.getPlugin().isEnabled();
     }
 
     public static boolean prismarin(Command command) {
@@ -66,10 +75,17 @@ public final class CommandLabels {
             if (!plain(label) || known.containsKey(label)) {
                 continue;
             }
-            rivals.best(label).ifPresent(other -> {
-                known.put(label, other.command());
-                restored.put(label, other.plugin());
-            });
+            Optional<Rival> other = rivals.best(label);
+            if (other.isPresent()) {
+                known.put(label, other.get().command());
+                restored.put(label, other.get().plugin());
+                continue;
+            }
+            Command vanilla = known.get(MINECRAFT + ":" + label);
+            if (vanilla != null) {
+                known.put(label, vanilla);
+                restored.put(label, MINECRAFT);
+            }
         }
         return restored;
     }
@@ -93,10 +109,41 @@ public final class CommandLabels {
             if (!kept) {
                 known.put(label, other.get().command());
             }
-            String namespace = owner(own).orElseThrow().toLowerCase(Locale.ROOT);
-            claims.add(new LabelClaim(label, other.get().plugin(), own.getName(), namespace + ":" + label, kept));
+            claims.add(new LabelClaim(label, other.get().plugin(), own.getName(), fallback(own, label),
+                    kept ? LabelClaim.Outcome.KEPT : LabelClaim.Outcome.LEFT));
+        }
+        claims.addAll(takeBack(known, snapshot, ours, keep));
+        return claims;
+    }
+
+    private static List<LabelClaim> takeBack(Map<String, Command> known, List<Map.Entry<String, Command>> snapshot,
+                                             Predicate<Command> ours, Predicate<Command> keep) {
+        List<Map.Entry<String, Command>> namespaced = snapshot.stream()
+                .filter(entry -> !plain(entry.getKey()) && entry.getValue() != null && ours.test(entry.getValue()))
+                .sorted(Map.Entry.comparingByKey(Comparator.naturalOrder()))
+                .toList();
+        Set<String> seen = new HashSet<>();
+        List<LabelClaim> claims = new ArrayList<>();
+        for (Map.Entry<String, Command> entry : namespaced) {
+            Command own = entry.getValue();
+            String label = entry.getKey().substring(entry.getKey().indexOf(':') + 1);
+            if (!keep.test(own) || !seen.add(label)) {
+                continue;
+            }
+            Command holder = known.get(label);
+            Optional<String> other = holder == null || ours.test(holder) ? Optional.empty() : owner(holder);
+            if (other.isEmpty()) {
+                continue;
+            }
+            known.put(label, own);
+            claims.add(new LabelClaim(label, other.get(), own.getName(), fallback(own, label),
+                    known.get(label) == own ? LabelClaim.Outcome.TAKEN_BACK : LabelClaim.Outcome.NOT_KEPT));
         }
         return claims;
+    }
+
+    private static String fallback(Command own, String label) {
+        return owner(own).orElseThrow().toLowerCase(Locale.ROOT) + ":" + label;
     }
 
     private static boolean plain(String label) {
@@ -114,7 +161,7 @@ public final class CommandLabels {
             Rivals rivals = new Rivals();
             for (Map.Entry<String, Command> entry : entries) {
                 Command candidate = entry.getValue();
-                if (candidate == null || ours.test(candidate)) {
+                if (candidate == null || ours.test(candidate) || !enabled(candidate)) {
                     continue;
                 }
                 Optional<String> owner = owner(candidate);

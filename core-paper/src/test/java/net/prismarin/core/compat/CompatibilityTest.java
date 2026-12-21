@@ -16,12 +16,14 @@ import net.prismarin.api.brand.Branding;
 import net.prismarin.api.economy.Currency;
 import net.prismarin.core.CoreModules;
 import net.prismarin.core.ModuleState;
+import net.prismarin.core.compat.LabelClaim.Outcome;
 import net.prismarin.shared.config.CoreConfig;
 import net.prismarin.shared.config.SqlSettings;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.PluginIdentifiableCommand;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.ServicePriority;
 import org.junit.jupiter.api.Test;
 
 class CompatibilityTest {
@@ -76,8 +78,8 @@ class CompatibilityTest {
         Compatibility compatibility = new Compatibility(state(settings, Set.of("Essentials", "SuperVanish")::contains));
         compatibility.leftLater(CoreModules.VAULT, "CMI");
         compatibility.labels(List.of(
-                new LabelClaim("ping", "PingPlus", "ping", "prismarincore:ping", false),
-                new LabelClaim("parkour", "Parkour", "parkour", "prismarinlobby:parkour", true)));
+                new LabelClaim("ping", "PingPlus", "ping", "prismarincore:ping", Outcome.LEFT),
+                new LabelClaim("parkour", "Parkour", "parkour", "prismarinlobby:parkour", Outcome.KEPT)));
 
         assertEquals(List.of(
                 "Compatibility: PRISMARIN steps back where another plugin already does the same",
@@ -93,13 +95,48 @@ class CompatibilityTest {
     @Test
     void laterClaimsReplaceEarlierOnesForTheSameLabel() {
         Compatibility compatibility = new Compatibility(state(CompatibilitySettings.DEFAULT, name -> false));
-        compatibility.labels(List.of(new LabelClaim("ping", "PingPlus", "ping", "prismarincore:ping", false)));
-        compatibility.labels(List.of(new LabelClaim("ping", "PingPlus", "ping", "prismarincore:ping", true)));
+        compatibility.labels(List.of(new LabelClaim("ping", "PingPlus", "ping", "prismarincore:ping", Outcome.LEFT)));
+        compatibility.labels(List.of(new LabelClaim("ping", "PingPlus", "ping", "prismarincore:ping", Outcome.KEPT)));
 
         Compatibility.Overview overview = compatibility.overview();
 
         assertTrue(overview.commandsLeft().isEmpty());
         assertEquals(Map.of("PingPlus", List.of("/ping")), overview.kept());
+    }
+
+    @Test
+    void namesTakenBackCountAsKeptAndNamesThatCouldNotBeKeptAreNamed() {
+        Compatibility compatibility = new Compatibility(state(CompatibilitySettings.allKeep(), name -> false));
+        LabelClaim nick = new LabelClaim("nick", "EazyNick", "nick", "prismarincore:nick", Outcome.NOT_KEPT);
+        compatibility.labels(List.of(nick,
+                new LabelClaim("v", "SuperVanish", "vanish", "prismarincore:v", Outcome.TAKEN_BACK)));
+
+        assertEquals(List.of(
+                "Compatibility: PRISMARIN steps back where another plugin already does the same",
+                "  Kept although SuperVanish does the same: /v",
+                "  Not kept, EazyNick holds the name: /nick (PRISMARIN: /prismarincore:nick)"),
+                withoutHint(compatibility.summary(false)));
+        assertEquals(Map.of("EazyNick", List.of(nick)), compatibility.overview().notKept());
+        assertTrue(compatibility.overview().commandsLeft().isEmpty());
+    }
+
+    @Test
+    void tellsWhetherANameWasLeftToAPlugin() {
+        Compatibility compatibility = new Compatibility(state(CompatibilitySettings.DEFAULT, name -> false));
+        compatibility.labels(List.of(
+                new LabelClaim("setspawn", "EssentialsSpawn", "setspawn", "prismarinlobby:setspawn", Outcome.LEFT),
+                new LabelClaim("nick", "EazyNick", "nick", "prismarincore:nick", Outcome.NOT_KEPT),
+                new LabelClaim("fly", "CMI", "fly", "prismarincore:fly", Outcome.KEPT)));
+
+        assertTrue(compatibility.leftTo("EssentialsSpawn"::equals));
+        assertFalse(compatibility.leftTo("EazyNick"::equals));
+        assertFalse(compatibility.leftTo("CMI"::equals));
+    }
+
+    @Test
+    void theVaultEconomyRegistersLowestSoAnyOtherWinsAtOnceUnlessKept() {
+        assertEquals(ServicePriority.Lowest, Compatibility.vaultPriority(CompatibilityMode.AUTO));
+        assertEquals(ServicePriority.High, Compatibility.vaultPriority(CompatibilityMode.KEEP));
     }
 
     @Test

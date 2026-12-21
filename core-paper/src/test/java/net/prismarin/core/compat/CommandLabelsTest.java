@@ -9,11 +9,14 @@ import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Predicate;
+import net.prismarin.core.compat.LabelClaim.Outcome;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandMap;
 import org.bukkit.command.CommandSender;
@@ -23,7 +26,13 @@ import org.junit.jupiter.api.Test;
 
 class CommandLabelsTest {
 
-    private final Map<String, Command> known = new HashMap<>();
+    private final Set<String> refused = new HashSet<>();
+    private final Map<String, Command> known = new HashMap<>() {
+        @Override
+        public Command put(String key, Command value) {
+            return refused.contains(key) ? get(key) : super.put(key, value);
+        }
+    };
 
     @Test
     void removingACommandGivesTheLabelBackToThePluginItHid() {
@@ -71,8 +80,8 @@ class CommandLabelsTest {
         assertSame(other, known.get("v"));
         assertSame(own, known.get("prismarincore:vanish"));
         assertEquals(List.of(
-                new LabelClaim("v", "SuperVanish", "vanish", "prismarincore:v", false),
-                new LabelClaim("vanish", "SuperVanish", "vanish", "prismarincore:vanish", false)), sorted(claims));
+                new LabelClaim("v", "SuperVanish", "vanish", "prismarincore:v", Outcome.LEFT),
+                new LabelClaim("vanish", "SuperVanish", "vanish", "prismarincore:vanish", Outcome.LEFT)), sorted(claims));
     }
 
     @Test
@@ -94,7 +103,8 @@ class CommandLabelsTest {
         List<LabelClaim> claims = settle(command -> true);
 
         assertSame(own, known.get("spawn"));
-        assertEquals(List.of(new LabelClaim("spawn", "EssentialsSpawn", "spawn", "prismarincore:spawn", true)), claims);
+        assertEquals(List.of(new LabelClaim("spawn", "EssentialsSpawn", "spawn", "prismarincore:spawn", Outcome.KEPT)),
+                claims);
     }
 
     @Test
@@ -134,8 +144,110 @@ class CommandLabelsTest {
         register(new Owned("PrismarinLobby", "parkour"));
         register(new Owned("Parkour", "parkour"));
 
-        assertEquals(List.of(new LabelClaim("parkour", "Parkour", "parkour", "prismarinlobby:parkour", false)),
+        assertEquals(List.of(new LabelClaim("parkour", "Parkour", "parkour", "prismarinlobby:parkour", Outcome.LEFT)),
                 settle(command -> false));
+    }
+
+    @Test
+    void keptCommandsTakeBackANameAPluginRegisteredFirst() {
+        Command other = register(new Owned("EazyNick", "nick"));
+        Command own = register(new Owned("PrismarinCore", "nick"));
+        assertSame(other, known.get("nick"));
+
+        List<LabelClaim> claims = settle(command -> true);
+
+        assertSame(own, known.get("nick"));
+        assertSame(other, known.get("eazynick:nick"));
+        assertEquals(List.of(new LabelClaim("nick", "EazyNick", "nick", "prismarincore:nick", Outcome.TAKEN_BACK)),
+                claims);
+        assertEquals(List.of(new LabelClaim("nick", "EazyNick", "nick", "prismarincore:nick", Outcome.KEPT)),
+                settle(command -> true));
+    }
+
+    @Test
+    void keptCommandsTakeBackAliasesThatFailedToRegister() {
+        Command other = register(new Owned("SuperVanish", "sv", "v"));
+        Command own = register(new Owned("PrismarinCore", "vanish", "v"));
+        assertSame(other, known.get("v"));
+
+        List<LabelClaim> claims = settle(command -> true);
+
+        assertSame(own, known.get("v"));
+        assertSame(own, known.get("vanish"));
+        assertEquals(List.of(new LabelClaim("v", "SuperVanish", "vanish", "prismarincore:v", Outcome.TAKEN_BACK)),
+                claims);
+    }
+
+    @Test
+    void autoCommandsLeaveANameAnotherPluginAlreadyHolds() {
+        Command other = register(new Owned("EazyNick", "nick"));
+        register(new Owned("PrismarinCore", "nick"));
+
+        assertTrue(settle(command -> false).isEmpty());
+        assertSame(other, known.get("nick"));
+    }
+
+    @Test
+    void aNameThatCannotBeTakenBackIsReportedAsNotKept() {
+        Command other = register(new Owned("EazyNick", "nick"));
+        register(new Owned("PrismarinCore", "nick"));
+        refused.add("nick");
+
+        List<LabelClaim> claims = settle(command -> true);
+
+        assertSame(other, known.get("nick"));
+        assertEquals(List.of(new LabelClaim("nick", "EazyNick", "nick", "prismarincore:nick", Outcome.NOT_KEPT)),
+                claims);
+        assertFalse(claims.getFirst().kept());
+    }
+
+    @Test
+    void keptCommandsLeaveMinecraftCommandsAlone() {
+        Command vanilla = new Builtin("list");
+        known.put("minecraft:list", vanilla);
+        known.put("prismarincore:list", new Owned("PrismarinCore", "list"));
+        known.put("list", vanilla);
+
+        assertTrue(settle(command -> true).isEmpty());
+        assertSame(vanilla, known.get("list"));
+    }
+
+    @Test
+    void aFreedNameNobodyElseRegisteredGoesBackToMinecraft() {
+        Command vanilla = new Builtin("list");
+        known.put("minecraft:list", vanilla);
+        known.put("list", vanilla);
+        Command own = register(new Owned("PrismarinCore", "list"));
+        assertSame(own, known.get("list"));
+
+        assertEquals(Map.of("list", "minecraft"), CommandLabels.release(known, own, CommandLabels::prismarin));
+        assertSame(vanilla, known.get("list"));
+        assertSame(vanilla, known.get("minecraft:list"));
+    }
+
+    @Test
+    void aPluginNameBeatsMinecraftForAFreedName() {
+        Command vanilla = new Builtin("list");
+        known.put("minecraft:list", vanilla);
+        known.put("list", vanilla);
+        Command own = register(new Owned("PrismarinCore", "list"));
+        Command other = register(new Owned("Essentials", "list", "who"));
+
+        assertEquals(Map.of("list", "Essentials"), CommandLabels.release(known, own, CommandLabels::prismarin));
+        assertSame(other, known.get("list"));
+    }
+
+    @Test
+    void disabledPluginsGetNoName() {
+        Command own = register(new Owned("PrismarinCore", "fly"));
+        Owned broken = new Owned("Broken", "fly");
+        when(broken.getPlugin().isEnabled()).thenReturn(false);
+        register(broken);
+
+        assertTrue(settle(command -> false).isEmpty());
+        assertSame(own, known.get("fly"));
+        assertTrue(CommandLabels.release(known, own, CommandLabels::prismarin).isEmpty());
+        assertFalse(known.containsKey("fly"));
     }
 
     @Test
@@ -186,6 +298,7 @@ class CommandLabelsTest {
     private static Plugin plugin(String name) {
         Plugin plugin = mock(Plugin.class);
         when(plugin.getName()).thenReturn(name);
+        when(plugin.isEnabled()).thenReturn(true);
         return plugin;
     }
 

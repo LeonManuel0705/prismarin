@@ -119,13 +119,10 @@ public final class ConnectionListener implements Listener {
     public void onJoinLine(PlayerJoinEvent event) {
         Player player = event.getPlayer();
         boolean firstJoin = firstJoins.consume(player.getUniqueId(), player.hasPlayedBefore());
-        boolean removed = event.joinMessage() == null;
         boolean hidden = vanish.hidden(player);
-        if (modules.enabled(CoreModules.JOIN_MESSAGES)) {
+        if (modules.enabled(CoreModules.JOIN_MESSAGES) && JoinLines.announce(hidden, event.joinMessage())) {
             event.joinMessage(null);
-            if (JoinLines.announce(hidden, removed)) {
-                broadcast(firstJoin ? "join.first-message" : "join.message", player.getName(), null);
-            }
+            broadcast(firstJoin ? "join.first-message" : "join.message", player.getName(), null);
         } else if (hidden) {
             event.joinMessage(null);
         }
@@ -154,13 +151,10 @@ public final class ConnectionListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuitLine(PlayerQuitEvent event) {
         Player player = event.getPlayer();
-        boolean removed = event.quitMessage() == null;
         boolean hidden = leavingHidden.remove(player.getUniqueId()) | vanish.hidden(player);
-        if (modules.enabled(CoreModules.JOIN_MESSAGES)) {
+        if (modules.enabled(CoreModules.JOIN_MESSAGES) && JoinLines.announce(hidden, event.quitMessage())) {
             event.quitMessage(null);
-            if (JoinLines.announce(hidden, removed)) {
-                broadcast("quit.message", player.getName(), player.getUniqueId());
-            }
+            broadcast("quit.message", player.getName(), player.getUniqueId());
         } else if (hidden) {
             event.quitMessage(null);
         }

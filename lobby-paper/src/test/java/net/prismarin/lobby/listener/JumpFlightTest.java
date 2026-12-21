@@ -57,6 +57,24 @@ class JumpFlightTest {
     }
 
     @Test
+    void flightFromVanishOfAnotherPluginIsFree() {
+        assertTrue(JumpFlight.free(false, false, true, false));
+        assertTrue(JumpFlight.free(false, false, true, true));
+    }
+
+    @Test
+    void prismarinVanishGivesFreeFlightOnlyWhenItsFlightIsOn() {
+        assertTrue(JumpFlight.free(false, true, true, true));
+        assertFalse(JumpFlight.free(false, true, true, false));
+    }
+
+    @Test
+    void flyGrantsAreFreeAndVisiblePlayersWithoutGrantAreNot() {
+        assertTrue(JumpFlight.free(true, false, false, false));
+        assertFalse(JumpFlight.free(false, false, false, true));
+    }
+
+    @Test
     void leavingForgetsThePlayer() {
         jumps.grant(player, false);
         jumps.forget(player);

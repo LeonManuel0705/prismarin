@@ -10,6 +10,10 @@ public final class JumpFlight {
 
     private final Set<UUID> granted = ConcurrentHashMap.newKeySet();
 
+    public static boolean free(boolean flyGranted, boolean vanished, boolean hidden, boolean vanishFlight) {
+        return flyGranted || hidden && (!vanished || vanishFlight);
+    }
+
     public boolean grant(UUID player, boolean allowFlight) {
         if (allowFlight) {
             return false;

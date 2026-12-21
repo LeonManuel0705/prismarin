@@ -727,6 +727,7 @@ admin:
   compat-modules: " <gray>Left to</gray> <white>%plugin%</white><gray>:</gray> <white>%modules%</white>"
   compat-commands: " <gray>Commands left to</gray> <white>%plugin%</white><gray>:</gray> <white>%commands%</white>"
   compat-kept: " <gray>Kept although</gray> <white>%plugin%</white> <gray>does the same:</gray> <white>%items%</white>"
+  compat-not-kept: " <gray>Not kept,</gray> <white>%plugin%</white> <gray>holds the name:</gray> <white>%commands%</white>"
   compat-hint: " <dark_gray>compatibility.\\<module> in config.yml: auto steps back, keep keeps PRISMARIN, off turns the module off.</dark_gray>"
 nick:
   usage: "%brand_prefix%Usage: <color:#22D3EE>/nick</color>, <color:#22D3EE>/nick \\<name></color> or <color:#22D3EE>/nick auto</color></gray>"

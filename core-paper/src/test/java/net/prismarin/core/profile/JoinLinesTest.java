@@ -3,23 +3,43 @@ package net.prismarin.core.profile;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.junit.jupiter.api.Test;
 
 class JoinLinesTest {
 
+    private static final Component NAME = Component.text("Leon");
+    private static final Component JOINED = Component.translatable("multiplayer.player.joined", NamedTextColor.YELLOW,
+            NAME);
+    private static final Component RENAMED = Component.translatable("multiplayer.player.joined.renamed",
+            NamedTextColor.YELLOW, NAME, Component.text("Leo"));
+    private static final Component LEFT = Component.translatable("multiplayer.player.left", NamedTextColor.YELLOW,
+            NAME);
+
     @Test
-    void visiblePlayersGetALine() {
-        assertTrue(JoinLines.announce(false, false));
+    void theVanillaLinesAreReplaced() {
+        assertTrue(JoinLines.announce(false, JOINED));
+        assertTrue(JoinLines.announce(false, RENAMED));
+        assertTrue(JoinLines.announce(false, LEFT));
     }
 
     @Test
     void hiddenPlayersGetNoLine() {
-        assertFalse(JoinLines.announce(true, false));
+        assertFalse(JoinLines.announce(true, JOINED));
+        assertFalse(JoinLines.announce(true, LEFT));
     }
 
     @Test
-    void noLineWhenAnotherPluginAlreadyRemovedTheMessage() {
-        assertFalse(JoinLines.announce(false, true));
-        assertFalse(JoinLines.announce(true, true));
+    void noLineWhenAnotherPluginRemovedTheMessage() {
+        assertFalse(JoinLines.announce(false, null));
+        assertFalse(JoinLines.announce(true, null));
+    }
+
+    @Test
+    void noLineWhenAnotherPluginWroteItsOwnMessage() {
+        assertFalse(JoinLines.announce(false, Component.text("Leon joined the game", NamedTextColor.YELLOW)));
+        assertFalse(JoinLines.announce(false, Component.text("").append(JOINED)));
+        assertFalse(JoinLines.announce(false, Component.translatable("custom.join.message", NAME)));
     }
 }

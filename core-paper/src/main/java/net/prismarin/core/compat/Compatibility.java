@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 import net.prismarin.core.CoreModules;
 import net.prismarin.core.ModuleState;
 import net.prismarin.core.command.BalanceCommand;
@@ -19,6 +20,7 @@ import net.prismarin.core.home.HomeSettings;
 import net.prismarin.core.spawn.SpawnSettings;
 import net.prismarin.core.warp.WarpSettings;
 import org.bukkit.command.Command;
+import org.bukkit.plugin.ServicePriority;
 
 @Singleton
 public final class Compatibility {
@@ -42,6 +44,10 @@ public final class Compatibility {
 
     public static Optional<String> stepBack(CompatibilityMode mode, List<String> rivals) {
         return mode == CompatibilityMode.AUTO && !rivals.isEmpty() ? Optional.of(rivals.getFirst()) : Optional.empty();
+    }
+
+    public static ServicePriority vaultPriority(CompatibilityMode mode) {
+        return mode == CompatibilityMode.KEEP ? ServicePriority.High : ServicePriority.Lowest;
     }
 
     public void keepCommandsOf(String plugin, boolean keep) {
@@ -74,10 +80,16 @@ public final class Compatibility {
         claims.forEach(claim -> labels.put(claim.label(), claim));
     }
 
+    public boolean leftTo(Predicate<String> plugin) {
+        return labels.values().stream()
+                .anyMatch(claim -> claim.outcome() == LabelClaim.Outcome.LEFT && plugin.test(claim.plugin()));
+    }
+
     public Overview overview() {
         Map<String, List<String>> modulesLeft = grouped();
         Map<String, List<LabelClaim>> commandsLeft = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         Map<String, List<String>> kept = grouped();
+        Map<String, List<LabelClaim>> notKept = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         Map<String, String> left = new LinkedHashMap<>(modules.leftTo());
         left.putAll(leftLater);
         left.forEach((module, plugin) -> modulesLeft.computeIfAbsent(plugin, key -> new ArrayList<>()).add(module));
@@ -89,13 +101,15 @@ public final class Compatibility {
                 .forEach(claim -> {
                     if (claim.kept()) {
                         kept.computeIfAbsent(claim.plugin(), key -> new ArrayList<>()).add("/" + claim.label());
+                    } else if (claim.outcome() == LabelClaim.Outcome.NOT_KEPT) {
+                        notKept.computeIfAbsent(claim.plugin(), key -> new ArrayList<>()).add(claim);
                     } else {
                         commandsLeft.computeIfAbsent(claim.plugin(), key -> new ArrayList<>()).add(claim);
                     }
                 });
         modulesLeft.values().forEach(names -> names.sort(null));
         kept.values().forEach(names -> names.sort(null));
-        return new Overview(modulesLeft, commandsLeft, kept);
+        return new Overview(modulesLeft, commandsLeft, kept, notKept);
     }
 
     public List<String> summary(boolean lobby) {
@@ -114,6 +128,9 @@ public final class Compatibility {
                 + claim.fallback() + ")").toList())));
         overview.kept().forEach((plugin, names) -> lines.add("  Kept although " + plugin + " does the same: "
                 + String.join(", ", names)));
+        overview.notKept().forEach((plugin, claims) -> lines.add("  Not kept, " + plugin + " holds the name: "
+                + String.join(", ", claims.stream().map(claim -> "/" + claim.label() + " (PRISMARIN: /"
+                + claim.fallback() + ")").toList())));
         String hint = "  compatibility.<module> in config.yml: auto steps back, keep keeps PRISMARIN, off turns the"
                 + " module off.";
         lines.add(lobby ? hint + " The lobby reads compatibility: auto or keep from its own config.yml." : hint);
@@ -153,10 +170,10 @@ public final class Compatibility {
     }
 
     public record Overview(Map<String, List<String>> modulesLeft, Map<String, List<LabelClaim>> commandsLeft,
-                           Map<String, List<String>> kept) {
+                           Map<String, List<String>> kept, Map<String, List<LabelClaim>> notKept) {
 
         public boolean empty() {
-            return modulesLeft.isEmpty() && commandsLeft.isEmpty() && kept.isEmpty();
+            return modulesLeft.isEmpty() && commandsLeft.isEmpty() && kept.isEmpty() && notKept.isEmpty();
         }
     }
 }

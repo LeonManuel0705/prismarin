@@ -1,9 +1,8 @@
 package net.prismarin.core.bridge;
 
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
+import java.util.Optional;
 import net.milkbowl.vault.economy.Economy;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.RegisteredServiceProvider;
@@ -15,12 +14,34 @@ public final class VaultBridge {
     private static final String LEGACY_ECONOMY = "net.milkbowl.vault.economy.Economy";
     private static final String MODERN_ECONOMY = "net.milkbowl.vault2.economy.Economy";
 
+    public enum Api {
+        LEGACY("Vault"),
+        MODERN("VaultUnlocked");
+
+        private final String label;
+
+        Api(String label) {
+            this.label = label;
+        }
+
+        public String label() {
+            return label;
+        }
+    }
+
     private VaultBridge() {
         throw new AssertionError();
     }
 
     public static boolean available(Plugin plugin) {
         return present(plugin, LEGACY_ECONOMY);
+    }
+
+    public static List<Api> apis(Plugin plugin) {
+        if (!available(plugin)) {
+            return List.of();
+        }
+        return present(plugin, MODERN_ECONOMY) ? List.of(Api.LEGACY, Api.MODERN) : List.of(Api.LEGACY);
     }
 
     public static boolean register(Plugin plugin, ServicePriority priority) {
@@ -32,40 +53,43 @@ public final class VaultBridge {
         return true;
     }
 
-    public static boolean registered(Plugin plugin) {
-        return plugin.getServer().getServicesManager().getRegistrations(Economy.class).stream()
-                .anyMatch(registration -> registration.getPlugin() == plugin);
+    public static boolean registered(Plugin plugin, Api api) {
+        return registrations(plugin, api).stream().anyMatch(registration -> registration.getPlugin() == plugin);
     }
 
-    public static List<String> otherProviders(Plugin plugin) {
-        Set<String> names = new LinkedHashSet<>(others(plugin.getServer().getServicesManager()
-                .getRegistrations(Economy.class), plugin));
-        if (present(plugin, MODERN_ECONOMY)) {
-            names.addAll(VaultModernBridge.otherProviders(plugin));
+    public static List<String> otherProviders(Plugin plugin, Api api) {
+        return VaultProviders.others(registrations(plugin, api), plugin);
+    }
+
+    public static List<String> outranking(Plugin plugin) {
+        List<String> names = new ArrayList<>();
+        for (Api api : apis(plugin)) {
+            Optional<String> top = VaultProviders.outranking(registrations(plugin, api), plugin);
+            if (top.isPresent() && !names.contains(top.get())) {
+                names.add(top.get());
+            }
         }
-        return List.copyOf(names);
+        return names;
     }
 
-    public static void unregister(Plugin plugin) {
+    public static void unregister(Plugin plugin, Api api) {
+        if (api == Api.MODERN) {
+            VaultModernBridge.unregister(plugin);
+            return;
+        }
         ServicesManager services = plugin.getServer().getServicesManager();
         for (RegisteredServiceProvider<Economy> registration : services.getRegistrations(Economy.class)) {
             if (registration.getPlugin() == plugin) {
                 services.unregister(Economy.class, registration.getProvider());
             }
         }
-        if (present(plugin, MODERN_ECONOMY)) {
-            VaultModernBridge.unregister(plugin);
-        }
     }
 
-    static List<String> others(Iterable<? extends RegisteredServiceProvider<?>> registrations, Plugin plugin) {
-        List<String> names = new ArrayList<>();
-        for (RegisteredServiceProvider<?> registration : registrations) {
-            if (registration.getPlugin() != plugin && !names.contains(registration.getPlugin().getName())) {
-                names.add(registration.getPlugin().getName());
-            }
+    private static List<? extends RegisteredServiceProvider<?>> registrations(Plugin plugin, Api api) {
+        if (api == Api.MODERN) {
+            return VaultModernBridge.registrations(plugin);
         }
-        return names;
+        return List.copyOf(plugin.getServer().getServicesManager().getRegistrations(Economy.class));
     }
 
     private static boolean present(Plugin plugin, String className) {

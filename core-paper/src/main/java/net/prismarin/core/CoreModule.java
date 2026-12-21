@@ -92,14 +92,13 @@ public final class CoreModule extends AbstractModule {
     @Provides
     @Singleton
     CompatibilitySettings compatibilitySettings(CoreConfig config) {
-        return CompatibilitySettings.load(configPath());
+        return CompatibilitySettings.load(configPath(), plugin::installed);
     }
 
     @Provides
     @Singleton
     ModuleState moduleState(CoreConfig config, CompatibilitySettings compatibility) {
-        return ModuleState.compute(config, compatibility,
-                name -> plugin.getServer().getPluginManager().getPlugin(name) != null);
+        return ModuleState.compute(config, compatibility, plugin::installed);
     }
 
     @Provides

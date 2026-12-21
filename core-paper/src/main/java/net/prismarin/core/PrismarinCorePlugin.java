@@ -38,9 +38,10 @@ import net.prismarin.core.command.LevelCommand;
 import net.prismarin.core.config.CoreConfigComments;
 import net.prismarin.core.config.RankDisplaySettings;
 import net.prismarin.core.compat.CommandLabels;
+import net.prismarin.core.compat.Compatibility;
 import net.prismarin.core.compat.CompatibilityListener;
-import net.prismarin.core.compat.CompatibilityMode;
 import net.prismarin.core.compat.CompatibilitySettings;
+import net.prismarin.core.compat.CompatibilityUpgrade;
 import net.prismarin.core.cosmetics.CosmeticsCommand;
 import net.prismarin.core.cosmetics.PaperCosmetics;
 import net.prismarin.core.platform.PlatformFeatures;
@@ -153,16 +154,18 @@ public final class PrismarinCorePlugin extends JavaPlugin {
     public void onLoad() {
         Path configFile = getDataFolder().toPath().resolve("config.yml");
         CoreConfig config = ConfigLoader.load(configFile, CoreModules.ALL);
-        CompatibilitySettings compatibility = CompatibilitySettings.load(configFile);
-        if (compatibility.legacyKeep()) {
-            getLogger().info("compatibility.auto-detect: false is now compatibility.<module>: keep for every module"
-                    + " in config.yml, PRISMARIN keeps all its modules as before");
+        CompatibilitySettings compatibility = CompatibilitySettings.load(configFile, this::installed);
+        CompatibilityUpgrade upgrade = compatibility.upgrade();
+        if (upgrade.warns()) {
+            getLogger().warning(String.join(System.lineSeparator(), upgrade.notice()));
+        } else if (upgrade.found()) {
+            getLogger().info(String.join(System.lineSeparator(), upgrade.notice()));
         }
         compatibility.warnings().forEach(warning -> getLogger().warning("config.yml: " + warning));
         if (ModuleState.compute(config, compatibility, name -> false).enabled(CoreModules.VAULT)
                 && VaultBridge.available(this)) {
-            boolean modern = VaultBridge.register(this, compatibility.mode(CoreModules.VAULT) == CompatibilityMode.KEEP
-                    ? ServicePriority.High : ServicePriority.Normal);
+            boolean modern = VaultBridge.register(this,
+                    Compatibility.vaultPriority(compatibility.mode(CoreModules.VAULT)));
             getLogger().info(modern
                     ? "Registered as Vault economy provider for the legacy and the VaultUnlocked API"
                     : "Registered as Vault economy provider");
@@ -636,6 +639,10 @@ public final class PrismarinCorePlugin extends JavaPlugin {
         return new BalanceCommand(name, aliases, currency, this, injector.getInstance(ProfileService.class),
                 injector.getInstance(Prismarin.class).economy(), injector.getInstance(LocaleService.class),
                 injector.getInstance(CoreConfig.class));
+    }
+
+    public boolean installed(String name) {
+        return getServer().getPluginManager().getPlugin(name) != null;
     }
 
     private void removeCommand(String name) {

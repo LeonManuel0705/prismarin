@@ -18,8 +18,8 @@ final class VaultModernBridge {
                 .register(Economy.class, new VaultModernEconomy(plugin), plugin, priority);
     }
 
-    static List<String> otherProviders(Plugin plugin) {
-        return VaultBridge.others(plugin.getServer().getServicesManager().getRegistrations(Economy.class), plugin);
+    static List<RegisteredServiceProvider<Economy>> registrations(Plugin plugin) {
+        return List.copyOf(plugin.getServer().getServicesManager().getRegistrations(Economy.class));
     }
 
     static void unregister(Plugin plugin) {
