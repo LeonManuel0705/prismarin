@@ -12,19 +12,22 @@ import net.prismarin.velocity.ProxyModules;
 
 public final class ModuleConflicts {
 
-    public static final ModuleConflicts NONE = new ModuleConflicts(Map.of(), Map.of(), Map.of(), List.of());
+    public static final ModuleConflicts NONE = new ModuleConflicts(Map.of(), Map.of(), Map.of(), List.of(),
+            List.of());
 
     private final Map<String, String> steppedBack;
     private final Map<String, String> kept;
     private final Map<String, String> undetected;
     private final List<String> off;
+    private final List<String> keptCommands;
 
     private ModuleConflicts(Map<String, String> steppedBack, Map<String, String> kept, Map<String, String> undetected,
-                            List<String> off) {
+                            List<String> off, List<String> keptCommands) {
         this.steppedBack = Collections.unmodifiableMap(new LinkedHashMap<>(steppedBack));
         this.kept = Collections.unmodifiableMap(new LinkedHashMap<>(kept));
         this.undetected = Collections.unmodifiableMap(new LinkedHashMap<>(undetected));
         this.off = List.copyOf(off);
+        this.keptCommands = List.copyOf(keptCommands);
     }
 
     public static ModuleConflicts decide(CoreConfig config, CompatibilitySettings settings, Predicate<String> loaded) {
@@ -32,6 +35,7 @@ public final class ModuleConflicts {
         Map<String, String> kept = new LinkedHashMap<>();
         Map<String, String> undetected = new LinkedHashMap<>();
         List<String> off = new ArrayList<>();
+        List<String> keptCommands = new ArrayList<>();
         for (String module : ProxyModules.ALL) {
             if (!config.moduleEnabled(module)) {
                 continue;
@@ -45,6 +49,9 @@ public final class ModuleConflicts {
                     .filter(candidate -> loaded.test(candidate.id()))
                     .findFirst();
             if (competitor.isEmpty()) {
+                if (mode == CompatibilityMode.KEEP && ProxyCommands.YIELDING_MODULES.contains(module)) {
+                    keptCommands.add(module);
+                }
                 continue;
             }
             if (mode == CompatibilityMode.KEEP) {
@@ -55,7 +62,7 @@ public final class ModuleConflicts {
                 undetected.put(module, competitor.get().name());
             }
         }
-        return new ModuleConflicts(steppedBack, kept, undetected, off);
+        return new ModuleConflicts(steppedBack, kept, undetected, off, keptCommands);
     }
 
     public boolean active(String module) {
@@ -76,6 +83,10 @@ public final class ModuleConflicts {
 
     public List<String> off() {
         return off;
+    }
+
+    public List<String> keptCommands() {
+        return keptCommands;
     }
 
     public CoreConfig apply(CoreConfig config) {

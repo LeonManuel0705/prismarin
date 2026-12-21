@@ -93,6 +93,21 @@ class ModuleConflictsTest {
     }
 
     @Test
+    void keepOnAModuleThatOnlyYieldsCommandsIsListedOnItsOwn() {
+        CompatibilitySettings settings = settings(Map.of(ProxyModules.PRIVATE_MESSAGES, CompatibilityMode.KEEP,
+                ProxyModules.CLANS, CompatibilityMode.KEEP, ProxyModules.VOTES, CompatibilityMode.KEEP,
+                ProxyModules.MOTD, CompatibilityMode.KEEP, ProxyModules.PARTY, CompatibilityMode.OFF), true);
+
+        ModuleConflicts conflicts = ModuleConflicts.decide(config(Map.of(ProxyModules.CLANS, false)), settings,
+                "votingplugin"::equals);
+
+        assertEquals(List.of(ProxyModules.PRIVATE_MESSAGES), conflicts.keptCommands());
+        assertEquals(Map.of(ProxyModules.VOTES, "VotingPlugin"), conflicts.kept());
+        assertEquals(List.of(ProxyModules.PARTY), conflicts.off());
+        assertEquals(List.of(), ModuleConflicts.NONE.keptCommands());
+    }
+
+    @Test
     void aModuleSwitchedOffInConfigIsLeftAlone() {
         ModuleConflicts conflicts = ModuleConflicts.decide(config(Map.of(ProxyModules.VOTES, false,
                 ProxyModules.QUEUE, false)), settings(Map.of(ProxyModules.QUEUE, CompatibilityMode.OFF), true),

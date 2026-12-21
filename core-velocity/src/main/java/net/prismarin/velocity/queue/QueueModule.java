@@ -52,11 +52,11 @@ public final class QueueModule {
         });
         QueueSettings settings = queue.settings();
         List<String> registered = new ArrayList<>();
-        registered.addAll(commands.register(settings.commands(), QueueCommands.queue(queue, messages,
-                Clock.systemUTC())).stream().limit(1).toList());
+        registered.addAll(commands.register(ProxyModules.QUEUE, settings.commands(),
+                QueueCommands.queue(queue, messages, Clock.systemUTC())).stream().limit(1).toList());
         if (settings.subCommands().on("leave")) {
-            registered.addAll(commands.register(settings.leaveCommands(), QueueCommands.leaveShortcut(queue,
-                    messages)).stream().limit(1).toList());
+            registered.addAll(commands.register(ProxyModules.QUEUE, settings.leaveCommands(),
+                    QueueCommands.leaveShortcut(queue, messages)).stream().limit(1).toList());
         }
         logger.info("Queue on with party units {}, display {}, commands {}", settings.party().together(),
                 settings.display().bossBar() ? "boss bar" : settings.display().actionBar() ? "action bar" : "chat",

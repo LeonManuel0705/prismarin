@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import net.prismarin.api.brand.Branding;
 import net.prismarin.api.economy.Currency;
 import net.prismarin.shared.config.CoreConfig;
@@ -43,6 +44,32 @@ class ProxyCompatibilityTest {
                 "  Commands left to other plugins: /sc, /staffchat to HuskChat; /queue to another plugin",
                 "  Set compatibility.<module>: keep in config.yml to keep a module anyway."),
                 ProxyCompatibility.lines(conflicts, skipped));
+    }
+
+    @Test
+    void modulesThatKeepTheirCommandsOnEveryServerAreListed() {
+        CoreConfig config = new CoreConfig("proxy", CoreConfig.StorageMode.LOCAL, "", "", false, "", 0, "", "en",
+                Branding.DEFAULT, List.of(Currency.COINS), Currency.COINS, Map.of(), Map.of(), true,
+                SqlSettings.DEFAULT);
+        CompatibilitySettings settings = new CompatibilitySettings(Map.of(ProxyModules.PUNISHMENTS,
+                CompatibilityMode.KEEP, ProxyModules.ALTS, CompatibilityMode.KEEP, ProxyModules.PRIVATE_MESSAGES,
+                CompatibilityMode.KEEP, ProxyModules.VOTES, CompatibilityMode.KEEP), true, List.of());
+        ModuleConflicts conflicts = ModuleConflicts.decide(config, settings, "libertybans"::equals);
+
+        assertEquals(List.of(
+                "Compatibility with other plugins:",
+                "  Modules kept by compatibility keep: punishments, alts next to LibertyBans",
+                "  Modules that keep their commands on every server by compatibility keep: private-messages, votes"),
+                ProxyCompatibility.lines(conflicts, Map.of()));
+    }
+
+    @Test
+    void commandsTakenBackByKeepAreListedWithTheirOtherOwner() {
+        assertEquals(List.of(
+                "Compatibility with other plugins:",
+                "  Commands taken back by compatibility keep: /ban, /mute from LibertyBans"),
+                ProxyCompatibility.lines(ModuleConflicts.NONE, Map.of(),
+                        new TreeMap<>(Map.of("ban", "LibertyBans", "mute", "LibertyBans"))));
     }
 
     @Test

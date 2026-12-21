@@ -3,6 +3,7 @@ package net.prismarin.velocity.compat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -71,6 +72,35 @@ class ProxyCommandsTest {
         assertSame(libertyBans, manager.getCommandMeta("ban").getPlugin());
         assertFalse(commands.ours("history"));
         assertEquals(Map.of("ban", "LibertyBans", "history", "LibertyBans"), commands.skipped());
+    }
+
+    @Test
+    void aModuleSetToKeepTakesItsNamesBackFromAnotherPlugin() {
+        manager.take(libertyBans, "ban", "history", "party");
+        ProxyCommands keep = commands(manager, new CompatibilitySettings(Map.of(ProxyModules.PUNISHMENTS,
+                CompatibilityMode.KEEP, ProxyModules.PARTY, CompatibilityMode.KEEP), true, List.of()));
+
+        assertEquals(List.of("ban"), keep.register(ProxyModules.PUNISHMENTS, List.of("ban"), command));
+        assertEquals(List.of(), keep.register(ProxyModules.REPORTS, List.of("history"), command));
+        assertEquals(List.of("party"), keep.registerYielding(ProxyModules.PARTY, List.of("party"), command));
+
+        assertSame(prismarin, manager.getCommandMeta("ban").getPlugin());
+        assertSame(prismarin, manager.getCommandMeta("party").getPlugin());
+        assertSame(libertyBans, manager.getCommandMeta("history").getPlugin());
+        assertEquals(Map.of("ban", "LibertyBans", "party", "LibertyBans"), keep.takenBack());
+        assertEquals(Map.of("history", "LibertyBans"), keep.skipped());
+        assertEquals(Set.of(), keep.yielding());
+    }
+
+    @Test
+    void aModuleOnAutoLeavesItsNamesToAnotherPlugin() {
+        manager.take(libertyBans, "ban");
+
+        assertEquals(List.of(), commands.register(ProxyModules.PUNISHMENTS, List.of("ban"), command));
+
+        assertSame(libertyBans, manager.getCommandMeta("ban").getPlugin());
+        assertEquals(Map.of(), commands.takenBack());
+        assertEquals(Map.of("ban", "LibertyBans"), commands.skipped());
     }
 
     @Test
@@ -202,6 +232,13 @@ class ProxyCommandsTest {
         assertEquals(Outcome.EXECUTED, manager.run(player("factions"), "goto Alex"));
         assertTrue(manager.hasCommand("goto", player("factions")));
         assertFalse(commands.yields(player("factions"), "goto"));
+    }
+
+    @Test
+    void onlyModulesThatAnUpdateFrom11KeepsMayYield() {
+        assertThrows(IllegalArgumentException.class, () -> commands.registerYielding(ProxyModules.REPORTS,
+                List.of("report"), command));
+        assertFalse(commands.ours("report"));
     }
 
     @Test

@@ -9,20 +9,27 @@ import java.util.stream.Collectors;
 public record ProxyCompatibility(ModuleConflicts modules, ProxyCommands commands, BackendCommands backends) {
 
     public List<String> summary() {
-        return lines(modules, commands.skipped());
+        return lines(modules, commands.skipped(), commands.takenBack());
     }
 
     public boolean quiet() {
-        return quiet(modules, commands.skipped());
+        return quiet(modules, commands.skipped(), commands.takenBack());
     }
 
-    private static boolean quiet(ModuleConflicts modules, Map<String, String> skippedCommands) {
+    private static boolean quiet(ModuleConflicts modules, Map<String, String> skippedCommands,
+                                 Map<String, String> takenBack) {
         return modules.steppedBack().isEmpty() && modules.kept().isEmpty() && modules.undetected().isEmpty()
-                && modules.off().isEmpty() && skippedCommands.isEmpty();
+                && modules.off().isEmpty() && modules.keptCommands().isEmpty() && skippedCommands.isEmpty()
+                && takenBack.isEmpty();
     }
 
     static List<String> lines(ModuleConflicts modules, Map<String, String> skippedCommands) {
-        if (quiet(modules, skippedCommands)) {
+        return lines(modules, skippedCommands, Map.of());
+    }
+
+    static List<String> lines(ModuleConflicts modules, Map<String, String> skippedCommands,
+                              Map<String, String> takenBack) {
+        if (quiet(modules, skippedCommands, takenBack)) {
             return List.of("Compatibility: no other plugin provides a PRISMARIN proxy feature");
         }
         List<String> lines = new ArrayList<>();
@@ -32,6 +39,10 @@ public record ProxyCompatibility(ModuleConflicts modules, ProxyCommands commands
         }
         if (!modules.kept().isEmpty()) {
             lines.add("  Modules kept by compatibility keep: " + byPlugin(modules.kept(), " next to "));
+        }
+        if (!modules.keptCommands().isEmpty()) {
+            lines.add("  Modules that keep their commands on every server by compatibility keep: "
+                    + String.join(", ", modules.keptCommands()));
         }
         if (!modules.undetected().isEmpty()) {
             lines.add("  Modules kept because compatibility.auto-detect is false: "
@@ -44,6 +55,11 @@ public record ProxyCompatibility(ModuleConflicts modules, ProxyCommands commands
             Map<String, String> commands = new LinkedHashMap<>();
             skippedCommands.forEach((name, owner) -> commands.put("/" + name, owner));
             lines.add("  Commands left to other plugins: " + byPlugin(commands, " to "));
+        }
+        if (!takenBack.isEmpty()) {
+            Map<String, String> commands = new LinkedHashMap<>();
+            takenBack.forEach((name, owner) -> commands.put("/" + name, owner));
+            lines.add("  Commands taken back by compatibility keep: " + byPlugin(commands, " from "));
         }
         if (!modules.steppedBack().isEmpty()) {
             lines.add("  Set compatibility.<module>: keep in config.yml to keep a module anyway.");

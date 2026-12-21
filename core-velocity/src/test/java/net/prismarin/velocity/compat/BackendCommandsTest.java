@@ -155,6 +155,57 @@ class BackendCommandsTest {
     }
 
     @Test
+    void anAnswerVoidedByAnUnansweredQuestionStaysVoidWhenItsCarrierLeaves() {
+        backends.report("survival", CommandReports.report(CARRIER, List.of("msg")));
+        backends.report("factions", CommandReports.report(CARRIER, List.of("f")));
+        backends.report("plots", CommandReports.report(CARRIER, List.of("msg")));
+        now.addAndGet(BackendCommands.ASK_AGAIN_MILLIS);
+        connect(OTHER, "survival", THIRD);
+        ServerConnection factions = connect(CARRIER, "factions", THIRD);
+        now.addAndGet(BackendCommands.ANSWER_MILLIS);
+        assertFalse(backends.owned("survival", "msg"));
+        assertFalse(backends.owned("factions", "f"));
+
+        connect(OTHER, "lobby", THIRD);
+        backends.onDisconnect(new DisconnectEvent(factions.getPlayer(), DisconnectEvent.LoginStatus.SUCCESSFUL_LOGIN));
+
+        assertFalse(backends.owned("survival", "msg"));
+        assertFalse(backends.owned("factions", "f"));
+        assertEquals(Map.of("plots", Set.of("msg")), backends.reports());
+
+        connect(THIRD, "plots", OTHER);
+        now.addAndGet(1L);
+        connect(THIRD, "lobby", OTHER);
+        assertTrue(backends.owned("plots", "msg"));
+    }
+
+    @Test
+    void aServerThatNeverAnswersIsAskedOnceAMinuteButAgainAfterARestart() {
+        for (int question = 0; question < BackendCommands.SILENT_QUESTIONS; question++) {
+            assertTrue(backends.query(CARRIER, "minigames", false).isPresent(), "question " + question);
+            now.addAndGet(BackendCommands.ANSWER_MILLIS);
+        }
+        assertTrue(backends.query(OTHER, "minigames", false).isEmpty());
+        now.addAndGet(BackendCommands.SILENT_ASK_MILLIS - BackendCommands.ANSWER_MILLIS - 1);
+        assertTrue(backends.query(OTHER, "minigames", false).isEmpty());
+        now.addAndGet(1L);
+        assertTrue(backends.query(OTHER, "minigames", false).isPresent());
+        now.addAndGet(BackendCommands.ANSWER_MILLIS);
+        assertTrue(backends.query(THIRD, "minigames", false).isEmpty());
+
+        ServerConnection restarted = connect(THIRD, "minigames");
+        verify(restarted).sendPluginMessage(eq(ModerationChannel.ID), any(byte[].class));
+        backends.report("minigames", CommandReports.report(THIRD, List.of("party")));
+        assertTrue(backends.owned("minigames", "party"));
+
+        now.addAndGet(BackendCommands.ASK_AGAIN_MILLIS);
+        assertTrue(backends.query(OTHER, "minigames", false).isPresent());
+        now.addAndGet(BackendCommands.ANSWER_MILLIS);
+        assertFalse(backends.owned("minigames", "party"));
+        assertTrue(backends.query(CARRIER, "minigames", false).isPresent());
+    }
+
+    @Test
     void theFirstPlayerOnAnEmptyServerAsksAgainWhileTheOldAnswerHolds() {
         backends.report("survival", CommandReports.report(CARRIER, List.of("msg")));
         now.addAndGet(10_000L);

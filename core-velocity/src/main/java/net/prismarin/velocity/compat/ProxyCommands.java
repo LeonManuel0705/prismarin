@@ -19,12 +19,15 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.function.Function;
+import net.prismarin.velocity.ProxyModules;
 import org.slf4j.Logger;
 
 public final class ProxyCommands implements CommandRoutes {
 
     public static final Set<String> VELOCITY_COMMANDS = Set.of("velocity", "server", "glist", "send", "shutdown");
     public static final String UNKNOWN_OWNER = "another plugin";
+    public static final List<String> YIELDING_MODULES = List.of(ProxyModules.FRIENDS, ProxyModules.PARTY,
+            ProxyModules.PRIVATE_MESSAGES, ProxyModules.CLANS, ProxyModules.VOTES);
 
     private static final String VELOCITY_ID = "velocity";
 
@@ -36,6 +39,7 @@ public final class ProxyCommands implements CommandRoutes {
     private final Logger logger;
     private final Map<String, List<String>> groups = new ConcurrentHashMap<>();
     private final Map<String, String> skipped = new ConcurrentSkipListMap<>();
+    private final Map<String, String> takenBack = new ConcurrentSkipListMap<>();
     private final Set<String> yielding = ConcurrentHashMap.newKeySet();
 
     public ProxyCommands(CommandManager commands, Object plugin, Function<Object, Optional<PluginContainer>> plugins,
@@ -49,19 +53,33 @@ public final class ProxyCommands implements CommandRoutes {
     }
 
     public List<String> register(List<String> names, SimpleCommand command) {
-        return register(names, command, false);
+        return register(names, command, false, false);
+    }
+
+    public List<String> register(String module, List<String> names, SimpleCommand command) {
+        return register(names, command, false, settings.mode(module) == CompatibilityMode.KEEP);
     }
 
     public List<String> registerYielding(String module, List<String> names, SimpleCommand command) {
-        return register(names, command, settings.autoDetect() && settings.mode(module) == CompatibilityMode.AUTO);
+        if (!YIELDING_MODULES.contains(module)) {
+            throw new IllegalArgumentException(module + " is not in YIELDING_MODULES, so an update from 1.1 would"
+                    + " not keep it");
+        }
+        CompatibilityMode mode = settings.mode(module);
+        return register(names, command, settings.autoDetect() && mode == CompatibilityMode.AUTO,
+                mode == CompatibilityMode.KEEP);
     }
 
-    private List<String> register(List<String> names, SimpleCommand command, boolean yields) {
+    private List<String> register(List<String> names, SimpleCommand command, boolean yields, boolean takeBack) {
         List<String> requested = names.stream().map(name -> name.toLowerCase(Locale.ROOT)).distinct().toList();
         List<String> free = new ArrayList<>();
         for (String name : requested) {
             Optional<String> owner = owner(name);
-            if (owner.isPresent()) {
+            if (owner.isPresent() && takeBack) {
+                takenBack.put(name, owner.get());
+                logger.info("Taking /{} back from {}, the module is set to keep", name, owner.get());
+                free.add(name);
+            } else if (owner.isPresent()) {
                 skipped.put(name, owner.get());
                 logger.info("Leaving /{} to {}, which already registered it", name, owner.get());
             } else {
@@ -143,6 +161,10 @@ public final class ProxyCommands implements CommandRoutes {
 
     public Map<String, String> skipped() {
         return Collections.unmodifiableMap(new LinkedHashMap<>(skipped));
+    }
+
+    public Map<String, String> takenBack() {
+        return Collections.unmodifiableMap(new LinkedHashMap<>(takenBack));
     }
 
     public Set<String> yielding() {

@@ -22,18 +22,51 @@ public final class BackendCommands {
 
     static final long ASK_AGAIN_MILLIS = 60_000L;
     static final long ANSWER_MILLIS = 5_000L;
+    static final int SILENT_QUESTIONS = 3;
+    static final long SILENT_ASK_MILLIS = 60_000L;
 
     private record Report(Set<String> labels, long received) {
     }
 
     private record Question(UUID carrier, long sent) {
+
+        boolean expired(long now) {
+            return now - sent >= ANSWER_MILLIS;
+        }
+    }
+
+    private record Backend(Report report, Question question, int silent, long lastSilent) {
+
+        static final Backend NEW = new Backend(null, null, 0, 0L);
+
+        boolean holds(long now) {
+            return report != null && (question == null || !question.expired(now));
+        }
+
+        boolean waits(long now) {
+            return (report != null && now - report.received() < ASK_AGAIN_MILLIS)
+                    || (silent >= SILENT_QUESTIONS && now - lastSilent < SILENT_ASK_MILLIS);
+        }
+
+        Backend settle(long now) {
+            if (question == null || !question.expired(now)) {
+                return this;
+            }
+            return new Backend(null, null, silent + 1, question.sent());
+        }
+
+        Backend handOver(UUID carrier, long now) {
+            if (question == null || !question.carrier().equals(carrier)) {
+                return this;
+            }
+            return question.expired(now) ? settle(now) : new Backend(report, null, silent, lastSilent);
+        }
     }
 
     private final ModerationChannel channel;
     private final LongSupplier clock;
     private final Set<String> watched = ConcurrentHashMap.newKeySet();
-    private final Map<String, Report> reports = new ConcurrentHashMap<>();
-    private final Map<String, Question> open = new ConcurrentHashMap<>();
+    private final Map<String, Backend> backends = new ConcurrentHashMap<>();
 
     public BackendCommands(ModerationChannel channel, LongSupplier clock) {
         this.channel = channel;
@@ -50,16 +83,16 @@ public final class BackendCommands {
     }
 
     public boolean owned(String server, String label) {
-        Report report = reports.get(server);
-        return report != null && !unanswered(server, clock.getAsLong()) && report.labels().contains(label);
+        Backend backend = backends.get(server);
+        return backend != null && backend.holds(clock.getAsLong()) && backend.report().labels().contains(label);
     }
 
     public Map<String, Set<String>> reports() {
         long now = clock.getAsLong();
         Map<String, Set<String>> current = new TreeMap<>();
-        reports.forEach((server, report) -> {
-            if (!report.labels().isEmpty() && !unanswered(server, now)) {
-                current.put(server, new TreeSet<>(report.labels()));
+        backends.forEach((server, backend) -> {
+            if (backend.holds(now) && !backend.report().labels().isEmpty()) {
+                current.put(server, new TreeSet<>(backend.report().labels()));
             }
         });
         return current;
@@ -71,19 +104,13 @@ public final class BackendCommands {
         }
         long now = clock.getAsLong();
         AtomicBoolean due = new AtomicBoolean();
-        open.compute(server, (name, question) -> {
-            if (question != null && now - question.sent() < ANSWER_MILLIS) {
-                return question;
-            }
-            if (question != null) {
-                reports.remove(name);
-            }
-            Report report = reports.get(name);
-            if (report != null && !firstOnServer && now - report.received() < ASK_AGAIN_MILLIS) {
-                return null;
+        backends.compute(server, (name, known) -> {
+            Backend backend = (known == null ? Backend.NEW : known).settle(now);
+            if (backend.question() != null || (!firstOnServer && backend.waits(now))) {
+                return backend;
             }
             due.set(true);
-            return new Question(player, now);
+            return new Backend(backend.report(), new Question(player, now), backend.silent(), backend.lastSilent());
         });
         return due.get() ? Optional.of(CommandReports.query(player, watched)) : Optional.empty();
     }
@@ -91,17 +118,16 @@ public final class BackendCommands {
     void report(String server, JsonObject message) {
         Set<String> labels = new TreeSet<>(CommandReports.labels(message.get("labels")));
         labels.retainAll(watched);
-        reports.put(server, new Report(Set.copyOf(labels), clock.getAsLong()));
-        open.remove(server);
-    }
-
-    private boolean unanswered(String server, long now) {
-        Question question = open.get(server);
-        return question != null && now - question.sent() >= ANSWER_MILLIS;
+        backends.put(server, new Backend(new Report(Set.copyOf(labels), clock.getAsLong()), null, 0, 0L));
     }
 
     private void forget(UUID carrier) {
-        open.values().removeIf(question -> question.carrier().equals(carrier));
+        long now = clock.getAsLong();
+        backends.forEach((server, backend) -> {
+            if (backend.question() != null && backend.question().carrier().equals(carrier)) {
+                backends.computeIfPresent(server, (name, current) -> current.handOver(carrier, now));
+            }
+        });
     }
 
     @Subscribe

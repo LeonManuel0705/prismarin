@@ -149,6 +149,9 @@ public final class PrismarinVelocityPlugin {
     public void onProxyInitialize(ProxyInitializeEvent event) {
         executor = Executors.newVirtualThreadPerTaskExecutor();
         CoreConfig configured = loadCoreConfig();
+        if (compatibilitySettings.upgrade().warns()) {
+            logger.warn(String.join(System.lineSeparator(), compatibilitySettings.upgrade().notice()));
+        }
         compatibilitySettings.warnings().forEach(warning -> logger.warn("config.yml: {}", warning));
         ModuleConflicts conflicts = ModuleConflicts.decide(configured, compatibilitySettings,
                 proxy.getPluginManager()::isLoaded);
@@ -208,7 +211,8 @@ public final class PrismarinVelocityPlugin {
                 coreConfig.moduleEnabled(ProxyModules.MAINTENANCE), services, executor);
         if (coreConfig.moduleEnabled(ProxyModules.MAINTENANCE)) {
             proxy.getEventManager().register(this, new MaintenanceLoginListener(configStore, messages));
-            commands.register(List.of("maintenance"), new MaintenanceCommand(maintenance, messages));
+            commands.register(ProxyModules.MAINTENANCE, List.of("maintenance"),
+                    new MaintenanceCommand(maintenance, messages));
         }
 
         NetworkStatusService networkStatus = new NetworkStatusService(directory, services.messageBus(), executor);
@@ -296,7 +300,8 @@ public final class PrismarinVelocityPlugin {
             punishmentFlow = punishments;
             ModerationApi.registerTemplates(new ProxyPunishmentTemplates(punishments));
             proxy.getEventManager().register(this, new ModerationListener(context, punishments));
-            PunishmentCommands.all(context, punishments).forEach(commands::register);
+            PunishmentCommands.all(context, punishments)
+                    .forEach((names, command) -> commands.register(ProxyModules.PUNISHMENTS, names, command));
         } else {
             proxy.getEventManager().register(this, new Object() {
                 @Subscribe
@@ -342,7 +347,7 @@ public final class PrismarinVelocityPlugin {
             AltTracker tracker = new AltTracker(context, settings, alts, addresses, punishments);
             proxy.getEventManager().register(this, tracker);
             ModerationApi.registerAlts(alts);
-            commands.register(List.of("alts"), AltCommands.alts(context, alts));
+            commands.register(ProxyModules.ALTS, List.of("alts"), AltCommands.alts(context, alts));
             proxy.getScheduler().buildTask(this, tracker::prune).delay(1, TimeUnit.MINUTES)
                     .repeat(1, TimeUnit.DAYS).schedule();
         }
@@ -378,7 +383,8 @@ public final class PrismarinVelocityPlugin {
         seedResource(file, "config.yml");
         CoreConfig config = ConfigLoader.load(file, ProxyModules.ALL);
         platformSettings = PlatformSettings.load(file);
-        compatibilitySettings = CompatibilitySettings.load(file, ProxyModules.ALL);
+        compatibilitySettings = CompatibilitySettings.load(file, ProxyModules.ALL, proxy.getPluginManager()::isLoaded,
+                config::moduleEnabled);
         ConfigComments.apply(file, Map.of("modules.votes", List.of(
                 "Vote rewards through NuVotifier and /vote, see votes.yml. Backends hand the rewards out."),
                 "modules.announcements", List.of(
@@ -388,6 +394,8 @@ public final class PrismarinVelocityPlugin {
                         "When another proxy plugin already does the same job, PRISMARIN steps back.",
                         "Per module: auto steps the whole module back while one of its competitors is installed,",
                         "keep never steps back, off switches the module off. auto-detect: false treats auto as keep.",
+                        "auto also leaves the commands of friends, party, private-messages, clans and votes on a",
+                        "server to a backend plugin that has the same command there.",
                         "Commands another plugin registered first are always left to it, see the startup log",
                         "and /prismarinproxy compat.")));
         return config;
