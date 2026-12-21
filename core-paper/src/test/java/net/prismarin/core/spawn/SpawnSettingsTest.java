@@ -34,6 +34,7 @@ class SpawnSettingsTest {
         assertTrue(text.contains("cooldown-seconds: 0"));
         assertTrue(text.contains("currency: gems"));
         assertTrue(text.contains("target: ''"), text);
+        assertTrue(text.contains("default-world: ''"), text);
         assertTrue(text.contains("teleport-on-join: false"));
         assertTrue(text.contains("teleport-on-first-join: true"));
         assertTrue(text.contains("respawn-at-spawn: true"));
@@ -53,6 +54,7 @@ class SpawnSettingsTest {
         assertEquals(List.of(), settings.problems());
         assertEquals(TravelSettings.defaults("gems"), settings.teleport());
         assertEquals(Optional.empty(), settings.target());
+        assertEquals("", settings.defaultWorld());
         assertEquals(PlaceRules.Mode.BLACKLIST, settings.use().mode());
         assertEquals(List.of(new PlaceRules.Entry(PlaceRules.Target.GROUP, "game", Optional.empty())),
                 settings.use().entries());
@@ -165,6 +167,51 @@ class SpawnSettingsTest {
         assertTrue(contains(problems, "rules.use.mode 'greylist'"), problems.toString());
         assertEquals(PlaceRules.Mode.BLACKLIST, settings.use().mode());
         assertEquals(7, problems.size(), problems.toString());
+    }
+
+    @Test
+    void theDefaultWorldIsOnlySetWhenItIsEmpty() throws IOException {
+        Path file = directory.resolve("spawn.yml");
+
+        assertTrue(SpawnSettings.setDefaultWorld(file, "coins", "my 'big' hub: 1"));
+
+        String text = Files.readString(file);
+        assertEquals("my 'big' hub: 1", SpawnSettings.load(file, "coins").defaultWorld());
+        assertEquals(text, Files.readString(file));
+        assertTrue(text.contains("# The world whose spawn counts everywhere"), text);
+        assertFalse(SpawnSettings.setDefaultWorld(file, "coins", "other"));
+        assertEquals(text, Files.readString(file));
+    }
+
+    @Test
+    void settingTheDefaultWorldKeepsTheOtherLines() throws IOException {
+        Path file = directory.resolve("spawn.yml");
+        SpawnSettings.load(file, "coins");
+        List<String> before = Files.readAllLines(file);
+
+        SpawnSettings.setDefaultWorld(file, "coins", "hub");
+
+        List<String> after = Files.readAllLines(file);
+        assertEquals(before.size(), after.size());
+        for (int line = 0; line < before.size(); line++) {
+            assertEquals(before.get(line).equals("default-world: ''") ? "default-world: 'hub'" : before.get(line),
+                    after.get(line));
+        }
+    }
+
+    @Test
+    void peekingNeverWrites() throws IOException {
+        Path file = directory.resolve("spawn.yml");
+
+        assertEquals(Optional.of(SpawnSettings.defaults("coins")), SpawnSettings.peek(file, "coins"));
+        assertFalse(Files.exists(file));
+
+        Files.writeString(file, "default-world: hub\n");
+        assertEquals(Optional.of("hub"), SpawnSettings.peek(file, "coins").map(SpawnSettings::defaultWorld));
+        assertEquals("default-world: hub\n", Files.readString(file));
+
+        Files.writeString(file, "lobby-worlds: [\n");
+        assertEquals(Optional.empty(), SpawnSettings.peek(file, "coins"));
     }
 
     @Test

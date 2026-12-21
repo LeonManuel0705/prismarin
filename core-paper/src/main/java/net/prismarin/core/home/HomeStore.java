@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import net.prismarin.api.home.Home;
@@ -78,6 +79,25 @@ public final class HomeStore {
             return encode(homes);
         });
         return outcome[0];
+    }
+
+    public Optional<List<Home>> complete(UUID owner) {
+        Optional<String> stored = documents.find(COLLECTION, owner.toString());
+        return stored.isEmpty() ? Optional.of(List.of()) : complete(stored.get());
+    }
+
+    public boolean insert(UUID owner, Function<List<Home>, List<Home>> choice) {
+        boolean[] readable = new boolean[1];
+        documents.update(COLLECTION, owner.toString(), current -> {
+            Optional<List<Home>> stored = current == null ? Optional.of(List.of()) : complete(current);
+            readable[0] = stored.isPresent();
+            List<Home> added = stored.map(choice).orElse(List.of());
+            if (added.isEmpty()) {
+                return null;
+            }
+            return current == null ? encode(added) : append(current, added);
+        });
+        return readable[0];
     }
 
     public Optional<Home> delete(UUID owner, String name, Predicate<Home> scope) {
@@ -151,30 +171,44 @@ public final class HomeStore {
 
     static String encode(List<Home> homes) {
         JsonArray array = new JsonArray();
-        for (Home home : homes) {
-            JsonObject object = new JsonObject();
-            object.addProperty("name", home.name());
-            LocationJson.write(object, home.location());
-            object.addProperty("icon", home.icon());
-            array.add(object);
-        }
+        homes.forEach(home -> array.add(object(home)));
         JsonObject root = new JsonObject();
         root.add("homes", array);
         return root.toString();
     }
 
-    static List<Home> decode(String json) {
-        JsonElement root;
+    private static String append(String json, List<Home> homes) {
+        JsonObject root = JsonParser.parseString(json).getAsJsonObject();
+        JsonArray array = root.getAsJsonArray("homes");
+        homes.forEach(home -> array.add(object(home)));
+        return root.toString();
+    }
+
+    private static JsonObject object(Home home) {
+        JsonObject object = new JsonObject();
+        object.addProperty("name", home.name());
+        LocationJson.write(object, home.location());
+        object.addProperty("icon", home.icon());
+        return object;
+    }
+
+    private static Optional<List<Home>> complete(String json) {
+        List<Home> homes = decode(json);
+        return entries(json).filter(array -> array.size() == homes.size()).map(array -> homes);
+    }
+
+    private static Optional<JsonArray> entries(String json) {
         try {
-            root = JsonParser.parseString(json);
+            return JsonParser.parseString(json) instanceof JsonObject root
+                    && root.get("homes") instanceof JsonArray array ? Optional.of(array) : Optional.empty();
         } catch (JsonParseException e) {
-            return List.of();
+            return Optional.empty();
         }
-        if (!root.isJsonObject() || !(root.getAsJsonObject().get("homes") instanceof JsonArray array)) {
-            return List.of();
-        }
+    }
+
+    static List<Home> decode(String json) {
         List<Home> homes = new ArrayList<>();
-        for (JsonElement element : array) {
+        for (JsonElement element : entries(json).orElseGet(JsonArray::new)) {
             if (!element.isJsonObject()) {
                 continue;
             }

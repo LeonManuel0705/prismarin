@@ -51,6 +51,7 @@ import net.prismarin.core.gui.MenuService;
 import net.prismarin.core.home.HomeCommand;
 import net.prismarin.core.home.HomeSettings;
 import net.prismarin.core.home.PaperHomes;
+import net.prismarin.core.importer.EssentialsImport;
 import net.prismarin.core.warp.PaperWarps;
 import net.prismarin.core.warp.WarpCommand;
 import net.prismarin.core.warp.WarpSettings;
@@ -128,6 +129,7 @@ public final class PrismarinCorePlugin extends JavaPlugin {
     private static final long STATUS_INTERVAL_TICKS = 200L;
 
     private Injector injector;
+    private EssentialsImport essentialsImport;
     private SidebarManager sidebarManager;
     private TablistManager tablistManager;
     private BukkitTask saveTask;
@@ -209,6 +211,7 @@ public final class PrismarinCorePlugin extends JavaPlugin {
         pluginManager.registerEvents(injector.getInstance(ArrivalTracker.class), this);
         injector.getInstance(CommandOwnerReporter.class).start();
         pluginManager.registerEvents(injector.getInstance(SocialClient.class), this);
+        essentialsImport = injector.getInstance(EssentialsImport.class);
         registerCommand("prismarin", injector.getInstance(PrismarinCommand.class));
         if (modules.enabled(CoreModules.MUTE_ENFORCEMENT)) {
             pluginManager.registerEvents(injector.getInstance(MuteListener.class), this);
@@ -460,6 +463,10 @@ public final class PrismarinCorePlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (essentialsImport != null) {
+            essentialsImport.stop();
+            essentialsImport = null;
+        }
         for (Command command : balanceCommands) {
             CommandLabels.unregister(getServer().getCommandMap(), command);
         }
@@ -639,6 +646,18 @@ public final class PrismarinCorePlugin extends JavaPlugin {
         return new BalanceCommand(name, aliases, currency, this, injector.getInstance(ProfileService.class),
                 injector.getInstance(Prismarin.class).economy(), injector.getInstance(LocaleService.class),
                 injector.getInstance(CoreConfig.class));
+    }
+
+    public void refreshImported() {
+        if (homes != null) {
+            homes.refresh();
+        }
+        if (warps != null) {
+            warps.refresh();
+        }
+        if (spawn != null) {
+            spawn.reload();
+        }
     }
 
     public boolean installed(String name) {

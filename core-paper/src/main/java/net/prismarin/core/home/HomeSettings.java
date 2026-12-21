@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -56,6 +57,11 @@ public record HomeSettings(HomeScope scope, int defaultLimit, TravelSettings tel
     public static HomeSettings load(Path file, String currency) {
         return TravelYaml.load(file, HEADER, comments(), root -> fillDefaults(root, currency),
                 (root, problems) -> read(root, currency, problems));
+    }
+
+    public static Optional<HomeSettings> peek(Path file, String currency) {
+        return TravelYaml.peek(file, root -> fillDefaults(root, currency), (root, problems) -> read(root, currency,
+                problems));
     }
 
     public static HomeSettings defaults(String currency) {

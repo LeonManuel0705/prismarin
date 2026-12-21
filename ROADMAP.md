@@ -25,7 +25,7 @@ The notes of every version are on the [releases page](https://github.com/LeonMan
 
 ## Next: 1.2.0
 
-Finished on `main` and due at the end of December 2026: homes, warps and a spawn that work across the network, PRISMARIN stepping back where another plugin already does the same job (EssentialsX, CMI, LibertyBans, LiteBans, kennytv's Maintenance and more), chat mentions, a settings menu behind `/settings`, playtime with AFK detection, an AFK timer, today, break reminders, an auto-kick and milestone rewards, timed announcements, tags as a cosmetic, lobby NPCs, parkour courses and jump pads, numbers grouped in the player's language, `/prismarin migrate` moving every data collection, a broken `leaderboards.yml` that is never overwritten, and login checks on Paper's connection API, so Paper no longer warns that PrismarinCore listens to the old login event.
+Finished on `main` and due at the end of December 2026: homes, warps and a spawn that work across the network, PRISMARIN stepping back where another plugin already does the same job (EssentialsX, CMI, LibertyBans, LiteBans, kennytv's Maintenance and more), an import of homes, warps and the spawn from EssentialsX, chat mentions, a settings menu behind `/settings`, playtime with AFK detection, an AFK timer, today, break reminders, an auto-kick and milestone rewards, timed announcements, tags as a cosmetic, lobby NPCs, parkour courses and jump pads, numbers grouped in the player's language, `/prismarin migrate` moving every data collection, a broken `leaderboards.yml` that is never overwritten, and login checks on Paper's connection API, so Paper no longer warns that PrismarinCore listens to the old login event.
 
 ## Later
 

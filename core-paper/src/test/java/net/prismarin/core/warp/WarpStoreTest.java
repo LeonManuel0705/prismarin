@@ -260,6 +260,20 @@ class WarpStoreTest {
         assertEquals(partly, WarpStore.decode(WarpStore.encode(warp)));
     }
 
+    @Test
+    void anInsertNeverReplacesAWarp() {
+        JsonFileDocumentStore documents = new JsonFileDocumentStore(directory);
+        documents.save(WarpStore.COLLECTION, "broken", "not json");
+        Warp shop = Warp.of("shop", SPAWN, admin);
+
+        assertTrue(store.insert(shop));
+        assertFalse(store.insert(Warp.of("shop", FARM, other)));
+        assertFalse(store.insert(Warp.of("broken", FARM, other)));
+
+        assertEquals(Map.of("shop", Optional.of(shop), "broken", Optional.empty()), store.index());
+        assertEquals(Optional.of("not json"), documents.find(WarpStore.COLLECTION, "broken"));
+    }
+
     private static final class Racing implements DocumentStore {
 
         private final DocumentStore delegate;

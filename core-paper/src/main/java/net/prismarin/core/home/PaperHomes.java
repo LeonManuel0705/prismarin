@@ -88,7 +88,7 @@ public final class PaperHomes implements HomeService, Listener {
         HomeSettings fresh = HomeSettings.load(file(), currency);
         report(fresh);
         settings = fresh;
-        cache.keySet().forEach(this::refresh);
+        refresh();
     }
 
     public HomeSettings settings() {
@@ -254,6 +254,10 @@ public final class PaperHomes implements HomeService, Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         cache.remove(event.getPlayer().getUniqueId());
+    }
+
+    public void refresh() {
+        cache.keySet().forEach(this::refresh);
     }
 
     private void refresh(UUID player) {

@@ -30,6 +30,9 @@ import net.prismarin.shared.config.PlatformSettings;
 import net.prismarin.core.config.MenuSettings;
 import net.prismarin.core.config.VanishSettings;
 import net.prismarin.core.home.HomeStore;
+import net.prismarin.core.importer.ImportHost;
+import net.prismarin.core.importer.ImportLedger;
+import net.prismarin.core.importer.PaperImportHost;
 import net.prismarin.core.spawn.SpawnStore;
 import net.prismarin.core.network.PaperConnectorTransport;
 import net.prismarin.core.nick.FakeRankFormat;
@@ -75,6 +78,7 @@ public final class CoreModule extends AbstractModule {
         bind(PrismarinCorePlugin.class).toInstance(plugin);
         bind(NickService.class).to(NickManager.class);
         bind(PlayerService.class).to(PaperPlayerService.class);
+        bind(ImportHost.class).to(PaperImportHost.class);
     }
 
     @Provides
@@ -230,6 +234,12 @@ public final class CoreModule extends AbstractModule {
     @Singleton
     SpawnStore spawnStore(CoreServices services) {
         return new SpawnStore(services.documents());
+    }
+
+    @Provides
+    @Singleton
+    ImportLedger importLedger(CoreServices services) {
+        return new ImportLedger(services.documents());
     }
 
     @Provides

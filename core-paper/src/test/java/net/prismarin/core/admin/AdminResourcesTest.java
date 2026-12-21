@@ -9,6 +9,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
+import net.prismarin.core.importer.EssentialsImport;
 import org.junit.jupiter.api.Test;
 import org.spongepowered.configurate.ConfigurationNode;
 import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
@@ -16,11 +17,12 @@ import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
 class AdminResourcesTest {
 
     @Test
-    void reloadOnlyNeedsTheReloadPermission() throws IOException {
-        ConfigurationNode command = pluginYml().node("commands", "prismarin");
+    void reloadAndImportOnlyNeedTheirOwnPermission() throws IOException {
+        ConfigurationNode plugin = pluginYml();
 
-        assertEquals(Set.of("prismarin.admin.info", "prismarin.admin.reload"),
-                Set.of(command.node("permission").getString("").split(";")));
+        assertEquals(Set.of("prismarin.admin.info", "prismarin.admin.reload", EssentialsImport.PERMISSION),
+                Set.of(plugin.node("commands", "prismarin", "permission").getString("").split(";")));
+        assertEquals("op", plugin.node("permissions", EssentialsImport.PERMISSION, "default").getString());
     }
 
     @Test

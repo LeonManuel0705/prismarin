@@ -41,6 +41,13 @@ net.prismarin.core
 │   └── LevelCommand           /level, parsing in LevelCommandParser
 ├── config
 │   └── MenuSettings           menu.click-sound/-volume/-pitch from config.yml, writes missing defaults
+├── importer
+│   ├── EssentialsImport       /prismarin import essentials: checks, background run, summary and closing texts
+│   ├── EssentialsFiles        reads userdata, warps, spawn.yml and config.yml of EssentialsX, never writes there
+│   ├── ImportNames / ImportWorlds  valid names, name families (home, home-2) / worlds by UUID or name
+│   ├── ImportRun              warps, spawn, then homes; HomePlan and WarpPlan decide, a dry run stops there
+│   ├── ImportLedger           collection "essentials-import": what this server imported under which name
+│   └── ImportReport / ImportLog  counts for the summary / the full list under imports/
 ├── gui
 │   ├── Menu / PagedMenu       button grid of 1 to 6 rows; PagedMenu with a navigation row
 │   ├── MenuButton / ClickContext / MenuHolder / MenuService (listener, click sound, open/refresh/close)
@@ -110,9 +117,10 @@ Commands of the core. The modules (essentials, mentions, stats, cosmetics and th
 | `/homes [player]` | the homes menu, with a player his homes | `prismarin.homes.use`, others `prismarin.homes.others` |
 | `/warp [name]`, `/warps` | teleports to a warp, without a name or with `/warps` the menu (see [Warps](#warps)) | `prismarin.warps.use` |
 | `/setwarp <name>`, `/delwarp <name>`, `/warp edit [name] ...` | sets or moves a warp here, deletes one after a question, changes icon, category, permission, price, rules, name or description | `prismarin.warps.manage` |
-| `/spawn` | to the spawn of your world, else of the main world, or to the server of `target` (see [Spawn](#spawn)) | `prismarin.spawn.use` |
+| `/spawn` | to the spawn of your world, else of the default world, or to the server of `target` (see [Spawn](#spawn)) | `prismarin.spawn.use` |
 | `/setspawn [clear]` | sets or clears the spawn of your world; in lobby worlds the lobby spawn | `prismarin.spawn.set`, in lobby worlds `prismarin.lobby.setspawn` |
 | `/prismarin [info]`, `/prismarin compat`, `/prismarin migrate <from> <to>`, `/prismarin reload` | status, what PRISMARIN left to other plugins (see [Compatibility](#compatibility)), moving data between storages (console only), reload | `prismarin.admin.info`, reload `prismarin.admin.reload` |
+| `/prismarin import essentials [--dry-run] [--again]` | takes over homes, warps and the spawn of EssentialsX on this server (see [EssentialsX import](#essentialsx-import)) | `prismarin.admin.import` |
 
 ## Permissions
 
@@ -138,6 +146,7 @@ Commands of the core. The modules (essentials, mentions, stats, cosmetics and th
 | `prismarin.teleport.bypass-cooldown` | `op` | no teleport cooldown |
 | `prismarin.admin.info` | `op` | `/prismarin` and `/prismarin migrate` |
 | `prismarin.admin.reload` | `op` | `/prismarin reload` |
+| `prismarin.admin.import` | `op` | `/prismarin import essentials` |
 | `prismarin.admin.update` | `op` | a note about a new version on join |
 | `prismarin.chat.format` | `op` | own MiniMessage tags in chat |
 | `prismarin.rank.admin` | `op` | admin prefix and colour of the fallback rank system |
@@ -158,7 +167,8 @@ Commands of the core. The modules (essentials, mentions, stats, cosmetics and th
 - `settings.yml`: sound, group order and hidden entries of the settings menu, see [Player settings](#player-settings).
 - `homes.yml`: scope, limit, teleport settings, rules, icons and command switches of the homes, see [Homes](#homes).
 - `warps.yml`: teleport settings, rules, categories, menus and command switches of the warps, see [Warps](#warps).
-- `spawn.yml`: teleport settings, `target`, join, first join and respawn, lobby worlds and command switches of the spawn, see [Spawn](#spawn).
+- `spawn.yml`: teleport settings, `target`, `default-world`, join, first join and respawn, lobby worlds and command switches of the spawn, see [Spawn](#spawn).
+- `imports/`: one list per run of `/prismarin import essentials`, see [EssentialsX import](#essentialsx-import). Nothing reads these files, they can be deleted.
 - `messages_de.yml` and `messages_en.yml`: complete language files with the same keys, including every `lobby.*` key, because the lobby reads its texts through the `LocaleService` of the core.
 
 ## Compatibility
@@ -259,7 +269,7 @@ Compatibility: PRISMARIN steps back where another plugin already does the same
 - `LoginPermissionsTest` (6) and `QueueBypassListenerTest` (5): permissions before a `Player` exists, an explicit denial beating operator status, the bypass nodes for server and group, a full server opened only for them.
 - `PaperProxyLinkTest` (4): a player who listens on `prismarin:moderation` carries his own call, a joining player the proxy has not registered yet and a quitting player leave it to another player, without anyone else the call takes the bus or has no route.
 - `ProxyPlayerQueriesTest` (2): a `player-query` goes through the first player who can carry it (not one who is joining or quitting), and through nobody when no online player can.
-- `RankDisplayProviderTest`, `RankDisplaysTest`, `ReportsViewTest`, `NetworkLayoutTest`, `UptimeFormatTest`, `PrismarinPlaceholdersTest`, `VaultAmountsTest`, `SocialViewTest`, `SocialTextsTest`, `AdminResourcesTest` (permissions of `/prismarin`, `/economy` and `/network` in `plugin.yml`).
+- `RankDisplayProviderTest`, `RankDisplaysTest`, `ReportsViewTest`, `NetworkLayoutTest`, `UptimeFormatTest`, `PrismarinPlaceholdersTest`, `VaultAmountsTest`, `SocialViewTest`, `SocialTextsTest`, `AdminResourcesTest` (permissions of `/prismarin`, `/economy` and `/network` in `plugin.yml`), `PrismarinCommandTest` (4: the import permission alone runs and completes the import and nothing else, a typo never starts it).
 
 Classes bound to Bukkit (listeners, managers) are kept thin on purpose and are not unit tested.
 
@@ -1711,17 +1721,17 @@ Module `spawn` in `config.yml`, on by default. `/spawn` takes players to the spa
 
 ### Where `/spawn` leads
 
-1. With a `target` in `spawn.yml` that is neither this server nor its group, the player is sent there through the queue of the proxy, see [Teleports to another server](#teleports-to-another-server). This needs shared storage (`MYSQL`, `MARIADB` or `MONGO`) and the PRISMARIN proxy, like homes on other servers; with `LOCAL` or `SQLITE` the console says so at the start, because the target server cannot see the teleport. The server he gets takes him to its spawn half a second after the join: to the lobby spawn when he stands in one of its lobby worlds (see [With PrismarinLobby](#with-prismarinlobby)), otherwise to the spawn of its main world (the first world of the server, `level-name`), else to the world spawn of Minecraft there. A server without the spawn module takes him to the world spawn of its main world. That spot gets the safe arrival check of a teleport to another server: the nearest safe spot within 3 blocks, else the spawn itself, with `teleport.arrived.spawn` and the usual cost, because staff chose it. Unlike a home or warp he is not sent on to the world spawn of Minecraft, which in a lobby or void world can be far away or over the void; without a spawn set the spot already is the middle of that world spawn block. `/spawn --unsafe` skips the check there too. `target` counts in every world, also in lobby worlds.
-2. Otherwise: the spawn of the world he stands in, else the spawn of the main world of this server, else the world spawn of Minecraft in the main world. Minecraft keeps its world spawn as a block, so PRISMARIN uses the middle of that block (players would otherwise stand on its corner, half in the neighbouring blocks). A spawn set with `/setspawn` stays exactly where it was set. The spot is checked like a home; when it is not safe, `teleport.unsafe-anyway` runs `/prismarincore:spawn --unsafe`.
+1. With a `target` in `spawn.yml` that is neither this server nor its group, the player is sent there through the queue of the proxy, see [Teleports to another server](#teleports-to-another-server). This needs shared storage (`MYSQL`, `MARIADB` or `MONGO`) and the PRISMARIN proxy, like homes on other servers; with `LOCAL` or `SQLITE` the console says so at the start, because the target server cannot see the teleport. The server he gets takes him to its spawn half a second after the join: to the lobby spawn when he stands in one of its lobby worlds (see [With PrismarinLobby](#with-prismarinlobby)), otherwise to the spawn of its default world (`default-world`, else the main world, the first world of the server, `level-name`), else to the world spawn of Minecraft there. A server without the spawn module takes him to the world spawn of its main world. That spot gets the safe arrival check of a teleport to another server: the nearest safe spot within 3 blocks, else the spawn itself, with `teleport.arrived.spawn` and the usual cost, because staff chose it. Unlike a home or warp he is not sent on to the world spawn of Minecraft, which in a lobby or void world can be far away or over the void; without a spawn set the spot already is the middle of that world spawn block. `/spawn --unsafe` skips the check there too. `target` counts in every world, also in lobby worlds.
+2. Otherwise: the spawn of the world he stands in, else the spawn of the default world of this server, else the world spawn of Minecraft in the default world. The default world is `default-world` in `spawn.yml`; empty, or while that world is not loaded, it is the main world, the first world of the server. Set it when your spawn has a world of its own, so `/spawn`, joins and respawns lead there from every world without a spawn of its own. Minecraft keeps its world spawn as a block, so PRISMARIN uses the middle of that block (players would otherwise stand on its corner, half in the neighbouring blocks). A spawn set with `/setspawn` stays exactly where it was set. The spot is checked like a home; when it is not safe, `teleport.unsafe-anyway` runs `/prismarincore:spawn --unsafe`.
 
 ### Join, first join and respawn
 
-All three only act on a server where a spawn was set: a spawn set with `/setspawn` for the world in question or for the main world, or a lobby spawn of PrismarinLobby. On a server without one Minecraft decides as usual, so installing PRISMARIN on a running game or survival server does not move anybody.
+All three only act on a server where a spawn was set: a spawn set with `/setspawn` for the world in question or for the default world, or a lobby spawn of PrismarinLobby. On a server without one Minecraft decides as usual, so installing PRISMARIN on a running game or survival server does not move anybody.
 
-- `teleport-on-first-join` (on): the first time a player joins this server (Minecraft has no player data of him here yet) he is taken to the spawn of his world, else of the main world. Join teleports never follow `target`.
+- `teleport-on-first-join` (on): the first time a player joins this server (Minecraft has no player data of him here yet) he is taken to the spawn of his world, else of the default world. Join teleports never follow `target`.
 - `teleport-on-join` (off): the same on every join.
 - A join teleport waits until `TravelArrivals` knows whether a pending home, warp or spawn teleport brings the player here. With one, the join teleport is skipped, so he is teleported once and lands where he wanted to go. Without one he is moved a moment after the join, as soon as the storage answered, without warmup, cost or message.
-- `respawn-at-spawn` (on): after death a player respawns at the spawn, chosen from the world he died in like the join, unless he has a bed, a respawn anchor or a respawn point that a command (`/spawnpoint`) or another plugin set. Leaving the End through its exit portal leads to the spawn of the main world. PRISMARIN sets the respawn location at priority `LOW`, so minigame and other plugins that set it at `NORMAL` or later win.
+- `respawn-at-spawn` (on): after death a player respawns at the spawn, chosen from the world he died in like the join, unless he has a bed, a respawn anchor or a respawn point that a command (`/spawnpoint`) or another plugin set. Leaving the End through its exit portal leads to the spawn of the default world. PRISMARIN sets the respawn location at priority `LOW`, so minigame and other plugins that set it at `NORMAL` or later win.
 
 ### With PrismarinLobby
 
@@ -1730,7 +1740,7 @@ On a server with the lobby extension the lobby's spawn wins in its lobby worlds:
 - `/spawn` leads to the lobby spawn of that world, else to the default spawn of the lobby (the first world lobby with a spawn the player may enter, as on a join). Warmup, cooldown and cost apply as everywhere. Without any lobby spawn the order above applies.
 - `/setspawn` runs the lobby's own `/setspawn`: it writes `locations.yml` of the lobby, needs `prismarin.lobby.setspawn` and answers with the `lobby.setspawn.*` texts. There is only one `/setspawn`.
 - In its own lobby worlds the lobby takes the join while its `spawn-on-join` is on (it takes every joining player to the lobby) and the respawn while its `protection` is on (the lobby protection sets the respawn). With `spawn-on-join` off the join options of [Join, first join and respawn](#join-first-join-and-respawn) apply there, with `protection` off `respawn-at-spawn` does, and both lead to the lobby spawn, the same place as `/spawn`. The same goes for a world that is only listed in `lobby-worlds`: the lobby never sets the respawn there, so `respawn-at-spawn` applies, and the join options apply when `spawn-on-join` is off.
-- In another world of the lobby server, for example an arena without a spawn of its own, `/spawn` leads to the lobby spawn when the main world is a lobby world.
+- In another world of the lobby server, for example an arena without a spawn of its own, `/spawn` leads to the lobby spawn when the default world is a lobby world.
 
 `lobby-worlds` only adds worlds, for example a lobby world the lobby does not know yet; there is no need to repeat the lobby's own worlds. Without PrismarinLobby the list does nothing.
 
@@ -1745,6 +1755,7 @@ Written with comments on the first start, missing keys are added on every start,
 | `teleport.*` | warmup 3, cooldown 0, cost 0 in the primary currency, cancel on move and damage | see [Shared settings](#shared-settings) |
 | `rules.use.mode`, `rules.use.list` | `blacklist`, `[group:game]` | where a player may stand to use `/spawn`, see above |
 | `target` | empty | empty: this server. A server name (`lobby-1`) or `group:<name>` (`group:lobby`) sends `/spawn` there; the name or group of this server keeps it here. A target that is not in `servers.yml` is logged at the start, and so is a target with `LOCAL` or `SQLITE` storage |
+| `default-world` | empty | the world whose spawn counts in every world without a spawn of its own, on arrival from another server and after leaving the End; empty: the main world. A world that is not loaded is logged on a reload and the main world counts until it is |
 | `teleport-on-join` | `false` | every join on this server leads to the spawn, when a spawn is set here |
 | `teleport-on-first-join` | `true` | the first join on this server leads to the spawn, when a spawn is set here |
 | `respawn-at-spawn` | `true` | respawn at the spawn without a bed, respawn anchor or other respawn point, when a spawn is set here |
@@ -1757,7 +1768,7 @@ Written with comments on the first start, missing keys are added on every start,
 | --- | --- | --- |
 | `/spawn` | teleports to the spawn, see above | `prismarin.spawn.use` |
 | `/setspawn` | sets the spawn of the current world to your position, with the direction you look in | `prismarin.spawn.set`, in lobby worlds `prismarin.lobby.setspawn` |
-| `/setspawn clear` (or `remove`) | removes the spawn of the current world, `/spawn` then leads to the main world | same |
+| `/setspawn clear` (or `remove`) | removes the spawn of the current world, `/spawn` then leads to the default world | same |
 
 | Permission | Default | Effect |
 | --- | --- | --- |
@@ -1774,4 +1785,69 @@ Tab completion offers `clear` for `/setspawn`. With the module off both commands
 
 The lobby connects through `net.prismarin.core.api`: it implements `LobbySpawnProvider` (`handles(world)`, `handlesJoin(world)` and `handlesRespawn(world)` for the worlds where it moves joining or respawning players itself (both default to `handles(world)`), `spawn(player, world)`, `setSpawn(player, args)`, `setSpawnSuggestions(player, args)`) and registers it with `CoreApi.get().lobbySpawns().register(provider)`, which returns a `Subscription` for `onDisable`. One provider counts at a time, the last registration wins.
 
-Classes: `spawn/PaperSpawns` (service, join, respawn and arrival spawn, memory of this server's spawns), `SpawnCommand`, `SpawnStore`, `SpawnSettings`, `LobbySpawnRegistry`; pure and tested: `SpawnChoice` (current world, main world, world spawn, lobby worlds, arrival, local or remote target, when join and respawn act; `SpawnChoiceTest`), `SpawnArguments` (`SpawnArgumentsTest`), `SpawnStore` on a real file storage (`SpawnStoreTest`), `SpawnSettingsTest` (also the target syntax), `SpawnResourcesTest` for both languages and `plugin.yml`, `LobbySpawnRegistryTest`, the respawn in a lobby world with and without the lobby's own respawn (`PaperSpawnsTest`) and the conflict check in `ModuleStateTest`. The join hook lives in `travel/TravelArrivals.joinsWithoutArrival`.
+Classes: `spawn/PaperSpawns` (service, join, respawn and arrival spawn, memory of this server's spawns), `SpawnCommand`, `SpawnStore`, `SpawnSettings`, `LobbySpawnRegistry`; pure and tested: `SpawnChoice` (current world, default world, world spawn, lobby worlds, arrival, local or remote target, when join and respawn act; `SpawnChoiceTest`), `SpawnArguments` (`SpawnArgumentsTest`), `SpawnStore` on a real file storage (`SpawnStoreTest`), `SpawnSettingsTest` (also the target syntax, and that the import sets `default-world` only when it is empty and leaves every other line alone), `SpawnResourcesTest` for both languages and `plugin.yml`, `LobbySpawnRegistryTest`, the respawn in a lobby world with and without the lobby's own respawn (`PaperSpawnsTest`), `/spawn`, arrival, first join and respawn with, without and with a not loaded `default-world` (`PaperSpawnsDefaultWorldTest`, 4) and the conflict check in `ModuleStateTest`. The join hook lives in `travel/TravelArrivals.joinsWithoutArrival`.
+
+## EssentialsX import
+
+`/prismarin import essentials` takes over the homes, warps and the spawn of EssentialsX, on the console and for players with `prismarin.admin.import` (default `op`). It reads the files under `plugins/Essentials`, never changes them and writes straight into the PRISMARIN storage. That works while EssentialsX is installed and PRISMARIN's own modules stepped aside, and also after EssentialsX was removed, as long as its folder is still there. The data of EssentialsX belongs to one server, so run the command on every backend that has some.
+
+| Option | Effect |
+| --- | --- |
+| `--dry-run` | shows what would happen and writes only its list file |
+| `--again` | ignores what earlier imports did, see [Running it again](#running-it-again) |
+
+### Before you start
+
+1. Give every server its own `server-id` in `config.yml` and list it in `servers.yml`. Every home, warp and spawn stores the name of its server, so the import refuses the default `unknown`. Two servers must never share an id, for example after copying a server folder: they would share one list of earlier imports, and the second one would skip what the first one imported under the same name.
+2. Set up shared storage first if you plan a network (`MYSQL`, `MARIADB` or `MONGO`). With `LOCAL` or `SQLITE` the import only counts for this server and says so. `/prismarin migrate` moves whole documents and does not merge them: the homes a player has on a second server replace those from the first one. If that happened, `--again` on each server brings back the homes that exist in EssentialsX. Homes that were only set in PRISMARIN stay lost, and a warp that was overwritten that way is skipped, because its name is taken.
+3. Set `scope` in `homes.yml` first, it decides whether the same home name on two servers is a clash. Without the file `network` counts.
+4. Run `--dry-run`, look at the list, then run the import. Import and switch all servers in one maintenance window: on a server where homes, warps and spawn are all still off, players who arrive with a teleport from another server are not moved.
+5. EssentialsX saves with a delay. A home set a moment ago may not be in its files yet.
+6. Change no homes, warps or spawn in EssentialsX between the last import and the switch. A later run imports what is new and lists what got another place, but it does not take over the new place, and what was deleted in EssentialsX stays in PRISMARIN, see [Running it again](#running-it-again).
+
+The work runs in the background, one import at a time per server, with a line every ten seconds. A restart in between stops it after the current player, and the next run does the rest.
+
+### What is imported
+
+- **Homes** of every player file, with position and direction. Limits and the `set` rules do not apply: a player over his limit keeps every home and can set new ones once he is below it again. The limits of EssentialsX (`sethome-multiple`) are not taken over, use `default-limit` in `homes.yml` or `prismarin.homes.limit.<n>`. When the player already has a home of that name in the same scope, the imported one becomes `home-2`, `home-3` and so on. Player ids are used as they are, files of NPCs are left out. When half of the ids or more come from offline mode, a line says so.
+- **Warps**, with the player who set them last as their creator. An existing PRISMARIN warp is never replaced: a warp of the same name is skipped and named in the summary. With `per-warp-permission: true` in the `config.yml` of EssentialsX every warp gets the permission `essentials.warps.<name>`, so the entries in LuckPerms keep working. When that setting cannot be read, every warp gets its permission as well, so that none becomes public by mistake. Without `per-warp-permission` the warps come without a permission, and everyone with `prismarin.warps.use` can use them, by default that is everyone. A server that restricted `essentials.warp` as a whole has to restrict `prismarin.warps.use` the same way.
+- **The spawn** `default` of EssentialsSpawn, as the spawn of its world on this server. A PRISMARIN spawn that world already has stays, and in a lobby world of PrismarinLobby the spawn is left to `/setspawn`. When the spawn is not in the main world, the import writes its world into `default-world` of `spawn.yml`, so `/spawn` leads there from every world without its own spawn. It leaves the key alone when it is already set, when the main world is a lobby world and when the main world has a PRISMARIN spawn of its own. When the key then stays empty or names another world than that of the imported spawn, a line says how to set it by hand. When a spawn that was there before stays, that line only comes if this spawn is outside the main world and the key is empty. Spawns of other groups are listed as skipped.
+
+Balances, kits, mail, nicknames and jails are not imported.
+
+Names PRISMARIN does not allow are changed the same way on every run and listed: accents go, other characters become `_`, a leading `_` or `-` goes, 24 characters stay, and a warp called `edit` becomes `edit_warp`. The old name of a warp stays as its display name. A restricted warp whose old name fits no permission gets `essentials.warps.<new name>`, and the summary names it.
+
+Worlds are found by their UUID, then by name. A home in a world that is not loaded right now is imported and listed. A place whose world cannot be named, or with a broken position, is skipped and listed, and so is every player whose stored homes PRISMARIN cannot read completely.
+
+The summary ends with the path of the full list, `plugins/PrismarinCore/imports/essentials-<date>.log`, one line per home, warp and spawn with the reason for each skipped one, and the closing warnings. When a player runs the import, the console gets these warnings as well.
+
+When the storage fails for an entry, the import goes on with the next one and counts the failure; after five in a row it stops. In both cases it ends with the number of failures and the request to run it again instead of the line that it is finished. That includes entries that were stored but could not be noted as imported: the next run finds them in their place and only adds the note. All homes of a player count as one entry here, and an entry that needs nothing from the storage does not interrupt the row. The name of a failed warp stays free for it until the next run.
+
+### Running it again
+
+What was imported is noted in the collection `essentials-import`: one document per server and player, one for the warps and one for the spawn, each entry with its name and the place it had. A second run only adds what is new in EssentialsX. Homes and warps that were deleted, moved or renamed in PRISMARIN since then stay that way. The summary counts them as imported earlier, apart from those already there without an import.
+
+What got another position or world in EssentialsX since the import is listed as moved and counted on its own, but not taken over. A new direction alone does not count.
+
+`--again` ignores these notes and brings back whatever is missing. Even then nothing is doubled: a home or warp that is still in its place under its name (or its number, such as `home-2`) counts as there. One that was moved or renamed comes back next to it, and so does a home that moved in EssentialsX, as `home-2`. A warp that moved in EssentialsX is skipped while its name is taken. A spawn that moved within its world is not replaced either, set it with `/setspawn`. If it moved to another world, that world gets it as its spawn and the old one stays; `default-world` does not change, a line says how to set it.
+
+### Afterwards
+
+The import ends with a line that says it is finished; restart after it and change nothing in EssentialsX until then. There are two ways to go on:
+
+- **Remove EssentialsX**: delete its jars and restart. Homes, warps and spawn of PRISMARIN then switch on by themselves (with `compatibility` on `auto`). Its balances, kits, mail and the rest are gone for the server with it. Keep the folder `plugins/Essentials`, a later import still needs it.
+- **Keep EssentialsX** for its economy and kits: set `homes`, `warps` and `spawn` under `compatibility` in `config.yml` to `keep` and restart. PRISMARIN then takes the names of these commands back.
+
+When something else would still keep one of the three modules off, for example HuskHomes or a switch in `config.yml`, the last lines name it.
+
+### Texts, classes and tests
+
+Texts under `admin.import` in `messages_de.yml` and `messages_en.yml`: `usage`, the refusals `server-id`, `no-folder`, `unreadable` and `running`, `start`, `dry-start`, `local`, `unlisted`, `progress`, the summary (`homes`, `warps`, `spawn-*`, `default-world*`, `moved`, `earlier`, `taken`, `adjusted`, `permission`, `permission-unknown`, `unloaded`, `list`) and the end (`done`, `dry-done`, `stopped`, `failures`, `failed`, `offline-ids`, `open-warps`, `still-left`, `still-off`, `losses`, `keep`).
+
+The import writes through methods that only insert: `HomeStore.insert`, `WarpStore.insert` and `SpawnStore.insert` decide inside `DocumentStore.update` and add to the stored JSON without touching the rest. The entry is written first and the ledger after it; a crash in between is caught by the check for the same place within the name family. No `HomeSetEvent`, `WarpSetEvent` or `SpawnSetEvent` fires. `HomeSettings.peek` and `SpawnSettings.peek` read the settings without creating the files, because the modules may be off. After the import the running modules load their homes, warps and spawns again.
+
+- `EssentialsFilesTest` (12): home names that look like YAML values, broken and missing values, NPCs, old layouts, warps, the permission switch, only the default spawn.
+- `ImportNamesTest` (7), `ImportWorldsTest` (7), `ImportOptionsTest` (4), `ImportLedgerTest` (4) and `PaperImportHostTest` (3): names and their families, worlds by UUID or name, flags and suggestions, an unreadable ledger, what counts as moved, the folder and the lobby worlds.
+- `ImportRunTest` (42, on a real file storage): a second import changes nothing, two servers taking turns keep `home` and `home-2`, deleted, moved and renamed homes stay that way until `--again`, places that moved in EssentialsX since, two homes on one spot, a crash before the ledger, unreadable homes, warps with and without permissions, existing warps and spawns, `default-world`, lobby worlds, a dry run that promises exactly what the import does, stopping, a storage that fails for the entry or only for its note, when five failures count as a row, the name of a failed warp, warps, homes and spawns someone else stores right before the import writes, and an update the database repeats.
+- `EssentialsImportTest` (15): the texts an admin reads in both languages, the refusals, one import at a time, the list file, no go-ahead after a storage failure, the closing warnings in the list and on the console. `ImportResourcesTest` (3) compares both languages.
+- `HomeStoreTest`, `WarpStoreTest` and `SpawnStoreTest` cover the insert-only methods.

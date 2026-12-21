@@ -3,12 +3,14 @@ package net.prismarin.core.travel;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import net.prismarin.shared.config.YamlComments;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurateException;
@@ -72,6 +74,29 @@ public final class TravelYaml {
             }
             YamlComments.apply(file, header, comments);
             return reader.read(root, new ArrayList<>());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    public static <T> Optional<T> peek(Path file, Filler filler, Reader<T> reader) {
+        YamlConfigurationLoader loader = YamlConfigurationLoader.builder().path(file).build();
+        try {
+            CommentedConfigurationNode root = Files.exists(file) ? loader.load() : loader.createNode();
+            filler.fill(root);
+            return Optional.of(reader.read(root, new ArrayList<>()));
+        } catch (ConfigurateException e) {
+            return Optional.empty();
+        }
+    }
+
+    public static void replaceText(Path file, String key, String value) {
+        String text = key + ": '" + value.replace("'", "''") + "'";
+        try {
+            List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8).stream()
+                    .map(line -> line.startsWith(key + ":") ? text : line)
+                    .toList();
+            Files.write(file, lines, StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

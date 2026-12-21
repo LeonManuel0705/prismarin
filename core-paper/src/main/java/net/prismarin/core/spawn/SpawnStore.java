@@ -20,6 +20,9 @@ public final class SpawnStore {
 
     public static final String COLLECTION = "spawns";
 
+    public record Insertion(boolean readable, Optional<NetworkLocation> existing) {
+    }
+
     private final DocumentStore documents;
 
     public SpawnStore(DocumentStore documents) {
@@ -48,6 +51,24 @@ public final class SpawnStore {
             return encode(spawns);
         });
         return previous.getFirst();
+    }
+
+    public Insertion inspect(String server, String world) {
+        return documents.find(COLLECTION, id(server)).map(stored -> inspected(stored, world))
+                .orElseGet(() -> new Insertion(true, Optional.empty()));
+    }
+
+    public Insertion insert(NetworkLocation spawn) {
+        Insertion[] insertion = new Insertion[1];
+        documents.update(COLLECTION, id(spawn.server()), current -> {
+            insertion[0] = current == null ? new Insertion(true, Optional.empty())
+                    : inspected(current, spawn.world());
+            if (!insertion[0].readable() || insertion[0].existing().isPresent()) {
+                return null;
+            }
+            return current == null ? encode(List.of(spawn)) : append(current, spawn);
+        });
+        return insertion[0];
     }
 
     public Optional<NetworkLocation> clear(String server, String world) {
@@ -80,28 +101,42 @@ public final class SpawnStore {
 
     static String encode(List<NetworkLocation> spawns) {
         JsonArray array = new JsonArray();
-        for (NetworkLocation spawn : spawns) {
-            JsonObject object = new JsonObject();
-            LocationJson.write(object, spawn);
-            array.add(object);
-        }
+        spawns.forEach(spawn -> array.add(object(spawn)));
         JsonObject root = new JsonObject();
         root.add("spawns", array);
         return root.toString();
     }
 
-    static List<NetworkLocation> decode(String json) {
-        JsonElement root;
+    private static String append(String json, NetworkLocation spawn) {
+        JsonObject root = JsonParser.parseString(json).getAsJsonObject();
+        root.getAsJsonArray("spawns").add(object(spawn));
+        return root.toString();
+    }
+
+    private static JsonObject object(NetworkLocation spawn) {
+        JsonObject object = new JsonObject();
+        LocationJson.write(object, spawn);
+        return object;
+    }
+
+    private static Insertion inspected(String json, String world) {
+        boolean readable = entries(json).filter(array -> array.asList().stream().allMatch(element ->
+                element instanceof JsonObject object && LocationJson.read(object).isPresent())).isPresent();
+        return new Insertion(readable, decode(json).stream().filter(spawn -> sameWorld(spawn, world)).findFirst());
+    }
+
+    private static Optional<JsonArray> entries(String json) {
         try {
-            root = JsonParser.parseString(json);
+            return JsonParser.parseString(json) instanceof JsonObject root
+                    && root.get("spawns") instanceof JsonArray array ? Optional.of(array) : Optional.empty();
         } catch (JsonParseException e) {
-            return List.of();
+            return Optional.empty();
         }
-        if (!root.isJsonObject() || !(root.getAsJsonObject().get("spawns") instanceof JsonArray array)) {
-            return List.of();
-        }
+    }
+
+    static List<NetworkLocation> decode(String json) {
         List<NetworkLocation> spawns = new ArrayList<>();
-        for (JsonElement element : array) {
+        for (JsonElement element : entries(json).orElseGet(JsonArray::new)) {
             if (!element.isJsonObject()) {
                 continue;
             }

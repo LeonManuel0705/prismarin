@@ -1,6 +1,7 @@
 package net.prismarin.core.home;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
@@ -27,12 +28,14 @@ class HomeStoreTest {
     @TempDir
     Path directory;
 
+    private JsonFileDocumentStore documents;
     private HomeStore store;
     private final UUID owner = UUID.randomUUID();
 
     @BeforeEach
     void setUp() {
-        store = new HomeStore(new JsonFileDocumentStore(directory));
+        documents = new JsonFileDocumentStore(directory);
+        store = new HomeStore(documents);
     }
 
     @Test
@@ -185,6 +188,38 @@ class HomeStoreTest {
         assertEquals(List.of(), HomeStore.decode("not json"));
         assertEquals(List.of(), HomeStore.decode("[]"));
         assertEquals(homes, HomeStore.decode(HomeStore.encode(homes)));
+    }
+
+    @Test
+    void insertedHomesJoinTheStoredOnesUnchanged() {
+        String stored = "{\"note\":\"kept\",\"homes\":[{\"name\":\"a\",\"server\":\"lobby\",\"world\":\"world\","
+                + "\"x\":1,\"y\":2,\"z\":3,\"yaw\":0,\"pitch\":0,\"icon\":\"\",\"later\":true}]}";
+        documents.save(HomeStore.COLLECTION, owner.toString(), stored);
+
+        assertTrue(store.insert(owner, existing -> {
+            assertEquals(List.of("a"), existing.stream().map(Home::name).toList());
+            return List.of(home("b", "survival-1", 5, "BED"));
+        }));
+
+        assertEquals(List.of("a", "b"), store.all(owner).stream().map(Home::name).toList());
+        String now = documents.find(HomeStore.COLLECTION, owner.toString()).orElseThrow();
+        assertTrue(now.contains("\"note\":\"kept\""), now);
+        assertTrue(now.contains("\"later\":true"), now);
+    }
+
+    @Test
+    void insertingNothingOrIntoBrokenHomesWritesNothing() {
+        assertTrue(store.insert(owner, existing -> List.of()));
+        assertEquals(Optional.empty(), documents.find(HomeStore.COLLECTION, owner.toString()));
+        assertEquals(Optional.of(List.of()), store.complete(owner));
+
+        for (String broken : List.of("not json", "[]", "{}", "{\"homes\":[7]}")) {
+            documents.save(HomeStore.COLLECTION, owner.toString(), broken);
+
+            assertFalse(store.insert(owner, existing -> List.of(home("b", "survival-1", 5, ""))), broken);
+            assertEquals(Optional.empty(), store.complete(owner), broken);
+            assertEquals(Optional.of(broken), documents.find(HomeStore.COLLECTION, owner.toString()));
+        }
     }
 
     private static Home home(String name, String server, double x, String icon) {

@@ -296,7 +296,7 @@ public final class PaperWarps implements WarpService {
                 PERMISSION_BYPASS_RULES, unsafe, retryCommand, ArrivalText.shown(warp.displayName())));
     }
 
-    private void refresh() {
+    public void refresh() {
         load(false);
     }
 

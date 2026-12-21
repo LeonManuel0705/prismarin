@@ -33,8 +33,8 @@ commands:
     description: Sends you to a free server of a group.
     permission: prismarin.command.play
   prismarin:
-    description: Shows the PRISMARIN status and what it left to other plugins, reloads it or moves data between storages.
-    permission: prismarin.admin.info;prismarin.admin.reload
+    description: Shows the PRISMARIN status and what it left to other plugins, reloads it, moves data or imports EssentialsX.
+    permission: prismarin.admin.info;prismarin.admin.reload;prismarin.admin.import
   mod:
     description: Turns the staff mode on or off (nick and or vanish, see staff-mode in config.yml).
     aliases: [staff, staffmode]
@@ -243,6 +243,8 @@ permissions:
   prismarin.admin.info:
     default: op
   prismarin.admin.reload:
+    default: op
+  prismarin.admin.import:
     default: op
   prismarin.admin.update:
     default: op

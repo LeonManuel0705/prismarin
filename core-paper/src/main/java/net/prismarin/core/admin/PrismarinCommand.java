@@ -16,6 +16,8 @@ import net.prismarin.api.profile.ProfileService;
 import net.prismarin.core.ModuleState;
 import net.prismarin.core.PrismarinCorePlugin;
 import net.prismarin.core.compat.Compatibility;
+import net.prismarin.core.importer.EssentialsImport;
+import net.prismarin.core.importer.ImportOptions;
 import net.prismarin.core.locale.PlayerLocales;
 import net.prismarin.core.platform.PlatformFeatures;
 import net.prismarin.shared.config.CoreConfig;
@@ -43,11 +45,12 @@ public final class PrismarinCommand implements TabExecutor {
     private final PlatformFeatures platform;
     private final ProfileService profiles;
     private final Compatibility compatibility;
+    private final EssentialsImport essentials;
 
     @Inject
     public PrismarinCommand(PrismarinCorePlugin plugin, Prismarin prismarin, CoreConfig config, ModuleState modules,
                             LocaleService locale, ExecutorService executor, PlatformFeatures platform,
-                            ProfileService profiles, Compatibility compatibility) {
+                            ProfileService profiles, Compatibility compatibility, EssentialsImport essentials) {
         this.plugin = plugin;
         this.prismarin = prismarin;
         this.config = config;
@@ -57,6 +60,7 @@ public final class PrismarinCommand implements TabExecutor {
         this.platform = platform;
         this.profiles = profiles;
         this.compatibility = compatibility;
+        this.essentials = essentials;
     }
 
     @Override
@@ -65,6 +69,10 @@ public final class PrismarinCommand implements TabExecutor {
                 : Locale.forLanguageTag(config.defaultLocale());
         if (args.length == 1 && args[0].equalsIgnoreCase("reload")) {
             reload(sender, target);
+            return true;
+        }
+        if (ImportOptions.asked(args)) {
+            importEssentials(sender, target, args);
             return true;
         }
         if (!sender.hasPermission(PERMISSION)) {
@@ -86,11 +94,13 @@ public final class PrismarinCommand implements TabExecutor {
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1) {
-            return Stream.of("compat", "info", "migrate", "reload")
-                    .filter(option -> sender.hasPermission(option.equals("reload")
-                            ? PlatformFeatures.RELOAD_PERMISSION : PERMISSION))
+            return Stream.of("compat", ImportOptions.COMMAND, "info", "migrate", "reload")
+                    .filter(option -> sender.hasPermission(permission(option)))
                     .filter(option -> option.startsWith(args[0].toLowerCase(Locale.ROOT)))
                     .toList();
+        }
+        if (ImportOptions.asked(args)) {
+            return sender.hasPermission(EssentialsImport.PERMISSION) ? ImportOptions.suggestions(args) : List.of();
         }
         if (!sender.hasPermission(PERMISSION)) {
             return List.of();
@@ -100,6 +110,23 @@ public final class PrismarinCommand implements TabExecutor {
                     .filter(option -> option.startsWith(args[args.length - 1].toUpperCase(Locale.ROOT))).toList();
         }
         return List.of();
+    }
+
+    private static String permission(String option) {
+        return switch (option) {
+            case "reload" -> PlatformFeatures.RELOAD_PERMISSION;
+            case ImportOptions.COMMAND -> EssentialsImport.PERMISSION;
+            default -> PERMISSION;
+        };
+    }
+
+    private void importEssentials(CommandSender sender, Locale target, String[] args) {
+        if (!sender.hasPermission(EssentialsImport.PERMISSION)) {
+            sender.sendMessage(locale.render("general.no-permission", target));
+            return;
+        }
+        ImportOptions.parse(args).ifPresentOrElse(options -> essentials.start(sender, target, options),
+                () -> sender.sendMessage(locale.render("admin.import.usage", target)));
     }
 
     private void reload(CommandSender sender, Locale target) {

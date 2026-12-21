@@ -1,6 +1,7 @@
 package net.prismarin.core.spawn;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
@@ -88,6 +89,30 @@ class SpawnStoreTest {
         assertEquals(List.of(new NetworkLocation("survival-1", "world", 1, 2, 3, 0f, 0f)),
                 store.all("survival-1"));
         assertEquals(List.of(), store.all("lobby"));
+    }
+
+    @Test
+    void anInsertNeverReplacesASpawn() {
+        assertEquals(new SpawnStore.Insertion(true, Optional.empty()), store.inspect("survival-1", "world"));
+        assertEquals(new SpawnStore.Insertion(true, Optional.empty()), store.insert(WORLD));
+        assertEquals(new SpawnStore.Insertion(true, Optional.empty()), store.insert(NETHER));
+
+        NetworkLocation other = new NetworkLocation("Survival-1", "World", 9, 9, 9, 0f, 0f);
+        assertEquals(new SpawnStore.Insertion(true, Optional.of(WORLD)), store.insert(other));
+
+        assertEquals(new SpawnStore.Insertion(true, Optional.of(WORLD)), store.inspect("survival-1", "WORLD"));
+        assertEquals(List.of(WORLD, NETHER), store.all("survival-1"));
+    }
+
+    @Test
+    void anInsertLeavesBrokenSpawnsAlone() {
+        for (String broken : List.of("not json", "[]", "{\"spawns\":[{\"world\":\"nowhere\"}]}")) {
+            documents.save(SpawnStore.COLLECTION, "survival-1", broken);
+
+            assertFalse(store.insert(WORLD).readable(), broken);
+            assertFalse(store.inspect("survival-1", "world").readable(), broken);
+            assertEquals(Optional.of(broken), documents.find(SpawnStore.COLLECTION, "survival-1"));
+        }
     }
 
     @Test

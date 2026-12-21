@@ -95,6 +95,10 @@ public final class PaperSpawns implements SpawnService, Listener {
     public void reload() {
         SpawnSettings fresh = SpawnSettings.load(file(), currency);
         report(fresh);
+        if (!fresh.defaultWorld().isEmpty() && plugin.getServer().getWorld(fresh.defaultWorld()) == null) {
+            plugin.getLogger().warning(SpawnSettings.FILE_NAME + ": default-world " + fresh.defaultWorld()
+                    + " is not loaded, the main world counts until it is");
+        }
         settings = fresh;
         refresh();
     }
@@ -197,7 +201,7 @@ public final class PaperSpawns implements SpawnService, Listener {
             return;
         }
         String world = event.getRespawnReason() == PlayerRespawnEvent.RespawnReason.END_PORTAL
-                ? mainWorld().getName() : player.getWorld().getName();
+                ? defaultWorld().getName() : player.getWorld().getName();
         setSpawn(player, world).ifPresent(event::setRespawnLocation);
     }
 
@@ -212,16 +216,16 @@ public final class PaperSpawns implements SpawnService, Listener {
     }
 
     private Location resolve(Player player, String world) {
-        return SpawnChoice.forWorld(world, mainWorld().getName(), name -> lobbySpawn(player, name), this::stored,
+        return SpawnChoice.forWorld(world, defaultWorld().getName(), name -> lobbySpawn(player, name), this::stored,
                 this::vanilla);
     }
 
     private Optional<Location> setSpawn(Player player, String world) {
-        return SpawnChoice.set(world, mainWorld().getName(), name -> lobbySpawn(player, name), this::stored);
+        return SpawnChoice.set(world, defaultWorld().getName(), name -> lobbySpawn(player, name), this::stored);
     }
 
     private Location arrivalSpawn(Player player) {
-        return SpawnChoice.onArrival(player.getWorld().getName(), mainWorld().getName(),
+        return SpawnChoice.onArrival(player.getWorld().getName(), defaultWorld().getName(),
                 name -> lobbySpawn(player, name), this::stored, this::vanilla);
     }
 
@@ -242,11 +246,13 @@ public final class PaperSpawns implements SpawnService, Listener {
 
     private Location vanilla(String name) {
         World world = plugin.getServer().getWorld(name);
-        return TravelService.worldSpawn(world == null ? mainWorld() : world);
+        return TravelService.worldSpawn(world == null ? defaultWorld() : world);
     }
 
-    private World mainWorld() {
-        return plugin.getServer().getWorlds().getFirst();
+    private World defaultWorld() {
+        String name = settings.defaultWorld();
+        World chosen = name.isEmpty() ? null : plugin.getServer().getWorld(name);
+        return chosen == null ? plugin.getServer().getWorlds().getFirst() : chosen;
     }
 
     private NetworkLocation location(Location at) {

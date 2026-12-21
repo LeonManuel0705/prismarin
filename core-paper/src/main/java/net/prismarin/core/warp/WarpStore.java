@@ -8,7 +8,9 @@ import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
@@ -66,6 +68,12 @@ public final class WarpStore {
         return warps.stream().sorted(Comparator.comparing(Warp::name)).toList();
     }
 
+    public Map<String, Optional<Warp>> index() {
+        Map<String, Optional<Warp>> index = new LinkedHashMap<>();
+        documents.entries(COLLECTION).forEach((id, json) -> index.put(id, decode(json)));
+        return index;
+    }
+
     public Optional<Warp> find(String name) {
         return Warp.normalize(name).flatMap(id -> documents.find(COLLECTION, id)).flatMap(WarpStore::decode);
     }
@@ -85,6 +93,15 @@ public final class WarpStore {
             return encode(stored);
         });
         return outcome[0];
+    }
+
+    public boolean insert(Warp warp) {
+        boolean[] inserted = {false};
+        documents.update(COLLECTION, warp.name(), current -> {
+            inserted[0] = current == null;
+            return inserted[0] ? encode(warp) : null;
+        });
+        return inserted[0];
     }
 
     public SetOutcome place(String name, NetworkLocation location, UUID actor) {
@@ -140,12 +157,7 @@ public final class WarpStore {
         }
         Warp after = renamed(expected.warp(), id.get(), actor);
         String written = encode(after);
-        boolean[] inserted = {false};
-        documents.update(COLLECTION, id.get(), current -> {
-            inserted[0] = current == null;
-            return inserted[0] ? written : null;
-        });
-        if (!inserted[0]) {
+        if (!insert(after)) {
             return RenameOutcome.of(RenameResult.NAME_TAKEN, before);
         }
         boolean moved;
