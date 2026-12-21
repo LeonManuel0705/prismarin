@@ -29,6 +29,7 @@ import net.prismarin.api.server.ServerDirectory;
 import net.prismarin.api.server.ServerGroup;
 import net.prismarin.api.vanish.VanishApi;
 import net.prismarin.core.locale.PlayerLocales;
+import net.prismarin.core.maintenance.MaintenanceLabels;
 import net.prismarin.lobby.LobbyPlugin;
 import net.prismarin.lobby.api.LobbyNpc;
 import net.prismarin.lobby.leaderboard.LeaderboardsFile;
@@ -80,6 +81,7 @@ public final class LobbyNpcs implements Listener {
     private final NetworkStatusService status;
     private final QueueBoard queues;
     private final ExecutorService executor;
+    private final MaintenanceLabels maintenance;
     private final Map<String, ActiveNpc> active = new LinkedHashMap<>();
     private final Map<UUID, ActiveNpc> owners = new HashMap<>();
     private final Map<UUID, String> viewers = new HashMap<>();
@@ -91,7 +93,8 @@ public final class LobbyNpcs implements Listener {
     @Inject
     public LobbyNpcs(LobbyPlugin plugin, NpcBodies bodies, NpcClicks clicks, NpcSkins skins, LocaleService locale,
                      ProfileService profiles, ConfigText texts, CoreConfig config, ServerDirectory directory,
-                     NetworkStatusService status, QueueBoard queues, ExecutorService executor) {
+                     NetworkStatusService status, QueueBoard queues, ExecutorService executor,
+                     MaintenanceLabels maintenance) {
         this.plugin = plugin;
         this.bodies = bodies;
         this.clicks = clicks;
@@ -104,6 +107,7 @@ public final class LobbyNpcs implements Listener {
         this.status = status;
         this.queues = queues;
         this.executor = executor;
+        this.maintenance = maintenance;
     }
 
     public void start() {
@@ -461,13 +465,15 @@ public final class LobbyNpcs implements Listener {
         Map<String, String> numbers = NpcLines.numbers(data, target);
         Component group = npc.hasGroup() ? groupName(npc.group()) : Component.empty();
         Component name = npc.name().isEmpty() ? group : texts.render(npc.name(), target, null);
+        Component state = (npc.hasGroup() ? maintenance.group(target, npc.group()) : Optional.<Component>empty())
+                .orElseGet(() -> locale.render(stats.stateKey(), target));
         TagResolver[] resolvers = {
                 Placeholder.component(NpcLines.NAME, name),
                 Placeholder.component(NpcLines.GROUP, group),
                 Placeholder.unparsed(NpcLines.ONLINE, numbers.get(NpcLines.ONLINE)),
                 Placeholder.unparsed(NpcLines.JOINABLE, numbers.get(NpcLines.JOINABLE)),
                 Placeholder.unparsed(NpcLines.QUEUE, numbers.get(NpcLines.QUEUE)),
-                Placeholder.component(NpcLines.STATE, locale.render(stats.stateKey(), target))};
+                Placeholder.component(NpcLines.STATE, state)};
         return Component.join(JoinConfiguration.newlines(),
                 visible.stream().map(line -> locale.format(line, resolvers)).toList());
     }

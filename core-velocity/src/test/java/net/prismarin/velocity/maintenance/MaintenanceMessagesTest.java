@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -71,9 +72,10 @@ class MaintenanceMessagesTest {
         } catch (UncheckedIOException e) {
             throw e.getCause();
         }
-        used.addAll(Set.of("error-server", "error-group", "time.separator", "time.year", "time.years", "time.day",
-                "time.days", "time.hour", "time.hours", "time.minute", "time.minutes", "time.second",
-                "time.seconds"));
+        used.addAll(Set.of("error-server", "error-group", "time.separator"));
+        for (String unit : List.of("year", "day", "hour", "minute", "second")) {
+            used.addAll(Set.of("time." + unit, "time." + unit + "s", "time.in." + unit, "time.in." + unit + "s"));
+        }
         used.remove("yml");
 
         assertEquals(used, new TreeSet<>(texts("messages_en.yml").keySet()));

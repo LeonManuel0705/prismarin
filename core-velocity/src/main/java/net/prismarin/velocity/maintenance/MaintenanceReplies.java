@@ -40,7 +40,7 @@ final class MaintenanceReplies {
                     texts.target(source, target)));
             case SCHEDULED -> source.sendMessage(texts.detailed(source, "maintenance.planned", entry, false,
                     texts.target(source, target), texts.moment(source, "start", entry.startAt()),
-                    texts.left(source, "left", entry.startAt())));
+                    texts.until(source, "left", entry.startAt())));
             case ALREADY_PLANNED -> send(source, "maintenance.already-planned", target, command(target, "cancel"),
                     texts.moment(source, "start", entry.startAt()));
             default -> send(source, "maintenance.already-active", target, command(target, "off"));
@@ -128,7 +128,7 @@ final class MaintenanceReplies {
         TagResolver target = texts.target(source, entry.target());
         Component line = entry.active() ? texts.render(source, "maintenance.status-active", target)
                 : texts.render(source, "maintenance.status-planned", target,
-                        texts.moment(source, "start", entry.startAt()), texts.left(source, "left", entry.startAt()));
+                        texts.moment(source, "start", entry.startAt()), texts.until(source, "left", entry.startAt()));
         if (entry.ends()) {
             line = line.append(texts.render(source, "maintenance.status-end",
                     texts.moment(source, "end", entry.endAt()), texts.left(source, "left", entry.endAt())));
@@ -140,8 +140,9 @@ final class MaintenanceReplies {
             line = line.append(texts.render(source, "maintenance.status-kind",
                     Placeholder.unparsed("kind", entry.kind())));
         }
-        return entry.reason().isEmpty() ? line : line.append(texts.render(source, "maintenance.status-reason",
-                Placeholder.unparsed("reason", entry.reason())));
+        String reason = MaintenanceTexts.reason(entry);
+        return reason.isEmpty() ? line : line.append(texts.render(source, "maintenance.status-reason",
+                Placeholder.unparsed("reason", reason)));
     }
 
     private void access(CommandSource source, String key, String player, Optional<MaintenanceTarget> target) {

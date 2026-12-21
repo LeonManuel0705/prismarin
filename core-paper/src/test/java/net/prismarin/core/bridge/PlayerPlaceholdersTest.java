@@ -92,7 +92,7 @@ class PlayerPlaceholdersTest {
                 ghost, new NetworkPlayer(ghost, "Ghost", "", Locale.ENGLISH, "bw-1", "secret", true, true, ADMIN,
                         ADMIN, 9, 0L, NetworkPlayer.Source.LOCAL)));
         placeholders = new PrismarinPlaceholders(prismarin, null, players,
-                PlainTextComponentSerializer.plainText()::serialize);
+                PlainTextComponentSerializer.plainText()::serialize, null);
     }
 
     @AfterEach

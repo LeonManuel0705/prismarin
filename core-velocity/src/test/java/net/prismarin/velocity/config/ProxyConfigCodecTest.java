@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -29,6 +30,24 @@ class ProxyConfigCodecTest {
         assertTrue(config.motdLine2().contains("Lobby, games"));
         assertEquals(Optional.empty(), ProxyConfigCodec.legacySwitch(file));
         assertEquals(config, ProxyConfigCodec.load(file));
+    }
+
+    @Test
+    void onlyANewFileShowsAndExplainsTheEnd() throws IOException {
+        Path created = directory.resolve("proxy.yml");
+        assertTrue(ProxyConfigCodec.load(created).maintenanceMotdLine2().contains("%end_relative%"));
+        List<String> lines = Files.readAllLines(created);
+        assertTrue(lines.stream().anyMatch(line -> line.contains("line2:")
+                && line.endsWith("back in %end_relative%</gray>")), lines.toString());
+        assertTrue(lines.stream().anyMatch(line -> line.startsWith("  # %end% is the end")), lines.toString());
+
+        Path existing = directory.resolve("existing.yml");
+        String text = lines.stream().filter(line -> !line.contains("# %end%") && !line.contains("# %reason%")
+                        && !line.contains("# separator such as"))
+                .map(line -> line.replace("in %end_relative%", "soon")).collect(Collectors.joining("\n", "", "\n"));
+        Files.writeString(existing, text);
+        assertTrue(ProxyConfigCodec.load(existing).maintenanceMotdLine2().endsWith("back soon</gray>"));
+        assertEquals(text, Files.readString(existing));
     }
 
     @Test

@@ -1,4 +1,4 @@
-package net.prismarin.velocity.admin;
+package net.prismarin.shared.text;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;

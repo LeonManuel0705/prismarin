@@ -36,6 +36,7 @@ import net.prismarin.core.gui.Menu;
 import net.prismarin.core.gui.MenuButton;
 import net.prismarin.core.gui.MenuService;
 import net.prismarin.core.locale.PlayerLocales;
+import net.prismarin.core.maintenance.MaintenanceLabels;
 import net.prismarin.shared.config.CoreConfig;
 import net.prismarin.shared.status.NetworkStatusService;
 import net.prismarin.shared.text.Numbers;
@@ -63,11 +64,12 @@ public final class NetworkMenu {
     private final NetworkStatusService status;
     private final CoreConfig config;
     private final ProfileService profiles;
+    private final MaintenanceLabels maintenance;
 
     @Inject
     public NetworkMenu(PrismarinCorePlugin plugin, MenuService menus, LocaleService locale,
                        ServerDirectory directory, NetworkStatusService status, CoreConfig config,
-                       ProfileService profiles) {
+                       ProfileService profiles, MaintenanceLabels maintenance) {
         this.plugin = plugin;
         this.menus = menus;
         this.locale = locale;
@@ -75,6 +77,7 @@ public final class NetworkMenu {
         this.status = status;
         this.config = config;
         this.profiles = profiles;
+        this.maintenance = maintenance;
     }
 
     public void open(Player player) {
@@ -112,7 +115,7 @@ public final class NetworkMenu {
         List<Integer> slots = NetworkLayout.slots(shown.size());
         for (int i = 0; i < shown.size(); i++) {
             NetworkServer server = shown.get(i);
-            menu.button(slots.get(i), serverButton(target, server, statusOf(byName, server)));
+            menu.button(slots.get(i), serverButton(player, target, server, statusOf(byName, server)));
         }
         int bottom = (rows - 1) * NetworkLayout.COLUMNS;
         menu.button(bottom + 3, new MenuButton(ItemBuilder.of(Material.CLOCK)
@@ -189,7 +192,7 @@ public final class NetworkMenu {
                 .build();
     }
 
-    private MenuButton serverButton(Locale target, NetworkServer server, ServerStatus entry) {
+    private MenuButton serverButton(Player player, Locale target, NetworkServer server, ServerStatus entry) {
         boolean here = server.name().equalsIgnoreCase(config.serverId());
         TextColor color = colorFor(entry);
         Component name = Component.text("● ", color).decoration(TextDecoration.ITALIC, false)
@@ -200,6 +203,7 @@ public final class NetworkMenu {
                         .map(ServerGroup::displayName).map(this::plain).orElse(server.group())),
                 Placeholder.unparsed("server", server.name())));
         lore.add(Component.empty());
+        lore.addAll(maintenance.card(target, server, player));
         if (!entry.online()) {
             lore.add(locale.render("network.card.offline", target));
         } else {

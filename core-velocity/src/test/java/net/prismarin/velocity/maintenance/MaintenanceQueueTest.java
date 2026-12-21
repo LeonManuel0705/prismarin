@@ -550,7 +550,7 @@ class MaintenanceQueueTest {
     @Test
     void whoeverMayOnlyJoinTheMaintenanceStaysOutWhileAPluginClosesItToo() {
         queue = queue(running(Map.of("bw-1", 0)));
-        TestPlayer builder = proxy.join("Bob", "lobby", MaintenanceAccess.JOIN + "build");
+        TestPlayer builder = proxy.join("Bob", "lobby", "prismarin.maintenance.join.build");
         proxy.module.service().open(new MaintenanceOrder(GROUP, "build", "New map", clock.millis(), 0L),
                 MaintenanceActor.named("Leon")).join();
         plugin("bw-1", true);

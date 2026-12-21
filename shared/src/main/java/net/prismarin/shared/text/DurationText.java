@@ -1,4 +1,4 @@
-package net.prismarin.velocity.admin;
+package net.prismarin.shared.text;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -58,8 +58,30 @@ public final class DurationText {
         return parts;
     }
 
+    // Minutes and seconds go up, so that a countdown never shows too little. Hours and days are too coarse for that.
+    public static long rounded(long millis) {
+        Unit[] units = Unit.values();
+        long shown = Unit.SECOND.millis();
+        for (int index = units.length - 2; index >= 0; index--) {
+            if (millis >= units[index].millis()) {
+                shown = units[index + 1].millis();
+            }
+        }
+        boolean coarse = shown >= Unit.HOUR.millis();
+        return (coarse ? Math.floorDiv(millis + shown / 2, shown) : Math.ceilDiv(millis, shown)) * shown;
+    }
+
+    public static long roundedToMinutes(long millis) {
+        long minute = Unit.MINUTE.millis();
+        return millis < Unit.HOUR.millis() ? Math.max(1L, Math.ceilDiv(millis, minute)) * minute : rounded(millis);
+    }
+
     public static String compact(long millis) {
         return format(millis, key -> "separator".equals(key) ? " " : "%count%" + key.charAt(0));
+    }
+
+    public static String formatAfterIn(long millis, Function<String, String> texts) {
+        return format(millis, key -> texts.apply("separator".equals(key) ? key : "in." + key));
     }
 
     public static String format(long millis, Function<String, String> texts) {

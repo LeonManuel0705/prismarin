@@ -94,6 +94,7 @@ import net.prismarin.velocity.locale.PlayerLocaleRegistry;
 import net.prismarin.velocity.locale.ProxyMessages;
 import net.prismarin.velocity.maintenance.MaintenanceModule;
 import net.prismarin.velocity.maintenance.MaintenanceStandIn;
+import net.prismarin.velocity.motd.MaintenanceIcon;
 import net.prismarin.velocity.motd.MotdBuilder;
 import net.prismarin.velocity.platform.ProxyPlatform;
 import net.prismarin.velocity.player.ProxyPlayers;
@@ -220,8 +221,10 @@ public final class PrismarinVelocityPlugin {
         LobbyRescue rescue = new LobbyRescue(lobbies::pick, messages, maintenance::noLobby);
 
         if (coreConfig.moduleEnabled(ProxyModules.MOTD)) {
+            MaintenanceIcon icon = new MaintenanceIcon(dataDirectory, logger);
+            platform.reloads().register("maintenance icon", icon::reload);
             proxy.getEventManager().register(this, new PingListener(configStore, new MotdBuilder(services.formatter()),
-                    maintenance.access()::networkClosed));
+                    maintenance::motd, icon::icon));
         }
         if (coreConfig.moduleEnabled(ProxyModules.LOBBY_FALLBACK)) {
             proxy.getEventManager().register(this, new LobbyRedirectListener(lobbies::pick, messages,

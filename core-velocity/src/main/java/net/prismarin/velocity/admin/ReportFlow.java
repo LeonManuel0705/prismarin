@@ -38,6 +38,7 @@ import net.prismarin.api.moderation.ReportReleasedEvent;
 import net.prismarin.api.moderation.ReportVerdict;
 import net.prismarin.shared.admin.Report;
 import net.prismarin.shared.admin.ReportService;
+import net.prismarin.shared.text.DurationText;
 import net.prismarin.velocity.discord.DiscordService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

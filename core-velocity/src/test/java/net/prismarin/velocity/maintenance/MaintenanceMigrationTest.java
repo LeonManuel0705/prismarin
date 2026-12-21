@@ -58,12 +58,12 @@ class MaintenanceMigrationTest {
     @Test
     void onWinsWhateverProxyStartsFirst() throws IOException {
         TestProxy off = proxy("a", false).start();
-        assertFalse(off.module.access().networkClosed());
+        assertFalse(off.networkClosed());
 
         TestProxy on = proxy("b", true).start();
 
-        assertTrue(on.module.access().networkClosed());
-        assertTrue(off.module.access().networkClosed());
+        assertTrue(on.networkClosed());
+        assertTrue(off.networkClosed());
         assertFalse(keyKept("a"));
         assertFalse(keyKept("b"));
         assertTrue(Files.readString(file("b")).contains("max-players: 50"));
@@ -89,12 +89,12 @@ class MaintenanceMigrationTest {
     void aProxyUpdatedAfterTheFirstSwitchOn12CannotCloseTheNetworkAgain() throws IOException {
         TestProxy first = proxy("a", true).start();
         first.run(null, "off");
-        assertFalse(first.module.access().networkClosed());
+        assertFalse(first.networkClosed());
 
         TestProxy late = proxy("b", true).start();
 
-        assertFalse(late.module.access().networkClosed());
-        assertFalse(first.module.access().networkClosed());
+        assertFalse(late.networkClosed());
+        assertFalse(first.networkClosed());
         assertFalse(keyKept("b"));
         assertTrue(late.warned("Ignoring maintenance.enabled: true in proxy.yml"));
         assertTrue(late.warned("It is open now, see /maintenance status"));
@@ -104,7 +104,7 @@ class MaintenanceMigrationTest {
     void anOffOnAnOpenNetworkAlsoCountsAsTheFirstSwitch() {
         proxy("a", false).start().run(null, "off");
 
-        assertFalse(proxy("b", true).start().module.access().networkClosed());
+        assertFalse(proxy("b", true).start().networkClosed());
     }
 
     @Test
@@ -116,7 +116,7 @@ class MaintenanceMigrationTest {
 
         TestProxy again = new TestProxy(folder.resolve("a"), new TestDocuments(shared), bus, clock).start();
 
-        assertTrue(again.module.access().networkClosed());
+        assertTrue(again.networkClosed());
         assertFalse(keyKept("a"));
         assertEquals(state, shared.find("maintenance", "state").orElseThrow());
     }
@@ -128,13 +128,13 @@ class MaintenanceMigrationTest {
         proxy.start();
 
         assertTrue(keyKept("a"));
-        assertTrue(proxy.module.access().networkClosed());
+        assertTrue(proxy.networkClosed());
 
         proxy.documents.failWrites = false;
         TestProxy.seconds(clock, 30, proxy);
 
         assertFalse(keyKept("a"));
-        assertTrue(proxy.module.access().networkClosed());
+        assertTrue(proxy.networkClosed());
         assertTrue(shared.find("maintenance", "state").isPresent());
     }
 
@@ -178,7 +178,7 @@ class MaintenanceMigrationTest {
 
         TestProxy network = proxy("b", true, new MaintenanceScope(true, false)).start();
 
-        assertTrue(network.module.access().networkClosed());
+        assertTrue(network.networkClosed());
         assertEquals(Set.of(), network.module.service().current().servers());
         assertFalse(servers.module.service().current().network());
     }
@@ -187,7 +187,7 @@ class MaintenanceMigrationTest {
     void aFreshNetworkWritesNothing() {
         TestProxy proxy = new TestProxy(folder.resolve("fresh"), new TestDocuments(shared), bus, clock).start();
 
-        assertFalse(proxy.module.access().networkClosed());
+        assertFalse(proxy.networkClosed());
         assertTrue(shared.find("maintenance", "state").isEmpty());
     }
 }

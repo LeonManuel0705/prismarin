@@ -33,7 +33,9 @@ import net.prismarin.api.moderation.PunishmentType;
 import net.prismarin.shared.admin.Report;
 import net.prismarin.shared.moderation.Durations;
 import net.prismarin.shared.moderation.PunishmentBus;
+import net.prismarin.shared.text.DurationText;
 import net.prismarin.shared.text.LegacyColors;
+import net.prismarin.shared.text.LoreWrap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

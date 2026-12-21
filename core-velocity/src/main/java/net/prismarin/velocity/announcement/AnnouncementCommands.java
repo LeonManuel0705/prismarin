@@ -20,9 +20,9 @@ import net.prismarin.api.admin.AuditService;
 import net.prismarin.api.announcement.Announcement;
 import net.prismarin.api.announcement.AnnouncementResult;
 import net.prismarin.api.announcement.AnnouncementTrigger;
+import net.prismarin.shared.text.DurationText;
 import net.prismarin.shared.text.Numbers;
 import net.prismarin.velocity.admin.AdminContext;
-import net.prismarin.velocity.admin.DurationText;
 import net.prismarin.velocity.locale.ProxyMessages;
 import org.slf4j.Logger;
 

@@ -1,4 +1,4 @@
-package net.prismarin.velocity.admin;
+package net.prismarin.shared.text;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;

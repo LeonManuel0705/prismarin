@@ -32,6 +32,7 @@ import net.prismarin.velocity.compat.CommandRoutes;
 import net.prismarin.velocity.compat.ProxyCommands;
 import net.prismarin.velocity.config.ProxyConfigStore;
 import net.prismarin.velocity.locale.ProxyMessages;
+import net.prismarin.velocity.motd.MotdValues;
 import net.prismarin.velocity.queue.QueuedTeleportSync;
 import net.prismarin.velocity.server.LobbyBalancer;
 import net.prismarin.velocity.server.TravelGate;
@@ -119,6 +120,10 @@ public final class MaintenanceModule {
 
     public TravelGate gate() {
         return gate;
+    }
+
+    public Optional<MotdValues> motd() {
+        return store.current().closing(MaintenanceTarget.NETWORK).map(texts::motd);
     }
 
     public Optional<Component> noLobby(Player player) {

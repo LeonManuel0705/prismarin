@@ -57,7 +57,8 @@ net.prismarin.core
 ├── display
 │   ├── PriorityRegistry       registrations with a priority, failures are logged once
 │   └── DisplayParts           joins prefix and suffix parts, extra lines and placeholders
-├── maintenance               MaintenanceClient, StopCommandRunner: events and stop commands of the proxy's maintenance
+├── maintenance               MaintenanceClient, StopCommandRunner: events and stop commands of the proxy's maintenance,
+│                             MaintenanceLabels: what menus and placeholders show of it
 ├── level
 │   └── PaperLevels            LevelService while systems.levels is on
 ├── profile
@@ -111,7 +112,7 @@ Commands of the core. The modules (essentials, mentions, stats, cosmetics and th
 | `/nick [<name>\|auto]` | a random nick, a chosen name, or auto nick on and off | `prismarin.nick.use`, `.custom`, `.auto` |
 | `/unnick [player]` | removes your nick, with a player the nick of another one | one of the three nick permissions, others `prismarin.nick.others` |
 | `/realname [<nick>]` | who is behind a nick, without an argument every nick on this server | `prismarin.nick.realname` |
-| `/network` (`/servers`) | live overview of every server | `prismarin.admin.network` |
+| `/network` (`/servers`) | live overview of every server, with [maintenance](#maintenance-on-backends) | `prismarin.admin.network` |
 | `/play <group>` | a free server of a group, through the queue of the proxy | `prismarin.command.play` |
 | `/home [name]`, `/home <player>:<name>` | teleports to a home, without a name to the only one or into the menu (see [Homes](#homes)) | `prismarin.homes.use`, others `prismarin.homes.others` |
 | `/sethome [name]`, `/delhome <name>` | sets or moves a home here, deletes one; `/delhome <player>:<name>` for staff | `prismarin.homes.use`, others `prismarin.homes.others` |
@@ -716,6 +717,8 @@ New on top of the existing placeholders (`%prismarin_nick%`, `%prismarin_realnam
 | `%prismarin_server_name%` | display name of this server from `servers.yml` |
 | `%prismarin_world%` | current world |
 | `%prismarin_vanished%` | `true` or `false` |
+| `%prismarin_maintenance%` | maintenance of the whole network in the player's language, `In maintenance, 1 h 20 min left` or `Maintenance in 8 min`, empty without one |
+| `%prismarin_maintenance_<server or group>%` | the same for a server or group of `servers.yml`, also a group without servers, with everything that covers it, a server first when both have the name; unknown names stay as they are |
 | `%prismarin_rank_label%`, `_prefix`, `_suffix`, `_color`, `_weight` | rank as everyone sees it, prefix and suffix with `§` codes, colour as a `§` code |
 | `%prismarin_realrank_label%`, `_prefix`, `_suffix`, `_color`, `_weight` | the real rank, only show it to the player himself |
 | `%prismarin_data_<key>%` | value of a registered attribute, empty when it has none, unknown keys stay as they are |
@@ -760,10 +763,18 @@ The proxy decides about maintenance (see [`core-velocity.md`](core-velocity.md#m
 
 - **Events:** every change arrives as `MaintenancePhaseEvent` on the local `EventBus`, once per change, on the main thread and in the order of the changes. Nothing is sent for what was already planned or active when the server or the proxy started. With Redis every backend gets it. Without Redis it travels through a player on this server, so an empty server misses it.
 - **Current state:** `MaintenanceMirror` (a singleton of `CoreModule`) keeps what is planned and active. `current()` answers at once from memory and is the source for menus: `closing(server, group)`, `closingGroup(group, servers)`, `next(server, group)`, and per window `startsIn(now)` and `left(now)`. The reason is plain text of the staff, show it with `Placeholder.unparsed`. `MaintenanceService.overview()` asks the proxy instead and is for plugins that need the answer of this moment.
+- **Menus:** `MaintenanceLabels` turns it into text, `maintenance.*` in the message files. `maintenance.time.in.*` are the units after the word `in` (`in 2 Tagen`), `maintenance.time.*` all others (`noch 2 Tage`). What a plugin closed or 1.1 left behind (`blockOnly`) is left out everywhere, the server shows its normal state. Without a proxy that sends the state (1.1) nothing changes. Times are rounded up to whole minutes, from one day on to the nearest hour. The text is made when a menu is built, so an open menu shows a new time with its next refresh.
+
+| Place | Planned | Running |
+| --- | --- | --- |
+| `/network`, on every server it covers | `Maintenance in 8 min` | `In maintenance, 1 h 20 min left`, without an end `In maintenance` |
+| Lobby navigator, selector and NPCs, see [`lobby.md`](lobby.md#maintenance) | nothing | the same, a group only when it is closed itself or all its servers are |
+
+- **`/network`** also shows the reason as plain text, wrapped at 34 characters. Staff who may join read `You have access` (`maintenance.access`) below. A game server can only check permissions: `prismarin.maintenance.bypass` and `prismarin.maintenance.join.<kind>` with its variants. The access list is on the proxy, so players on it do not see that line, and operator status alone does not count, because the proxy does not know it.
 - **Connecting:** a direct connect to a group (module `queue` off) leaves out servers under maintenance. When all of them are, the proxy gets the request and tells the player why. The server is chosen here without knowing the player's access, so a player who may join only one server of a closed group reaches it with `/server`, with its button in the navigator or with the module on.
 - **Stop commands** of `maintenance.yml` run on the main thread as the console, in their order, each with a line in the log. This needs the module `netexec`, which also stands for `/netexec`; without it the backend refuses and the proxy logs that. With `MYSQL` or `MONGO` the backend takes its job from the storage, when the proxy tells it to look and every 10 seconds anyway, and runs it only when the maintenance state in the same storage says that this maintenance is active and claimed for this server. The text never comes from a plugin message or from Redis then. With `LOCAL` or `SQLITE` and Redis it comes over the channel `prismarin:maintenance-stop`, like `/netexec` over its own; what arrives more than 30 seconds after the proxy sent it is refused with a warning in the log, so the clocks of proxy and game server have to agree to less than that. Without either nothing arrives. A restart while they run does not run them again.
 
-Classes (`maintenance`): `MaintenanceClient` (wiring, console), `StopCommandRunner` (when to look, what to believe, what to answer), tested in `StopCommandRunnerTest` (11: the signal and the 10 seconds, only once, an ended or unknown maintenance, the module switched off, unknown commands, the job of another server, a storage that fails, the way over Redis, a job that came too late). The wire format is in [`shared.md`](shared.md#maintenance-on-the-game-servers).
+Classes (`maintenance`): `MaintenanceClient` (wiring, console), `StopCommandRunner` (when to look, what to believe, what to answer) and `MaintenanceLabels`. `MaintenanceLabelsTest` (14): every phase in both languages, German days after `in`, what runs before what is planned, no state from the proxy, the reason with tags and long, access per node, with several closures and for operators, a group with one open server, closures of plugins, the placeholders. `MaintenanceMessagesTest` (1). The stop commands are tested in `StopCommandRunnerTest` (11: the signal and the 10 seconds, only once, an ended or unknown maintenance, the module switched off, unknown commands, the job of another server, a storage that fails, the way over Redis, a job that came too late). The wire format is in [`shared.md`](shared.md#maintenance-on-the-game-servers).
 
 ## Command owners for the proxy
 

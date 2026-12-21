@@ -310,6 +310,10 @@ final class TestProxy {
                 length == null ? 0L : start + length.toMillis()), MaintenanceActor.named("Leon")).join();
     }
 
+    boolean networkClosed() {
+        return module.motd().isPresent();
+    }
+
     List<String> transitionTypes() {
         return transitions.stream().map(transition -> transition.type().id() + " " + transition.target().id())
                 .toList();

@@ -82,7 +82,7 @@ class MaintenanceCommandTest {
         proxy.run(guest, "on confirm");
 
         assertTrue(guest.heard().getFirst().contains("You do not have permission"));
-        assertFalse(proxy.module.access().networkClosed());
+        assertFalse(proxy.networkClosed());
         assertTrue(proxy.command.suggest(new Call(guest.player, new String[]{""})).isEmpty());
     }
 
@@ -141,7 +141,7 @@ class MaintenanceCommandTest {
 
         hears("confirm", "nothing to confirm");
 
-        assertFalse(proxy.module.access().networkClosed());
+        assertFalse(proxy.networkClosed());
     }
 
     @Test
@@ -232,7 +232,7 @@ class MaintenanceCommandTest {
 
         hears("on confirm", "The maintenance could not be saved.");
 
-        assertFalse(proxy.module.access().networkClosed());
+        assertFalse(proxy.networkClosed());
     }
 
     @Test

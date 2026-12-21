@@ -8,18 +8,24 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.prismarin.api.admin.MaintenanceTarget;
-import net.prismarin.velocity.admin.DurationText;
-import net.prismarin.velocity.admin.DurationText.Unit;
+import net.prismarin.shared.text.DurationText;
+import net.prismarin.shared.text.LegacyColors;
 import net.prismarin.velocity.locale.ProxyMessages;
+import net.prismarin.velocity.motd.MotdValues;
 
 final class MaintenanceTexts {
 
     static final String DETAILS = "%details%";
+
+    // A gradient colours every character by itself, and a client refuses a status answer above 32,767 characters.
+    private static final int MAX_LISTED_REASON = 100;
+    private static final String CUT = "...";
 
     private final ProxyMessages messages;
     private final Supplier<MaintenanceSettings> settings;
@@ -65,29 +71,33 @@ final class MaintenanceTexts {
     }
 
     TagResolver length(CommandSource viewer, String placeholder, long millis) {
-        Locale locale = messages.localeOf(viewer);
-        return Placeholder.unparsed(placeholder, DurationText.format(roundedUp(millis),
-                key -> messages.locale().raw("maintenance.time." + key, locale)));
+        return Placeholder.unparsed(placeholder, DurationText.format(DurationText.rounded(millis),
+                units(messages.localeOf(viewer))));
     }
 
-    private static long roundedUp(long millis) {
-        Unit[] units = Unit.values();
-        long shown = Unit.SECOND.millis();
-        for (int index = units.length - 2; index >= 0; index--) {
-            if (millis >= units[index].millis()) {
-                shown = units[index + 1].millis();
-            }
-        }
-        return Math.ceilDiv(millis, shown) * shown;
+    TagResolver until(CommandSource viewer, String placeholder, long at) {
+        return afterIn(viewer, placeholder, at - clock.millis());
+    }
+
+    TagResolver afterIn(CommandSource viewer, String placeholder, long millis) {
+        return Placeholder.unparsed(placeholder, DurationText.formatAfterIn(DurationText.rounded(millis),
+                units(messages.localeOf(viewer))));
+    }
+
+    private Function<String, String> units(Locale locale) {
+        return key -> messages.locale().raw("maintenance.time." + key, locale);
     }
 
     TagResolver moment(CommandSource viewer, String placeholder, long at) {
+        return Placeholder.unparsed(placeholder, moment(messages.localeOf(viewer), at));
+    }
+
+    private String moment(Locale locale, long at) {
         ZonedDateTime time = Instant.ofEpochMilli(at).atZone(settings.get().zone());
         ZonedDateTime today = clock.instant().atZone(settings.get().zone());
         boolean sameDay = time.toLocalDate().equals(today.toLocalDate());
-        Locale locale = messages.localeOf(viewer);
         String key = sameDay ? "maintenance.time.clock" : "maintenance.time.date";
-        return Placeholder.unparsed(placeholder, format(time, messages.locale().raw(key, locale), sameDay, locale));
+        return format(time, messages.locale().raw(key, locale), sameDay, locale);
     }
 
     private static String format(ZonedDateTime time, String pattern, boolean sameDay, Locale locale) {
@@ -96,6 +106,23 @@ final class MaintenanceTexts {
         } catch (RuntimeException e) {
             return DateTimeFormatter.ofPattern(sameDay ? "HH:mm" : "yyyy-MM-dd HH:mm", Locale.ROOT).format(time);
         }
+    }
+
+    MotdValues motd(MaintenanceEntry entry) {
+        Locale locale = messages.fallback();
+        boolean ends = entry.ends() && entry.endAt() > clock.millis();
+        long left = DurationText.roundedToMinutes(entry.endAt() - clock.millis());
+        return new MotdValues(ends ? moment(locale, entry.endAt()) : "",
+                ends ? DurationText.formatAfterIn(left, units(locale)) : "", listed(reason(entry)));
+    }
+
+    private static String listed(String reason) {
+        return reason.codePointCount(0, reason.length()) <= MAX_LISTED_REASON ? reason
+                : reason.substring(0, reason.offsetByCodePoints(0, MAX_LISTED_REASON - CUT.length())) + CUT;
+    }
+
+    static String reason(MaintenanceEntry entry) {
+        return LegacyColors.strip(entry.reason()).strip();
     }
 
     Component kick(CommandSource viewer, MaintenanceEntry entry) {
@@ -125,8 +152,9 @@ final class MaintenanceTexts {
 
     private Component details(CommandSource viewer, MaintenanceEntry entry, boolean spaced) {
         List<Component> lines = new ArrayList<>();
-        if (!entry.reason().isEmpty()) {
-            lines.add(render(viewer, "maintenance.detail-reason", Placeholder.unparsed("reason", entry.reason())));
+        String reason = reason(entry);
+        if (!reason.isEmpty()) {
+            lines.add(render(viewer, "maintenance.detail-reason", Placeholder.unparsed("reason", reason)));
         }
         if (entry.ends() && entry.endAt() > clock.millis()) {
             lines.add(render(viewer, "maintenance.detail-end", moment(viewer, "end", entry.endAt()),

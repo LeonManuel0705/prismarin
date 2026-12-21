@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import net.prismarin.shared.admin.Report;
+import net.prismarin.shared.text.LegacyColors;
 
 final class DiscordValues {
 
@@ -60,7 +61,7 @@ final class DiscordValues {
         Instant end = notice.phase() == MaintenanceNotice.Phase.ENDED ? notice.at() : notice.end();
         return new DiscordValues()
                 .typed("target", target)
-                .typed("reason", notice.reason())
+                .typed("reason", LegacyColors.strip(notice.reason()).strip())
                 .typed("kind", notice.kind())
                 .typed("staff", notice.actor())
                 .plain("start", time(start, notice.at()))

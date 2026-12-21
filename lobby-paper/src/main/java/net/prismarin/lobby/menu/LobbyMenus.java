@@ -29,6 +29,7 @@ import net.prismarin.core.gui.Menu;
 import net.prismarin.core.gui.MenuButton;
 import net.prismarin.core.gui.MenuService;
 import net.prismarin.core.locale.PlayerLocales;
+import net.prismarin.core.maintenance.MaintenanceLabels;
 import net.prismarin.core.network.GameStateNames;
 import net.prismarin.core.rank.RankFormatProvider;
 import net.prismarin.core.settings.SettingsMenu;
@@ -80,6 +81,7 @@ public final class LobbyMenus {
     private final QueueBoard queues;
     private final SettingsMenu settingsMenu;
     private final ModuleState modules;
+    private final MaintenanceLabels maintenance;
 
     @Inject
     public LobbyMenus(MenuService menuService, LocaleService locale, ProfileService profiles,
@@ -88,9 +90,10 @@ public final class LobbyMenus {
                       LobbySettings settings, RankFormatProvider ranks, LobbyDirectory lobbies, LobbyTravel travel,
                       MenuKit kit, LobbySelectorMenu selector, LanguageMenu languages, SocialMenus social,
                       NickToolMenu nickTool, LobbyExtensions extensions, QueueBoard queues,
-                      SettingsMenu settingsMenu, ModuleState modules) {
+                      SettingsMenu settingsMenu, ModuleState modules, MaintenanceLabels maintenance) {
         this.settingsMenu = settingsMenu;
         this.modules = modules;
+        this.maintenance = maintenance;
         this.extensions = extensions;
         this.queues = queues;
         this.social = social;
@@ -285,20 +288,19 @@ public final class LobbyMenus {
                 : locale.format(server.displayName());
         List<Component> lore = new ArrayList<>();
         lore.add(description(server, playerLocale));
-        status.status(server.name()).filter(ServerStatus::online).ifPresent(entry -> lore.add(
+        Optional<Component> closed = maintenance.server(playerLocale, server);
+        closed.or(() -> status.status(server.name()).filter(ServerStatus::online).map(entry ->
                 locale.render("lobby.navigator.server-status", playerLocale,
                         Placeholder.component("state", GameStateNames.render(locale, entry, playerLocale)),
                         Placeholder.unparsed("players", Numbers.format(entry.players(), playerLocale)),
-                        Placeholder.unparsed("max", Numbers.format(entry.maxPlayers(), playerLocale)))));
+                        Placeholder.unparsed("max", Numbers.format(entry.maxPlayers(), playerLocale)))))
+                .ifPresent(lore::add);
         queueLine(playerLocale, QueueTarget.server(server.name())).ifPresent(lore::add);
-        lore.add(Component.empty());
-        lore.add(selectorHere ? locale.render("lobby.navigator.lobby-click", playerLocale)
-                : here ? locale.render("lobby.navigator.here", playerLocale)
-                : locale.render("lobby.navigator.connect", playerLocale));
+        hint(lore, playerLocale, ClickHints.server(here, selectorHere, closed.isPresent()));
         ItemStack icon = ItemBuilder.of(iconFor(server))
                 .name(name)
                 .lore(lore)
-                .glow(!here)
+                .glow(!here && closed.isEmpty())
                 .build();
         if (selectorHere) {
             return new MenuButton(icon, context -> openLobbies(context.player()));
@@ -328,23 +330,21 @@ public final class LobbyMenus {
         List<Component> lore = new ArrayList<>();
         group.property("description").map(text -> locale.raw(text, playerLocale).equals(text)
                 ? locale.format(text) : locale.render(text, playerLocale)).ifPresent(lore::add);
-        lore.add(locale.render("lobby.navigator.group-lore", playerLocale,
+        Optional<Component> closed = maintenance.group(playerLocale, group.name());
+        lore.add(closed.orElse(locale.render("lobby.navigator.group-lore", playerLocale,
                 Placeholder.unparsed("online", Numbers.format(online, playerLocale)),
-                Placeholder.unparsed("joinable", Numbers.format(joinable, playerLocale))));
+                Placeholder.unparsed("joinable", Numbers.format(joinable, playerLocale)))));
         if (!lobbyGroup) {
             queueLine(playerLocale, QueueTarget.group(group.name())).ifPresent(lore::add);
         }
-        lore.add(Component.empty());
-        lore.add(locale.render(lobbyGroup ? "lobby.navigator.lobby-click"
-                : joinable > 0 ? "lobby.navigator.group-click"
-                : queueShown() && queues.available() ? "lobby.navigator.group-queue-click"
-                : "lobby.navigator.group-none", playerLocale));
+        hint(lore, playerLocale, ClickHints.group(lobbyGroup, closed.isPresent(), joinable > 0,
+                queueShown() && queues.available()));
         Material material = group.property("icon").map(Material::matchMaterial).filter(Material::isItem)
                 .orElse(lobbyGroup ? Material.PRISMARINE : Material.ENDER_PEARL);
         ItemStack icon = ItemBuilder.of(material)
                 .name(locale.format(group.displayName()))
                 .lore(lore)
-                .glow(lobbyGroup || joinable > 0)
+                .glow(lobbyGroup || joinable > 0 && closed.isEmpty())
                 .build();
         if (lobbyGroup) {
             return new MenuButton(icon, context -> openLobbies(context.player()));
@@ -352,6 +352,13 @@ public final class LobbyMenus {
         return new MenuButton(icon, context -> {
             kit.closeLater(context.player());
             travel.playGroup(context.player(), group.name());
+        });
+    }
+
+    private void hint(List<Component> lore, Locale playerLocale, Optional<String> key) {
+        key.ifPresent(text -> {
+            lore.add(Component.empty());
+            lore.add(locale.render(text, playerLocale));
         });
     }
 

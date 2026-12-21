@@ -24,6 +24,7 @@ import net.prismarin.api.social.Clan;
 import net.prismarin.api.social.ClanMember;
 import net.prismarin.api.social.ClanRole;
 import net.prismarin.core.cosmetics.CosmeticPlaceholders;
+import net.prismarin.core.maintenance.MaintenanceLabels;
 import net.prismarin.core.playtime.PlaytimeDuration;
 import net.prismarin.core.playtime.PlaytimePlaceholders;
 import net.prismarin.core.stats.StatPlaceholder;
@@ -38,26 +39,29 @@ public final class PrismarinPlaceholders {
     private static final String REAL_RANK_PREFIX = "realrank_";
     private static final String CLAN_DATA_PREFIX = "clan_data_";
     private static final String DAILY_PREFIX = "daily_";
+    private static final String MAINTENANCE_PREFIX = "maintenance_";
 
     private final Prismarin prismarin;
     private final NickService nicks;
     private final PlayerService players;
     private final Function<Component, String> text;
+    private final MaintenanceLabels maintenance;
 
     public PrismarinPlaceholders(Prismarin prismarin) {
         this(prismarin, null);
     }
 
     public PrismarinPlaceholders(Prismarin prismarin, NickService nicks) {
-        this(prismarin, nicks, null, PlainTextComponentSerializer.plainText()::serialize);
+        this(prismarin, nicks, null, PlainTextComponentSerializer.plainText()::serialize, null);
     }
 
     public PrismarinPlaceholders(Prismarin prismarin, NickService nicks, PlayerService players,
-                                 Function<Component, String> text) {
+                                 Function<Component, String> text, MaintenanceLabels maintenance) {
         this.prismarin = prismarin;
         this.nicks = nicks;
         this.players = players;
         this.text = text;
+        this.maintenance = maintenance;
     }
 
     public String resolveRelational(UUID viewer, boolean viewerSeesRealNames, UUID target, String params) {
@@ -124,6 +128,7 @@ public final class PrismarinPlaceholders {
                     .filter(ServerStatus::online).mapToInt(ServerStatus::players).sum());
             case "network_servers_online" -> String.valueOf(prismarin.serverStatus().statuses().stream()
                     .filter(ServerStatus::online).count());
+            case "maintenance" -> maintenance(player, "");
             case "has_clan" -> String.valueOf(clan(player).isPresent());
             case "clan_tag" -> clan(player).flatMap(clan -> prismarin.clans().map(clans -> clans.formatTag(clan)))
                     .map(text).orElse("");
@@ -189,6 +194,9 @@ public final class PrismarinPlaceholders {
                     .map(currency -> balance(player, currency))
                     .orElse(null);
         }
+        if (key.startsWith(MAINTENANCE_PREFIX)) {
+            return maintenance(player, key.substring(MAINTENANCE_PREFIX.length()));
+        }
         if (key.startsWith("server_online_")) {
             return status(key.substring("server_online_".length()))
                     .map(status -> String.valueOf(status.players())).orElse(null);
@@ -248,6 +256,11 @@ public final class PrismarinPlaceholders {
             case "available" -> String.valueOf(status.map(DailyStatus::claimable).orElse(false));
             default -> null;
         };
+    }
+
+    private String maintenance(UUID player, String name) {
+        return maintenance == null ? null : maintenance.placeholder(locale(player).orElse(Locale.ENGLISH), name)
+                .map(text).orElse(null);
     }
 
     private CosmeticPlaceholders cosmetics(CosmeticService service) {

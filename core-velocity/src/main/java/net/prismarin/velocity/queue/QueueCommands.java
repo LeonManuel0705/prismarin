@@ -18,7 +18,7 @@ import net.prismarin.api.queue.QueueInfo;
 import net.prismarin.api.queue.QueuePosition;
 import net.prismarin.api.queue.QueueResult;
 import net.prismarin.api.queue.QueueTarget;
-import net.prismarin.velocity.admin.DurationText;
+import net.prismarin.shared.text.DurationText;
 import net.prismarin.velocity.locale.ProxyMessages;
 import net.prismarin.velocity.social.SubCommands;
 

@@ -44,7 +44,8 @@ net.prismarin.shared
 ├── maintenance
 │   ├── StopJob, StopJobs        stop commands for one game server: collection "maintenance-jobs", taken once,
 │   │                            checked against the maintenance state
-│   └── StopWire                 the same over the bus channel prismarin:maintenance-stop without shared storage
+│   ├── StopWire                 the same over the bus channel prismarin:maintenance-stop without shared storage
+│   └── MaintenanceNodes         the permissions that open a maintenance, per kind, server and group
 ├── messaging
 │   ├── LocalMessageBus          in process pub/sub (CopyOnWriteArrayList per channel)
 │   ├── MessageBusFactory        create(CoreConfig) -> Redis or local
@@ -96,7 +97,9 @@ net.prismarin.shared
 │   └── SimpleGameStateService, Heartbeat
 ├── text
 │   ├── TextFormatter            MiniMessage with %name% placeholders, & codes and PlaceholderExpander
-│   ├── LegacyColors             & and § codes, &#RRGGBB and &x hex to MiniMessage
+│   ├── LegacyColors             & and § codes, &#RRGGBB and &x hex to MiniMessage, strip for § codes in plain text
+│   ├── LoreWrap                 breaks a component into lines of a menu, keeps the styles
+│   ├── DurationText             a duration in at most two units, with the unit names of a message file, and how it is rounded
 │   ├── PrefixStyle              last colour of a prefix, a prefix without the separator at its end
 │   ├── Numbers                  numbers with digit grouping in the player's language
 │   └── TimeAgo                  time spans for "X ago" and "X left"
@@ -284,12 +287,13 @@ Unit (the default `test` task):
 - `RemoteRoundTripTest` (17): every service once over JSON from the game server to the `RemoteDispatcher` and back, with the fallback without a route, switched off modules, refused registrations, recovery after a proxy restart and cut lists.
 - `MaintenanceMirrorTest` (13): every field over the wire with a wrong clock, an event once however often it arrives, none from a view, an older revision, an end that passed, a view nobody repeats, proxies with a state of their own (the last view wins), a long list, what a newer proxy adds and an older one leaves out.
 - `StopJobsTest` (8): a job taken once, also by two at the same time, one that is too old, withdrawn or taken before, an answer for another job, only an active maintenance that claimed this server, a broken document.
+- `MaintenanceNodesTest` (4): the bypass, a kind, a server and a group, the whole network.
 - `SelectingConnectorTest` (3): a server under maintenance is left out while another one is open, unless the player has access to it, a closed group still goes to the proxy.
 - `RemoteAltsTest`, `ClanCallsTest`, `QueueCallsTest`, `QueueEventsTest`: the other calls and events over JSON.
 - `PlayerCarriedCallsTest`: every call about one player names that player as carrier (queue, votes, clans, reports, JoinMe cancels), a vote claim avoids the claimer, calls about nobody in particular name no carrier.
 - `CallSubjectsTest` (5): the calls the proxy runs only for a connected player name him as subject (read from the real bodies of `QueueCalls`, `RemoteVotes`, `ClanCalls`, `JoinMeCalls`, `AnnouncementCalls`), a vote cast for a player, a JoinMe cancel by its creator and a template punishment name that player and run once, only the calls that write shared data run on a single proxy, the calls any proxy can answer name nobody, an unreadable player leaves the call to every proxy.
 - `QueuedTeleportsTest`: a pending teleport goes only with the queue it travels through, an unreadable one with any queue; a retry of that queue extends it to 10 minutes from the retry (never shortens it) and keeps its write time, one that already ran out, another queue, a missing or unreadable one stay untouched; a cancel with a cutoff leaves one written after it alone, one without write time counts as old.
-- More unit tests: `ProfileServiceImplTest`, `SimpleEventBusTest`, `DisabledEconomyServiceTest`, `ConfigLoaderTest`, `YamlCommentsTest`, `BrandingTagsTest`, `LanguageFileRefreshTest`, `TextFormatterTest`, `EscapedPlaceholderTest`, `LegacyColorsTest`, `PrefixStyleTest`, `NumbersTest`, `TimeAgoTest`, `AuditLogTest`, `ReportServiceTest`, `ReloadRegistryTest`, `DurationsTest`, `DocumentPunishmentServiceTest`, `PunishmentBusTest` (6: only a shared storage counts, only together with Redis, issued and lifted punishments reach the others with their id, player and type only and never the sender, an answer reaches only the proxy that asked, what is no object is ignored, a receiver that fails does not throw into the bus), `AltStoreTest`, `ClanCodecTest`, `ClanChangesTest`, `ClanTagFormatTest`, `PartyCodecTest`, `PartyChangesTest`, `FriendDocumentsTest`, `PlayerSnapshotsTest`, `PlayerWireTest`, `YamlServerDirectoryTest`, `GameStateParserTest`, `MinecraftPingerTest`, `NetworkStatusServiceTest`, `ServerSelectorTest`, `LobbySelectorTest`, `QueueingConnectorTest`, `UpdateCheckerTest`, `DailyScheduleTest`, `RewardConfigTest`, `RewardPlaceholdersTest`, `VoteRulesTest`.
+- More unit tests: `ProfileServiceImplTest`, `SimpleEventBusTest`, `DisabledEconomyServiceTest`, `ConfigLoaderTest`, `YamlCommentsTest`, `BrandingTagsTest`, `LanguageFileRefreshTest`, `TextFormatterTest`, `EscapedPlaceholderTest`, `LegacyColorsTest`, `LoreWrapTest`, `DurationTextTest`, `PrefixStyleTest`, `NumbersTest`, `TimeAgoTest`, `AuditLogTest`, `ReportServiceTest`, `ReloadRegistryTest`, `DurationsTest`, `DocumentPunishmentServiceTest`, `PunishmentBusTest` (6: only a shared storage counts, only together with Redis, issued and lifted punishments reach the others with their id, player and type only and never the sender, an answer reaches only the proxy that asked, what is no object is ignored, a receiver that fails does not throw into the bus), `AltStoreTest`, `ClanCodecTest`, `ClanChangesTest`, `ClanTagFormatTest`, `PartyCodecTest`, `PartyChangesTest`, `FriendDocumentsTest`, `PlayerSnapshotsTest`, `PlayerWireTest`, `YamlServerDirectoryTest`, `GameStateParserTest`, `MinecraftPingerTest`, `NetworkStatusServiceTest`, `ServerSelectorTest`, `LobbySelectorTest`, `QueueingConnectorTest`, `UpdateCheckerTest`, `DailyScheduleTest`, `RewardConfigTest`, `RewardPlaceholdersTest`, `VoteRulesTest`.
 
 Integration (`@Tag("integration")`, separate `integrationTest` task, CI only because Docker is not available locally):
 

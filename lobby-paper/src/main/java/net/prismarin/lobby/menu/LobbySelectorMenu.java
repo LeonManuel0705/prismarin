@@ -17,6 +17,7 @@ import net.prismarin.core.gui.Menu;
 import net.prismarin.core.gui.MenuButton;
 import net.prismarin.core.gui.MenuService;
 import net.prismarin.core.locale.PlayerLocales;
+import net.prismarin.core.maintenance.MaintenanceLabels;
 import net.prismarin.lobby.config.WorldLobby;
 import net.prismarin.lobby.extension.LobbyExtensions;
 import net.prismarin.lobby.network.LobbyDirectory;
@@ -44,11 +45,14 @@ public final class LobbySelectorMenu {
     private final LobbyTravel travel;
     private final MenuKit kit;
     private final LobbyExtensions extensions;
+    private final MaintenanceLabels maintenance;
 
     @Inject
     public LobbySelectorMenu(MenuService menuService, LocaleService locale, ProfileService profiles,
-                             LobbyDirectory lobbies, LobbyTravel travel, MenuKit kit, LobbyExtensions extensions) {
+                             LobbyDirectory lobbies, LobbyTravel travel, MenuKit kit, LobbyExtensions extensions,
+                             MaintenanceLabels maintenance) {
         this.extensions = extensions;
+        this.maintenance = maintenance;
         this.menuService = menuService;
         this.locale = locale;
         this.profiles = profiles;
@@ -92,6 +96,7 @@ public final class LobbySelectorMenu {
         boolean permitted = lobbies.permitted(player, target);
         List<Component> lore = new ArrayList<>();
         boolean reachable = true;
+        boolean closed = false;
         Material fallback = target.premium() ? Material.GOLD_BLOCK : Material.PRISMARINE;
         String iconName = "";
         switch (target) {
@@ -102,8 +107,12 @@ public final class LobbySelectorMenu {
             }
             case ServerTarget server -> {
                 iconName = server.server().property("icon").orElse("");
+                Optional<Component> state = maintenance.server(playerLocale, server.server());
                 Optional<ServerStatus> status = lobbies.status(server.server());
-                if (status.isPresent()) {
+                if (state.isPresent()) {
+                    closed = true;
+                    lore.add(state.get());
+                } else if (status.isPresent()) {
                     ServerStatus entry = status.get();
                     reachable = entry.joinable() || current;
                     lore.add(entry.online()
@@ -115,12 +124,10 @@ public final class LobbySelectorMenu {
         if (target.premium()) {
             lore.add(locale.render("lobby.selector.premium", playerLocale));
         }
-        lore.add(Component.empty());
-        String hint = current ? "lobby.selector.here"
-                : !permitted ? "lobby.selector.locked"
-                : !reachable ? "lobby.selector.unavailable"
-                : "lobby.selector.click";
-        lore.add(locale.render(hint, playerLocale));
+        ClickHints.lobby(current, permitted, closed, reachable).ifPresent(hint -> {
+            lore.add(Component.empty());
+            lore.add(locale.render(hint, playerLocale));
+        });
         ItemStack icon = ItemBuilder.of(ConfigText.material(iconName, fallback))
                 .name(travel.name(target))
                 .lore(lore)

@@ -1,18 +1,15 @@
 package net.prismarin.velocity.maintenance;
 
 import com.velocitypowered.api.proxy.Player;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Supplier;
 import net.prismarin.api.admin.MaintenanceTarget;
 import net.prismarin.api.server.NetworkServer;
 import net.prismarin.api.server.ServerDirectory;
+import net.prismarin.shared.maintenance.MaintenanceNodes;
 import net.prismarin.velocity.server.LobbyBalancer;
 
 public final class MaintenanceAccess {
-
-    public static final String BYPASS = "prismarin.maintenance.bypass";
-    public static final String JOIN = "prismarin.maintenance.join.";
 
     private final Supplier<MaintenanceBook> book;
     private final ServerDirectory directory;
@@ -24,10 +21,6 @@ public final class MaintenanceAccess {
 
     void steer(LobbyBalancer lobbies) {
         lobbies.avoid(this::closed, (player, server) -> !mayJoin(player, server));
-    }
-
-    public boolean networkClosed() {
-        return book.get().closing(MaintenanceTarget.NETWORK).isPresent();
     }
 
     public boolean closed(String server) {
@@ -81,25 +74,9 @@ public final class MaintenanceAccess {
     }
 
     private boolean allowed(Player player, MaintenanceEntry entry, String server, String group) {
-        if (player.hasPermission(BYPASS)) {
-            return true;
-        }
-        if (book.get().access().stream().anyMatch(grant ->
-                grant.belongsTo(player.getUniqueId(), player.getUsername()) && grant.opens(entry, server, group))) {
-            return true;
-        }
-        if (entry.kind().isEmpty()) {
-            return false;
-        }
-        String join = JOIN + entry.kind();
-        if (player.hasPermission(join)) {
-            return true;
-        }
-        if (entry.target().isNetwork()) {
-            return false;
-        }
-        return server != null && player.hasPermission(join + ".server." + server.toLowerCase(Locale.ROOT))
-                || group != null && player.hasPermission(join + ".group." + group.toLowerCase(Locale.ROOT));
+        return MaintenanceNodes.open(player::hasPermission, entry.target(), entry.kind(), server, group)
+                || book.get().access().stream().anyMatch(grant ->
+                grant.belongsTo(player.getUniqueId(), player.getUsername()) && grant.opens(entry, server, group));
     }
 
     private String group(String server) {

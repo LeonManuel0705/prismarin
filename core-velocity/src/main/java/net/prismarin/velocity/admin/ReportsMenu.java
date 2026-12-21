@@ -21,6 +21,7 @@ import net.prismarin.api.moderation.Punishment;
 import net.prismarin.api.moderation.ReportAction;
 import net.prismarin.shared.admin.Report;
 import net.prismarin.shared.admin.ReportService;
+import net.prismarin.shared.text.LoreWrap;
 import net.prismarin.velocity.social.Page;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

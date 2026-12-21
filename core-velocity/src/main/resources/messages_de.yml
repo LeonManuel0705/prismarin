@@ -94,6 +94,17 @@ maintenance:
     minutes: "%count% min"
     second: "%count% s"
     seconds: "%count% s"
+    in:
+      year: "%count% Jahr"
+      years: "%count% Jahren"
+      day: "%count% Tag"
+      days: "%count% Tagen"
+      hour: "%count% h"
+      hours: "%count% h"
+      minute: "%count% min"
+      minutes: "%count% min"
+      second: "%count% s"
+      seconds: "%count% s"
 kick:
   redirected: "%brand_prefix%Deine Verbindung wurde getrennt. Du bist jetzt in der Lobby.</gray>"
   redirected-reason: "%brand_prefix%Deine Verbindung wurde getrennt. Du bist jetzt in der Lobby.</gray><newline><dark_gray>Grund:</dark_gray> <gray>%reason%</gray>"

@@ -11,7 +11,7 @@
 
 `LobbyPlugin.onEnable` takes the core injector from `CoreApi.get()` and creates a child injector with `LobbyModule`, which binds the lobby services and provides `LobbySettings`, `LocationsFile`, `LeaderboardsFile`, `ParkourFile`, `JumpPadsFile`, `ParkourTracker` and `ParkourRewardLedger`. Core and lobby share the same singletons (`ProfileService`, `LocaleService`, `MenuService`, `SidebarManager`, `ExecutorService`). The lobby registers its `LobbySidebarProvider` with `SidebarService.LOBBY_PRIORITY` at the `SidebarManager` of the core and removes it in `onDisable` through the `Subscription`. In the same way `LobbySpawns` goes to `CoreApi.get().lobbySpawns()`, so the spawn module of the core knows the lobby spawns (see [`/setspawn` and `/spawn` with the core spawn module](#setspawn-and-spawn-with-the-core-spawn-module)). Its plugin API (`LobbyService`) goes into `LobbyApi` and the `ServicesManager`, and so do `ParkourService` and `LobbyNpcService` while their features are on. Switched off features register no listener; the commands of leaderboards, NPCs, parkour and jump pads are removed while their feature is off.
 
-Server switches go through `LobbyTravel`, which hands them to the `QueueingConnector` of PrismarinCore (the queue of the proxy first, a direct connect otherwise). Only a `server:` action with a name that is missing from `servers.yml` sends the `Connect` plugin message on the `BungeeCord` channel itself (`ServerConnector`). A server or group under maintenance is always asked for at the proxy, also when it looks offline or full from here: the proxy lets players with access in and tells everybody else the reason and the end, so the lobby adds no message of its own.
+Server switches go through `LobbyTravel`, which hands them to the `QueueingConnector` of PrismarinCore (the queue of the proxy first, a direct connect otherwise). Only a `server:` action with a name that is missing from `servers.yml` sends the `Connect` plugin message on the `BungeeCord` channel itself (`ServerConnector`). A server or group under maintenance is always asked for at the proxy, also when it looks offline or full from here: the proxy lets players with access in and tells everybody else the reason and the end, so the lobby adds no message of its own. What the menus show is described in [Maintenance](#maintenance).
 
 All texts are `lobby.*` keys in the message files of PrismarinCore, the module ships no message files of its own.
 
@@ -34,7 +34,7 @@ net.prismarin.lobby
 ├── leaderboard      see "Leaderboards"
 ├── listener         JoinListener, HotbarListener, ProtectionListener, VoidTeleportListener, DoubleJumpListener
 ├── menu             LobbyMenus (navigator, profile), LobbySelectorMenu, LanguageMenu, NickToolMenu,
-│                    SocialMenus (friends, party, clan), MenuKit, MenuLayout, SocialLayout
+│                    SocialMenus (friends, party, clan), MenuKit, MenuLayout, SocialLayout, ClickHints
 ├── network          LobbyDirectory, LobbyTravel, LobbyTarget, LobbyArrangement, QueueBoard
 ├── npc              see "NPCs"
 ├── parkour          see "Parkour"
@@ -137,7 +137,7 @@ The lobby follows the same rule as the core (see [`core-paper.md`](core-paper.md
 
 ## Tests
 
-Pure logic is tested with JUnit 5, the classes bound to Bukkit stay thin. Besides the tests named in the sections below: `LobbySettingsTest`, `SpawnRulesTest`, `LocationsFileTest`, `ProfileLayoutTest`, `ProfileAttributeLinesTest`, `SocialEntriesSettingsTest`, `ItemActionTest`, `SocialMenuActionTest`, `EntryRegistryTest`, `LobbyModelTest`, `MenuLayoutTest`, `SocialLayoutTest`, `LobbyArrangementTest`, `QueueBoardTest`, `VisibilityRuleTest`, `CooldownTrackerTest`, `LanguagesTest`, `XpProgressBarTest`, `SetSpawnArgumentsTest` (also the `/setspawn` entry of `plugin.yml`), `SpawnFallbackTest`, `JumpFlightTest` (11: flight another plugin gave is never touched, a double jump uses up only the lobby's own flight, vanish of another plugin keeps the lobby from giving flight but does not turn the flight it gave into normal flight, leaving takes it back unless PrismarinCore's `/fly` or vanish flight holds it) and `LobbyUpgradeTest` (5: a `config.yml` from 1.1 gets `keep` where another plugin registers one of its 1.1 commands, commands new in 1.2 and switched off leaderboards do not count, new lobbies and lobbies that already ran 1.2 stay `auto`, the rival is the first plugin by name, `plugin.yml` aliases count as a list or a single name). `LobbySettingsTest` also covers `compatibility`.
+Pure logic is tested with JUnit 5, the classes bound to Bukkit stay thin. Besides the tests named in the sections below: `LobbySettingsTest`, `SpawnRulesTest`, `LocationsFileTest`, `ProfileLayoutTest`, `ProfileAttributeLinesTest`, `SocialEntriesSettingsTest`, `ItemActionTest`, `SocialMenuActionTest`, `EntryRegistryTest`, `LobbyModelTest`, `MenuLayoutTest`, `SocialLayoutTest`, `ClickHintsTest`, `LobbyArrangementTest`, `QueueBoardTest`, `VisibilityRuleTest`, `CooldownTrackerTest`, `LanguagesTest`, `XpProgressBarTest`, `SetSpawnArgumentsTest` (also the `/setspawn` entry of `plugin.yml`), `SpawnFallbackTest`, `JumpFlightTest` (11: flight another plugin gave is never touched, a double jump uses up only the lobby's own flight, vanish of another plugin keeps the lobby from giving flight but does not turn the flight it gave into normal flight, leaving takes it back unless PrismarinCore's `/fly` or vanish flight holds it) and `LobbyUpgradeTest` (5: a `config.yml` from 1.1 gets `keep` where another plugin registers one of its 1.1 commands, commands new in 1.2 and switched off leaderboards do not count, new lobbies and lobbies that already ran 1.2 stay `auto`, the rival is the first plugin by name, `plugin.yml` aliases count as a list or a single name). `LobbySettingsTest` also covers `compatibility`.
 
 ## Extension points
 
@@ -150,6 +150,12 @@ Pure logic is tested with JUnit 5, the classes bound to Bukkit stay thin. Beside
 ## Queue in the navigator
 
 With `features.navigator-queue` (on by default) and the `queue` module on the proxy, group and server buttons in the navigator show `lobby.navigator.queue` ("3 waiting in the queue") while someone waits, and a group without a free server says `lobby.navigator.group-queue-click` instead of `lobby.navigator.group-none`. Clicking a full group or server puts the player into its queue. `QueueBoard` keeps the sizes from the relayed `QueueJoinedEvent`, `QueueLeftEvent` and `QueueSentEvent` and asks the proxy for all queues at most every 15 seconds when the navigator opens (tested in `QueueBoardTest`). Server and group buttons travel through `QueueingConnector`, see [`core-paper.md`](core-paper.md#server-queue-on-backends).
+
+## Maintenance
+
+While a server or group is under maintenance, the navigator, the lobby selector and the NPCs show `In maintenance, 1 h 20 min left`, or `In maintenance` when it has no end, in the place of the state and the players. Everybody sees the same text. The hint to click is left out, except on entries that open the lobby selector, but the entry can still be clicked: the proxy lets players with access in and tells the others the reason and the end.
+
+A group shows it only when the group itself, the network or every one of its servers is under maintenance, then with the time until the first of them opens. A planned maintenance and a closure by a plugin, for example a game that resets between two rounds, are not shown. The texts are `maintenance.active`, `maintenance.active-left` and `maintenance.time.*` of PrismarinCore, see [`core-paper.md`](core-paper.md#maintenance-on-backends). `ClickHints` picks the hint of an entry (tested in `ClickHintsTest`, 3).
 
 ## Lobby API
 
@@ -370,7 +376,7 @@ Alias `/lnpc`; `/npc` stays free for Citizens and FancyNpcs. Ids match `[a-z0-9]
 - Every `refresh-seconds` the text is rendered again and only sent when it changed.
 - Lines: `hologram.lines` (message keys or texts) for every NPC, unless the NPC has its own `lines`: one list for every language, or one list per language with `default` for all other languages. The bundled keys are `lobby.npc.line.name`, `lobby.npc.line.players` and `lobby.npc.line.queue` in the PrismarinCore messages files.
 - Placeholders: `%name%` (the name of the NPC, else the display name of the group), `%group%` (display name of the group in `servers.yml`), `%online%` (players on its online servers), `%joinable%` (free servers), `%state%` and `%queue%` (players waiting in the queue of the group, with the queue module). Numbers are grouped in the language of the player.
-- `%state%` is the state of the server a click would pick (the one `/play` picks): `lobby.npc.state.open` for servers without game state, otherwise `game-state.waiting`, `starting` and so on. When no server is free it is the state of the first online server (`game-state.full`, `running`, ...), `lobby.npc.state.offline` when none is online.
+- `%state%` is the state of the server a click would pick (the one `/play` picks): `lobby.npc.state.open` for servers without game state, otherwise `game-state.waiting`, `starting` and so on. When no server is free it is the state of the first online server (`game-state.full`, `running`, ...), `lobby.npc.state.offline` when none is online. While the group is under [maintenance](#maintenance) it is `In maintenance` with the time left.
 - A line is left out while a placeholder in it has nothing to show: `%queue%` while nobody waits, the group placeholders on an NPC without group, `%name%` on an NPC without name and group.
 - The text is the same for every player of a language, so PlaceholderAPI placeholders of a player do not work in it.
 

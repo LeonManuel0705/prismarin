@@ -50,4 +50,12 @@ class LegacyColorsTest {
     void invalidHexStaysLiteral() {
         assertEquals("&#GGGGGGx", LegacyColors.toMiniMessage("&#GGGGGGx"));
     }
+
+    @Test
+    void strippedTextKeepsNoCodeTheClientWouldStillPaint() {
+        assertEquals("Red alert & more", LegacyColors.strip("§cRed §Lalert§r & more§"));
+        assertEquals("Prisma", LegacyColors.strip("§x§2§2§D§3§E§EPrisma"));
+        assertEquals("c Text", LegacyColors.strip("§§cc Text"));
+        assertEquals("&aHallo <red>Welt", LegacyColors.strip("&aHallo <red>Welt"));
+    }
 }

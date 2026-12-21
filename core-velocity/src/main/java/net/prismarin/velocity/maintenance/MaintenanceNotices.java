@@ -106,7 +106,7 @@ final class MaintenanceNotices {
         }
         long shown = step - left < ON_TIME_MILLIS ? step : left;
         player.sendMessage(texts.detailed(player, "maintenance.countdown", entry, false,
-                texts.target(player, entry.target()), texts.length(player, "left", shown)));
+                texts.target(player, entry.target()), texts.afterIn(player, "left", shown)));
     }
 
     private boolean justPlanned(Player player, MaintenanceEntry entry) {
@@ -124,7 +124,7 @@ final class MaintenanceNotices {
                 : entry.target().isNetwork() || !evictor.hasLobby(player, server) ? "maintenance.started-leave"
                 : "maintenance.started-lobby";
         texts.send(player, key, texts.target(player, entry.target()),
-                texts.left(player, "left", evictor.deadline(entry)));
+                texts.until(player, "left", evictor.deadline(entry)));
     }
 
     private boolean hears(Player player, MaintenanceEntry entry, long step) {
@@ -144,8 +144,11 @@ final class MaintenanceNotices {
         long whole = 1_000L * (entry.active() ? settings.get().graceSeconds() : settings.get().bossBarSeconds());
         float progress = Math.clamp((float) left / Math.max(1_000L, whole), 0.0F, 1.0F);
         BossBar.Color color = entry.active() ? BossBar.Color.RED : BossBar.Color.YELLOW;
-        Component title = texts.render(player, entry.active() ? "maintenance.bar-grace" : "maintenance.bar",
-                texts.target(player, entry.target()), texts.length(player, "left", left));
+        Component title = entry.active()
+                ? texts.render(player, "maintenance.bar-grace", texts.target(player, entry.target()),
+                        texts.length(player, "left", left))
+                : texts.render(player, "maintenance.bar", texts.target(player, entry.target()),
+                        texts.afterIn(player, "left", left));
         BossBar bar = bars.get(player.getUniqueId());
         if (bar == null) {
             bar = BossBar.bossBar(title, progress, color, BossBar.Overlay.PROGRESS);

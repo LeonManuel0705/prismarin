@@ -58,6 +58,7 @@ import net.prismarin.core.warp.WarpSettings;
 import net.prismarin.core.joinme.JoinMeCommand;
 import net.prismarin.core.joinme.PaperJoinMe;
 import net.prismarin.core.maintenance.MaintenanceClient;
+import net.prismarin.core.maintenance.MaintenanceLabels;
 import net.prismarin.core.mention.MentionCommand;
 import net.prismarin.core.mention.PaperMentions;
 import net.prismarin.core.moderation.ModerationChannel;
@@ -426,7 +427,7 @@ public final class PrismarinCorePlugin extends JavaPlugin {
         injector.getInstance(PaperPlayers.class).enable();
         if (modules.enabled(CoreModules.PLACEHOLDER_API) && pluginManager.getPlugin("PlaceholderAPI") != null) {
             placeholderBridge = PlaceholderBridge.enable(prismarin, nickManager, services.formatter(),
-                    getPluginMeta().getVersion());
+                    injector.getInstance(MaintenanceLabels.class), getPluginMeta().getVersion());
             getLogger().info("Registered PlaceholderAPI expansion %prismarin_...%");
         }
         injector.getInstance(RankDisplaySettings.class);

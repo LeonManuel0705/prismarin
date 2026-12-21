@@ -4,11 +4,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.when;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import net.kyori.adventure.bossbar.BossBar;
 import net.prismarin.api.admin.MaintenanceTarget;
 import net.prismarin.shared.messaging.LocalMessageBus;
@@ -593,6 +597,68 @@ class MaintenanceFlowTest {
 
         assertTrue(says(player.heard(), "You go to the lobby in 10 s."));
         assertEquals("Maintenance has started · 10 s", TestPlayer.plain(player.bars.getFirst().name()));
+    }
+
+    @Test
+    void everyTimeAfterTheWordInUsesItsOwnUnits() throws IOException {
+        Files.createDirectories(folder.resolve("units"));
+        Files.writeString(folder.resolve("units").resolve("messages_en.yml"), """
+                maintenance:
+                  time:
+                    in:
+                      minutes: "%count% IN-MIN"
+                      seconds: "%count% IN-S"
+                """);
+        proxy = another("units", bus, clock);
+        TestPlayer staff = proxy.join("Leon", "survival", "prismarin.admin.maintenance");
+        TestPlayer player = proxy.join("Steve", "bw-1");
+        proxy.run(staff, "server bw-1 on in 10m for 30m");
+        assertTrue(says(staff.heard(), "goes under maintenance in 10 IN-MIN"));
+        proxy.run(staff, "status");
+        List<String> status = staff.heard();
+        assertTrue(says(status, "in 10 IN-MIN"), status.toString());
+        assertTrue(says(status, ", 40 min left"), status.toString());
+
+        seconds(1);
+        List<String> countdown = player.heard();
+        assertTrue(says(countdown, "in 10 IN-MIN."), countdown.toString());
+        assertTrue(says(countdown, "(39 min 59 s left)"), countdown.toString());
+        seconds(599 - 30);
+        assertEquals("Maintenance in 30 IN-S", TestPlayer.plain(player.bars.getFirst().name()));
+        seconds(31);
+        assertTrue(says(player.heard(), "You go to the lobby in 9 IN-S."));
+        assertEquals("Maintenance has started · 9 s", TestPlayer.plain(player.bars.getFirst().name()));
+
+        proxy.on(NETWORK, Duration.ZERO, Duration.ofMinutes(5));
+        seconds(1);
+        assertTrue(says(staff.heard(), "You will be disconnected in 9 IN-S."));
+        assertEquals("5 IN-MIN", proxy.module.motd().orElseThrow().left());
+    }
+
+    @Test
+    void germanDaysAfterInAreDative() {
+        TestPlayer staff = proxy.join("Leon", "survival", "prismarin.admin.maintenance");
+        when(staff.player.getEffectiveLocale()).thenReturn(Locale.GERMAN);
+        proxy.run(staff, "server bw-1 on in 51h for 48h");
+        assertTrue(says(staff.heard(), "bw-1 geht in 2 Tagen 3 h in Wartung"));
+        proxy.run(staff, "status");
+        List<String> status = staff.heard();
+        assertTrue(says(status, "in 2 Tagen 3 h"), status.toString());
+        assertTrue(says(status, "noch 4 Tage 3 h"), status.toString());
+    }
+
+    @Test
+    void aReasonOfColourCodesAndSpacesIsNoReason() {
+        TestPlayer player = proxy.join("Steve", "bw-1");
+        proxy.module.service().open(new MaintenanceOrder(SERVER, "", " §c ", clock.millis() + 600_000L, 0L),
+                MaintenanceActor.named("Leon")).join();
+        seconds(1);
+        List<String> heard = player.heard();
+        assertTrue(says(heard, "in 10 min."), heard.toString());
+        assertFalse(says(heard, "Reason"), heard.toString());
+        proxy.run(null, "status");
+        assertFalse(proxy.console.getLast().contains("Reason") || proxy.console.getLast().contains("\u00a7"),
+                proxy.console.getLast());
     }
 
     @Test

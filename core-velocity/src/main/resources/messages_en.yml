@@ -94,6 +94,17 @@ maintenance:
     minutes: "%count% min"
     second: "%count% s"
     seconds: "%count% s"
+    in:
+      year: "%count% year"
+      years: "%count% years"
+      day: "%count% day"
+      days: "%count% days"
+      hour: "%count% h"
+      hours: "%count% h"
+      minute: "%count% min"
+      minutes: "%count% min"
+      second: "%count% s"
+      seconds: "%count% s"
 kick:
   redirected: "%brand_prefix%Your connection was closed. You are now in the lobby.</gray>"
   redirected-reason: "%brand_prefix%Your connection was closed. You are now in the lobby.</gray><newline><dark_gray>Reason:</dark_gray> <gray>%reason%</gray>"

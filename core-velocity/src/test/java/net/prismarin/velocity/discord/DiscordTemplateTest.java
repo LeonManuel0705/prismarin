@@ -269,6 +269,16 @@ class DiscordTemplateTest {
         assertEquals("<t:" + now + ":t> (<t:" + now + ":R>)", value(ended, 1));
     }
 
+    @Test
+    void theReasonOfAMaintenanceHasNoColourCodes() {
+        assertEquals("Big update for @" + ZERO + "everyone", embed(notice(MaintenanceNotice.Phase.STARTED,
+                " §cBig §lupdate §rfor @§aeveryone ", NOW, null)).get("description").getAsString());
+
+        MaintenanceNotice blank = notice(MaintenanceNotice.Phase.STARTED, " §c §r ", NOW, null);
+        assertEquals("", DiscordValues.maintenance(blank, "bw-1").get("reason").text());
+        assertFalse(embed(blank).has("description"));
+    }
+
     private static String value(JsonObject embed, int field) {
         return embed.getAsJsonArray("fields").get(field).getAsJsonObject().get("value").getAsString();
     }

@@ -33,6 +33,12 @@ public final class ProxyConfigCodec {
             "max-players", List.of("Player limit shown in the server list."),
             "lobby-server", List.of("Fallback lobby when no lobby of the lobby group in servers.yml is free."));
 
+    private static final Map<String, List<String>> NEW_FILE_COMMENTS = Map.of(
+            "maintenance.motd", List.of(
+                    "%end% is the end (18:00), %end_relative% the time left, to follow the word in (in 1 h 20 min),",
+                    "%reason% the reason. When one is not known, its part of the line is left out, up to the next",
+                    "separator such as · or |."));
+
     private static final Map<String, String> OUTDATED = Map.of(
             "# Proxy settings of PRISMARIN. /maintenance on|off writes this file, so keep your own notes elsewhere.",
             "# " + HEADER.getFirst(),
@@ -118,6 +124,7 @@ public final class ProxyConfigCodec {
             root.node("lobby-server").set(config.lobbyServer());
             loader.save(root);
             YamlComments.apply(file, HEADER, COMMENTS);
+            YamlComments.apply(file, List.of(), NEW_FILE_COMMENTS);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

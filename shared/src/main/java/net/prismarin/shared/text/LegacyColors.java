@@ -2,6 +2,7 @@ package net.prismarin.shared.text;
 
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 public final class LegacyColors {
 
@@ -15,6 +16,8 @@ public final class LegacyColors {
 
     private static final Map<Character, String> DECORATIONS = Map.of(
             'k', "obfuscated", 'l', "bold", 'm', "strikethrough", 'n', "underlined", 'o', "italic");
+
+    private static final Pattern SECTION_CODE = Pattern.compile("(?i)§+[0-9a-fk-orx]?");
 
     private LegacyColors() {
         throw new AssertionError();
@@ -61,6 +64,10 @@ public final class LegacyColors {
             i++;
         }
         return out.toString();
+    }
+
+    public static String strip(String input) {
+        return SECTION_CODE.matcher(input).replaceAll("");
     }
 
     private static String hexAt(String input, int start) {

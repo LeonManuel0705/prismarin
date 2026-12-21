@@ -142,7 +142,7 @@ class MaintenanceStoreTest {
 
         assertTrue(first.module.access().closed("bw-1"));
         assertThrows(RuntimeException.class, () -> first.on(MaintenanceTarget.NETWORK, Duration.ZERO, null));
-        assertFalse(first.module.access().networkClosed());
+        assertFalse(first.networkClosed());
 
         second.module.service().off(SERVER, MaintenanceActor.named("Alex")).join();
         assertTrue(first.module.access().closed("bw-1"));
@@ -160,7 +160,7 @@ class MaintenanceStoreTest {
 
         TestProxy.seconds(clock, 30, first);
 
-        assertTrue(first.module.access().networkClosed());
+        assertTrue(first.networkClosed());
         assertThrows(RuntimeException.class,
                 () -> first.module.service().off(MaintenanceTarget.NETWORK, MaintenanceActor.named("Leon")).join());
         assertTrue(shared.find("maintenance", "state").orElseThrow().contains("7"));
@@ -221,7 +221,7 @@ class MaintenanceStoreTest {
 
         TestProxy.seconds(clock, 60, first);
 
-        assertFalse(first.module.access().networkClosed());
+        assertFalse(first.networkClosed());
         assertNull(player.disconnected);
         assertFalse(stored().state().network());
     }
@@ -250,7 +250,7 @@ class MaintenanceStoreTest {
         TestProxy again = again(true);
         TestPlayer player = again.join("Steve", "survival");
 
-        assertTrue(again.module.access().networkClosed());
+        assertTrue(again.networkClosed());
         assertTrue(again.warned("the last one it knew, closed are: network"));
         TestProxy.seconds(clock, 63, again);
         assertNull(player.disconnected);
@@ -274,13 +274,13 @@ class MaintenanceStoreTest {
         assertTrue(again.warned("To open it anyway, delete maintenance-state.json and restart the proxy"));
 
         TestProxy.seconds(clock, 29, again);
-        assertTrue(again.module.access().networkClosed());
+        assertTrue(again.networkClosed());
         TestProxy.seconds(clock, 1, again);
-        assertFalse(again.module.access().networkClosed());
+        assertFalse(again.networkClosed());
 
         again.documents.down = false;
         TestProxy.seconds(clock, 5, again);
-        assertFalse(again.module.access().networkClosed());
+        assertFalse(again.networkClosed());
         assertEquals(List.of("ended network"), again.transitionTypes());
     }
 
@@ -291,7 +291,7 @@ class MaintenanceStoreTest {
 
         TestProxy again = again(true);
 
-        assertFalse(again.module.access().networkClosed());
+        assertFalse(again.networkClosed());
         assertTrue(again.warned("the last one it knew, nothing was closed"));
     }
 
@@ -333,7 +333,7 @@ class MaintenanceStoreTest {
         TestProxy again = again(false);
         TestProxy.seconds(clock, 30, again);
 
-        assertTrue(again.module.access().networkClosed());
+        assertTrue(again.networkClosed());
         assertEquals("{\"revision\":7}x", shared.find("maintenance", "state").orElseThrow());
     }
 
@@ -352,7 +352,7 @@ class MaintenanceStoreTest {
         behind.on(MaintenanceTarget.NETWORK, Duration.ZERO, null);
         shared.save("maintenance", "state", open);
         TestProxy ahead = again(false);
-        assertFalse(ahead.module.access().networkClosed());
+        assertFalse(ahead.networkClosed());
         assertTrue(ahead.warned("older than the last one this proxy knew, using the one in the storage."
                 + " Closed were: network"));
         assertNotEquals(closed, open);
@@ -366,7 +366,7 @@ class MaintenanceStoreTest {
 
         TestProxy third = proxy("c", bus);
 
-        assertTrue(third.module.access().networkClosed());
+        assertTrue(third.networkClosed());
         assertEquals(List.of("Alex"), third.module.service().book().access().stream().map(MaintenanceGrant::name)
                 .toList());
         assertTrue(third.warned("Skipped a broken item in the maintenance state, access:"));
@@ -381,7 +381,7 @@ class MaintenanceStoreTest {
 
         TestProxy.seconds(clock, 30, first);
 
-        assertTrue(first.module.access().networkClosed());
+        assertTrue(first.networkClosed());
         assertTrue(first.warned("written by a newer PRISMARIN"));
         assertThrows(RuntimeException.class,
                 () -> first.module.service().off(MaintenanceTarget.NETWORK, MaintenanceActor.named("Leon")).join());
@@ -408,7 +408,7 @@ class MaintenanceStoreTest {
         assertEquals(single(first), single(second));
         first.documents.failWrites = true;
         assertThrows(RuntimeException.class, () -> first.on(MaintenanceTarget.NETWORK, Duration.ZERO, null));
-        assertFalse(first.module.access().networkClosed());
+        assertFalse(first.networkClosed());
     }
 
     @Test
@@ -420,7 +420,7 @@ class MaintenanceStoreTest {
 
         TestProxy.seconds(clock, 30, alone);
 
-        assertTrue(alone.module.access().networkClosed());
+        assertTrue(alone.networkClosed());
         assertTrue(alone.warned("they are read every 30 s instead"));
     }
 
@@ -446,7 +446,7 @@ class MaintenanceStoreTest {
 
             eventually(() -> first.changes.size() == 2);
             assertEquals(List.of(true, false), first.changes.stream().map(event -> event.state().network()).toList());
-            assertFalse(first.module.access().networkClosed());
+            assertFalse(first.networkClosed());
         }
     }
 
@@ -485,7 +485,7 @@ class MaintenanceStoreTest {
 
         assertTrue(first.module.service().setNetwork(true, "API").join());
 
-        assertTrue(second.module.access().networkClosed());
+        assertTrue(second.networkClosed());
         assertEquals(1, first.changes.size());
     }
 
@@ -526,7 +526,7 @@ class MaintenanceStoreTest {
 
             assertTrue(last.get(10, TimeUnit.SECONDS));
 
-            assertFalse(first.module.access().networkClosed());
+            assertFalse(first.networkClosed());
             assertFalse(stored().state().network());
         }
     }
@@ -538,13 +538,13 @@ class MaintenanceStoreTest {
         first.on(MaintenanceTarget.NETWORK, Duration.ZERO, null);
         first.on(SERVER, Duration.ZERO, null);
 
-        assertFalse(servers.module.access().networkClosed());
+        assertFalse(servers.networkClosed());
         assertTrue(servers.module.access().closed("bw-1"));
         assertEquals(List.of("started server:bw-1"), servers.transitionTypes());
 
         servers.module.service().off(SERVER, MaintenanceActor.named("Leon")).join();
 
-        assertTrue(first.module.access().networkClosed());
+        assertTrue(first.networkClosed());
         assertFalse(first.module.access().closed("bw-1"));
     }
 
