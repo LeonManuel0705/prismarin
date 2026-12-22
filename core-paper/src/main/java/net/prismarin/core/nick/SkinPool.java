@@ -13,7 +13,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.logging.Level;
 import java.util.random.RandomGenerator;
 import net.prismarin.core.PrismarinCorePlugin;
-import org.bukkit.Bukkit;
+import net.prismarin.core.profile.AccountProfiles;
 
 @Singleton
 public final class SkinPool {
@@ -26,6 +26,7 @@ public final class SkinPool {
     private final NickSettings settings;
     private final NickStore store;
     private final ExecutorService executor;
+    private final AccountProfiles profiles;
     private final Map<String, NickStore.StoredSkin> skins = new ConcurrentHashMap<>();
     private volatile boolean running;
 
@@ -35,6 +36,7 @@ public final class SkinPool {
         this.settings = settings;
         this.store = store;
         this.executor = executor;
+        this.profiles = new AccountProfiles(plugin.getServer());
     }
 
     public void start() {
@@ -109,11 +111,11 @@ public final class SkinPool {
                 + settings.skins().pool().size() + " skins");
     }
 
-    private static Optional<NickStore.StoredSkin> fetch(String name, long now) {
-        PlayerProfile profile = Bukkit.createProfile(name);
-        if (!profile.complete(true)) {
-            return Optional.empty();
-        }
+    private Optional<NickStore.StoredSkin> fetch(String name, long now) {
+        return profiles.withSkin(name).flatMap(profile -> skin(profile, name, now));
+    }
+
+    private static Optional<NickStore.StoredSkin> skin(PlayerProfile profile, String name, long now) {
         String resolvedName = profile.getName() == null ? name : profile.getName();
         return profile.getProperties().stream()
                 .filter(property -> TEXTURES.equals(property.getName()) && property.isSigned())

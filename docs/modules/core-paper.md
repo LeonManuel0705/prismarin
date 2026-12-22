@@ -272,7 +272,7 @@ Compatibility: PRISMARIN steps back where another plugin already does the same
 - `NetExecListenerTest` (6): a command runs with clocks that differ, one older than 60 seconds is ignored with one warning, also after a hang of the server.
 - `PaperProxyLinkTest` (5): a player who listens on `prismarin:moderation` carries his own call, a joining player the proxy has not registered yet and a quitting player leave it to another player, without anyone else the call takes the bus or has no route, and it fails at once while Redis is not connected.
 - `ProxyPlayerQueriesTest` (2): a `player-query` goes through the first player who can carry it (not one who is joining or quitting), and through nobody when no online player can.
-- `RankDisplayProviderTest`, `RankDisplaysTest`, `ReportsViewTest`, `NetworkLayoutTest`, `GameStateNamesTest`, `UptimeFormatTest`, `PrismarinPlaceholdersTest`, `VaultAmountsTest`, `SocialViewTest`, `SocialTextsTest`, `AdminResourcesTest` (permissions of `/prismarin`, `/economy` and `/network` in `plugin.yml`), `PrismarinCommandTest` (4: the import permission alone runs and completes the import and nothing else, a typo never starts it).
+- `AccountProfilesTest`, `RankDisplayProviderTest`, `RankDisplaysTest`, `ReportsViewTest`, `NetworkLayoutTest`, `GameStateNamesTest`, `UptimeFormatTest`, `PrismarinPlaceholdersTest`, `VaultAmountsTest`, `SocialViewTest`, `SocialTextsTest`, `AdminResourcesTest` (permissions of `/prismarin`, `/economy` and `/network` in `plugin.yml`), `PrismarinCommandTest` (4: the import permission alone runs and completes the import and nothing else, a typo never starts it).
 
 Classes bound to Bukkit (listeners, managers) are kept thin on purpose and are not unit tested.
 
@@ -308,7 +308,7 @@ Switch `modules.essentials`; it steps aside when `Essentials` (EssentialsX), `CM
 | `pingtest` | `/pingtest [player]` measures for `essentials.pingtest-seconds` (default 30, 5 to 300 seconds) and shows average, lowest and peak | `prismarin.essentials.pingtest` (default true), `.others` |
 | `list` | `/list`, `/online`, `/who`: the players of this server and the number in the network, vanished ones only for those who may see them | `prismarin.essentials.list` (default true) |
 | `hat` | `/hat` | `prismarin.essentials.hat` |
-| `skull` | `/skull [name]`, heads of other players are looked up at Mojang off the main thread | `prismarin.essentials.skull` |
+| `skull` | `/skull [name]`, heads of other players are looked up at Mojang off the main thread, also with online mode off (`AccountProfiles`, shared with the skin pool of `nick.yml` and the lobby NPCs) | `prismarin.essentials.skull` |
 
 The vanilla `/clear` stays untouched, so command blocks and data packs keep working. `/fly` takes the flight over from vanish (`VanishService.releaseFlight`), so lifting vanish no longer takes away a flight set with `/fly`. Texts under `essentials` in the language files. Tests: `EssentialsLogicTest`, `EssentialsSettingsTest`, `EssentialsResourcesTest` (both languages, `plugin.yml`), `PingStatsTest`.
 

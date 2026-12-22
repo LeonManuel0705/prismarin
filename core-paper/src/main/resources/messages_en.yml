@@ -489,7 +489,7 @@ network:
     memory: "<gray>RAM</gray> <dark_gray>»</dark_gray> <white>%used%</white><dark_gray>/</dark_gray><gray>%max% MB</gray>"
     uptime: "<gray>Uptime</gray> <dark_gray>»</dark_gray> <white>%uptime%</white>"
     version: "<gray>Version</gray> <dark_gray>»</dark_gray> <white>%version%</white>"
-    no-metrics: "<dark_gray>Without PRISMARIN only ping data</dark_gray>"
+    no-metrics: "<dark_gray>Only ping data, more with PRISMARIN and Redis</dark_gray>"
     here: "<brand_accent>● You are on this server</brand_accent>"
     connect: "<brand_primary>» Click to connect</brand_primary>"
     unreachable: "<dark_gray>Cannot connect right now</dark_gray>"

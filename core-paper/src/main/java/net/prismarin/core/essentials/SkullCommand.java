@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.prismarin.core.profile.AccountProfiles;
 import org.bukkit.Material;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
@@ -21,10 +22,12 @@ public final class SkullCommand implements TabExecutor {
     static final Pattern NAME = Pattern.compile("[A-Za-z0-9_]{1,16}");
 
     private final EssentialsSupport support;
+    private final AccountProfiles profiles;
 
     @Inject
     public SkullCommand(EssentialsSupport support) {
         this.support = support;
+        this.profiles = new AccountProfiles(support.plugin().getServer());
     }
 
     @Override
@@ -53,28 +56,25 @@ public final class SkullCommand implements TabExecutor {
             return true;
         }
         support.send(player, "essentials.skull.loading", Placeholder.unparsed("player", name));
-        PlayerProfile profile = support.plugin().getServer().createProfile(name);
         support.plugin().getServer().getScheduler().runTaskAsynchronously(support.plugin(), () -> {
-            boolean found = complete(profile);
+            Optional<PlayerProfile> profile = lookup(name);
             support.plugin().getServer().getScheduler().runTask(support.plugin(), () -> {
                 if (!player.isOnline()) {
                     return;
                 }
-                if (found) {
-                    give(player, profile, profile.getName() == null ? name : profile.getName());
-                } else {
-                    support.send(player, "essentials.skull.unknown", Placeholder.unparsed("player", name));
-                }
+                profile.ifPresentOrElse(
+                        found -> give(player, found, found.getName() == null ? name : found.getName()),
+                        () -> support.send(player, "essentials.skull.unknown", Placeholder.unparsed("player", name)));
             });
         });
         return true;
     }
 
-    private static boolean complete(PlayerProfile profile) {
+    private Optional<PlayerProfile> lookup(String name) {
         try {
-            return profile.complete(true) && profile.getId() != null;
+            return profiles.withSkin(name);
         } catch (RuntimeException e) {
-            return false;
+            return Optional.empty();
         }
     }
 

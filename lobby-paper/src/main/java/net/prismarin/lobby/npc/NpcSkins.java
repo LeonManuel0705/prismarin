@@ -7,6 +7,7 @@ import com.google.inject.Singleton;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
+import net.prismarin.core.profile.AccountProfiles;
 import net.prismarin.lobby.LobbyPlugin;
 import net.prismarin.lobby.api.LobbyNpc;
 import net.prismarin.shared.skin.SkinTextures;
@@ -19,11 +20,13 @@ public final class NpcSkins {
 
     private final LobbyPlugin plugin;
     private final ExecutorService executor;
+    private final AccountProfiles profiles;
 
     @Inject
     public NpcSkins(LobbyPlugin plugin, ExecutorService executor) {
         this.plugin = plugin;
         this.executor = executor;
+        this.profiles = new AccountProfiles(plugin.getServer());
     }
 
     public Optional<LobbyNpc.Skin> of(Player player) {
@@ -45,15 +48,11 @@ public final class NpcSkins {
     }
 
     Optional<LobbyNpc.Skin> lookup(String name) {
-        PlayerProfile profile = plugin.getServer().createProfile(name);
         try {
-            if (!profile.complete(true)) {
-                return Optional.empty();
-            }
+            return profiles.withSkin(name).flatMap(profile -> textures(profile, name));
         } catch (RuntimeException e) {
             return Optional.empty();
         }
-        return textures(profile, name);
     }
 
     private static Optional<LobbyNpc.Skin> textures(PlayerProfile profile, String fallbackName) {
