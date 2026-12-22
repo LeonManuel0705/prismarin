@@ -5,6 +5,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -87,7 +88,51 @@ public final class YamlComments {
         }
         List<String> rest = lines.subList(read, lines.size());
         out.addAll(read == 0 ? titled(rest, header, old) : rest);
+        return withoutLeftovers(out, comments);
+    }
+
+    // An owner who deletes a key often leaves its comment behind, and the key comes back with a new one.
+    private static List<String> withoutLeftovers(List<String> lines, Map<String, List<String>> comments) {
+        List<YamlNode> nodes = new YamlOutline(lines).nodes();
+        Map<String, List<String>> present = nodes.stream().map(YamlNode::name).distinct()
+                .filter(name -> !comments.getOrDefault(name, List.of()).isEmpty())
+                .collect(Collectors.toMap(name -> name, name -> block(comments.get(name), 0)));
+        List<String> out = new ArrayList<>();
+        int read = 0;
+        for (YamlNode node : nodes) {
+            if (node.line() >= read) {
+                int start = Math.max(read, node.start());
+                out.addAll(lines.subList(read, start));
+                leave(out, lines.subList(start, node.line()), present.getOrDefault(node.name(), List.of()),
+                        present.values());
+                read = node.line();
+            }
+        }
+        int end = nodes.isEmpty() ? lines.size() : Math.max(read, nodes.getLast().value().last() + 1);
+        out.addAll(lines.subList(read, end));
+        leave(out, lines.subList(end, lines.size()), List.of(), present.values());
         return out;
+    }
+
+    private static void leave(List<String> out, List<String> notes, List<String> own,
+                              Collection<List<String>> blocks) {
+        int index = 0;
+        while (index < notes.size()) {
+            int from = index;
+            int size = blocks.stream().filter(block -> from + block.size() <= notes.size()
+                    && IntStream.range(0, block.size()).allMatch(line -> {
+                        String note = notes.get(from + line).strip();
+                        return note.equals(block.get(line).strip()) && (note.equals(SEPARATOR) || !own.contains(note));
+                    })).mapToInt(List::size).max().orElse(0);
+            if (size == 0) {
+                out.add(notes.get(index++));
+                continue;
+            }
+            index += size;
+            if (index < notes.size() && notes.get(index).isBlank() && (out.isEmpty() || out.getLast().isBlank())) {
+                index++;
+            }
+        }
     }
 
     private static List<String> block(List<String> comment, int indent) {

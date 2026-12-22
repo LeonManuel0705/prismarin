@@ -287,6 +287,41 @@ class YamlNotesTest {
     }
 
     @Test
+    void aSectionWithEntriesCommentedOutGetsNoBraces() {
+        assertEquals("""
+                actions: # none yet
+                  # kick:
+                  #   icon: BARRIER
+                reasons:
+                # - chat
+                b: 1
+                """, carry("""
+                actions: # none yet
+                  # kick:
+                  #   icon: BARRIER
+                reasons:
+                # - chat
+                b: 1
+                """, """
+                actions: {}
+                reasons: []
+                b: 1
+                """));
+        assertEquals("""
+                actions: {}
+                  # kick:
+                pads: {}
+                """, carry("""
+                actions: {}
+                  # kick:
+                pads:
+                """, """
+                actions: {}
+                pads: {}
+                """));
+    }
+
+    @Test
     void aSectionOfKeysWithoutValuesStays() {
         String old = """
                 reports: # none yet

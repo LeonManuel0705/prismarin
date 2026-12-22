@@ -12,6 +12,7 @@ import java.util.function.BiPredicate;
 final class YamlNotes {
 
     private static final String NO_KEYS = "{}";
+    private static final String NO_ITEMS = "[]";
 
     private final List<String> from;
     private final List<String> to;
@@ -47,7 +48,7 @@ final class YamlNotes {
             place(own.above(), own.column(), node.parent() == null ? 0 : YamlValue.indent(to.get(node.line())));
         }
         if (!shared) {
-            copy(node, note, !kept.isEmpty());
+            copy(node, note, !kept.isEmpty() || own != null && own.empty() && hasNotes(own.below()));
             keep(kept.get(null), column);
         }
         for (YamlNode child : children) {
@@ -65,6 +66,11 @@ final class YamlNotes {
     private boolean isMap(YamlNode node) {
         return node.children().isEmpty() ? node.value() != null && node.value().text() == null
                 && to.get(node.line()).endsWith(NO_KEYS) : !node.children().getFirst().item();
+    }
+
+    // An owner who takes the # away again must not end up with entries below a {} or [].
+    private static boolean hasNotes(List<String> notes) {
+        return notes.stream().anyMatch(note -> !note.isBlank());
     }
 
     private static int childColumn(YamlNode own) {
@@ -137,7 +143,7 @@ final class YamlNotes {
         }
         for (int index = node.line(); index <= value.last(); index++) {
             String line = to.get(index);
-            if (keeps && line.endsWith(NO_KEYS)) {
+            if (keeps && (line.endsWith(NO_KEYS) || line.endsWith(NO_ITEMS))) {
                 line = line.substring(0, line.length() - NO_KEYS.length()).stripTrailing();
             }
             if (!line.isEmpty() || !keeps) {

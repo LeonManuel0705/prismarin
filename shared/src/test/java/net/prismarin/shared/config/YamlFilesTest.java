@@ -7,7 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.abort;
 
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileSystemException;
@@ -166,7 +168,28 @@ class YamlFilesTest {
     }
 
     @Test
-    void aReadOnlyFileFailsBeforeItIsCopied() throws IOException {
+    void aFileThatCannotBeReplacedIsWrittenInPlace() throws IOException {
+        Path file = file("a: 1\n");
+        // On Windows an open stream keeps the file from being replaced, elsewhere the move just works.
+        try (InputStream held = new FileInputStream(file.toFile())) {
+            assertEquals('a', held.read());
+            YamlFiles.save(file, load("a: 2\n"));
+            assertEquals("a: 2\n", read(file));
+        }
+        assertEquals(List.of(file), files());
+    }
+
+    @Test
+    void anEmptySectionCountsAsNoValue() {
+        assertTrue(YamlFiles.sameValues("a:\nb: 1\n", "a: {}\nb: 1\n"));
+        assertTrue(YamlFiles.sameValues("a:\n  c:\nb: 1\n", "a: []\nb: 1\n"));
+        assertFalse(YamlFiles.sameValues("a:\n  c: 1\nb: 1\n", "a: {}\nb: 1\n"));
+        assertFalse(YamlFiles.sameValues("a: ['']\n", "a: []\n"));
+        assertFalse(YamlFiles.sameValues("a: ''\n", "a:\n"));
+    }
+
+    @Test
+    void aReadOnlyFileFailsAndLeavesNoCopy() throws IOException {
         Path file = file("a: 1\n");
         assertTrue(file.toFile().setWritable(false));
         if (Files.isWritable(file)) {

@@ -267,6 +267,21 @@ class YamlCommentsTest {
                 List.of("Old")));
     }
 
+    @Test
+    void aCommentLeftBehindByADeletedKeyDoesNotDouble() {
+        Map<String, List<String>> comments = Map.of("a.low", List.of("Low", "", "two lines"), "a.next", List.of("Next"),
+                "a.same", List.of("Next"), "last", List.of("Last"));
+        List<String> wanted = List.of("a:", "  # mine", "  # low: 15", "  # Next", "  next: 1", "  # Next", "  same: 1",
+                "  # Low", "  #", "  # two lines", "  low: 20", "", "# Last", "last: 1");
+        assertEquals(wanted, YamlComments.annotate(List.of("a:", "  # mine", "  # Low", "  #", "  # two lines",
+                "  # low: 15", "  # Next", "  next: 1", "  same: 1", "  low: 20", "last: 1"), List.of(), comments));
+        assertEquals(wanted, YamlComments.annotate(wanted, List.of(), comments));
+        assertEquals(List.of("# Last", "last: 1", "", "# mine"), YamlComments.annotate(
+                List.of("last: 1", "", "# Last", "", "# mine"), List.of(), Map.of("last", List.of("Last"))));
+        assertEquals(List.of("# Gone", "b: 1"), YamlComments.annotate(List.of("# Gone", "b: 1"), List.of(),
+                Map.of("gone", List.of("Gone"))), "the key is not in the file, so its comment stays");
+    }
+
     private String applied(String text, Map<String, List<String>> comments) throws IOException {
         Path file = Files.writeString(folder.resolve("config.yml"), text);
         YamlComments.apply(file, List.of(), comments);

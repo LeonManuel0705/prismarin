@@ -10,7 +10,9 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -90,25 +92,54 @@ public final class YamlFiles {
     }
 
     private static Object values(String text) throws ConfigurateException {
-        return yaml().source(() -> new BufferedReader(new StringReader(text))).build().load().raw();
+        return filled(yaml().source(() -> new BufferedReader(new StringReader(text))).build().load().raw());
+    }
+
+    // `a:`, `a: {}` and `a: []` say the same, which one is written depends on the notes below the key.
+    private static Object filled(Object value) {
+        if (value instanceof Map<?, ?> map) {
+            Map<Object, Object> filled = new HashMap<>();
+            map.forEach((key, child) -> {
+                Object own = filled(child);
+                if (own != null) {
+                    filled.put(key, own);
+                }
+            });
+            return filled.isEmpty() ? null : filled;
+        }
+        if (value instanceof List<?> list) {
+            return list.isEmpty() ? null : list.stream().map(YamlFiles::filled).toList();
+        }
+        return value;
     }
 
     static void write(Path file, String text, Move move) throws IOException {
-        if (Files.exists(file) && !Files.isWritable(file)) {
-            throw new AccessDeniedException(String.valueOf(file.getFileName()));
-        }
         Path target = Files.exists(file) ? file.toRealPath() : file.toAbsolutePath();
         Files.createDirectories(target.getParent());
         Path temporary = target.resolveSibling("." + UUID.randomUUID() + "." + target.getFileName() + ".tmp");
+        boolean complete = false;
         try {
             if (Files.exists(target)) {
                 Files.copy(target, temporary, StandardCopyOption.COPY_ATTRIBUTES);
             }
             Files.writeString(temporary, text);
+            complete = true;
             if (!moved(temporary, target, move)) {
                 Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
             }
+        } catch (IOException e) {
+            // A single file mounted into a container cannot be replaced, only written. On a full disk
+            // the old file stays as it is.
+            if (!complete && !(e instanceof AccessDeniedException)) {
+                throw e;
+            }
+            if (!Files.isWritable(target)) {
+                throw new AccessDeniedException(String.valueOf(file.getFileName()));
+            }
+            Files.writeString(target, text);
         } finally {
+            // Windows does not delete a read-only file.
+            temporary.toFile().setWritable(true);
             Files.deleteIfExists(temporary);
         }
     }
