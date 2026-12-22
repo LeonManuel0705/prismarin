@@ -24,6 +24,7 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 import net.prismarin.api.admin.AuditService;
 import net.prismarin.api.admin.MaintenanceService;
+import net.prismarin.api.admin.MaintenanceTarget;
 import net.prismarin.api.messaging.MessageBus;
 import net.prismarin.api.messaging.NetworkMessage;
 import net.prismarin.api.queue.QueueService;
@@ -362,6 +363,10 @@ class ProxyRemoteTest {
             calls.add(proxy);
             return CompletableFuture.completedFuture(true);
         });
+        when(maintenance.cancel(MaintenanceTarget.server("bw-1"), "BedwarsReset")).thenAnswer(call -> {
+            calls.add("cancel " + proxy);
+            return CompletableFuture.completedFuture(true);
+        });
         return new RemoteDispatcher(audit, () -> Optional.of(maintenance), mock(RemoteDispatcher.NoticeSink.class),
                 Optional::empty, Optional::empty, Optional::empty, Optional::empty, Optional::empty, Optional::empty,
                 Optional::empty);
@@ -369,7 +374,7 @@ class ProxyRemoteTest {
 
     private void maintenance(String proxy, MessageBus on, Predicate<NetworkCalls.Request> shared) {
         ProxyRemote.busRequest(message(close(20)), Set.of()::contains, Set.of()::contains, switching(proxy), on,
-                handoff, NOPLogger.NOP_LOGGER, shared);
+                handoff, NOPLogger.NOP_LOGGER, shared, action -> false);
     }
 
     @Test
@@ -380,6 +385,25 @@ class ProxyRemoteTest {
 
         assertEquals(List.of("a"), calls);
         assertEquals(1, answers.size());
+    }
+
+    @Test
+    void aPlannedMaintenanceRunsOnceToo() {
+        JsonObject body = new JsonObject();
+        body.addProperty("change", "cancel");
+        body.addProperty("kind", "server");
+        body.addProperty("name", "bw-1");
+        body.addProperty("actor", "BedwarsReset");
+        JsonObject request = NetworkCalls.request(21, NetworkCalls.Action.MAINTENANCE_PLAN, body);
+        for (String proxy : List.of("a", "b")) {
+            ProxyRemote.busRequest(message(request), Set.of()::contains, Set.of()::contains, switching(proxy), bus,
+                    handoff, NOPLogger.NOP_LOGGER, shared -> true, action -> false);
+        }
+        drain();
+
+        assertEquals(List.of("cancel a"), calls);
+        assertEquals(1, answers.size());
+        assertTrue(answers.getFirst().getAsJsonObject("body").get("changed").getAsBoolean());
     }
 
     @Test
@@ -402,6 +426,32 @@ class ProxyRemoteTest {
         drain();
 
         assertEquals(List.of("with"), calls);
+    }
+
+    private void withoutModules(JsonObject request, boolean sharedStorage) {
+        ProxyRemote.busRequest(message(request), Set.of()::contains, Set.of()::contains, dispatcher, bus, handoff,
+                NOPLogger.NOP_LOGGER, sharedStorage ? shared -> false : null,
+                ProxyRemote.withoutMaintenance(sharedStorage));
+    }
+
+    @Test
+    void aProxyWithoutTheModulesLeavesTheMaintenanceToTheOthers() {
+        for (NetworkCalls.Action action : List.of(NetworkCalls.Action.MAINTENANCE_LIST,
+                NetworkCalls.Action.MAINTENANCE_STATE)) {
+            withoutModules(NetworkCalls.request(22, action, new JsonObject()), true);
+            withoutModules(NetworkCalls.request(22, action, new JsonObject()), false);
+        }
+        withoutModules(close(23), false);
+        withoutModules(NetworkCalls.request(24, NetworkCalls.Action.MAINTENANCE_PLAN, new JsonObject()), false);
+        drain();
+        assertEquals(List.of(), answers);
+
+        withoutModules(NetworkCalls.request(25, NetworkCalls.Action.VOTE_SITES, new JsonObject()), false);
+        assertEquals(1, answers.size());
+        withoutModules(close(26), true);
+        assertEquals(1, answers.size());
+        drain();
+        assertEquals(2, answers.size());
     }
 
     @Test

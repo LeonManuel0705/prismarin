@@ -536,7 +536,7 @@ Post events (records) fire on the proxy and are relayed to every backend with pl
 | `cancel(id)`, `cancelFor(creator)` | ends it with `CANCELLED` |
 | `registerHandler(handler)`, `registerHandler(JoinMeScope, handler)`, `handlers()` | game server only; on the proxy `registerHandler` throws |
 
-Every call answers a `JoinMeResult(status, joinMe, waitMillis)`; `status` is one of `SUCCESS`, `DISABLED`, `NO_PERMISSION`, `OFFLINE`, `COOLDOWN` (with `waitMillis`), `GROUP_BLOCKED`, `GAME_STATE`, `VANISHED`, `REFUSED`, `NOTHING_TO_JOIN`, `NOT_ENOUGH_MONEY`, `CANCELLED`, `NOT_FOUND`, `EXPIRED`, `USED_UP`, `OWN`, `ALREADY_THERE`, `OTHER_SERVER`, `SERVER_OFFLINE`, `UNAVAILABLE`, `FAILED`. API calls send no chat feedback, the plugin decides. Read model `JoinMe`: `id`, `creator`, `creatorName`, `shownName` (the nick at creation), `name(revealed)`, `server`, `group`, `world`, `state`, `handler`, `placeholders`, `audience` (`JoinMeAudience`: scope `NETWORK` or `GROUPS`, `groups`, `circles` `FRIENDS`, `PARTY`, `CLAN`), `maxJoins`, `joins`, `joinsLeft()`, `createdAt`, `expiresAt`, `open(now)`.
+Every call answers a `JoinMeResult(status, joinMe, waitMillis)`; `status` is one of `SUCCESS`, `DISABLED`, `NO_PERMISSION`, `OFFLINE`, `COOLDOWN` (with `waitMillis`), `GROUP_BLOCKED`, `GAME_STATE`, `VANISHED`, `REFUSED`, `NOTHING_TO_JOIN`, `NOT_ENOUGH_MONEY`, `CANCELLED`, `NOT_FOUND`, `EXPIRED`, `USED_UP`, `OWN`, `ALREADY_THERE`, `OTHER_SERVER`, `SERVER_OFFLINE`, `UNAVAILABLE`, `FAILED`, `MAINTENANCE`. API calls send no chat feedback, the plugin decides; only for `MAINTENANCE` the proxy has already told the player why. Read model `JoinMe`: `id`, `creator`, `creatorName`, `shownName` (the nick at creation), `name(revealed)`, `server`, `group`, `world`, `state`, `handler`, `placeholders`, `audience` (`JoinMeAudience`: scope `NETWORK` or `GROUPS`, `groups`, `circles` `FRIENDS`, `PARTY`, `CLAN`), `maxJoins`, `joins`, `joinsLeft()`, `createdAt`, `expiresAt`, `open(now)`.
 
 ### A game plugin decides what joining means
 
@@ -909,6 +909,8 @@ Entries show up in `/audit` on the proxy. `action` matches `[a-z0-9][a-z0-9_.:-]
 
 ## Maintenance
 
+### Closing at once
+
 ```java
 prismarin.maintenance().ifPresent(maintenance -> {
     maintenance.state().thenAccept(state -> log(state.network() + " " + state.targets()));
@@ -918,7 +920,49 @@ prismarin.maintenance().ifPresent(maintenance -> {
 });
 ```
 
-`MaintenanceState` holds the network switch and the blocked servers and groups (`blocks(server, group)`). `true` blocks new joins and removes nobody, without an end; `false` opens the target again, also when the staff started its maintenance, but a planned one stays planned. Calls run in the order they were made. Every switch returns whether something changed, is written to the audit log and fires `MaintenanceChangedEvent` on every proxy that learns of the change, also when the staff switched with `/maintenance` or a planned maintenance started or ended. The event comes after the change is saved. Proxies that share their storage (`MYSQL` or `MONGO`) share the state; with `LOCAL` or `SQLITE` every proxy has its own. On the proxy the service exists when `modules.maintenance` or `modules.server-maintenance` is on; `setNetwork` needs the first, `setServer` and `setGroup` the second, otherwise the future fails with the reason. Backends always get the service and forward to the proxy.
+`MaintenanceState` holds the network switch and the blocked servers and groups (`blocks(server, group)`). `true` blocks new joins and removes nobody, without an end; whoever waits in the queue of such a server keeps the place and is sent when it opens again, and others may join that queue meanwhile; `false` opens the target again, also when the staff started its maintenance, but a planned one stays planned. Calls run in the order they were made. Every switch returns whether something changed, is written to the audit log and fires `MaintenanceChangedEvent` on every proxy that learns of the change, also when the staff switched with `/maintenance` or a planned maintenance started or ended. The event comes after the change is saved. Proxies that share their storage (`MYSQL` or `MONGO`) share the state; with `LOCAL` or `SQLITE` every proxy has its own. On the proxy the service exists when `modules.maintenance` or `modules.server-maintenance` is on; `setNetwork` needs the first, `setServer` and `setGroup` the second, otherwise the future fails with the reason. Backends always get the service and forward to the proxy.
+
+### Planning like the staff
+
+```java
+Instant start = Instant.now().plus(Duration.ofMinutes(30));
+MaintenanceSchedule update = MaintenanceSchedule.of(MaintenanceTarget.group("bedwars"))
+        .withReason("New maps")
+        .startingAt(start)
+        .endingAt(start.plus(Duration.ofHours(2)));
+maintenance.schedule(update, "MapUpdater");
+```
+
+| Call | What it does |
+|:---|:---|
+| `overview()` | `MaintenanceOverview`: every `MaintenanceWindow` that is planned or active, with id, target, kind, reason, start, end, `actor` (who planned or started it), `active` and `blockOnly` (closed by a plugin, new joins only) |
+| `schedule(schedule, actor)` | the whole flow of `/maintenance on`: countdown, grace, players without access are moved or disconnected, staff lines, audit entry, Discord. Without a start it begins at once, without an end it stays until it is ended. `false` when the target already has a maintenance, or when the `id` belongs to one with another target, kind, reason, start or end |
+| `extend(target, end, actor)` | moves the end of a planned or active one to a later time, `false` when it has no end or the new one is not later |
+| `cancel(target, actor)` | takes back a planned one, `false` when it is already active |
+| `end(target, actor)` | ends an active one, also one of the staff; a planned one stays planned |
+
+`actor` is the name shown to the staff and in the audit log. The future fails with an `IllegalArgumentException` when the start is more than 14 days ahead, the end has passed, a time is out of range (`Instant.MAX`, leave the end out instead) or the kind is not in `maintenance.yml`, and with an `IllegalStateException` when the module for the target is off; on a backend the reason comes as the text of the exception. These methods are `default`: a service or a proxy from before 1.2 fails the future instead. The stop commands of `maintenance.yml` run for a schedule of a proxy plugin, not for one of a backend. The audit log names the game server a change came from, for example `on (from bw-1)`.
+
+A call from a game server that ends with a `TimeoutException` may still have worked, only the answer is missing. Send the same `MaintenanceSchedule` object again: it answers `true` and changes nothing when the maintenance is already planned or active, and creates it otherwise. When you no longer want it, call `cancel` (planned) or `end` (active). Do not repeat it later than that: once the maintenance was ended or cancelled, the same schedule starts it again. When the staff extended it in the meantime the end differs, so the repeat answers `false`; `overview()` shows it with the `id` of your schedule.
+
+`MaintenanceOverview` answers the usual questions: `closing(server, group)` is what keeps a server closed (a real maintenance before a closure by a plugin, then the one that lasts longest; `null` where you have no group), `next(server, group)` what comes next, `closingGroup(group, servers)` a group that is closed as a whole or server by server. `window.left(now)` and `window.startsIn(now)` give the remaining time. The reason is typed by the staff, so show it as plain text.
+
+### Following it
+
+```java
+Map<String, String> announcements = new ConcurrentHashMap<>();
+prismarin.events().subscribe(MaintenancePhaseEvent.class, event -> {
+    if (event.phase() == MaintenancePhase.SCHEDULED) {
+        announcements.put(event.maintenanceId(), event.target().id() + " closes at " + event.start());
+    } else if (event.phase() != MaintenancePhase.EXTENDED) {
+        announcements.remove(event.maintenanceId());
+    }
+});
+```
+
+`MaintenancePhaseEvent` fires once per change on every proxy and every backend: `SCHEDULED`, `STARTED`, `EXTENDED`, `ENDED`, `CANCELLED`. `id` is the change, the same everywhere and new for every phase. `maintenanceId` is the maintenance, the same from `SCHEDULED` to `ENDED` and equal to `MaintenanceWindow.id()` and to the `id` of your `MaintenanceSchedule`; it is empty for a change that a build before 1.2.0 wrote. `automatic` marks a start or end on schedule, `blockOnly` what a plugin closed or opened. Nothing fires for a maintenance that was already there when a proxy or server started, ask `overview()` for that. On a game server handlers run on the main thread, in the order of the changes. On a proxy they run on a worker thread of PRISMARIN, one after the other, so a slow handler delays the ones behind it. On a backend it comes over Redis, or without Redis through a player on that server: an empty server without Redis misses it. With `LOCAL` or `SQLITE` every proxy has its own maintenance and sends its own events. Every proxy and every backend gets it, so what must happen once for the whole network belongs on one of them.
+
+1.2 adds `QueueStatus.MAINTENANCE`, `QueueLeftEvent.Reason.MAINTENANCE` and `JoinMeResult.Status.MAINTENANCE`. In a plugin compiled against 1.1 a `switch` over one of these enums without `default` does nothing for the new value as a statement and throws a `MatchException` as an expression, so give it a `default`.
 
 ## Staff alerts, staff chat and broadcasts
 
@@ -992,7 +1036,7 @@ The queue runs on the proxy, one per server and one per server group of `servers
 
 | Call | What it does |
 |:---|:---|
-| `join(player, target)` | gets the player onto a server or group: `SENT` (with `server`) when there is room, `QUEUED` or `ALREADY_QUEUED` (with `position`) when he waits; `ALREADY_QUEUED` with place 1 also while the queue is sending him to that target, so a second click adds no second place. `ALREADY_THERE`, `NOT_LEADER` (a party member while `members-queue-alone` is false, unless he already waits in that queue), `UNKNOWN_TARGET`, `NO_SERVER` (nothing online), `OFFLINE`, `CANCELLED` (a plugin cancelled `QueueJoinEvent`), `DISABLED`, `FAILED`. The proxy tells the player about waiting, the caller about everything else. Bypass and switched off targets connect directly |
+| `join(player, target)` | gets the player onto a server or group: `SENT` (with `server`) when there is room, `QUEUED` or `ALREADY_QUEUED` (with `position`) when he waits; `ALREADY_QUEUED` with place 1 also while the queue is sending him to that target, so a second click adds no second place. `ALREADY_THERE`, `NOT_LEADER` (a party member while `members-queue-alone` is false, unless he already waits in that queue), `UNKNOWN_TARGET`, `NO_SERVER` (nothing online), `OFFLINE`, `CANCELLED` (a plugin cancelled `QueueJoinEvent`), `DISABLED`, `FAILED`, `MAINTENANCE` (the server, or every server of the group, is under maintenance and the player has no access). A server that only a plugin closed keeps its queue, so there the player waits; he gets `MAINTENANCE` only when he skips the queue (bypass, or the queue is off for the target). The proxy tells the player about waiting and about maintenance with reason and end, the caller about everything else. Bypass and switched off targets connect directly |
 | `leave(player)`, `leave(player, target)` | leaves every queue or one, `true` when the player was in it; a unit the queue is already sending cannot be left (see `positions`) |
 | `positions(player)`, `position(player)` | `QueuePosition`: target, owner of the unit, party, place, size, players, weight, paused, joined, online. A unit the queue is already sending is not listed and cannot be left; a second `join` for that target answers `ALREADY_QUEUED` meanwhile, and the send then lands, or the unit comes back to the queue or leaves it with a `QueueLeftEvent` |
 | `size(target)`, `queues()`, `queue(target)` | `QueueInfo` with display name, units, players, paused and, for one queue, its `QueueEntry`s (on Paper cut to the message size) |
@@ -1185,11 +1229,12 @@ Subscribe with `prismarin.events().subscribe(Type.class, handler)` and keep the 
 | `ClanCreatedEvent`, `ClanDisbandedEvent`, `ClanRenamedEvent`, `ClanMemberJoinedEvent`, `ClanMemberLeftEvent`, `ClanRoleChangedEvent`, `ClanColorChangedEvent`, `ClanAccessChangedEvent`, `ClanDataChangedEvent`, `ClanInviteEvent` | `social` | the proxy, relayed to every backend with players |
 | `ClanCreateEvent`, `ClanJoinEvent`, `ClanDisbandEvent`, `ClanChatEvent` (cancellable) | `social` | the proxy before the change; `ClanChatEvent` also reaches backends after delivery |
 | `PartyCreatedEvent`, `PartyInviteEvent`, `PartyJoinedEvent`, `PartyLeftEvent`, `PartyRoleChangedEvent`, `PartySettingsChangedEvent`, `PartyDisbandedEvent` | `social` | the proxy, and backends with a member or invitee online |
-| `QueueJoinedEvent`, `QueueLeftEvent` (reason `LEFT`, `SWITCHED_SERVER`, `DISCONNECTED`, `OTHER_QUEUE`, `SENT_ELSEWHERE`, `PARTY_CHANGED`, `CLEARED`, `FAILED`), `QueueSentEvent`, `QueuePausedEvent` | `queue` | the proxy, relayed to every backend with players |
+| `QueueJoinedEvent`, `QueueLeftEvent` (reason `LEFT`, `SWITCHED_SERVER`, `DISCONNECTED`, `OTHER_QUEUE`, `SENT_ELSEWHERE`, `PARTY_CHANGED`, `CLEARED`, `FAILED`, `MAINTENANCE`), `QueueSentEvent`, `QueuePausedEvent` | `queue` | the proxy, relayed to every backend with players |
 | `QueueJoinEvent`, `QueueSendEvent` (cancellable) | `queue` | the proxy before a player is put into a queue (also when he is sent right away) and before a unit is sent |
 | `AnnouncementSendEvent` (cancellable), `AnnouncementSentEvent`, `AnnouncementVisibilityChangedEvent` | `announcement` | the proxy, before and after an announcement goes out, and when a player switches them off or on |
 | `ProfileSettingChangedEvent` | `profile` | the proxy when it changed the announcement choice of a player, relayed to the server he is on (only PRISMARIN's own changes are relayed) |
 | `MaintenanceChangedEvent` | `admin` | every proxy that learns of the change |
+| `MaintenancePhaseEvent` | `admin` | every proxy that learns of the change, and every backend (without Redis only with a player online) |
 | `StaffAlertEvent` | `admin` | the proxy |
 | `PrismarinReloadedEvent`, `UpdateAvailableEvent` | `admin` | the server that reloaded or found the update |
 | `StatChangedEvent`, `StatRecordEvent` | `stats` | the server that changed the stat |

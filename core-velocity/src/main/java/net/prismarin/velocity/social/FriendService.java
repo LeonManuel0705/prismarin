@@ -361,6 +361,9 @@ public final class FriendService {
             context.send(player, "friends.jump-same", Placeholder.unparsed("server", serverName));
             return SocialResult.UNCHANGED;
         }
+        if (context.turnedAway(player, serverName)) {
+            return SocialResult.UNAVAILABLE;
+        }
         context.send(player, "friends.jumping", Placeholder.unparsed("player", name),
                 Placeholder.unparsed("server", serverName));
         player.createConnectionRequest(server.get().getServer()).connect().whenComplete((result, error) -> {

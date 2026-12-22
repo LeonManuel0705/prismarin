@@ -9,6 +9,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.LongUnaryOperator;
+import net.prismarin.api.admin.MaintenanceTarget;
 import net.prismarin.shared.moderation.Durations;
 import net.prismarin.velocity.maintenance.MaintenanceTransition.Type;
 
@@ -43,6 +45,11 @@ public final class MaintenancePlan {
     }
 
     public static Result open(MaintenanceBook book, MaintenanceOrder order, String actor, long now) {
+        Optional<MaintenanceEntry> same = book.withId(order.id());
+        if (same.isPresent()) {
+            Answer standing = same.get().active() ? Answer.STARTED : Answer.SCHEDULED;
+            return kept(book, repeats(same.get(), order, now) ? standing : Answer.NOTHING, same.get());
+        }
         Optional<MaintenanceEntry> known = book.closing(order.target()).or(() -> book.entry(order.target()));
         if (known.isPresent()) {
             return kept(book, known.get().active() ? Answer.ALREADY_ACTIVE : Answer.ALREADY_PLANNED, known.get());
@@ -55,13 +62,30 @@ public final class MaintenancePlan {
                 immediate ? Answer.STARTED : Answer.SCHEDULED, Optional.of(entry), transitions);
     }
 
+    private static boolean repeats(MaintenanceEntry entry, MaintenanceOrder order, long now) {
+        return !entry.blockOnly() && entry.target().equals(order.target()) && entry.kind().equals(order.kind())
+                && entry.reason().equals(order.reason()) && entry.endAt() == order.endAt()
+                && (entry.startAt() == order.startAt()
+                || (entry.active() || entry.startAt() <= now) && order.startAt() <= now);
+    }
+
     static MaintenanceEntry entry(MaintenanceOrder order, String actor, long now) {
         boolean immediate = order.startAt() <= now;
-        return new MaintenanceEntry(id(), order.target(), immediate, false, order.kind(), order.reason(), actor,
-                immediate ? now : order.startAt(), order.endAt(), Set.of());
+        return new MaintenanceEntry(order.id().isEmpty() ? id() : order.id(), order.target(), immediate, false,
+                order.kind(), order.reason(), actor, immediate ? now : order.startAt(), order.endAt(), Set.of(),
+                order.remote());
     }
 
     public static Result extend(MaintenanceBook book, MaintenanceTarget target, Duration by, String actor, long now) {
+        return extend(book, target, end -> Durations.after(end, by), actor, now);
+    }
+
+    static Result extendTo(MaintenanceBook book, MaintenanceTarget target, long end, String actor, long now) {
+        return extend(book, target, before -> end, actor, now);
+    }
+
+    private static Result extend(MaintenanceBook book, MaintenanceTarget target, LongUnaryOperator later,
+                                 String actor, long now) {
         Optional<MaintenanceEntry> entry = book.entry(target);
         if (entry.isEmpty()) {
             return book.closing(target).map(block -> kept(book, Answer.NO_END, block))
@@ -70,7 +94,11 @@ public final class MaintenancePlan {
         if (!entry.get().ends()) {
             return kept(book, Answer.NO_END, entry.get());
         }
-        MaintenanceEntry extended = entry.get().endingAt(Durations.after(entry.get().endAt(), by));
+        long end = later.applyAsLong(entry.get().endAt());
+        if (end <= entry.get().endAt()) {
+            return kept(book, Answer.NOTHING, entry.get());
+        }
+        MaintenanceEntry extended = entry.get().endingAt(end);
         return changed(book, put(book.entries(), extended), book.blocks(), Answer.EXTENDED, extended,
                 List.of(transition(Type.EXTENDED, extended, now, actor, false)));
     }
@@ -128,13 +156,16 @@ public final class MaintenancePlan {
     }
 
     static Result claim(MaintenanceBook book, String id, String action) {
-        for (MaintenanceEntry entry : book.entries().values()) {
-            if (entry.id().equals(id) && !entry.claims().contains(action)) {
-                MaintenanceEntry claimed = entry.claimed(action);
-                return changed(book, put(book.entries(), claimed), book.blocks(), Answer.DONE, claimed, List.of());
-            }
+        Optional<MaintenanceEntry> entry = book.entries().values().stream()
+                .filter(found -> found.id().equals(id) && !found.claims().contains(action)).findFirst();
+        if (entry.isEmpty()) {
+            return nothing(book);
         }
-        return nothing(book);
+        boolean done = book.entries().values().stream()
+                .anyMatch(other -> other.active() && other.claims().contains(action));
+        MaintenanceEntry claimed = entry.get().claimed(action);
+        return changed(book, put(book.entries(), claimed), book.blocks(), done ? Answer.NOTHING : Answer.DONE,
+                claimed, List.of());
     }
 
     static Result unchanged(MaintenanceBook book) {

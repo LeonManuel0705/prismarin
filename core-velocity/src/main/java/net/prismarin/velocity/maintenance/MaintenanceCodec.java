@@ -16,6 +16,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import net.prismarin.api.admin.MaintenanceTarget;
 
 final class MaintenanceCodec {
 
@@ -24,7 +25,8 @@ final class MaintenanceCodec {
     private static final Set<String> ROOT_KEYS = Set.of("version", "revision", "network-decided",
             "targets-imported", "trimmed", "entries", "blocks", "access", "log");
     private static final Set<String> ITEM_KEYS = Set.of("id", "target", "active", "kind", "reason", "actor", "start",
-            "end", "claims", "name", "uuid", "revision", "type", "at", "automatic", "block-only");
+            "end", "claims", "remote", "name", "uuid", "revision", "type", "at", "automatic", "block-only",
+            "maintenance-id");
 
     record Document(String json, MaintenanceBook book, boolean newer, List<String> problems) {
 
@@ -167,6 +169,9 @@ final class MaintenanceCodec {
             JsonArray claims = new JsonArray();
             entry.claims().stream().sorted().forEach(claims::add);
             item.add("claims", claims);
+            if (entry.remote()) {
+                item.addProperty("remote", true);
+            }
             array.add(item);
         }
         return array;
@@ -191,7 +196,7 @@ final class MaintenanceCodec {
         items(item, "claims").forEach(claim -> claims.add(claim.getAsString()));
         return new MaintenanceEntry(text(item, "id"), target(item), blockOnly || flag(item, "active"), blockOnly,
                 text(item, "kind"), text(item, "reason"), text(item, "actor"), number(item, "start"),
-                number(item, "end"), claims);
+                number(item, "end"), claims, flag(item, "remote"));
     }
 
     private static JsonObject change(MaintenanceBook.Change change) {
@@ -199,6 +204,7 @@ final class MaintenanceCodec {
         JsonObject item = new JsonObject();
         item.addProperty("revision", change.revision());
         item.addProperty("id", transition.id());
+        item.addProperty("maintenance-id", transition.maintenanceId());
         item.addProperty("type", transition.type().id());
         item.addProperty("target", transition.target().id());
         item.addProperty("kind", transition.kind());
@@ -215,9 +221,10 @@ final class MaintenanceCodec {
     private static MaintenanceBook.Change change(JsonObject item) {
         MaintenanceTransition.Type type = MaintenanceTransition.Type.byId(text(item, "type"))
                 .orElseThrow(() -> new IllegalStateException("unknown type"));
-        return new MaintenanceBook.Change(number(item, "revision"), new MaintenanceTransition(text(item, "id"), type,
-                target(item), text(item, "kind"), text(item, "reason"), number(item, "start"), number(item, "end"),
-                number(item, "at"), text(item, "actor"), flag(item, "automatic"), flag(item, "block-only")));
+        return new MaintenanceBook.Change(number(item, "revision"), new MaintenanceTransition(text(item, "id"),
+                text(item, "maintenance-id"), type, target(item), text(item, "kind"), text(item, "reason"),
+                number(item, "start"), number(item, "end"), number(item, "at"), text(item, "actor"),
+                flag(item, "automatic"), flag(item, "block-only")));
     }
 
     private static MaintenanceTarget target(JsonObject item) {

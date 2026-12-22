@@ -17,6 +17,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 import net.kyori.adventure.text.Component;
 import net.prismarin.api.admin.MaintenanceChangedEvent;
+import net.prismarin.api.admin.MaintenanceTarget;
 import net.prismarin.api.admin.ReloadService;
 import net.prismarin.api.event.EventBus;
 import net.prismarin.api.event.PrismarinEvent;
@@ -33,15 +34,17 @@ import net.prismarin.velocity.config.ProxyConfigStore;
 import net.prismarin.velocity.locale.ProxyMessages;
 import net.prismarin.velocity.queue.QueuedTeleportSync;
 import net.prismarin.velocity.server.LobbyBalancer;
+import net.prismarin.velocity.server.TravelGate;
 import org.slf4j.Logger;
 
 public final class MaintenanceModule {
 
     private static final List<String> COMMANDS = List.of("maintenance");
 
-    record Setup(ProxyServer proxy, MaintenanceScope scope, DocumentStore documents, MessageBus bus, EventBus events,
-                 AuditLog audit, ServerDirectory directory, LobbyBalancer lobbies, ProxyConfigStore config,
-                 ProxyMessages messages, Path dataDirectory, Executor executor, Clock clock, Logger logger) {
+    record Setup(String proxyId, ProxyServer proxy, MaintenanceScope scope, DocumentStore documents, MessageBus bus,
+                 MessageBus backends, EventBus events, AuditLog audit, ServerDirectory directory,
+                 LobbyBalancer lobbies, ProxyConfigStore config, ProxyMessages messages, Path dataDirectory,
+                 Executor executor, Clock clock, Logger logger) {
     }
 
     private final Setup setup;
@@ -51,6 +54,10 @@ public final class MaintenanceModule {
     private final MaintenanceAccess access;
     private final MaintenanceTexts texts;
     private final MaintenanceGuard guard;
+    private final TravelGate gate;
+    private final MaintenanceAuthors authors = new MaintenanceAuthors();
+    private final MaintenanceFeed feed;
+    private final StopCommands stopCommands;
     private final ProxyMaintenance service;
     private volatile MaintenanceSettings settings = MaintenanceSettings.defaults();
     private volatile BiConsumer<UUID, String> expectMove = (player, server) -> { };
@@ -65,9 +72,13 @@ public final class MaintenanceModule {
                 setup.executor(), setup.clock(), setup.logger());
         this.access = new MaintenanceAccess(store::current, setup.directory());
         this.texts = new MaintenanceTexts(setup.messages(), this::settings, setup.clock());
-        this.service = new ProxyMaintenance(store, setup.scope(), setup.audit(), setup.executor(), setup.clock(),
-                setup.logger());
+        this.service = new ProxyMaintenance(store, setup.scope(), setup.audit(), setup.executor(),
+                this::settings, authors, setup.clock(), setup.logger());
         this.guard = new MaintenanceGuard(access, texts, setup.lobbies(), service::joined);
+        this.gate = new MaintenanceGate(setup.proxy(), setup.directory(), access, texts);
+        this.feed = new MaintenanceFeed(setup.proxy(), store, setup.backends(), setup.proxyId(), setup.bus() != null,
+                setup.clock(), setup.logger());
+        this.stopCommands = new StopCommands(setup, store, access, this::settings, feed::look);
         access.steer(setup.lobbies());
     }
 
@@ -77,8 +88,10 @@ public final class MaintenanceModule {
                                            Executor executor, Logger logger) {
         MaintenanceScope scope = MaintenanceScope.of(config);
         MessageBus bus = QueuedTeleportSync.wanted(config.storageMode()) ? services.messageBus() : null;
-        return create(new Setup(proxy, scope, services.documents(), bus, services.events(), services.audit(),
-                directory, lobbies, proxyConfig, messages, dataDirectory, executor, Clock.systemUTC(), logger));
+        MessageBus backends = config.redisEnabled() ? services.messageBus() : null;
+        return create(new Setup(config.serverId(), proxy, scope, services.documents(), bus, backends,
+                services.events(), services.audit(), directory, lobbies, proxyConfig, messages, dataDirectory,
+                executor, Clock.systemUTC(), logger));
     }
 
     static MaintenanceModule create(Setup setup) {
@@ -104,6 +117,10 @@ public final class MaintenanceModule {
         return access;
     }
 
+    public TravelGate gate() {
+        return gate;
+    }
+
     public Optional<Component> noLobby(Player player) {
         return guard.noLobby(player);
     }
@@ -122,8 +139,9 @@ public final class MaintenanceModule {
         }
         ProxyServer proxy = setup.proxy();
         proxy.getEventManager().register(plugin, guard);
+        proxy.getEventManager().register(plugin, feed);
         MaintenanceRunner runner = run();
-        ScheduledTask task = proxy.getScheduler().buildTask(plugin, runner::tick).delay(1, TimeUnit.SECONDS)
+        ScheduledTask task = proxy.getScheduler().buildTask(plugin, () -> tick(runner)).delay(1, TimeUnit.SECONDS)
                 .repeat(1, TimeUnit.SECONDS).schedule();
         Runnable stopRunner = stop;
         stop = () -> {
@@ -154,12 +172,20 @@ public final class MaintenanceModule {
         stop.run();
     }
 
+    void tick(MaintenanceRunner runner) {
+        runner.tick();
+        feed.tick();
+        stopCommands.tick();
+    }
+
     MaintenanceRunner run() {
+        feed.start();
+        stopCommands.start();
         MaintenanceEvictor evictor = new MaintenanceEvictor(setup.proxy(), store, access, texts,
                 setup.lobbies(), (player, server) -> expectMove.accept(player, server), this::settings,
                 setup.clock(), setup.logger());
         MaintenanceNotices notices = new MaintenanceNotices(setup.proxy(), store::current, access, texts, evictor,
-                this::settings, setup.clock());
+                authors, this::settings, setup.clock());
         if (store.loaded()) {
             evictor.knownAtStart(store.current());
         }
@@ -176,6 +202,8 @@ public final class MaintenanceModule {
                     notices.adopted(before, after, transitions);
                 } finally {
                     publish(before, after, transitions);
+                    feed.changed(transitions);
+                    stopCommands.started(transitions);
                 }
             }
         });
@@ -197,8 +225,15 @@ public final class MaintenanceModule {
         return guard;
     }
 
+    MaintenanceFeed feed() {
+        return feed;
+    }
+
     private void publish(MaintenanceBook before, MaintenanceBook after, List<MaintenanceTransition> transitions) {
-        transitions.forEach(this::publish);
+        for (MaintenanceTransition transition : transitions) {
+            publish(transition);
+            publish(transition.event());
+        }
         List<String> silent = silent(before, after, transitions);
         if (!silent.isEmpty()) {
             setup.logger().warn("The maintenance changed without a start or an end this proxy heard of: {}",

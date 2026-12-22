@@ -1,5 +1,6 @@
 package net.prismarin.velocity.maintenance;
 
+import net.prismarin.api.admin.MaintenanceTarget;
 import net.prismarin.shared.config.CoreConfig;
 import net.prismarin.velocity.ProxyModules;
 

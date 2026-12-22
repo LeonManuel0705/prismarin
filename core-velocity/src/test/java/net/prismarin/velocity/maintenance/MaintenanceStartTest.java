@@ -26,6 +26,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
+import net.prismarin.api.admin.MaintenanceTarget;
 import net.prismarin.shared.storage.JsonFileDocumentStore;
 import net.prismarin.velocity.PrismarinVelocityPlugin;
 import net.prismarin.velocity.maintenance.MaintenanceCodec.Document;

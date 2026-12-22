@@ -3,7 +3,10 @@ package net.prismarin.velocity.joinme;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.velocitypowered.api.event.player.ServerPostConnectEvent;
@@ -23,9 +26,11 @@ import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.prismarin.api.joinme.JoinMe;
 import net.prismarin.api.joinme.JoinMeExpiredEvent;
 import net.prismarin.api.joinme.JoinMeRequest;
+import net.prismarin.api.joinme.JoinMeResult;
 import net.prismarin.api.joinme.JoinMeSpot;
 import net.prismarin.api.locale.LocaleService;
 import net.prismarin.api.player.PlayerService;
+import net.prismarin.api.queue.QueueTarget;
 import net.prismarin.api.server.GameState;
 import net.prismarin.api.server.NetworkConnector;
 import net.prismarin.api.server.ServerDirectory;
@@ -41,6 +46,7 @@ import net.prismarin.velocity.admin.ModerationChannel;
 import net.prismarin.velocity.admin.VanishRegistry;
 import net.prismarin.velocity.locale.PlayerLocaleRegistry;
 import net.prismarin.velocity.locale.ProxyMessages;
+import net.prismarin.velocity.server.TravelGate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.helpers.NOPLogger;
@@ -51,6 +57,7 @@ class ProxyJoinMeCreatorTest {
 
     private final ProxyServer proxy = mock(ProxyServer.class);
     private final Player creator = mock(Player.class);
+    private final NetworkConnector connector = mock(NetworkConnector.class);
     private final SimpleEventBus events = new SimpleEventBus();
     private final List<JoinMeExpiredEvent> ended = new ArrayList<>();
     private ProxyJoinMeService service;
@@ -86,7 +93,7 @@ class ProxyJoinMeCreatorTest {
         VanishRegistry vanish = new VanishRegistry();
         PlayerLocaleRegistry locales = new PlayerLocaleRegistry();
         AdminContext context = new AdminContext(proxy, null, new ProxyMessages(new Keys(), Locale.ENGLISH, locales),
-                vanish, new ModerationChannel(vanish, locales), mock(NetworkConnector.class), directory,
+                vanish, new ModerationChannel(vanish, locales), connector, directory,
                 new NetworkStatusService(directory, bus, Runnable::run), null);
         SkinFaces faces = mock(SkinFaces.class);
         when(faces.defaultFace(any())).thenReturn(DefaultFaces.forOwner(CREATOR));
@@ -117,6 +124,33 @@ class ProxyJoinMeCreatorTest {
 
         assertEquals(List.of(joinMe), service.active().join());
         assertTrue(ended.isEmpty());
+    }
+
+    @Test
+    void aClickOnAJoinMeInAMaintenanceShowsTheMaintenanceBeforeTheOfflineServer() {
+        UUID id = UUID.randomUUID();
+        Player clicker = mock(Player.class);
+        when(clicker.getUniqueId()).thenReturn(id);
+        when(clicker.getUsername()).thenReturn("Steve");
+        when(clicker.isActive()).thenReturn(true);
+        when(clicker.getCurrentServer()).thenReturn(Optional.empty());
+        when(clicker.hasPermission(anyString())).thenReturn(true);
+        when(proxy.getPlayer(id)).thenReturn(Optional.of(clicker));
+        List<QueueTarget> refused = new ArrayList<>();
+        service.gateWith(new TravelGate() {
+            @Override
+            public boolean turnedAway(Player player, QueueTarget target) {
+                return refused.add(target);
+            }
+        });
+
+        assertEquals(JoinMeResult.Status.MAINTENANCE, service.join(id, joinMe.id()).join().status());
+
+        assertEquals(List.of(QueueTarget.server("bedwars-1")), refused);
+        verify(connector, never()).connect(any(), anyString());
+        verify(clicker, never()).sendMessage(any(Component.class));
+        service.gateWith(TravelGate.OPEN);
+        assertEquals(JoinMeResult.Status.SERVER_OFFLINE, service.join(id, joinMe.id()).join().status());
     }
 
     private void on(String server) {

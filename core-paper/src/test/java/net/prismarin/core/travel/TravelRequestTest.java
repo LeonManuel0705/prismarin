@@ -86,7 +86,8 @@ class TravelRequestTest {
         assertEquals(Optional.of("teleport.failed"), TravelService.statusKey(QueueStatus.CANCELLED));
         for (QueueStatus status : QueueStatus.values()) {
             assertEquals(status.waiting() || status == QueueStatus.SENT || status == QueueStatus.ALREADY_THERE
-                    || status == QueueStatus.NOT_LEADER, TravelService.statusKey(status).isEmpty(), status.id());
+                    || status == QueueStatus.NOT_LEADER || status == QueueStatus.MAINTENANCE,
+                    TravelService.statusKey(status).isEmpty(), status.id());
         }
     }
 

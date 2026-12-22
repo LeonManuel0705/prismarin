@@ -19,6 +19,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import net.kyori.adventure.text.Component;
+import net.prismarin.api.admin.MaintenanceTarget;
 import net.prismarin.shared.storage.JsonFileDocumentStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -43,7 +44,7 @@ class MaintenanceGuardTest {
 
     private void close(MaintenanceTarget target, String kind) {
         proxy.module.service().open(new MaintenanceOrder(target, kind, "New map", clock.millis(),
-                clock.millis() + Duration.ofHours(2).toMillis()), "Leon").join();
+                clock.millis() + Duration.ofHours(2).toMillis()), MaintenanceActor.named("Leon")).join();
     }
 
     private Optional<String> login(TestPlayer player) {

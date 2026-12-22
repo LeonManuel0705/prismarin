@@ -169,7 +169,7 @@ public final class QueueCommands {
             case NO_SERVER -> messages.send(player, "queue.no-server", name);
             case UNKNOWN_TARGET -> messages.send(player, "queue.unknown-target",
                     Placeholder.unparsed("target", args[1]));
-            case QUEUED, ALREADY_QUEUED, NOT_LEADER -> {
+            case QUEUED, ALREADY_QUEUED, NOT_LEADER, MAINTENANCE -> {
             }
             default -> messages.send(player, "queue.failed", name);
         }

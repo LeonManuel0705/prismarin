@@ -66,7 +66,8 @@ public final class PlayCommand implements TabExecutor {
     }
 
     private void answer(Player player, Locale target, String group, QueueResult result) {
-        if (!player.isOnline() || result.waiting() || result.status() == QueueStatus.NOT_LEADER) {
+        if (!player.isOnline() || result.waiting() || result.status() == QueueStatus.NOT_LEADER
+                || result.status() == QueueStatus.MAINTENANCE) {
             return;
         }
         if (result.sent()) {

@@ -14,6 +14,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 import net.prismarin.api.messaging.MessageBus;
 import net.prismarin.api.messaging.NetworkMessage;
+import net.prismarin.shared.maintenance.StopJobs;
 import net.prismarin.shared.storage.DocumentStore;
 import net.prismarin.velocity.maintenance.MaintenanceCodec.Document;
 import net.prismarin.velocity.maintenance.MaintenancePlan.Result;
@@ -21,8 +22,8 @@ import org.slf4j.Logger;
 
 public final class MaintenanceStore {
 
-    static final String COLLECTION = "maintenance";
-    static final String DOCUMENT = "state";
+    static final String COLLECTION = StopJobs.STATE_COLLECTION;
+    static final String DOCUMENT = StopJobs.STATE_DOCUMENT;
     static final String LEGACY_DOCUMENT = "targets";
     static final String CHANNEL = "prismarin:maintenance";
 
@@ -101,6 +102,10 @@ public final class MaintenanceStore {
 
     public MaintenanceBook current() {
         return loaded ? current : current.withoutExpired(clock.millis());
+    }
+
+    MaintenanceBook forBackends() {
+        return bus != null && loaded ? known.book() : current();
     }
 
     boolean loaded() {

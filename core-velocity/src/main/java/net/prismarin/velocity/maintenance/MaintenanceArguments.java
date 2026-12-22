@@ -18,12 +18,14 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import net.prismarin.api.admin.MaintenanceSchedule;
+import net.prismarin.api.admin.MaintenanceTarget;
 import net.prismarin.shared.moderation.Durations;
 
 final class MaintenanceArguments {
 
-    static final Duration MAX_DELAY = Duration.ofDays(14);
-    static final int MAX_REASON = 200;
+    static final Duration MAX_DELAY = MaintenanceSchedule.MAX_DELAY;
+    static final int MAX_REASON = MaintenanceSchedule.MAX_REASON;
     private static final Duration NEXT_YEAR = Duration.ofDays(180);
     private static final Pattern TIME = Pattern.compile("(\\d{1,2}):(\\d{2})");
     private static final Pattern DATE = Pattern.compile("(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})?");

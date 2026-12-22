@@ -30,6 +30,7 @@ final class MaintenanceNotices {
     private final MaintenanceAccess access;
     private final MaintenanceTexts texts;
     private final MaintenanceEvictor evictor;
+    private final MaintenanceAuthors authors;
     private final Supplier<MaintenanceSettings> settings;
     private final Clock clock;
     private final Map<UUID, Map<String, Long>> heard = new ConcurrentHashMap<>();
@@ -37,13 +38,14 @@ final class MaintenanceNotices {
     private final Map<String, Long> graces = new ConcurrentHashMap<>();
 
     MaintenanceNotices(ProxyServer proxy, Supplier<MaintenanceBook> book, MaintenanceAccess access,
-                       MaintenanceTexts texts, MaintenanceEvictor evictor, Supplier<MaintenanceSettings> settings,
-                       Clock clock) {
+                       MaintenanceTexts texts, MaintenanceEvictor evictor, MaintenanceAuthors authors,
+                       Supplier<MaintenanceSettings> settings, Clock clock) {
         this.proxy = proxy;
         this.book = book;
         this.access = access;
         this.texts = texts;
         this.evictor = evictor;
+        this.authors = authors;
         this.settings = settings;
         this.clock = clock;
     }
@@ -108,10 +110,10 @@ final class MaintenanceNotices {
     }
 
     private boolean justPlanned(Player player, MaintenanceEntry entry) {
-        return player.getUsername().equals(entry.actor()) && book.get().log().stream()
-                .map(MaintenanceBook.Change::transition)
+        return book.get().log().stream().map(MaintenanceBook.Change::transition)
                 .anyMatch(change -> change.type() == Type.SCHEDULED && change.target().equals(entry.target())
-                        && change.start() == entry.startAt() && clock.millis() - change.at() < JUST_PLANNED_MILLIS);
+                        && change.start() == entry.startAt() && clock.millis() - change.at() < JUST_PLANNED_MILLIS
+                        && authors.wrote(player, change));
     }
 
     private void started(Player player, MaintenanceEntry entry, String server) {
@@ -174,18 +176,23 @@ final class MaintenanceNotices {
         for (Player player : proxy.getAllPlayers()) {
             Map<String, Long> known = heard.get(player.getUniqueId());
             for (MaintenanceEntry entry : gone.values()) {
-                if (known != null && known.remove(entry.id()) != null) {
+                if (known != null && known.remove(entry.id()) != null && !closedBy(player, entry, transitions)) {
                     texts.send(player, "maintenance.called-off", texts.target(player, entry.target()));
                 }
             }
         }
     }
 
+    private boolean closedBy(Player player, MaintenanceEntry entry, List<MaintenanceTransition> transitions) {
+        return transitions.stream().anyMatch(transition -> transition.target().equals(entry.target())
+                && (transition.type() == Type.ENDED || transition.type() == Type.CANCELLED)
+                && authors.wrote(player, transition));
+    }
+
     private void staff(MaintenanceTransition transition) {
         String key = transition.type() == Type.STARTED ? "maintenance.staff-started" : "maintenance.staff-ended";
         for (Player player : proxy.getAllPlayers()) {
-            boolean self = !transition.automatic() && player.getUsername().equals(transition.actor());
-            if (!self && player.hasPermission(STAFF)) {
+            if (player.hasPermission(STAFF) && !authors.wrote(player, transition)) {
                 texts.send(player, key, texts.target(player, transition.target()),
                         Placeholder.unparsed("staff", transition.actor()));
             }

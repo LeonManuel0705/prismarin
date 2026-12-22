@@ -24,6 +24,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import net.prismarin.api.admin.MaintenanceChangedEvent;
+import net.prismarin.api.admin.MaintenanceTarget;
 import net.prismarin.api.messaging.MessageBus;
 import net.prismarin.shared.messaging.LocalMessageBus;
 import net.prismarin.shared.storage.JsonFileDocumentStore;
@@ -143,7 +144,7 @@ class MaintenanceStoreTest {
         assertThrows(RuntimeException.class, () -> first.on(MaintenanceTarget.NETWORK, Duration.ZERO, null));
         assertFalse(first.module.access().networkClosed());
 
-        second.module.service().off(SERVER, "Alex").join();
+        second.module.service().off(SERVER, MaintenanceActor.named("Alex")).join();
         assertTrue(first.module.access().closed("bw-1"));
         first.documents.down = false;
         TestProxy.seconds(clock, 30, first);
@@ -161,7 +162,7 @@ class MaintenanceStoreTest {
 
         assertTrue(first.module.access().networkClosed());
         assertThrows(RuntimeException.class,
-                () -> first.module.service().off(MaintenanceTarget.NETWORK, "Leon").join());
+                () -> first.module.service().off(MaintenanceTarget.NETWORK, MaintenanceActor.named("Leon")).join());
         assertTrue(shared.find("maintenance", "state").orElseThrow().contains("7"));
     }
 
@@ -214,7 +215,7 @@ class MaintenanceStoreTest {
     void aBackupFromAMaintenanceDoesNotCloseTheNetworkAgain() {
         first.on(MaintenanceTarget.NETWORK, Duration.ZERO, null);
         String backup = shared.find("maintenance", "state").orElseThrow();
-        first.module.service().off(MaintenanceTarget.NETWORK, "Leon").join();
+        first.module.service().off(MaintenanceTarget.NETWORK, MaintenanceActor.named("Leon")).join();
         TestPlayer player = first.join("Steve", "survival");
         shared.save("maintenance", "state", backup);
 
@@ -341,7 +342,7 @@ class MaintenanceStoreTest {
         first.on(SERVER, Duration.ZERO, null);
         String closed = shared.find("maintenance", "state").orElseThrow();
         first.documents.down = true;
-        second.module.service().off(SERVER, "Alex").join();
+        second.module.service().off(SERVER, MaintenanceActor.named("Alex")).join();
         String open = shared.find("maintenance", "state").orElseThrow();
 
         TestProxy behind = again(false);
@@ -383,7 +384,7 @@ class MaintenanceStoreTest {
         assertTrue(first.module.access().networkClosed());
         assertTrue(first.warned("written by a newer PRISMARIN"));
         assertThrows(RuntimeException.class,
-                () -> first.module.service().off(MaintenanceTarget.NETWORK, "Leon").join());
+                () -> first.module.service().off(MaintenanceTarget.NETWORK, MaintenanceActor.named("Leon")).join());
         assertEquals(newer, shared.find("maintenance", "state").orElseThrow());
     }
 
@@ -502,8 +503,8 @@ class MaintenanceStoreTest {
             });
             ProxyMaintenance service = first.module.service();
             CompletableFuture<Result> opened = service.open(new MaintenanceOrder(SERVER, "", "", clock.millis(), 0L),
-                    "Leon");
-            CompletableFuture<Result> ended = service.off(SERVER, "Leon");
+                    MaintenanceActor.named("Leon"));
+            CompletableFuture<Result> ended = service.off(SERVER, MaintenanceActor.named("Leon"));
             CompletableFuture<Answer> answer = opened.thenApply(result ->
                     ended.orTimeout(5, TimeUnit.SECONDS).join().answer());
             begin.countDown();
@@ -541,7 +542,7 @@ class MaintenanceStoreTest {
         assertTrue(servers.module.access().closed("bw-1"));
         assertEquals(List.of("started server:bw-1"), servers.transitionTypes());
 
-        servers.module.service().off(SERVER, "Leon").join();
+        servers.module.service().off(SERVER, MaintenanceActor.named("Leon")).join();
 
         assertTrue(first.module.access().networkClosed());
         assertFalse(first.module.access().closed("bw-1"));

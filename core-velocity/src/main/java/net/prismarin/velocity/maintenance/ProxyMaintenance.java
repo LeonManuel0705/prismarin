@@ -10,9 +10,13 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import net.prismarin.api.admin.MaintenanceOverview;
+import net.prismarin.api.admin.MaintenanceSchedule;
 import net.prismarin.api.admin.MaintenanceService;
 import net.prismarin.api.admin.MaintenanceState;
+import net.prismarin.api.admin.MaintenanceTarget;
 import net.prismarin.shared.admin.AuditLog;
+import net.prismarin.shared.maintenance.MaintenanceEndpoint;
 import net.prismarin.velocity.maintenance.MaintenancePlan.Answer;
 import net.prismarin.velocity.maintenance.MaintenancePlan.Result;
 import org.slf4j.Logger;
@@ -21,22 +25,30 @@ public final class ProxyMaintenance implements MaintenanceService {
 
     public static final String API_ACTOR = "API";
     static final String AUDIT = "maintenance";
-    private static final int MAX_ACTOR = 64;
+    private static final String NETWORK_OFF = "network maintenance is off on this proxy (modules.maintenance)";
+    private static final String OUT_OF_RANGE = "the time is out of range";
+    private static final String SERVERS_OFF =
+            "server maintenance is off on this proxy (modules.server-maintenance)";
 
     private final MaintenanceStore store;
     private final MaintenanceScope scope;
     private final AuditLog audit;
     private final Executor executor;
+    private final Supplier<MaintenanceSettings> settings;
+    private final MaintenanceAuthors authors;
     private final Clock clock;
     private final Logger logger;
     private CompletableFuture<Result> last = CompletableFuture.completedFuture(null);
 
-    ProxyMaintenance(MaintenanceStore store, MaintenanceScope scope, AuditLog audit, Executor executor, Clock clock,
+    ProxyMaintenance(MaintenanceStore store, MaintenanceScope scope, AuditLog audit, Executor executor,
+                     Supplier<MaintenanceSettings> settings, MaintenanceAuthors authors, Clock clock,
                      Logger logger) {
         this.store = store;
         this.scope = scope;
         this.audit = audit;
         this.executor = executor;
+        this.settings = settings;
+        this.authors = authors;
         this.clock = clock;
         this.logger = logger;
     }
@@ -59,63 +71,141 @@ public final class ProxyMaintenance implements MaintenanceService {
     }
 
     @Override
-    public CompletableFuture<Boolean> setNetwork(boolean active, String actor) {
-        if (!scope.network()) {
-            return CompletableFuture.failedFuture(new IllegalStateException(
-                    "network maintenance is off on this proxy (modules.maintenance)"));
+    public CompletableFuture<MaintenanceOverview> overview() {
+        return CompletableFuture.completedFuture(store.current().overview());
+    }
+
+    MaintenanceOverview overviewForBackends() {
+        return store.forBackends().overview();
+    }
+
+    public MaintenanceEndpoint forBackends() {
+        return new BackendMaintenance(this, "");
+    }
+
+    @Override
+    public CompletableFuture<Boolean> schedule(MaintenanceSchedule schedule, String actor) {
+        return schedule(schedule, MaintenanceActor.api(actor));
+    }
+
+    CompletableFuture<Boolean> schedule(MaintenanceSchedule schedule, MaintenanceActor actor) {
+        long now = clock.millis();
+        long start;
+        long end;
+        try {
+            start = schedule.start().map(Instant::toEpochMilli).orElse(now);
+            end = schedule.end().map(Instant::toEpochMilli).orElse(MaintenanceEntry.OPEN_END);
+        } catch (ArithmeticException e) {
+            return refused(OUT_OF_RANGE);
         }
-        return set(MaintenanceTarget.NETWORK, active, actor);
+        if (start - now > MaintenanceSchedule.MAX_DELAY.toMillis()) {
+            return refused("a maintenance can be planned at most " + MaintenanceSchedule.MAX_DELAY.toDays()
+                    + " days ahead");
+        }
+        if (schedule.end().isPresent() && end <= now) {
+            return refused("the maintenance ends in the past");
+        }
+        if (!schedule.kind().isEmpty() && !settings.get().kinds().contains(schedule.kind())) {
+            return refused("'" + schedule.kind() + "' is no kind of maintenance in " + MaintenanceSettings.FILE_NAME);
+        }
+        MaintenanceOrder order = new MaintenanceOrder(schedule.id().toString(), schedule.target(), schedule.kind(),
+                schedule.reason(), start, end, actor.origin().isPresent());
+        return api(schedule.target(), () -> open(order, actor));
+    }
+
+    @Override
+    public CompletableFuture<Boolean> extend(MaintenanceTarget target, Instant end, String actor) {
+        return extend(target, end, MaintenanceActor.api(actor));
+    }
+
+    CompletableFuture<Boolean> extend(MaintenanceTarget target, Instant end, MaintenanceActor actor) {
+        long until;
+        try {
+            until = end.toEpochMilli();
+        } catch (ArithmeticException e) {
+            return refused(OUT_OF_RANGE);
+        }
+        return api(target, () -> change(actor, book ->
+                MaintenancePlan.extendTo(book, target, until, actor.name(), clock.millis())));
+    }
+
+    @Override
+    public CompletableFuture<Boolean> cancel(MaintenanceTarget target, String actor) {
+        return api(target, () -> cancel(target, MaintenanceActor.api(actor)));
+    }
+
+    @Override
+    public CompletableFuture<Boolean> end(MaintenanceTarget target, String actor) {
+        return api(target, () -> switched(target, false, MaintenanceActor.api(actor)));
+    }
+
+    @Override
+    public CompletableFuture<Boolean> setNetwork(boolean active, String actor) {
+        return api(MaintenanceTarget.NETWORK, () -> switched(MaintenanceTarget.NETWORK, active,
+                MaintenanceActor.api(actor)));
     }
 
     @Override
     public CompletableFuture<Boolean> setServer(String server, boolean active, String actor) {
-        return setTarget(() -> MaintenanceTarget.server(server), active, actor);
+        return setTarget(() -> MaintenanceTarget.server(server), active, MaintenanceActor.api(actor));
     }
 
     @Override
     public CompletableFuture<Boolean> setGroup(String group, boolean active, String actor) {
-        return setTarget(() -> MaintenanceTarget.group(group), active, actor);
+        return setTarget(() -> MaintenanceTarget.group(group), active, MaintenanceActor.api(actor));
     }
 
-    private CompletableFuture<Boolean> setTarget(Supplier<MaintenanceTarget> target, boolean active, String actor) {
+    CompletableFuture<Boolean> setTarget(Supplier<MaintenanceTarget> target, boolean active,
+                                         MaintenanceActor actor) {
         if (!scope.servers()) {
-            return CompletableFuture.failedFuture(new IllegalStateException(
-                    "server maintenance is off on this proxy (modules.server-maintenance)"));
+            return CompletableFuture.failedFuture(new IllegalStateException(SERVERS_OFF));
         }
-        return set(target.get(), active, actor);
+        return switched(target.get(), active, actor).thenApply(Result::changed);
     }
 
-    private CompletableFuture<Boolean> set(MaintenanceTarget target, boolean active, String actor) {
-        String who = actor(actor);
-        return change(book -> active ? MaintenancePlan.block(book, target, who, clock.millis())
-                : MaintenancePlan.unblock(book, target, who, clock.millis())).thenApply(Result::changed);
+    CompletableFuture<Result> switched(MaintenanceTarget target, boolean active, MaintenanceActor actor) {
+        return change(actor, book -> active ? MaintenancePlan.block(book, target, actor.name(), clock.millis())
+                : MaintenancePlan.unblock(book, target, actor.name(), clock.millis()));
     }
 
-    public CompletableFuture<Result> open(MaintenanceOrder order, String actor) {
-        return change(book -> MaintenancePlan.open(book, order, actor, clock.millis()));
+    CompletableFuture<Boolean> api(MaintenanceTarget target, Supplier<CompletableFuture<Result>> change) {
+        if (!scope.covers(target)) {
+            return CompletableFuture.failedFuture(new IllegalStateException(target.isNetwork() ? NETWORK_OFF
+                    : SERVERS_OFF));
+        }
+        return change.get().thenApply(Result::changed);
     }
 
-    public CompletableFuture<Result> extend(MaintenanceTarget target, Duration by, String actor) {
-        return change(book -> MaintenancePlan.extend(book, target, by, actor, clock.millis()));
+    private static CompletableFuture<Boolean> refused(String problem) {
+        return CompletableFuture.failedFuture(new IllegalArgumentException(problem));
     }
 
-    public CompletableFuture<Result> off(MaintenanceTarget target, String actor) {
-        return change(book -> MaintenancePlan.off(book, target, actor, clock.millis()));
+    CompletableFuture<Result> open(MaintenanceOrder order, MaintenanceActor actor) {
+        return change(actor, book -> MaintenancePlan.open(book, order, actor.name(), clock.millis()));
     }
 
-    public CompletableFuture<Result> cancel(MaintenanceTarget target, String actor) {
-        return change(book -> MaintenancePlan.cancel(book, target, actor, clock.millis()));
+    CompletableFuture<Result> extend(MaintenanceTarget target, Duration by, MaintenanceActor actor) {
+        return change(actor, book -> MaintenancePlan.extend(book, target, by, actor.name(), clock.millis()));
+    }
+
+    CompletableFuture<Result> off(MaintenanceTarget target, MaintenanceActor actor) {
+        return change(actor, book -> MaintenancePlan.off(book, target, actor.name(), clock.millis()));
+    }
+
+    CompletableFuture<Result> cancel(MaintenanceTarget target, MaintenanceActor actor) {
+        return change(actor, book -> MaintenancePlan.cancel(book, target, actor.name(), clock.millis()));
     }
 
     CompletableFuture<Result> grant(String name, Optional<UUID> player, Optional<MaintenanceTarget> target,
                                     String actor) {
-        return change(book -> MaintenancePlan.grant(book, new MaintenanceGrant(name, player, target)))
+        return change(MaintenanceActor.named(actor),
+                book -> MaintenancePlan.grant(book, new MaintenanceGrant(name, player, target)))
                 .thenApply(result -> access(result, actor, name, "access added for ", target));
     }
 
     CompletableFuture<Result> revoke(String name, Optional<UUID> player, Optional<MaintenanceTarget> target,
                                      String actor) {
-        return change(book -> MaintenancePlan.revoke(book, name, player, target))
+        return change(MaintenanceActor.named(actor), book -> MaintenancePlan.revoke(book, name, player, target))
                 .thenApply(result -> access(result, actor, name, "access removed for ", target));
     }
 
@@ -133,10 +223,15 @@ public final class ProxyMaintenance implements MaintenanceService {
                 });
     }
 
-    private synchronized CompletableFuture<Result> change(Function<MaintenanceBook, Result> step) {
+    private synchronized CompletableFuture<Result> change(MaintenanceActor actor,
+                                                          Function<MaintenanceBook, Result> step) {
         CompletableFuture<Result> next = last.handle((done, error) -> done).thenApplyAsync(before -> {
-            Result result = store.change(step);
-            result.transitions().forEach(this::audit);
+            Result result = store.change(book -> {
+                Result changed = step.apply(book);
+                authors.remember(actor, changed.transitions());
+                return changed;
+            });
+            result.transitions().forEach(transition -> audit(transition, actor.origin()));
             return result;
         }, executor);
         last = next;
@@ -152,6 +247,10 @@ public final class ProxyMaintenance implements MaintenanceService {
     }
 
     void audit(MaintenanceTransition transition) {
+        audit(transition, Optional.empty());
+    }
+
+    private void audit(MaintenanceTransition transition, Optional<String> origin) {
         StringBuilder details = new StringBuilder(switch (transition.type()) {
             case SCHEDULED -> "planned for " + Instant.ofEpochMilli(transition.start());
             case STARTED -> "on";
@@ -162,6 +261,7 @@ public final class ProxyMaintenance implements MaintenanceService {
         if (transition.automatic()) {
             details.append(" (on schedule)");
         }
+        origin.ifPresent(server -> details.append(" (from ").append(server).append(')'));
         if (!transition.kind().isEmpty()) {
             details.append(", ").append(transition.kind());
         }
@@ -169,13 +269,5 @@ public final class ProxyMaintenance implements MaintenanceService {
             details.append(": ").append(transition.reason());
         }
         audit.record(transition.actor(), AUDIT, transition.target().id(), details.toString());
-    }
-
-    private static String actor(String actor) {
-        if (actor == null || actor.isBlank()) {
-            return API_ACTOR;
-        }
-        String trimmed = actor.trim();
-        return trimmed.length() > MAX_ACTOR ? trimmed.substring(0, MAX_ACTOR) : trimmed;
     }
 }

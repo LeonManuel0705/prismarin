@@ -22,6 +22,7 @@ import net.prismarin.lobby.network.LobbyTarget.ServerTarget;
 import net.prismarin.lobby.network.LobbyTarget.WorldTarget;
 import net.prismarin.lobby.server.ServerConnector;
 import net.prismarin.lobby.world.LobbyWorlds;
+import net.prismarin.shared.network.MaintenanceMirror;
 import net.prismarin.shared.status.QueueingConnector;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
@@ -42,11 +43,12 @@ public final class LobbyTravel {
     private final ServerDirectory directory;
     private final LocaleService locale;
     private final ProfileService profiles;
+    private final MaintenanceMirror maintenance;
 
     @Inject
     public LobbyTravel(LobbyPlugin plugin, LobbyDirectory lobbies, LobbyWorlds worlds, ServerConnector connector,
                        QueueingConnector network, ServerDirectory directory, LocaleService locale,
-                       ProfileService profiles) {
+                       ProfileService profiles, MaintenanceMirror maintenance) {
         this.plugin = plugin;
         this.lobbies = lobbies;
         this.worlds = worlds;
@@ -55,6 +57,7 @@ public final class LobbyTravel {
         this.directory = directory;
         this.locale = locale;
         this.profiles = profiles;
+        this.maintenance = maintenance;
     }
 
     public void travel(Player player, LobbyTarget target) {
@@ -74,7 +77,7 @@ public final class LobbyTravel {
         switch (target) {
             case WorldTarget world -> teleport(player, world.lobby());
             case ServerTarget server -> {
-                if (!lobbies.reachable(server.server())) {
+                if (!lobbies.reachable(server.server()) && !maintained(server.server())) {
                     player.sendMessage(locale.render("lobby.selector.unreachable", playerLocale,
                             Placeholder.component("lobby", name)));
                     deny(player);
@@ -122,10 +125,7 @@ public final class LobbyTravel {
     public void playGroup(Player player, String group) {
         network.travel(player.getUniqueId(), QueueTarget.group(group)).thenAccept(result -> plugin.getServer()
                 .getScheduler().runTask(plugin, () -> {
-                    if (!player.isOnline() || result.waiting() || result.status() == QueueStatus.NOT_LEADER) {
-                        return;
-                    }
-                    if (!result.sent()) {
+                    if (!result.sent() && player.isOnline() && !answered(result)) {
                         player.sendMessage(locale.render("play.no-server", PlayerLocales.of(player, profiles),
                                 Placeholder.unparsed("group", group)));
                         deny(player);
@@ -135,8 +135,17 @@ public final class LobbyTravel {
                 }));
     }
 
+    private boolean maintained(NetworkServer server) {
+        return maintenance.current().closing(server.name(), server.group()).isPresent();
+    }
+
+    private static boolean answered(QueueResult result) {
+        return result.waiting() || result.status() == QueueStatus.NOT_LEADER
+                || result.status() == QueueStatus.MAINTENANCE;
+    }
+
     private void arrived(Player player, String fallback, QueueResult result) {
-        if (!player.isOnline() || result.waiting() || result.status() == QueueStatus.NOT_LEADER) {
+        if (!player.isOnline() || answered(result)) {
             return;
         }
         Locale playerLocale = PlayerLocales.of(player, profiles);

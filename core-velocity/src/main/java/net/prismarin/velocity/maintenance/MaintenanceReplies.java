@@ -8,6 +8,7 @@ import java.util.Optional;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
+import net.prismarin.api.admin.MaintenanceTarget;
 import net.prismarin.velocity.compat.CommandRoutes;
 import net.prismarin.velocity.maintenance.MaintenancePlan.Answer;
 import net.prismarin.velocity.maintenance.MaintenancePlan.Result;

@@ -7,12 +7,15 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import net.prismarin.api.admin.MaintenanceState;
+import net.prismarin.api.admin.MaintenanceTarget;
 import net.prismarin.velocity.maintenance.MaintenanceCodec.Document;
 import net.prismarin.velocity.maintenance.MaintenancePlan.Answer;
 import net.prismarin.velocity.maintenance.MaintenancePlan.Result;
@@ -46,9 +49,74 @@ class MaintenancePlanTest {
         assertEquals(Answer.SCHEDULED, later.answer());
         assertEquals(MaintenanceState.OPEN, later.book().state());
         MaintenanceTransition planned = only(later);
-        assertEquals(new MaintenanceTransition(planned.id(), Type.SCHEDULED, SERVER, "build", "New map",
-                NOW + MINUTE, NOW + 2 * MINUTE, NOW, "Leon", false, false), planned);
+        assertEquals(new MaintenanceTransition(planned.id(), later.entry().orElseThrow().id(), Type.SCHEDULED,
+                SERVER, "build", "New map", NOW + MINUTE, NOW + 2 * MINUTE, NOW, "Leon", false, false), planned);
         assertEquals(List.of(planned), later.book().since(0L));
+    }
+
+    private static Result repeat(MaintenanceBook book, MaintenanceTarget target, String kind, String reason,
+                                 long start, long end, long now) {
+        return MaintenancePlan.open(book, new MaintenanceOrder("m-1", target, kind, reason, start, end, false),
+                "Reset", now);
+    }
+
+    @Test
+    void theSameOrderAgainKeepsItsAnswer() {
+        long start = NOW + MINUTE;
+        long end = NOW + 5 * MINUTE;
+        MaintenanceBook planned = repeat(MaintenanceBook.EMPTY, SERVER, "build", "Map", start, end, NOW).book();
+        MaintenanceBook started = MaintenancePlan.advance(planned, "m-1", start).book();
+        MaintenanceBook blocked = MaintenancePlan.block(planned, SERVER, "API", NOW).book();
+        MaintenanceBook atOnce = repeat(MaintenanceBook.EMPTY, SERVER, "", "", NOW, 0L, NOW).book();
+
+        assertEquals(Answer.SCHEDULED, repeat(planned, SERVER, "build", "Map", start, end, NOW).answer());
+        assertSame(planned, repeat(planned, SERVER, "build", "Map", start, end, NOW).book());
+        assertEquals(Answer.STARTED, repeat(started, SERVER, "build", "Map", start, end, start + 1L).answer());
+        assertEquals(Answer.SCHEDULED, repeat(blocked, SERVER, "build", "Map", start, end, NOW).answer());
+        assertEquals(Answer.STARTED, repeat(atOnce, SERVER, "", "", NOW + 15L, 0L, NOW + 15L).answer());
+    }
+
+    @Test
+    void anOrderWithoutAStartIsRepeatedByAProxyWhoseClockIsBehind() {
+        MaintenanceBook atOnce = repeat(MaintenanceBook.EMPTY, SERVER, "", "Map", NOW, 0L, NOW).book();
+        MaintenanceBook planned = repeat(MaintenanceBook.EMPTY, SERVER, "", "Map", NOW, 0L, NOW - MINUTE).book();
+        long behind = NOW - 5_000L;
+
+        assertEquals(Answer.STARTED, repeat(atOnce, SERVER, "", "Map", behind, 0L, behind).answer());
+        assertSame(atOnce, repeat(atOnce, SERVER, "", "Map", behind, 0L, behind).book());
+        assertEquals(Answer.NOTHING, repeat(atOnce, SERVER, "", "Map", NOW + 1L, 0L, behind).answer());
+        assertEquals(Answer.NOTHING, repeat(planned, SERVER, "", "Map", behind, 0L, behind).answer());
+    }
+
+    @Test
+    void aKnownIdWithAnythingElseChangesNothing() {
+        long start = NOW + MINUTE;
+        long end = NOW + 5 * MINUTE;
+        MaintenanceBook book = repeat(MaintenanceBook.EMPTY, SERVER, "build", "Map", start, end, NOW).book();
+
+        for (Result result : List.of(repeat(book, GROUP, "build", "Map", start, end, NOW),
+                repeat(book, SERVER, "", "Map", start, end, NOW), repeat(book, SERVER, "build", "", start, end, NOW),
+                repeat(book, SERVER, "build", "Map", start + 1L, end, NOW),
+                repeat(book, SERVER, "build", "Map", NOW, end, NOW),
+                repeat(book, SERVER, "build", "Map", start, 0L, NOW))) {
+            assertEquals(Answer.NOTHING, result.answer());
+            assertFalse(result.changed());
+            assertSame(book, result.book());
+        }
+    }
+
+    @Test
+    void aLogEntryWithoutTheIdOfItsMaintenanceIsStillRead() {
+        MaintenanceBook book = open(MaintenanceBook.EMPTY, SERVER, NOW, 0L).book();
+        JsonObject root = JsonParser.parseString(MaintenanceCodec.encode(book, Document.NONE)).getAsJsonObject();
+        assertEquals(book, MaintenanceCodec.read(root.toString()).book());
+        root.getAsJsonArray("log").get(0).getAsJsonObject().remove("maintenance-id");
+
+        Document read = MaintenanceCodec.read(root.toString());
+
+        assertEquals(List.of(), read.problems());
+        assertEquals("", read.book().log().getFirst().transition().maintenanceId());
+        assertEquals("", read.book().log().getFirst().transition().event().maintenanceId());
     }
 
     @Test

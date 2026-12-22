@@ -57,6 +57,7 @@ import net.prismarin.core.warp.WarpCommand;
 import net.prismarin.core.warp.WarpSettings;
 import net.prismarin.core.joinme.JoinMeCommand;
 import net.prismarin.core.joinme.PaperJoinMe;
+import net.prismarin.core.maintenance.MaintenanceClient;
 import net.prismarin.core.mention.MentionCommand;
 import net.prismarin.core.mention.PaperMentions;
 import net.prismarin.core.moderation.ModerationChannel;
@@ -399,6 +400,7 @@ public final class PrismarinCorePlugin extends JavaPlugin {
         injector.getInstance(BackendSocial.class).register();
         registerClanTags();
         injector.getInstance(BackendApis.class).register(nickManager);
+        injector.getInstance(MaintenanceClient.class).start();
         if (modules.enabled(CoreModules.VOTE_REWARDS)) {
             voteRewards = injector.getInstance(VoteRewards.class);
             voteRewards.start();
@@ -492,6 +494,7 @@ public final class PrismarinCorePlugin extends JavaPlugin {
         if (injector != null) {
             injector.getInstance(PaperPlayers.class).disable();
             injector.getInstance(BackendApis.class).unregister();
+            injector.getInstance(MaintenanceClient.class).stop();
         }
         PrismarinProvider.unregister();
         CoreApi.unregister();

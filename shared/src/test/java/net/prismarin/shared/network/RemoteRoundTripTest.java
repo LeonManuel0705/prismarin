@@ -29,8 +29,12 @@ import net.prismarin.api.admin.AuditEntry;
 import net.prismarin.api.admin.AuditService;
 import net.prismarin.api.admin.Broadcast;
 import net.prismarin.api.admin.Delivery;
+import net.prismarin.api.admin.MaintenanceOverview;
+import net.prismarin.api.admin.MaintenanceSchedule;
 import net.prismarin.api.admin.MaintenanceService;
 import net.prismarin.api.admin.MaintenanceState;
+import net.prismarin.api.admin.MaintenanceTarget;
+import net.prismarin.api.admin.MaintenanceWindow;
 import net.prismarin.api.admin.NoticeText;
 import net.prismarin.api.admin.StaffAlert;
 import net.prismarin.api.admin.StaffChat;
@@ -48,6 +52,7 @@ import net.prismarin.api.moderation.ReportSubmission;
 import net.prismarin.api.moderation.ReportVerdict;
 import net.prismarin.shared.admin.AuditLog;
 import net.prismarin.shared.admin.LocalAuditService;
+import net.prismarin.shared.maintenance.MaintenanceEndpoint;
 import net.prismarin.shared.storage.JsonFileDocumentStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -135,6 +140,56 @@ class RemoteRoundTripTest {
         assertEquals(Set.of("bedwars"), state.groups());
         assertEquals(List.of("AntiCheat", "AntiCheat", "Leon", "Leon"), maintenance.actors);
         assertThrows(IllegalArgumentException.class, () -> remote.setServer("a b", true, "Leon"));
+    }
+
+    @Test
+    void aPlanTravelsToTheProxyAndTheOverviewComesBack() {
+        RemoteMaintenance remote = new RemoteMaintenance(link);
+        Instant start = Instant.ofEpochMilli(1_900_000_000_000L);
+        MaintenanceTarget target = MaintenanceTarget.server("bw-1");
+        MaintenanceSchedule schedule = MaintenanceSchedule.of(target).withKind("build").withReason("New map")
+                .startingAt(start).endingAt(start.plusSeconds(60));
+
+        assertTrue(remote.schedule(schedule, "BedwarsReset").join());
+        assertTrue(remote.schedule(schedule.withReason(""), null).join());
+        assertTrue(remote.extend(target, start.plusSeconds(90), "Leon").join());
+        assertTrue(remote.cancel(MaintenanceTarget.group("bedwars"), "Leon").join());
+        assertTrue(remote.end(MaintenanceTarget.NETWORK, "Leon").join());
+
+        assertEquals(schedule, maintenance.schedules.getFirst());
+        assertEquals(schedule.id(), maintenance.schedules.getLast().id());
+        assertEquals(List.of("BedwarsReset", "", "Leon", "Leon", "Leon"), maintenance.actors);
+        assertEquals(List.of("extend server:bw-1 " + start.plusSeconds(90), "cancel group:bedwars", "end network"),
+                maintenance.changes);
+        MaintenanceWindow window = remote.overview().join().windows().getFirst();
+        assertEquals("New map", window.reason());
+        assertEquals(target, window.target());
+        assertTrue(Duration.between(window.start(), start).abs().compareTo(Duration.ofSeconds(5)) < 0);
+    }
+
+    @Test
+    void theProxyLearnsWhichServerChangesAMaintenance() {
+        RemoteMaintenance remote = new RemoteMaintenance(link);
+
+        remote.setServer("bw-1", true, "Reset").join();
+        remote.end(MaintenanceTarget.server("bw-1"), "Reset").join();
+
+        assertEquals(List.of("bw-1", "bw-1"), maintenance.origins);
+    }
+
+    @Test
+    void aTimeOutOfRangeFailsTheAnswerAndNotTheCaller() {
+        RemoteMaintenance remote = new RemoteMaintenance(link);
+        MaintenanceTarget target = MaintenanceTarget.server("bw-1");
+
+        for (CompletableFuture<Boolean> answer : List.of(
+                remote.schedule(MaintenanceSchedule.of(target).endingAt(Instant.MAX), "Reset"),
+                remote.extend(target, Instant.MAX, "Reset"))) {
+            CompletionException error = assertThrows(CompletionException.class, answer::join);
+            assertInstanceOf(IllegalArgumentException.class, error.getCause());
+            assertEquals("the time is out of range", error.getCause().getMessage());
+        }
+        assertEquals(0, link.calls.get());
     }
 
     @Test
@@ -333,12 +388,57 @@ class RemoteRoundTripTest {
         }
     }
 
-    static final class FakeMaintenance implements MaintenanceService {
+    static final class FakeMaintenance implements MaintenanceEndpoint {
 
+        final List<String> origins = new ArrayList<>();
         boolean network;
         final Set<String> servers = new TreeSet<>();
         final Set<String> groups = new TreeSet<>();
         final List<String> actors = new ArrayList<>();
+        final List<MaintenanceSchedule> schedules = new ArrayList<>();
+        final List<String> changes = new ArrayList<>();
+
+        private CompletableFuture<Boolean> changed(String change, String actor) {
+            changes.add(change);
+            actors.add(actor);
+            return CompletableFuture.completedFuture(true);
+        }
+
+        @Override
+        public MaintenanceService from(String server) {
+            origins.add(server);
+            return this;
+        }
+
+        @Override
+        public CompletableFuture<MaintenanceOverview> overview() {
+            return CompletableFuture.completedFuture(new MaintenanceOverview(schedules.stream()
+                    .map(schedule -> new MaintenanceWindow(schedule.id().toString(), schedule.target(),
+                            schedule.kind(), schedule.reason(), schedule.start().orElseThrow(), schedule.end(),
+                            "Leon", false, false)).toList()));
+        }
+
+        @Override
+        public CompletableFuture<Boolean> schedule(MaintenanceSchedule schedule, String actor) {
+            schedules.add(schedule);
+            actors.add(actor);
+            return CompletableFuture.completedFuture(true);
+        }
+
+        @Override
+        public CompletableFuture<Boolean> extend(MaintenanceTarget target, Instant end, String actor) {
+            return changed("extend " + target.id() + " " + end, actor);
+        }
+
+        @Override
+        public CompletableFuture<Boolean> cancel(MaintenanceTarget target, String actor) {
+            return changed("cancel " + target.id(), actor);
+        }
+
+        @Override
+        public CompletableFuture<Boolean> end(MaintenanceTarget target, String actor) {
+            return changed("end " + target.id(), actor);
+        }
 
         @Override
         public CompletableFuture<MaintenanceState> state() {

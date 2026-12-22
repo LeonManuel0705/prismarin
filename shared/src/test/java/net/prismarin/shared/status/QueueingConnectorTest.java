@@ -100,6 +100,30 @@ class QueueingConnectorTest {
     }
 
     @Test
+    void whoeverIsTurnedAwayIsNotConnectedWithoutAQueueEither() {
+        QueueTarget closed = QueueTarget.server("bw-1");
+        QueueingConnector connector = new QueueingConnector(direct, directory, Optional::empty,
+                (uuid, target) -> target.equals(closed) ? Optional.of(QueueResult.of(QueueStatus.MAINTENANCE))
+                        : Optional.empty());
+        when(direct.connectToGroup(player, "bedwars")).thenReturn(CompletableFuture.completedFuture(Optional.of(BW_1)));
+
+        assertEquals(QueueStatus.MAINTENANCE, connector.travel(player, closed).join().status());
+        assertEquals(QueueStatus.SENT, connector.travel(player, QueueTarget.group("bedwars")).join().status());
+        verify(direct, never()).connect(any(), anyString());
+    }
+
+    @Test
+    void anAnswerAboutAMaintenanceIsFinal() {
+        QueueingConnector connector = new QueueingConnector(direct, directory, () -> Optional.of(queue));
+        when(queue.join(player, QueueTarget.group("bedwars"))).thenReturn(CompletableFuture.completedFuture(
+                QueueResult.of(QueueStatus.MAINTENANCE)));
+
+        assertEquals(QueueStatus.MAINTENANCE, connector.travel(player, QueueTarget.group("bedwars")).join().status());
+        assertEquals(Optional.empty(), connector.connectToGroup(player, "bedwars").join());
+        verify(direct, never()).connectToGroup(any(), anyString());
+    }
+
+    @Test
     void leavingAQueueNeedsTheQueue() {
         when(queue.leave(player, QueueTarget.server("bw-1"))).thenReturn(CompletableFuture.completedFuture(true));
 

@@ -23,6 +23,7 @@ import net.prismarin.core.moderation.ModerationChannel;
 import net.prismarin.shared.config.CoreConfig;
 import net.prismarin.shared.event.SimpleEventBus;
 import net.prismarin.shared.messaging.RedisMessageBus;
+import net.prismarin.shared.network.MaintenanceMirror;
 import net.prismarin.shared.network.NetworkCalls;
 import net.prismarin.shared.network.NoRouteException;
 import net.prismarin.shared.network.Route;
@@ -82,7 +83,7 @@ class PaperProxyLinkTest {
         when(config.redisEnabled()).thenReturn(true);
         RedisMessageBus bus = mock(RedisMessageBus.class);
         PaperProxyLink link = new PaperProxyLink(plugin, mock(ModerationChannel.class), bus, new SimpleEventBus(),
-                config);
+                config, mock(MaintenanceMirror.class));
 
         CompletionException error = assertThrows(CompletionException.class,
                 () -> link.call(NetworkCalls.Action.QUEUE_LIST, new JsonObject(), null).join());

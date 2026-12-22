@@ -18,7 +18,8 @@ public record QueueLeftEvent(QueueTarget target, UUID player, List<UUID> party, 
         SENT_ELSEWHERE,
         PARTY_CHANGED,
         CLEARED,
-        FAILED;
+        FAILED,
+        MAINTENANCE;
 
         public String id() {
             return name().toLowerCase(Locale.ROOT).replace('_', '-');

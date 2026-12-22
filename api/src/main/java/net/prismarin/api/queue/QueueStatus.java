@@ -14,7 +14,8 @@ public enum QueueStatus {
     OFFLINE,
     CANCELLED,
     DISABLED,
-    FAILED;
+    FAILED,
+    MAINTENANCE;
 
     public boolean waiting() {
         return this == QUEUED || this == ALREADY_QUEUED;

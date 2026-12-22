@@ -41,6 +41,10 @@ net.prismarin.shared
 │   ├── LocalAuditService        AuditService on top of AuditLog, checks action, actor and lengths
 │   ├── ReportService, Report    collection "reports" on the proxy: filing, bundling, claims, closing, feedback
 │   └── ReloadRegistry           ReloadService, parts one after another, failures per part in the ReloadResult
+├── maintenance
+│   ├── StopJob, StopJobs        stop commands for one game server: collection "maintenance-jobs", taken once,
+│   │                            checked against the maintenance state
+│   └── StopWire                 the same over the bus channel prismarin:maintenance-stop without shared storage
 ├── messaging
 │   ├── LocalMessageBus          in process pub/sub (CopyOnWriteArrayList per channel)
 │   ├── MessageBusFactory        create(CoreConfig) -> Redis or local
@@ -60,6 +64,9 @@ net.prismarin.shared
 │   ├── ModerationCatalog        cache of reasons, templates and the claim time; sends own entries again
 │   ├── NetworkEvents            proxy events (reports, votes, queue, clans, JoinMe, profile settings) as
 │   │                            network-event to the game servers
+│   ├── MaintenanceWire          maintenance events and the view for the game servers, over Redis or as network-event
+│   ├── MaintenanceMirror        game server side: publishes each event once, keeps the current view
+│   ├── MaintenanceView, MaintenancePlans  what a proxy sends about its state, the body of maintenance-plan
 │   └── NoRouteException, CarrierLeftException, RemoteCallException
 ├── platform
 │   ├── CoreServices             builds storage, event bus, locale, profiles, economy, message bus, punishments,
@@ -161,6 +168,8 @@ The packages `network` and `admin` bring the API services that live on the proxy
 | --- | --- | --- |
 | `audit-record`, `audit-latest` | `actor`, `action`, `target`, `details`, or `target`, `limit` | `{}`, or `entries`, `truncated` |
 | `maintenance-state`, `maintenance-set` | `{}`, or `kind` (`network`, `server`, `group`), `name`, `active`, `actor` | `state`, or `changed` |
+| `maintenance-list` | `{}` | `windows` (as in the view below), `truncated` |
+| `maintenance-plan` | `change` (`schedule`, `extend`, `cancel`, `end`), `kind`, `name`, `actor`; for `schedule` also `operation` (UUID), `maintenance-kind`, `reason`, `start`, `end`, for `extend` `end`, both as epoch milliseconds | `changed` |
 | `staff-alert`, `staff-chat`, `broadcast` | `alert` (`StaffAlert`), `chat` (`StaffChat`), `broadcast` (`Broadcast`) | `delivery` |
 | `moderation-catalog` | `{}` | `reports`, `templates`, `reasons`, `claim-millis`, `template-list` |
 | `report-file`, `report-open`, `report-find`, `report-claim`, `report-release`, `report-close` | `reporter`, `reporter-name`, `target`, `reason`, `id`, `staff`, `verdict` | `submission`, `reports`, `report` |
@@ -183,11 +192,36 @@ Over the bus every proxy with Redis receives the request, every proxy that runs 
 
 Calls that change shared data run on exactly one proxy (`NetworkCalls.once`): `audit-record`, `report-file`, `report-claim`, `report-release`, `report-close`, `template-punish`, `clan-manage`, `vote-cast` and `joinme-cancel`. Every proxy that gets one over the bus claims it with `MessageBus.claim` (Redis `SET NX` held for a minute, keyed by the sending server, the request id and the bus message id), and only the winner runs and answers it. When such a call names a player (`vote-cast`: `player`, `template-punish`: `target`, `joinme-cancel`: `creator`), the proxy he is connected to claims at once and every other proxy half a second later, so his own proxy runs it, and a vote for a player who is offline is still counted once. When Redis refuses or cannot take the claim while the bus itself still works (for example out of memory with `noeviction`, or a read only replica), every proxy logs it and falls back: the proxy the named player is connected to tries the claim once more after the other proxies had their turn (two handoffs, a second): when another proxy took the call meanwhile it stays with that one, and when the claim fails again this proxy runs the call without it, which runs it once as long as no other proxy could claim it (only a proxy whose Redis keeps failing while the others work can still run it a second time). `audit-record` runs on every proxy that got it, because an audit line twice is better than none. Every other call runs on no proxy and runs into the time limit: a vote, a punishment, a report, a clan change or a JoinMe cancel run twice would reward, punish, file or change twice, or answer the server with the error of the second run. `LocalMessageBus` wins every claim.
 
-Every other action, and one of the scoped ones above whose player cannot be read, runs on every proxy as before. Staff alerts, staff chat, broadcasts, reason and template registrations and queue management stay on every proxy on purpose, because each proxy reaches its own players or keeps its own state. `maintenance-set` runs on every proxy only while each has its own storage; with `MYSQL` or `MONGO` it is claimed like the calls above, only by a proxy whose maintenance module is on (one without it waits two seconds and then answers with the refusal), and when the claim fails every such proxy makes the change, which is harmless because the second one finds nothing to do. `queue-list` shows the queues of the proxy that answers first (the queue is per proxy), `joinme-list` and `joinme-find` read the JoinMe registry that every proxy keeps in sync over the bus. A call through a player is unaffected, because only the proxy of its carrier gets it.
+Every other action, and one of the scoped ones above whose player cannot be read, runs on every proxy as before. Staff alerts, staff chat, broadcasts, reason and template registrations and queue management stay on every proxy on purpose, because each proxy reaches its own players or keeps its own state. `maintenance-list` and `maintenance-state` are not answered over the bus by a proxy whose maintenance modules are both off, and without a shared storage neither are `maintenance-set` and `maintenance-plan`, so its refusal does not arrive before the answer of a proxy that has them on. When every proxy has them off the call runs into the time limit. `maintenance-set` and `maintenance-plan` run on every proxy only while each has its own storage; with `MYSQL` or `MONGO` they are claimed like the calls above, only by a proxy whose maintenance module is on (one without it waits two seconds and then answers with the refusal), and when the claim fails every such proxy makes the change, which is harmless because the second one finds nothing to do: a `schedule` carries the id of its maintenance, so a repeat finds itself and answers `changed: true` without a second event. `queue-list` shows the queues of the proxy that answers first (the queue is per proxy), `joinme-list` and `joinme-find` read the JoinMe registry that every proxy keeps in sync over the bus. A call through a player is unaffected, because only the proxy of its carrier gets it.
 
 Every message stays below 30 000 bytes, longer lists are cut and carry `truncated`. Records are written with `ApiJson` and checked by their own constructors when they are read; errors go back as readable text and become a `RemoteCallException` for the caller. Without a way to the proxy the link throws `NoRouteException`: notifications then answer `Delivery.NO_ROUTE`, audit entries stay local.
 
-The queue (`queue`): `QueueCalls` is the `QueueService` of the game servers and at the same time the dispatcher on the proxy, `QueueCodec` writes targets (`group:<name>`, `server:<name>`), positions, entries, overviews and results as JSON by hand, and `QueueEvents` carries `QueueJoinedEvent`, `QueueLeftEvent`, `QueueSentEvent` and `QueuePausedEvent` as `network-event` (through `NetworkEvents`). `QueueingConnector` (package `status`) wraps the `SelectingConnector`: `travel(player, target)` asks the queue and connects directly when there is no `QueueService` or the proxy refused the call with an error (`RemoteCallException`, above all "the queue is off on the proxy", which `QueueCalls.travel` turns into `DISABLED`). When the proxy cannot be reached or does not answer in time (`NoRouteException`, the time limit) the answer is `FAILED` and nothing else is tried. When the player left the server before the proxy answered, `travel` fails with the `CarrierLeftException` (the proxy may have sent him already; `QueueCalls.join` answers `FAILED` then); `connectToGroup` returns the server only when the player was sent right away.
+The queue (`queue`): `QueueCalls` is the `QueueService` of the game servers and at the same time the dispatcher on the proxy, `QueueCodec` writes targets (`group:<name>`, `server:<name>`), positions, entries, overviews and results as JSON by hand, and `QueueEvents` carries `QueueJoinedEvent`, `QueueLeftEvent`, `QueueSentEvent` and `QueuePausedEvent` as `network-event` (through `NetworkEvents`). `QueueingConnector` (package `status`) wraps the `SelectingConnector`: `travel(player, target)` asks the queue and connects directly when there is no `QueueService` or the proxy refused the call with an error (`RemoteCallException`, above all "the queue is off on the proxy", which `QueueCalls.travel` turns into `DISABLED`). When the proxy cannot be reached or does not answer in time (`NoRouteException`, the time limit) the answer is `FAILED` and nothing else is tried. When the player left the server before the proxy answered, `travel` fails with the `CarrierLeftException` (the proxy may have sent him already; `QueueCalls.join` answers `FAILED` then); `connectToGroup` returns the server only when the player was sent right away. Before a direct connect it asks its `Door`, on the proxy the check for maintenance, which answers `MAINTENANCE`; `RemoteDispatcher` asks the same one for a `queue-join` while the queue is off. `SelectingConnector` leaves out servers under maintenance, and when a group has no other it names one of them, so the proxy decides who may join and tells the player why.
+
+### Maintenance on the game servers
+
+Every message is JSON with `type` `network-event`, `event` and the fields below, the same over the bus channel `prismarin:maintenance-news` and, without Redis, over `prismarin:moderation`. All times are milliseconds from the moment of sending, so the clocks of the servers do not matter.
+
+| `event` | Direction | Fields |
+| --- | --- | --- |
+| `maintenance-phase` | proxy to server | `id` (of the change), `maintenance-id`, `phase` (`scheduled`, `started`, `extended`, `ended`, `cancelled`), `target` (`network`, `server:<name>`, `group:<name>`), `kind`, `reason`, `starts-in`, `ends-in` (missing without an end), `age`, `actor`, `automatic`, `block-only` |
+| `maintenance-view` | proxy to server | `proxy`, `shared` (whether all proxies have one state), `revision`, `windows[]` (`id`, `target`, `kind`, `reason`, `actor`, `active`, `block-only`, `starts-in`, `ends-in`), `truncated` |
+| `maintenance-query` | server to proxy, only over the bus | none, a server that starts asks for the view |
+| `maintenance-look` | proxy to server | none, there may be stop commands for you in the storage |
+
+A `maintenance-id` or `actor` that is missing counts as empty.
+
+`MaintenanceMirror` passes a `MaintenancePhaseEvent` on once per `id` (it remembers 1000) and never from a view, so a join, a reload or a reconnect repeats nothing. `:core-paper` publishes it on the main thread. `current()` is the `MaintenanceOverview` of the last view. What is past its end is left out. Which view counts:
+
+| Storage | Redis | `current()` |
+| --- | --- | --- |
+| shared (`MYSQL`, `MONGO`) | with or without | the view with the highest revision. Every proxy sends the whole state, also one with only one of the maintenance modules |
+| each proxy its own (`LOCAL`, `SQLITE`) | yes | the views of all proxies together |
+| each proxy its own (`LOCAL`, `SQLITE`) | no | the last view that arrived. Two proxies with different maintenances take turns, so use Redis or a shared storage with more than one proxy |
+
+Views are told apart by the `server-id` of the proxy in its `config.yml`, so every proxy needs its own. The proxies repeat the view every 30 seconds, without Redis only to servers with players. With Redis one that stays away for two minutes is dropped, so a network whose proxies are gone does not show a maintenance forever. A game server of 1.1 decodes none of these events and ignores them.
+
+`StopJobs` holds at most one job per server (`maintenance`, `server`, `commands`, `actor`, `expires`, `state` `pending`, `taken`, `done`, `refused` or `over`, `note`). `take` changes `pending` to `taken` in one `DocumentStore.update`, so a restart in between runs nothing twice, and of two that take at the same moment one gets it. `stands` reads `maintenance/state` and only agrees when that maintenance is active and carries the claim `stop:<server>`. Without a shared storage the same record travels over `prismarin:maintenance-stop`, the answer with the new `state` too; it expires after 30 seconds there, and a server that gets it later answers `refused`. What the commands are for is described in [`core-velocity.md`](core-velocity.md#stop-commands).
 
 ### Punishments between proxies
 
@@ -247,7 +281,10 @@ Unit (the default `test` task):
 - `StorageMigrationTest`: profiles, balances and every collection from JSON to SQLite, also documents with long ids.
 - `PluginDataStorageTest`: physical names fit every store and never hit core collections, namespaces are separate, lists and `findBy` raw and typed, validation before every access, migration takes `ext_` collections along.
 - `NetworkCallsTest`, `PendingCallsTest`, `RouteTest`, `NetworkEventsTest`: wire format and refusal of broken messages, size limit, routes, time limit, event relay.
-- `RemoteRoundTripTest`: every service once over JSON from the game server to the `RemoteDispatcher` and back, with the fallback without a route, switched off modules, refused registrations, recovery after a proxy restart and cut lists.
+- `RemoteRoundTripTest` (17): every service once over JSON from the game server to the `RemoteDispatcher` and back, with the fallback without a route, switched off modules, refused registrations, recovery after a proxy restart and cut lists.
+- `MaintenanceMirrorTest` (13): every field over the wire with a wrong clock, an event once however often it arrives, none from a view, an older revision, an end that passed, a view nobody repeats, proxies with a state of their own (the last view wins), a long list, what a newer proxy adds and an older one leaves out.
+- `StopJobsTest` (8): a job taken once, also by two at the same time, one that is too old, withdrawn or taken before, an answer for another job, only an active maintenance that claimed this server, a broken document.
+- `SelectingConnectorTest` (3): a server under maintenance is left out while another one is open, unless the player has access to it, a closed group still goes to the proxy.
 - `RemoteAltsTest`, `ClanCallsTest`, `QueueCallsTest`, `QueueEventsTest`: the other calls and events over JSON.
 - `PlayerCarriedCallsTest`: every call about one player names that player as carrier (queue, votes, clans, reports, JoinMe cancels), a vote claim avoids the claimer, calls about nobody in particular name no carrier.
 - `CallSubjectsTest` (5): the calls the proxy runs only for a connected player name him as subject (read from the real bodies of `QueueCalls`, `RemoteVotes`, `ClanCalls`, `JoinMeCalls`, `AnnouncementCalls`), a vote cast for a player, a JoinMe cancel by its creator and a template punishment name that player and run once, only the calls that write shared data run on a single proxy, the calls any proxy can answer name nobody, an unreadable player leaves the call to every proxy.

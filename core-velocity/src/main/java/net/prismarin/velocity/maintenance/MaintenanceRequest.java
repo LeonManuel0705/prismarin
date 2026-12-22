@@ -3,6 +3,7 @@ package net.prismarin.velocity.maintenance;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
+import net.prismarin.api.admin.MaintenanceTarget;
 
 sealed interface MaintenanceRequest {
 

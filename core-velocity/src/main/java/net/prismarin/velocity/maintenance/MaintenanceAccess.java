@@ -4,6 +4,7 @@ import com.velocitypowered.api.proxy.Player;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Supplier;
+import net.prismarin.api.admin.MaintenanceTarget;
 import net.prismarin.api.server.NetworkServer;
 import net.prismarin.api.server.ServerDirectory;
 import net.prismarin.velocity.server.LobbyBalancer;
@@ -30,9 +31,18 @@ public final class MaintenanceAccess {
     }
 
     public boolean closed(String server) {
+        return closing(server).isPresent();
+    }
+
+    boolean maintained(String server) {
+        return closing(server).filter(MaintenanceEntry::removesPlayers).isPresent();
+    }
+
+    Optional<MaintenanceEntry> closing(String server) {
         String group = group(server);
         return book.get().closing().stream()
-                .anyMatch(entry -> !entry.target().isNetwork() && entry.target().includes(server, group));
+                .filter(entry -> !entry.target().isNetwork() && entry.target().includes(server, group))
+                .max(MaintenanceEntry.BY_WEIGHT);
     }
 
     public boolean mayJoin(Player player, String server) {
@@ -44,12 +54,13 @@ public final class MaintenanceAccess {
         return book.get().closing().stream()
                 .filter(entry -> !entry.target().isNetwork() && entry.target().includes(server, group)
                         && !allowed(player, entry, server))
-                .findFirst();
+                .max(MaintenanceEntry.BY_WEIGHT);
     }
 
     public Optional<MaintenanceEntry> networkClosedFor(Player player) {
         return book.get().closing().stream()
-                .filter(entry -> entry.target().isNetwork() && !allowed(player, entry, null)).findFirst();
+                .filter(entry -> entry.target().isNetwork() && !allowed(player, entry, null))
+                .max(MaintenanceEntry.BY_WEIGHT);
     }
 
     boolean covers(MaintenanceTarget target, String server) {

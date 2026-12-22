@@ -216,7 +216,7 @@ public final class QueueCalls implements QueueService {
         return answer;
     }
 
-    private static QueueTarget target(JsonObject body) {
+    static QueueTarget target(JsonObject body) {
         return QueueTarget.parse(ApiJson.string(body, "target"))
                 .orElseThrow(() -> new IllegalArgumentException("invalid target"));
     }

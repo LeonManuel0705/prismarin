@@ -1,4 +1,11 @@
 package net.prismarin.velocity.maintenance;
 
-public record MaintenanceOrder(MaintenanceTarget target, String kind, String reason, long startAt, long endAt) {
+import net.prismarin.api.admin.MaintenanceTarget;
+
+public record MaintenanceOrder(String id, MaintenanceTarget target, String kind, String reason, long startAt,
+                               long endAt, boolean remote) {
+
+    public MaintenanceOrder(MaintenanceTarget target, String kind, String reason, long startAt, long endAt) {
+        this("", target, kind, reason, startAt, endAt, false);
+    }
 }

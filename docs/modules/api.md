@@ -37,8 +37,18 @@ net.prismarin.api
 │   ├── AdminApi             holder of AuditService, MaintenanceService, NotificationService
 │   ├── AuditService         record(actor, action, target, details), latest([target,] limit)
 │   ├── AuditEntry           record, check(...) with limits, limit(n) at most 100
-│   ├── MaintenanceService   state(), setNetwork, setServer, setGroup (answer whether something changed)
+│   ├── MaintenanceService   state(), setNetwork, setServer, setGroup (answer whether something changed), overview(),
+│   │                        schedule, extend, cancel, end (default methods, an older implementation fails the future)
 │   ├── MaintenanceState     network, servers, groups, of(network, targets), blocks(server, group), targets()
+│   ├── MaintenanceOverview  windows(), active(target), planned(target), closing(server, group), next(server, group),
+│   │                        closingGroup(group, servers)
+│   ├── MaintenanceWindow    Record (id, target, kind, reason, start, end, actor, active, blockOnly), planned(),
+│   │                        covers(...), startsIn(now), left(now)
+│   ├── MaintenanceTarget    Record (kind NETWORK/SERVER/GROUP, name), NETWORK, server(name), group(name), parse(id), id()
+│   ├── MaintenanceSchedule  Record (id, target, kind, reason, start, end), of(target), withKind, withReason,
+│   │                        startingAt, endingAt, MAX_DELAY, MAX_REASON
+│   ├── MaintenancePhaseEvent, MaintenancePhase  SCHEDULED, STARTED, EXTENDED, ENDED, CANCELLED; id of the change,
+│   │                        maintenanceId of the maintenance
 │   ├── NotificationService  notifyStaff(StaffAlert), staffChat(StaffChat), broadcast(Broadcast) -> Delivery
 │   ├── NoticeText           texts per language (tag, language, *, en) and placeholders as plain text
 │   ├── StaffAlert, StaffChat, Broadcast, Delivery
@@ -166,7 +176,7 @@ net.prismarin.api
 │   ├── QueueTarget          Record (kind GROUP/SERVER, name), group(name), server(name), parse("group:x"), id()
 │   ├── QueueResult          Record (status, server, position), sent(), waiting()
 │   ├── QueueStatus          SENT, QUEUED, ALREADY_QUEUED, ALREADY_THERE, NOT_LEADER, UNKNOWN_TARGET, NO_SERVER,
-│   │                        OFFLINE, CANCELLED, DISABLED, FAILED
+│   │                        OFFLINE, CANCELLED, DISABLED, FAILED, MAINTENANCE
 │   ├── QueuePosition        Record (target, owner, party, position, size, players, priority, paused, joinedAt, online)
 │   ├── QueueInfo, QueueEntry  overview of a queue and one entry in it
 │   ├── QueueJoinedEvent, QueueLeftEvent (Reason), QueueSentEvent, QueuePausedEvent

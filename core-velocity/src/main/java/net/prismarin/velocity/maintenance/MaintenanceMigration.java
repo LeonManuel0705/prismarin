@@ -8,6 +8,7 @@ import java.util.LinkedHashSet;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
+import net.prismarin.api.admin.MaintenanceTarget;
 import net.prismarin.shared.storage.DocumentStore;
 import net.prismarin.velocity.config.ProxyConfigStore;
 import net.prismarin.velocity.maintenance.MaintenanceCodec.Document;

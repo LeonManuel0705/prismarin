@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -26,7 +27,7 @@ class MaintenanceSettingsTest {
 
         assertEquals(MaintenanceSettings.defaults(), settings);
         assertEquals(new MaintenanceSettings(Set.of("build"), List.of(600_000L, 300_000L, 60_000L, 30_000L, 10_000L),
-                60, 10, ZoneId.systemDefault(), List.of()), settings);
+                60, 10, ZoneId.systemDefault(), Map.of(), List.of()), settings);
         String text = Files.readString(file);
         assertTrue(text.startsWith("# Maintenance of the network"), text);
         assertTrue(text.contains("# Kinds of maintenance for /maintenance on <kind>."), text);
@@ -65,6 +66,41 @@ class MaintenanceSettingsTest {
         assertEquals(List.of(), settings.countdown());
         assertEquals(Set.of(), settings.kinds());
         assertEquals(ZoneId.of("Asia/Tokyo"), settings.zone());
+    }
+
+    @Test
+    void stopCommandsTakeOneCommandOrAListPerTarget() throws IOException {
+        Path file = folder.resolve("maintenance.yml");
+        Files.writeString(file, """
+                stop-commands:
+                  network: /save-all
+                  group:BedWars: ["bw stop", "/save-all", " "]
+                  server:bw-2: []
+                  survival: stop
+                """);
+
+        MaintenanceSettings settings = MaintenanceSettings.load(file);
+
+        assertEquals(List.of("save-all"), settings.stopCommands("survival", "survival"));
+        assertEquals(List.of("bw stop", "save-all"), settings.stopCommands("BW-1", "bedwars"));
+        assertEquals(List.of(), settings.stopCommands("bw-2", "bedwars"));
+        assertEquals(List.of("save-all"), settings.stopCommands("no name", null));
+        assertEquals(List.of("stop-commands: 'survival' is no target, use server:<name>, group:<name> or network"),
+                settings.problems());
+        String text = Files.readString(file);
+        assertEquals(settings, MaintenanceSettings.load(file));
+        assertEquals(text, Files.readString(file));
+    }
+
+    @Test
+    void stopCommandsWithoutATargetAreReported() throws IOException {
+        Path file = folder.resolve("maintenance.yml");
+        Files.writeString(file, "stop-commands: save-all\n");
+
+        MaintenanceSettings settings = MaintenanceSettings.load(file);
+
+        assertEquals(Map.of(), settings.stopCommands());
+        assertEquals(List.of("stop-commands: name the targets, for example network: save-all"), settings.problems());
     }
 
     @Test

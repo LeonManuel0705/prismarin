@@ -197,6 +197,9 @@ public final class JoinMeCommand implements TabExecutor {
                 send(player, "joinme.failed");
                 return;
             }
+            if (result.status() == JoinMeResult.Status.MAINTENANCE) {
+                return;
+            }
             TagResolver resolver = result.joinMe().map(found -> view.resolver(player, found))
                     .orElseGet(TagResolver::empty);
             send(player, JoinMeTexts.joined(result.status()), resolver);

@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import net.prismarin.api.admin.MaintenanceTarget;
 import net.prismarin.velocity.maintenance.MaintenanceRequest.Open;
 import net.prismarin.velocity.maintenance.MaintenanceRequest.Problem;
 import org.junit.jupiter.api.Test;
@@ -22,7 +23,7 @@ class MaintenanceArgumentsTest {
     private static final long NOW = at(2026, 12, 21, 17, 0);
 
     private final MaintenanceSettings settings = new MaintenanceSettings(Set.of("build"), List.of(), 60, 10, BERLIN,
-            List.of());
+            Map.of(), List.of());
     private final MaintenanceNames names = MaintenanceNames.of(List.of("BW-1", "lobby"), List.of("bedwars"),
             List.of("Steve"));
     private final MaintenanceArguments arguments = arguments(true, true);

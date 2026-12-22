@@ -36,6 +36,7 @@ import net.prismarin.shared.network.NetworkEvents;
 import net.prismarin.shared.network.RemoteDispatcher;
 import net.prismarin.velocity.maintenance.ProxyMaintenance;
 import net.prismarin.velocity.queue.QueuedTeleportSync;
+import net.prismarin.velocity.server.TravelGate;
 import org.slf4j.Logger;
 
 public final class ProxyRemote {
@@ -50,30 +51,34 @@ public final class ProxyRemote {
     private final RemoteDispatcher dispatcher;
     private final Logger logger;
     private final Predicate<NetworkCalls.Request> maintenance;
+    private final Predicate<NetworkCalls.Action> unknownHere;
 
     private ProxyRemote(AdminContext context, RemoteDispatcher dispatcher, Logger logger,
-                        Predicate<NetworkCalls.Request> maintenance) {
+                        Predicate<NetworkCalls.Request> maintenance, Predicate<NetworkCalls.Action> unknownHere) {
         this.context = context;
         this.dispatcher = dispatcher;
         this.logger = logger;
         this.maintenance = maintenance;
+        this.unknownHere = unknownHere;
     }
 
-    public static void register(AdminContext context, ProxyMaintenance maintenance, Logger logger) {
+    public static void register(AdminContext context, ProxyMaintenance maintenance, TravelGate gate,
+                                Logger logger) {
         ProxyNotifications notifications = new ProxyNotifications(context);
         MaintenanceService available = maintenance.scope().any() ? maintenance : null;
+        MaintenanceService remote = maintenance.scope().any() ? maintenance.forBackends() : null;
         AdminApi.register(context.services().auditService(), available, notifications);
         StorageApi.register(context.services().dataStorage());
         RemoteDispatcher dispatcher = new RemoteDispatcher(context.services().auditService(),
-                () -> Optional.ofNullable(available), notifications, ModerationApi::reports, ModerationApi::templates,
+                () -> Optional.ofNullable(remote), notifications, ModerationApi::reports, ModerationApi::templates,
                 ModerationApi::alts,
                 SocialApi::clans, RewardApi::votes, QueueApi::service, () -> JoinMeApi.service()
                         .filter(JoinMeEndpoint.class::isInstance).map(JoinMeEndpoint.class::cast),
                 () -> AnnouncementApi.service().filter(AnnouncementEndpoint.class::isInstance)
-                        .map(AnnouncementEndpoint.class::cast));
+                        .map(AnnouncementEndpoint.class::cast), gate::turnedAway);
         boolean shared = QueuedTeleportSync.wanted(context.services().config().storageMode());
-        new ProxyRemote(context, dispatcher, logger, shared ? request -> switches(maintenance, request) : null)
-                .start();
+        new ProxyRemote(context, dispatcher, logger, shared ? request -> switches(maintenance, request) : null,
+                remote == null ? withoutMaintenance(shared) : action -> false).start();
     }
 
     public static void unregister() {
@@ -108,17 +113,18 @@ public final class ProxyRemote {
 
     private void busRequest(NetworkMessage message) {
         busRequest(message, player -> context.proxy().getPlayer(player).isPresent(), ProxyRemote::queuedHere,
-                dispatcher, context.services().messageBus(), HANDOFF, logger, maintenance);
+                dispatcher, context.services().messageBus(), HANDOFF, logger, maintenance, unknownHere);
     }
 
     static void busRequest(NetworkMessage message, Predicate<UUID> connectedHere, Predicate<UUID> queuedHere,
                            RemoteDispatcher dispatcher, MessageBus bus, Executor handoff, Logger logger) {
-        busRequest(message, connectedHere, queuedHere, dispatcher, bus, handoff, logger, null);
+        busRequest(message, connectedHere, queuedHere, dispatcher, bus, handoff, logger, null, action -> false);
     }
 
     static void busRequest(NetworkMessage message, Predicate<UUID> connectedHere, Predicate<UUID> queuedHere,
                            RemoteDispatcher dispatcher, MessageBus bus, Executor handoff, Logger logger,
-                           Predicate<NetworkCalls.Request> sharedMaintenance) {
+                           Predicate<NetworkCalls.Request> sharedMaintenance,
+                           Predicate<NetworkCalls.Action> unknownHere) {
         try {
             JsonObject payload = JsonParser.parseString(message.payloadJson()).getAsJsonObject();
             Optional<NetworkCalls.Request> parsed = NetworkCalls.parseRequest(payload);
@@ -126,14 +132,16 @@ public final class ProxyRemote {
                 return;
             }
             NetworkCalls.Request request = parsed.get();
+            if (unknownHere.test(request.action())) {
+                return;
+            }
             Runnable run = () -> dispatcher.dispatch(request, message.sourceServer()).thenAccept(answer -> {
                 answer.addProperty("to", message.sourceServer());
                 bus.publish(NetworkCalls.BUS_ANSWERS, answer.toString());
             });
             Optional<UUID> subject = NetworkCalls.subject(request);
             boolean holds = subject.isPresent() && connectedHere.test(subject.get());
-            boolean switching = sharedMaintenance != null
-                    && request.action() == NetworkCalls.Action.MAINTENANCE_SET;
+            boolean switching = sharedMaintenance != null && changesMaintenance(request.action());
             boolean able = !switching || sharedMaintenance.test(request);
             if (switching || NetworkCalls.once(request.action())) {
                 String key = CLAIM_PREFIX + message.sourceServer() + ":" + request.id() + ":" + message.id();
@@ -200,7 +208,16 @@ public final class ProxyRemote {
     }
 
     private static boolean harmlessTwice(NetworkCalls.Action action) {
-        return action == NetworkCalls.Action.AUDIT_RECORD || action == NetworkCalls.Action.MAINTENANCE_SET;
+        return action == NetworkCalls.Action.AUDIT_RECORD || changesMaintenance(action);
+    }
+
+    private static boolean changesMaintenance(NetworkCalls.Action action) {
+        return action == NetworkCalls.Action.MAINTENANCE_SET || action == NetworkCalls.Action.MAINTENANCE_PLAN;
+    }
+
+    static Predicate<NetworkCalls.Action> withoutMaintenance(boolean sharedStorage) {
+        return action -> action == NetworkCalls.Action.MAINTENANCE_LIST
+                || action == NetworkCalls.Action.MAINTENANCE_STATE || !sharedStorage && changesMaintenance(action);
     }
 
     private static boolean runsHere(NetworkCalls.Request request, Optional<UUID> subject, boolean holds,
@@ -230,12 +247,16 @@ public final class ProxyRemote {
         NetworkEvents.encode(event).ifPresent(message -> {
             message.addProperty("type", NetworkCalls.EVENT);
             message.addProperty("uuid", NetworkCalls.NOBODY.toString());
-            byte[] data = message.toString().getBytes(StandardCharsets.UTF_8);
-            for (RegisteredServer server : proxy.getAllServers()) {
-                if (!server.getPlayersConnected().isEmpty()) {
-                    server.sendPluginMessage(ModerationChannel.ID, data);
-                }
-            }
+            broadcast(proxy, message);
         });
+    }
+
+    public static void broadcast(ProxyServer proxy, JsonObject message) {
+        byte[] data = message.toString().getBytes(StandardCharsets.UTF_8);
+        for (RegisteredServer server : proxy.getAllServers()) {
+            if (!server.getPlayersConnected().isEmpty()) {
+                server.sendPluginMessage(ModerationChannel.ID, data);
+            }
+        }
     }
 }

@@ -60,6 +60,7 @@ import net.prismarin.shared.status.NetworkStatusService;
 import net.prismarin.velocity.admin.ProxyRemote;
 import net.prismarin.velocity.locale.ProxyMessages;
 import net.prismarin.velocity.server.LobbyRescue;
+import net.prismarin.velocity.server.TravelGate;
 import org.slf4j.Logger;
 
 public final class QueueManager implements QueueService {
@@ -106,7 +107,7 @@ public final class QueueManager implements QueueService {
     private final AtomicBoolean refreshing = new AtomicBoolean();
     private final AtomicBoolean pending = new AtomicBoolean();
     private volatile QueueSettings settings;
-    private volatile Predicate<String> blocked = server -> false;
+    private volatile TravelGate gate = TravelGate.OPEN;
     private volatile Predicate<String> follows = group -> false;
     private volatile BiConsumer<QueueTarget, List<UUID>> requeueListener = NOBODY;
     private volatile JoinAnswers joinAnswers = UNHEARD;
@@ -132,8 +133,8 @@ public final class QueueManager implements QueueService {
         this.display = new QueueDisplay(proxy, messages, this::targetName);
     }
 
-    public void start(Predicate<String> maintenance, Predicate<String> partyFollows) {
-        this.blocked = maintenance == null ? server -> false : maintenance;
+    public void start(TravelGate maintenance, Predicate<String> partyFollows) {
+        this.gate = maintenance == null ? TravelGate.OPEN : maintenance;
         this.follows = partyFollows == null ? group -> false : partyFollows;
         proxy.getEventManager().register(plugin, this);
         schedule(settings.tickMillis());
@@ -357,7 +358,7 @@ public final class QueueManager implements QueueService {
         if (!queued) {
             return;
         }
-        if (settings.graceSeconds() == 0) {
+        if (settings.graceSeconds() == 0 || gate.lockedOut(event.getPlayer())) {
             announce(book.leave(id, null, QueueLeftEvent.Reason.DISCONNECTED));
         } else {
             announce(book.offline(id, clock.millis()));
@@ -469,9 +470,16 @@ public final class QueueManager implements QueueService {
         }
         String group = groupOf(target);
         QueueRules rules = settings.rules(target, group);
-        boolean bypass = QueueSettings.bypasses(player::hasPermission, target, group);
+        boolean bypass = gate.maintained(target) || QueueSettings.bypasses(player::hasPermission, target, group);
         if (!rules.enabled() || bypass) {
-            return direct(player, target, current, bypass);
+            return gate.turnedAway(player, target) ? QueueResult.of(QueueStatus.MAINTENANCE)
+                    : direct(player, target, current, bypass);
+        }
+        if (target.isGroup() && !anyOpen(target.name())) {
+            Optional<String> maintained = pickMaintained(player, target.name(), current);
+            if (maintained.isPresent()) {
+                return connect(player, maintained.get());
+            }
         }
         Optional<QueueResult> already = alreadyQueued(player, target);
         if (already.isPresent()) {
@@ -495,7 +503,7 @@ public final class QueueManager implements QueueService {
 
     private boolean intercept(Player player, String server) {
         UUID id = player.getUniqueId();
-        if (server.equalsIgnoreCase(current(player)) || blocked.test(server) || expecting(id, server)) {
+        if (server.equalsIgnoreCase(current(player)) || gate.closed(server) || expecting(id, server)) {
             return false;
         }
         if (book.flightOf(id).filter(flight -> flight.server().equalsIgnoreCase(server)).isPresent()) {
@@ -563,9 +571,20 @@ public final class QueueManager implements QueueService {
     }
 
     private QueueResult direct(Player player, QueueTarget target, String current, boolean bypass) {
+        Predicate<String> open = gate.closed(target) ? server -> gate.mayJoin(player, server)
+                : server -> !gate.closed(server);
         Optional<String> server = target.isServer() ? Optional.of(target.name())
-                : pickDirect(target.name(), current, bypass);
-        Optional<RegisteredServer> registered = server.flatMap(proxy::getServer);
+                : pickDirect(target.name(), current, bypass, open)
+                        .or(() -> pickMaintained(player, target.name(), current));
+        return server.map(name -> connect(player, name)).orElseGet(() -> QueueResult.of(QueueStatus.NO_SERVER));
+    }
+
+    private Optional<String> pickMaintained(Player player, String group, String current) {
+        return pickDirect(group, current, true, server -> gate.maintained(server) && gate.mayJoin(player, server));
+    }
+
+    private QueueResult connect(Player player, String server) {
+        Optional<RegisteredServer> registered = proxy.getServer(server);
         if (registered.isEmpty()) {
             return QueueResult.of(QueueStatus.NO_SERVER);
         }
@@ -580,19 +599,19 @@ public final class QueueManager implements QueueService {
         return QueueResult.sent(name);
     }
 
-    private Optional<String> pickDirect(String group, String current, boolean bypass) {
+    private Optional<String> pickDirect(String group, String current, boolean bypass, Predicate<String> open) {
         QueueBook.Slot best = null;
         String fallback = null;
         for (NetworkServer server : directory.byGroup(group)) {
-            if (server.name().equalsIgnoreCase(current)) {
+            if (server.name().equalsIgnoreCase(current) || !open.test(server.name())) {
                 continue;
             }
-            Optional<QueueBook.Slot> slot = slot(server.name(), server.group());
+            Optional<QueueBook.Slot> slot = occupancy(server.name(), server.group());
             if (slot.isPresent() && (slot.get().unlimited() || slot.get().free() > book.inFlight(server.name()))) {
                 if (best == null || better(slot.get(), best)) {
                     best = slot.get();
                 }
-            } else if (bypass && fallback == null && online(server.name()) && !blocked.test(server.name())) {
+            } else if (bypass && fallback == null && online(server.name())) {
                 fallback = server.name();
             }
         }
@@ -680,14 +699,20 @@ public final class QueueManager implements QueueService {
             });
         }
         CompletableFuture.allOf(moves.toArray(CompletableFuture[]::new))
-                .thenCompose(done -> owner.get().createConnectionRequest(server.get()).connect())
+                .thenCompose(done -> gate.mayJoin(owner.get(), name) || name.equalsIgnoreCase(current(owner.get()))
+                        ? owner.get().createConnectionRequest(server.get()).connect()
+                        : CompletableFuture.completedFuture(null))
                 .whenComplete((result, error) -> {
                     try {
-                        if (arrived(result, error)) {
+                        boolean here = proxy.getPlayer(assignment.owner()).isPresent();
+                        if (here && result == null && error == null) {
+                            retryLater(assignment, false);
+                            dropClosed();
+                        } else if (arrived(result, error)) {
                             landed(assignment, name);
                             behind.forEach(member -> proxy.getPlayer(member).ifPresent(player ->
                                     messages.send(player, "queue.connect-failed", server(name))));
-                        } else if (busy(result, error) && proxy.getPlayer(assignment.owner()).isPresent()) {
+                        } else if (here && busy(result, error)) {
                             retryLater(assignment, true);
                         } else {
                             failed(assignment, name);
@@ -737,6 +762,7 @@ public final class QueueManager implements QueueService {
         QueueSettings current = settings;
         announce(book.failed(assignment.owner(), now, current.retryMillis(), current.maxSendAttempts(),
                 current.onePerPlayer()));
+        dropClosed();
         if (positionIn(assignment.owner(), assignment.target()).isEmpty()) {
             return;
         }
@@ -807,6 +833,7 @@ public final class QueueManager implements QueueService {
                 display.clear();
                 return;
             }
+            dropClosed();
             prune();
             for (QueueBook.Flight flight : book.stale(now, FLIGHT_TIMEOUT_MILLIS)) {
                 settle(flight);
@@ -818,6 +845,14 @@ public final class QueueManager implements QueueService {
             }
         } catch (RuntimeException e) {
             logger.warn("Queue tick failed", e);
+        }
+    }
+
+    private void dropClosed() {
+        for (QueueTarget target : book.targets()) {
+            if (gate.maintained(target)) {
+                announce(book.clear(target, QueueLeftEvent.Reason.MAINTENANCE));
+            }
         }
     }
 
@@ -888,8 +923,12 @@ public final class QueueManager implements QueueService {
     }
 
     private Optional<QueueBook.Slot> slot(String server, String group) {
+        return gate.closed(server) ? Optional.empty() : occupancy(server, group);
+    }
+
+    private Optional<QueueBook.Slot> occupancy(String server, String group) {
         Optional<RegisteredServer> registered = proxy.getServer(server);
-        if (registered.isEmpty() || closed.contains(lower(server)) || blocked.test(server)) {
+        if (registered.isEmpty() || closed.contains(lower(server))) {
             return Optional.empty();
         }
         String name = registered.get().getServerInfo().getName();
@@ -903,7 +942,7 @@ public final class QueueManager implements QueueService {
         List<QueueBook.Slot> slots = new ArrayList<>();
         for (String server : servers) {
             Optional<RegisteredServer> registered = proxy.getServer(server);
-            if (registered.isEmpty() || !online(server)) {
+            if (registered.isEmpty() || !online(server) || gate.closed(server)) {
                 continue;
             }
             GameState state = status.status(server).map(ServerStatus::state).orElse(GameState.UNKNOWN);
@@ -932,11 +971,16 @@ public final class QueueManager implements QueueService {
             return online(target.name());
         }
         for (NetworkServer server : directory.byGroup(target.name())) {
-            if (online(server.name())) {
+            if (!gate.maintained(server.name()) && online(server.name())) {
                 return true;
             }
         }
         return false;
+    }
+
+    private boolean anyOpen(String group) {
+        return directory.byGroup(group).stream().map(NetworkServer::name)
+                .anyMatch(server -> !gate.closed(server) && online(server));
     }
 
     private boolean exists(QueueTarget target) {
@@ -990,6 +1034,12 @@ public final class QueueManager implements QueueService {
     }
 
     private void tell(QueueBook.Removal removal) {
+        if (removal.reason() == QueueLeftEvent.Reason.MAINTENANCE) {
+            for (UUID player : removal.players()) {
+                proxy.getPlayer(player).ifPresent(online -> gate.leftQueue(online, removal.target()));
+            }
+            return;
+        }
         String own = switch (removal.reason()) {
             case SWITCHED_SERVER -> "queue.left-switch";
             case OTHER_QUEUE -> "queue.left-other";

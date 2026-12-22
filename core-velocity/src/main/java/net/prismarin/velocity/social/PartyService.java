@@ -504,13 +504,17 @@ public final class PartyService {
             }
             String name = server.get().getServerInfo().getName();
             FollowPlan plan = move(actor.getUniqueId(), party.get(), server.get(), "party.warped");
-            if (plan.move().isEmpty() && plan.noRoom().isEmpty()) {
+            boolean nobody = plan.move().isEmpty() && plan.noRoom().isEmpty();
+            if (!nobody) {
+                context.send(actor, "party.warp", Placeholder.unparsed("server", name),
+                        Placeholder.unparsed("count", String.valueOf(plan.move().size())));
+            } else if (plan.turnedAway().isEmpty()) {
                 context.send(actor, "party.warp-nobody");
-                return SocialResult.UNCHANGED;
             }
-            context.send(actor, "party.warp", Placeholder.unparsed("server", name),
-                    Placeholder.unparsed("count", String.valueOf(plan.move().size())));
-            return SocialResult.SUCCESS;
+            if (!plan.turnedAway().isEmpty()) {
+                context.send(actor, "party.warp-maintenance", Placeholder.unparsed("server", name));
+            }
+            return nobody ? SocialResult.UNCHANGED : SocialResult.SUCCESS;
         });
     }
 
@@ -536,13 +540,20 @@ public final class PartyService {
     private FollowPlan move(UUID leader, PartyManager.Party party, RegisteredServer server, String key) {
         String name = server.getServerInfo().getName();
         List<FollowPlan.Member> members = new ArrayList<>();
+        List<UUID> turnedAway = new ArrayList<>();
         for (UUID member : party.members()) {
-            context.proxy().getPlayer(member).ifPresent(online -> members.add(
-                    new FollowPlan.Member(member, context.serverOf(online))));
+            context.proxy().getPlayer(member).ifPresent(online -> {
+                String current = context.serverOf(online);
+                if (!member.equals(leader) && !name.equalsIgnoreCase(current) && context.turnedAway(online, name)) {
+                    turnedAway.add(member);
+                } else {
+                    members.add(new FollowPlan.Member(member, current));
+                }
+            });
         }
         int max = status.status(name).filter(ServerStatus::online).map(ServerStatus::maxPlayers).orElse(0);
         FollowPlan plan = FollowPlan.plan(leader, name, members,
-                FollowPlan.freeSlots(max, server.getPlayersConnected().size()));
+                FollowPlan.freeSlots(max, server.getPlayersConnected().size())).without(turnedAway);
         for (UUID uuid : plan.move()) {
             context.proxy().getPlayer(uuid).ifPresent(member -> {
                 context.send(member, key, Placeholder.unparsed("server", name));

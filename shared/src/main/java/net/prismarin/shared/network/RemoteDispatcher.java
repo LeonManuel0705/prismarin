@@ -26,10 +26,14 @@ import net.prismarin.api.moderation.ReportService;
 import net.prismarin.api.moderation.ReportVerdict;
 import net.prismarin.api.reward.Vote;
 import net.prismarin.api.reward.VoteService;
+import net.prismarin.api.queue.QueueResult;
 import net.prismarin.api.queue.QueueService;
 import net.prismarin.api.social.ClanService;
 import net.prismarin.shared.announcement.AnnouncementEndpoint;
 import net.prismarin.shared.joinme.JoinMeEndpoint;
+import net.prismarin.shared.maintenance.MaintenanceEndpoint;
+import net.prismarin.shared.queue.QueueCodec;
+import net.prismarin.shared.status.QueueingConnector;
 
 public final class RemoteDispatcher {
 
@@ -55,6 +59,7 @@ public final class RemoteDispatcher {
     private final Supplier<Optional<QueueService>> queue;
     private final Supplier<Optional<JoinMeEndpoint>> joinMe;
     private final Supplier<Optional<AnnouncementEndpoint>> announcements;
+    private final QueueingConnector.Door door;
 
     public RemoteDispatcher(AuditService audit, Supplier<Optional<MaintenanceService>> maintenance, NoticeSink notices,
                             Supplier<Optional<ReportService>> reports,
@@ -84,6 +89,16 @@ public final class RemoteDispatcher {
                             Supplier<Optional<ClanService>> clans, Supplier<Optional<VoteService>> votes,
                             Supplier<Optional<QueueService>> queue, Supplier<Optional<JoinMeEndpoint>> joinMe,
                             Supplier<Optional<AnnouncementEndpoint>> announcements) {
+        this(audit, maintenance, notices, reports, templates, alts, clans, votes, queue, joinMe, announcements,
+                QueueingConnector.Door.OPEN);
+    }
+
+    public RemoteDispatcher(AuditService audit, Supplier<Optional<MaintenanceService>> maintenance, NoticeSink notices,
+                            Supplier<Optional<ReportService>> reports,
+                            Supplier<Optional<PunishmentTemplates>> templates, Supplier<Optional<AltService>> alts,
+                            Supplier<Optional<ClanService>> clans, Supplier<Optional<VoteService>> votes,
+                            Supplier<Optional<QueueService>> queue, Supplier<Optional<JoinMeEndpoint>> joinMe,
+                            Supplier<Optional<AnnouncementEndpoint>> announcements, QueueingConnector.Door door) {
         this.audit = Objects.requireNonNull(audit, "audit");
         this.maintenance = Objects.requireNonNull(maintenance, "maintenance");
         this.notices = Objects.requireNonNull(notices, "notices");
@@ -95,6 +110,7 @@ public final class RemoteDispatcher {
         this.queue = Objects.requireNonNull(queue, "queue");
         this.joinMe = Objects.requireNonNull(joinMe, "joinMe");
         this.announcements = Objects.requireNonNull(announcements, "announcements");
+        this.door = Objects.requireNonNull(door, "door");
     }
 
     public CompletableFuture<JsonObject> dispatch(NetworkCalls.Request request, String origin) {
@@ -115,8 +131,14 @@ public final class RemoteDispatcher {
                     .thenApply(done -> new JsonObject());
             case AUDIT_LATEST -> audit.latest(blankToNull(ApiJson.stringOr(body, "target", "")),
                     ApiJson.number(body, "limit", 15)).thenApply(entries -> listed("entries", entries));
-            case MAINTENANCE_STATE -> maintenance().state().thenApply(state -> single("state", ApiJson.tree(state)));
-            case MAINTENANCE_SET -> setMaintenance(body).thenApply(changed -> flag("changed", changed));
+            case MAINTENANCE_STATE -> maintenance(origin).state()
+                    .thenApply(state -> single("state", ApiJson.tree(state)));
+            case MAINTENANCE_SET -> setMaintenance(maintenance(origin), body)
+                    .thenApply(changed -> flag("changed", changed));
+            case MAINTENANCE_LIST -> maintenance(origin).overview().thenApply(overview ->
+                    MaintenanceWire.overview(new JsonObject(), overview, System.currentTimeMillis()));
+            case MAINTENANCE_PLAN -> MaintenancePlans.run(maintenance(origin), body)
+                    .thenApply(changed -> flag("changed", changed));
             case STAFF_ALERT -> notices.staff(ApiJson.read(body.get("alert"), StaffAlert.class), origin)
                     .thenApply(RemoteDispatcher::delivery);
             case STAFF_CHAT -> notices.chat(ApiJson.read(body.get("chat"), StaffChat.class), origin)
@@ -158,7 +180,8 @@ public final class RemoteDispatcher {
             case VOTE_CLAIM -> votes().claim(ApiJson.uuid(body, "player"), ApiJson.stringOr(body, "name", ""),
                     Math.clamp(ApiJson.number(body, "limit", CLAIM_BATCH), 1, CLAIM_BATCH))
                     .thenApply(found -> listed("votes", found));
-            case QUEUE_JOIN, QUEUE_LEAVE, QUEUE_POSITIONS, QUEUE_LIST, QUEUE_MANAGE ->
+            case QUEUE_JOIN -> join(body);
+            case QUEUE_LEAVE, QUEUE_POSITIONS, QUEUE_LIST, QUEUE_MANAGE ->
                     QueueCalls.dispatch(queue(), action, body);
             case JOINME_CHECK, JOINME_CREATE, JOINME_LIST, JOINME_FIND, JOINME_JOIN, JOINME_CANCEL, JOINME_PREVIEW ->
                     JoinMeCalls.dispatch(joinMe(), action, body);
@@ -175,13 +198,13 @@ public final class RemoteDispatcher {
         return votes().vote(ApiJson.string(body, "name"), service);
     }
 
-    private CompletableFuture<Boolean> setMaintenance(JsonObject body) {
+    private static CompletableFuture<Boolean> setMaintenance(MaintenanceService maintenance, JsonObject body) {
         boolean active = ApiJson.flag(body, "active");
         String actor = ApiJson.stringOr(body, "actor", "");
         return switch (ApiJson.string(body, "kind")) {
-            case "network" -> maintenance().setNetwork(active, actor);
-            case "server" -> maintenance().setServer(ApiJson.string(body, "name"), active, actor);
-            case "group" -> maintenance().setGroup(ApiJson.string(body, "name"), active, actor);
+            case "network" -> maintenance.setNetwork(active, actor);
+            case "server" -> maintenance.setServer(ApiJson.string(body, "name"), active, actor);
+            case "group" -> maintenance.setGroup(ApiJson.string(body, "name"), active, actor);
             default -> throw new IllegalArgumentException("unknown maintenance kind");
         };
     }
@@ -204,8 +227,10 @@ public final class RemoteDispatcher {
         return body;
     }
 
-    private MaintenanceService maintenance() {
-        return maintenance.get().orElseThrow(() -> new IllegalStateException("maintenance is off on the proxy"));
+    private MaintenanceService maintenance(String origin) {
+        MaintenanceService service = maintenance.get()
+                .orElseThrow(() -> new IllegalStateException("maintenance is off on the proxy"));
+        return service instanceof MaintenanceEndpoint endpoint ? endpoint.from(origin) : service;
     }
 
     private ReportService reports() {
@@ -226,6 +251,16 @@ public final class RemoteDispatcher {
 
     private VoteService votes() {
         return votes.get().orElseThrow(() -> new IllegalStateException("votes are off on the proxy"));
+    }
+
+    private CompletableFuture<JsonObject> join(JsonObject body) {
+        if (queue.get().isEmpty()) {
+            Optional<QueueResult> turnedAway = door.turnedAway(ApiJson.uuid(body, "player"), QueueCalls.target(body));
+            if (turnedAway.isPresent()) {
+                return CompletableFuture.completedFuture(QueueCodec.result(turnedAway.get()));
+            }
+        }
+        return QueueCalls.dispatch(queue(), NetworkCalls.Action.QUEUE_JOIN, body);
     }
 
     private QueueService queue() {

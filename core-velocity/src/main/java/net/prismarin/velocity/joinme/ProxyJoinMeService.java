@@ -10,6 +10,7 @@ import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -41,6 +42,7 @@ import net.prismarin.api.messaging.NetworkMessage;
 import net.prismarin.api.player.NetworkPlayer;
 import net.prismarin.api.player.PlayerService;
 import net.prismarin.api.queue.QueueApi;
+import net.prismarin.api.queue.QueueTarget;
 import net.prismarin.api.server.GameState;
 import net.prismarin.api.server.NetworkConnector;
 import net.prismarin.api.server.ServerDirectory;
@@ -60,6 +62,7 @@ import net.prismarin.velocity.admin.ModerationChannel;
 import net.prismarin.velocity.admin.ProxyRemote;
 import net.prismarin.velocity.admin.VanishRegistry;
 import net.prismarin.velocity.locale.ProxyMessages;
+import net.prismarin.velocity.server.TravelGate;
 import org.slf4j.Logger;
 
 public final class ProxyJoinMeService implements JoinMeService, JoinMeEndpoint {
@@ -68,6 +71,8 @@ public final class ProxyJoinMeService implements JoinMeService, JoinMeEndpoint {
     public static final String ARRIVAL = "joinme-arrival";
     public static final String TEXTURES = "textures";
     static final long FOLLOW_WINDOW_MILLIS = 60_000L;
+    private static final Set<JoinMeResult.Status> TRAVELS = EnumSet.of(JoinMeResult.Status.SUCCESS,
+            JoinMeResult.Status.SERVER_OFFLINE, JoinMeResult.Status.GAME_STATE);
 
     private final ProxyServer proxy;
     private final ProxyMessages messages;
@@ -82,6 +87,7 @@ public final class ProxyJoinMeService implements JoinMeService, JoinMeEndpoint {
     private final Logger logger;
     private final ServerDirectory directory;
     private final SkinFaces faces;
+    private volatile TravelGate gate = TravelGate.OPEN;
     private volatile JoinMeRules rules;
     private volatile JoinMeBroadcaster broadcaster;
     private final JoinMeRegistry registry = new JoinMeRegistry();
@@ -117,6 +123,10 @@ public final class ProxyJoinMeService implements JoinMeService, JoinMeEndpoint {
         this.rules = new JoinMeRules(settings);
         this.broadcaster = new JoinMeBroadcaster(proxy, messages, directory, status, players, settings, faces,
                 logger);
+    }
+
+    public void gateWith(TravelGate travelGate) {
+        this.gate = travelGate;
     }
 
     public void start() {
@@ -414,6 +424,10 @@ public final class ProxyJoinMeService implements JoinMeService, JoinMeEndpoint {
         JoinMeRegistry.Entry entry = registry.get(id).orElse(found.get());
         JoinMeRules.Verdict verdict = rules.join(joinMe, entry.worldFallback(), entry.reserved(), clicker,
                 target(joinMe.server()), now);
+        if (!server.equalsIgnoreCase(joinMe.server()) && TRAVELS.contains(verdict.status())
+                && gate.turnedAway(player.get(), QueueTarget.server(joinMe.server()))) {
+            return JoinMeResult.of(JoinMeResult.Status.MAINTENANCE, joinMe);
+        }
         if (!verdict.allowed()) {
             return verdict.status() == JoinMeResult.Status.NOT_FOUND ? JoinMeResult.of(verdict.status())
                     : JoinMeResult.of(verdict.status(), joinMe);

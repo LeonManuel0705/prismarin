@@ -6,7 +6,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
-public record FollowPlan(List<UUID> move, List<UUID> noRoom) {
+public record FollowPlan(List<UUID> move, List<UUID> noRoom, List<UUID> turnedAway) {
 
     public record Member(UUID uuid, String server) {
     }
@@ -14,6 +14,11 @@ public record FollowPlan(List<UUID> move, List<UUID> noRoom) {
     public FollowPlan {
         move = List.copyOf(move);
         noRoom = List.copyOf(noRoom);
+        turnedAway = List.copyOf(turnedAway);
+    }
+
+    FollowPlan without(List<UUID> refused) {
+        return new FollowPlan(move, noRoom, refused);
     }
 
     public static boolean follows(boolean enabled, boolean intoLobbies, Set<String> skipGroups, String group,
@@ -46,7 +51,7 @@ public record FollowPlan(List<UUID> move, List<UUID> noRoom) {
                 noRoom.add(member.uuid());
             }
         }
-        return new FollowPlan(move, noRoom);
+        return new FollowPlan(move, noRoom, List.of());
     }
 
     public static int freeSlots(int maxPlayers, int connected) {

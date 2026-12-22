@@ -38,11 +38,15 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Queue;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
+import java.util.stream.Stream;
 import net.kyori.adventure.text.Component;
 import net.prismarin.api.admin.MaintenanceChangedEvent;
+import net.prismarin.api.admin.MaintenancePhaseEvent;
+import net.prismarin.api.admin.MaintenanceTarget;
 import net.prismarin.api.brand.Branding;
 import net.prismarin.api.messaging.MessageBus;
 import net.prismarin.api.server.GameState;
@@ -80,6 +84,7 @@ final class TestProxy {
     final Map<String, TestPlayer> players = new LinkedHashMap<>();
     final List<MaintenanceTransition> transitions = new CopyOnWriteArrayList<>();
     final List<MaintenanceChangedEvent> changes = new CopyOnWriteArrayList<>();
+    final List<MaintenancePhaseEvent> phases = new CopyOnWriteArrayList<>();
     final List<String> console = new ArrayList<>();
     final List<String> expected = new ArrayList<>();
     final Set<String> refusing = new HashSet<>();
@@ -90,6 +95,8 @@ final class TestProxy {
     boolean holdWork;
     boolean holdConnections;
     boolean balancing;
+    MessageBus backends;
+    String yaml = "timezone: UTC\n";
     Executor threads;
     final SimpleEventBus events = new SimpleEventBus();
     private final Logger logger = mock(Logger.class);
@@ -136,18 +143,22 @@ final class TestProxy {
         when(server.getAllPlayers()).thenAnswer(call -> online());
         when(server.getPlayer(anyString())).thenAnswer(call -> online().stream()
                 .filter(player -> player.getUsername().equalsIgnoreCase(call.getArgument(0))).findFirst());
+        when(server.getPlayer(any(UUID.class))).thenAnswer(call -> online().stream()
+                .filter(player -> player.getUniqueId().equals(call.getArgument(0))).findFirst());
     }
 
     TestProxy start() {
-        settings("timezone: UTC\n");
+        settings(yaml);
         ProxyMessages messages = new ProxyMessages(new YamlLocaleService(folder, "en",
                 BrandingTags.formatter(Branding.DEFAULT)), Locale.ENGLISH, new PlayerLocaleRegistry());
         ProxyConfigStore config = new ProxyConfigStore(folder.resolve("proxy.yml"));
         LobbyBalancer lobbies = new LobbyBalancer(server, directory(), config, balancing);
         events.subscribe(MaintenanceTransition.class, transitions::add);
         events.subscribe(MaintenanceChangedEvent.class, changes::add);
-        module = MaintenanceModule.create(new MaintenanceModule.Setup(server, scope, documents, bus, events, audit,
-                directory(), lobbies, config, messages, folder, this::execute, clock, logger));
+        events.subscribe(MaintenancePhaseEvent.class, phases::add);
+        module = MaintenanceModule.create(new MaintenanceModule.Setup(folder.getFileName().toString(), server, scope,
+                documents, bus, backends, events, audit, directory(), lobbies, config, messages, folder,
+                this::execute, clock, logger));
         runner = module.run();
         lobbies.start(this, status());
         module.moveWith((player, name) -> expected.add(name));
@@ -172,12 +183,19 @@ final class TestProxy {
         return logged(logger, "warn", text);
     }
 
+    long warnings(String text) {
+        return lines(logger, "warn").filter(line -> line.contains(text)).count();
+    }
+
     static boolean logged(Logger logger, String level, String text) {
+        return lines(logger, level).anyMatch(line -> line.contains(text));
+    }
+
+    private static Stream<String> lines(Logger logger, String level) {
         return mockingDetails(logger).getInvocations().stream()
                 .filter(call -> call.getMethod().getName().equals(level))
                 .map(call -> MessageFormatter.arrayFormat(call.getArgument(0), Arrays.copyOfRange(call.getArguments(),
-                        1, call.getArguments().length)).getMessage())
-                .anyMatch(line -> line.contains(text));
+                        1, call.getArguments().length)).getMessage());
     }
 
     void settings(String yaml) {
@@ -251,6 +269,9 @@ final class TestProxy {
     }
 
     private ConnectionRequestBuilder.Status connect(TestPlayer player, RegisteredServer target) {
+        if (player.server == target) {
+            return ConnectionRequestBuilder.Status.ALREADY_CONNECTED;
+        }
         ServerPreConnectEvent event = new ServerPreConnectEvent(player.player, target, player.server);
         module.guard().onPreConnect(event);
         if (!event.getResult().isAllowed()) {
@@ -286,7 +307,7 @@ final class TestProxy {
     MaintenancePlan.Result on(MaintenanceTarget target, Duration delay, Duration length) {
         long start = clock.millis() + delay.toMillis();
         return module.service().open(new MaintenanceOrder(target, "", "", start,
-                length == null ? 0L : start + length.toMillis()), "Leon").join();
+                length == null ? 0L : start + length.toMillis()), MaintenanceActor.named("Leon")).join();
     }
 
     List<String> transitionTypes() {
@@ -294,11 +315,15 @@ final class TestProxy {
                 .toList();
     }
 
+    List<String> phaseIds() {
+        return phases.stream().map(event -> event.phase().id() + " " + event.target().id()).toList();
+    }
+
     static void seconds(TestClock clock, int seconds, TestProxy... proxies) {
         for (int second = 0; second < seconds; second++) {
             clock.advance(Duration.ofSeconds(1));
             for (TestProxy proxy : proxies) {
-                proxy.runner.tick();
+                proxy.module.tick(proxy.runner);
             }
         }
     }

@@ -18,6 +18,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.prismarin.api.admin.MaintenanceTarget;
 import net.prismarin.api.server.NetworkServer;
 import net.prismarin.api.server.ServerDirectory;
 import net.prismarin.velocity.admin.AdminContext;
@@ -69,7 +70,8 @@ final class MaintenanceCommand implements SimpleCommand {
     }
 
     private void run(CommandSource source, String[] words, boolean confirmed) {
-        String actor = AdminContext.actor(source);
+        String name = AdminContext.actor(source);
+        MaintenanceActor actor = MaintenanceActor.of(source);
         switch (arguments().parse(words, clock.millis())) {
             case MaintenanceRequest.Open open -> open(source, open, words, confirmed);
             case MaintenanceRequest.Extend extend -> answer(source,
@@ -80,10 +82,10 @@ final class MaintenanceCommand implements SimpleCommand {
             case MaintenanceRequest.Cancel cancel -> answer(source, maintenance.cancel(cancel.target(), actor),
                     result -> replies.cancelled(source, cancel.target(), result));
             case MaintenanceRequest.Grant grant -> answer(source,
-                    maintenance.grant(grant.player(), account(grant.player()), grant.target(), actor),
+                    maintenance.grant(grant.player(), account(grant.player()), grant.target(), name),
                     result -> replies.granted(source, grant, result));
             case MaintenanceRequest.Revoke revoke -> answer(source,
-                    maintenance.revoke(revoke.player(), account(revoke.player()), revoke.target(), actor),
+                    maintenance.revoke(revoke.player(), account(revoke.player()), revoke.target(), name),
                     result -> replies.revoked(source, revoke, result));
             case MaintenanceRequest.Confirm confirm -> confirm(source, confirm.token());
             case MaintenanceRequest.Status status -> replies.status(source, maintenance.book());
@@ -105,7 +107,7 @@ final class MaintenanceCommand implements SimpleCommand {
             ask(player, open.order(), words);
             return;
         }
-        answer(source, maintenance.open(open.order(), AdminContext.actor(source)),
+        answer(source, maintenance.open(open.order(), MaintenanceActor.of(source)),
                 result -> replies.opened(source, target, result));
     }
 

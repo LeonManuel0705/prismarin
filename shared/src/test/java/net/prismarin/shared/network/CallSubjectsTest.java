@@ -85,7 +85,8 @@ class CallSubjectsTest {
                 NetworkCalls.Action.JOINME_CANCEL);
         once.forEach(action -> assertTrue(NetworkCalls.once(action), action.id()));
         List.of(NetworkCalls.Action.STAFF_ALERT, NetworkCalls.Action.STAFF_CHAT, NetworkCalls.Action.BROADCAST,
-                NetworkCalls.Action.MAINTENANCE_SET, NetworkCalls.Action.QUEUE_MANAGE, NetworkCalls.Action.QUEUE_LIST,
+                NetworkCalls.Action.MAINTENANCE_SET, NetworkCalls.Action.MAINTENANCE_LIST,
+                NetworkCalls.Action.MAINTENANCE_PLAN, NetworkCalls.Action.QUEUE_MANAGE, NetworkCalls.Action.QUEUE_LIST,
                 NetworkCalls.Action.JOINME_LIST, NetworkCalls.Action.VOTE_STATS, NetworkCalls.Action.VOTE_CLAIM,
                 NetworkCalls.Action.CLAN_ACT, NetworkCalls.Action.QUEUE_JOIN)
                 .forEach(action -> assertFalse(NetworkCalls.once(action), action.id()));

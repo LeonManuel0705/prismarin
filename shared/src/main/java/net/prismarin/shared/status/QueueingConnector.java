@@ -16,15 +16,30 @@ import net.prismarin.shared.network.QueueCalls;
 
 public final class QueueingConnector implements NetworkConnector {
 
+    @FunctionalInterface
+    public interface Door {
+
+        Door OPEN = (player, target) -> Optional.empty();
+
+        Optional<QueueResult> turnedAway(UUID player, QueueTarget target);
+    }
+
     private final NetworkConnector direct;
     private final ServerDirectory directory;
     private final Supplier<Optional<QueueService>> queue;
+    private final Door door;
 
     public QueueingConnector(NetworkConnector direct, ServerDirectory directory,
                              Supplier<Optional<QueueService>> queue) {
+        this(direct, directory, queue, Door.OPEN);
+    }
+
+    public QueueingConnector(NetworkConnector direct, ServerDirectory directory,
+                             Supplier<Optional<QueueService>> queue, Door door) {
         this.direct = direct;
         this.directory = directory;
         this.queue = queue;
+        this.door = door;
     }
 
     @Override
@@ -69,6 +84,10 @@ public final class QueueingConnector implements NetworkConnector {
     }
 
     private CompletableFuture<QueueResult> fallback(UUID player, QueueTarget target) {
+        Optional<QueueResult> turnedAway = door.turnedAway(player, target);
+        if (turnedAway.isPresent()) {
+            return CompletableFuture.completedFuture(turnedAway.get());
+        }
         if (target.isGroup()) {
             if (directory.byGroup(target.name()).isEmpty()) {
                 return CompletableFuture.completedFuture(QueueResult.of(QueueStatus.UNKNOWN_TARGET));

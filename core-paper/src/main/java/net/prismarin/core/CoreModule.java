@@ -5,6 +5,7 @@ import com.google.inject.Provider;
 import com.google.inject.Provides;
 import com.google.inject.Singleton;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -56,6 +57,7 @@ import net.prismarin.core.warp.WarpStore;
 import net.prismarin.shared.chatfilter.ChatFilterSettings;
 import net.prismarin.shared.config.ConfigLoader;
 import net.prismarin.shared.config.CoreConfig;
+import net.prismarin.shared.network.MaintenanceMirror;
 import net.prismarin.shared.platform.CoreServices;
 import net.prismarin.shared.server.YamlServerDirectory;
 import net.prismarin.shared.status.NetworkStatusService;
@@ -165,6 +167,16 @@ public final class CoreModule extends AbstractModule {
 
     @Provides
     @Singleton
+    MaintenanceMirror maintenanceMirror(CoreConfig config, CoreServices services) {
+        return new MaintenanceMirror(event -> {
+            if (plugin.isEnabled()) {
+                plugin.getServer().getScheduler().runTask(plugin, () -> services.events().publish(event));
+            }
+        }, config.redisEnabled(), Clock.systemUTC());
+    }
+
+    @Provides
+    @Singleton
     GameStateSettings gameStateSettings(CoreConfig config) {
         return GameStateSettings.load(configPath());
     }
@@ -250,10 +262,12 @@ public final class CoreModule extends AbstractModule {
 
     @Provides
     @Singleton
-    QueueingConnector queueingConnector(ServerDirectory directory, NetworkStatusService status, ModuleState modules) {
+    QueueingConnector queueingConnector(ServerDirectory directory, NetworkStatusService status, ModuleState modules,
+                                        MaintenanceMirror maintenance) {
         boolean queue = modules.enabled(CoreModules.QUEUE);
-        return new QueueingConnector(new SelectingConnector(directory, status, new PaperConnectorTransport(plugin)),
-                directory, () -> queue ? QueueApi.service() : Optional.empty());
+        return new QueueingConnector(new SelectingConnector(directory, status, new PaperConnectorTransport(plugin),
+                server -> maintenance.current().closing(server.name(), server.group()).isPresent()), directory,
+                () -> queue ? QueueApi.service() : Optional.empty());
     }
 
     @Provides

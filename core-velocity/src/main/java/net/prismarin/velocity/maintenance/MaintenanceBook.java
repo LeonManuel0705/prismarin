@@ -8,7 +8,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
+import net.prismarin.api.admin.MaintenanceOverview;
 import net.prismarin.api.admin.MaintenanceState;
+import net.prismarin.api.admin.MaintenanceTarget;
 
 public record MaintenanceBook(long revision, boolean networkDecided, boolean targetsImported,
                               Map<MaintenanceTarget, MaintenanceEntry> entries,
@@ -38,6 +40,11 @@ public record MaintenanceBook(long revision, boolean networkDecided, boolean tar
         return entry(target).filter(MaintenanceEntry::active).or(() -> Optional.ofNullable(blocks.get(target)));
     }
 
+    Optional<MaintenanceEntry> withId(String id) {
+        return Stream.concat(entries.values().stream(), blocks.values().stream())
+                .filter(entry -> !id.isEmpty() && entry.id().equals(id)).findFirst();
+    }
+
     public List<MaintenanceEntry> closing() {
         return Stream.concat(entries.values().stream().filter(MaintenanceEntry::active), blocks.values().stream())
                 .toList();
@@ -46,6 +53,11 @@ public record MaintenanceBook(long revision, boolean networkDecided, boolean tar
     public MaintenanceState state() {
         return MaintenanceState.of(closing(MaintenanceTarget.NETWORK).isPresent(),
                 closing().stream().map(entry -> entry.target().id()).toList());
+    }
+
+    public MaintenanceOverview overview() {
+        return new MaintenanceOverview(Stream.concat(entries.values().stream(), blocks.values().stream())
+                .map(MaintenanceEntry::window).toList());
     }
 
     List<MaintenanceTransition> since(long seen) {

@@ -10,6 +10,7 @@ import net.prismarin.api.server.NetworkServer;
 import net.prismarin.api.server.ServerDirectory;
 import net.prismarin.shared.config.CoreConfig;
 import net.prismarin.shared.platform.CoreServices;
+import net.prismarin.velocity.maintenance.MaintenanceTransition;
 import org.slf4j.Logger;
 
 public final class DiscordModule {
@@ -32,6 +33,7 @@ public final class DiscordModule {
                 server -> directory.byName(server).map(NetworkServer::group), () -> config.branding().name(), clock,
                 logger);
         service.start();
+        services.events().subscribe(MaintenanceTransition.class, new MaintenanceAnnouncer(service::maintenance));
         reloads.register("discord", service::reload);
         proxy.getScheduler().buildTask(plugin, service::prune).delay(1, TimeUnit.MINUTES).repeat(1, TimeUnit.DAYS)
                 .schedule();

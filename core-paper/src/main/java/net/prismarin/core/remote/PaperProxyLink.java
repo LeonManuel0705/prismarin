@@ -15,6 +15,8 @@ import net.prismarin.core.PrismarinCorePlugin;
 import net.prismarin.core.moderation.ModerationChannel;
 import net.prismarin.shared.config.CoreConfig;
 import net.prismarin.shared.messaging.RedisMessageBus;
+import net.prismarin.shared.network.MaintenanceMirror;
+import net.prismarin.shared.network.MaintenanceWire;
 import net.prismarin.shared.network.NetworkCalls;
 import net.prismarin.shared.network.NetworkEvents;
 import net.prismarin.shared.network.NoRouteException;
@@ -36,16 +38,18 @@ public final class PaperProxyLink implements ProxyLink, Listener {
     private final MessageBus bus;
     private final EventBus events;
     private final CoreConfig config;
+    private final MaintenanceMirror maintenance;
     private final PendingCalls pending = new PendingCalls(TIMEOUT_MILLIS);
 
     @Inject
     public PaperProxyLink(PrismarinCorePlugin plugin, ModerationChannel channel, MessageBus bus, EventBus events,
-                          CoreConfig config) {
+                          CoreConfig config, MaintenanceMirror maintenance) {
         this.plugin = plugin;
         this.channel = channel;
         this.bus = bus;
         this.events = events;
         this.config = config;
+        this.maintenance = maintenance;
     }
 
     public void start() {
@@ -143,7 +147,11 @@ public final class PaperProxyLink implements ProxyLink, Listener {
     }
 
     private void event(JsonObject message) {
-        NetworkEvents.decode(message).ifPresent(events::publish);
+        if (MaintenanceWire.handles(message)) {
+            maintenance.accept(message);
+        } else {
+            NetworkEvents.decode(message).ifPresent(events::publish);
+        }
     }
 
     @EventHandler

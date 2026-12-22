@@ -155,4 +155,21 @@ class QueueCallsTest {
         assertEquals("the queue is off on the proxy", answer.error());
         assertEquals("queue-join", NetworkCalls.Action.QUEUE_JOIN.id());
     }
+
+    @Test
+    void aMaintenanceIsAnsweredEvenWhileTheQueueIsOff() {
+        RemoteDispatcher dispatcher = new RemoteDispatcher(mock(AuditService.class),
+                Optional::empty, mock(RemoteDispatcher.NoticeSink.class), Optional::empty, Optional::empty,
+                Optional::empty, Optional::empty, Optional::empty, Optional::empty, Optional::empty, Optional::empty,
+                (player, target) -> target.equals(BEDWARS) && player.equals(leader)
+                        ? Optional.of(QueueResult.of(QueueStatus.MAINTENANCE)) : Optional.empty());
+        QueueCalls remote = new QueueCalls((action, body, avoid) -> dispatcher.dispatch(
+                new NetworkCalls.Request(5, action, body), "lobby-1").thenApply(NetworkCalls::parseAnswer)
+                .thenCompose(answer -> answer.orElseThrow().ok()
+                        ? CompletableFuture.completedFuture(answer.orElseThrow().body())
+                        : CompletableFuture.failedFuture(new RemoteCallException(answer.orElseThrow().error()))));
+
+        assertEquals(QueueStatus.MAINTENANCE, remote.join(leader, BEDWARS).join().status());
+        assertEquals(QueueStatus.DISABLED, remote.join(leader, QueueTarget.server("bw-1")).join().status());
+    }
 }

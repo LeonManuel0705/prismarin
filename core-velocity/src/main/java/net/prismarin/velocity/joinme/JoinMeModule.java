@@ -12,6 +12,7 @@ import net.prismarin.api.player.PlayerService;
 import net.prismarin.api.skin.SkinFaceApi;
 import net.prismarin.shared.skin.SkinFaceService;
 import net.prismarin.velocity.admin.AdminContext;
+import net.prismarin.velocity.server.TravelGate;
 import org.slf4j.Logger;
 
 public final class JoinMeModule {
@@ -21,7 +22,8 @@ public final class JoinMeModule {
     }
 
     public static ProxyJoinMeService register(Object plugin, Logger logger, AdminContext context,
-                                              PlayerService players, Executor executor, Path dataDirectory) {
+                                              PlayerService players, Executor executor, Path dataDirectory,
+                                              TravelGate gate) {
         Path file = dataDirectory.resolve(JoinMeSettings.FILE_NAME);
         JoinMeSettings settings = JoinMeSettings.load(file);
         settings.problems().forEach(problem -> logger.warn("{}: {}", JoinMeSettings.FILE_NAME, problem));
@@ -31,6 +33,7 @@ public final class JoinMeModule {
                                 .filter(value -> !value.isEmpty())),
                 executor, dataDirectory.resolve(SkinFaceService.FOLDER), settings.face().cache());
         ProxyJoinMeService service = new ProxyJoinMeService(context, players, settings, faces, executor, logger);
+        service.gateWith(gate);
         SkinFaceApi.register(faces);
         proxy.getEventManager().register(plugin, service);
         service.start();

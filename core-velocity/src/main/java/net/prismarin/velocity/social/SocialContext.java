@@ -23,6 +23,7 @@ import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.prismarin.api.event.PrismarinEvent;
 import net.prismarin.api.moderation.PunishmentType;
+import net.prismarin.api.queue.QueueTarget;
 import net.prismarin.api.social.Clan;
 import net.prismarin.api.social.SocialResult;
 import net.prismarin.shared.platform.CoreServices;
@@ -33,6 +34,7 @@ import net.prismarin.velocity.admin.VanishRegistry;
 import net.prismarin.velocity.compat.CommandRoutes;
 import net.prismarin.velocity.locale.ProxyMessages;
 import net.prismarin.velocity.server.LobbyRescue;
+import net.prismarin.velocity.server.TravelGate;
 import org.slf4j.Logger;
 
 public final class SocialContext {
@@ -61,6 +63,7 @@ public final class SocialContext {
     private final Set<UUID> spies = ConcurrentHashMap.newKeySet();
     private volatile Function<UUID, Optional<Clan>> clanLookup = uuid -> Optional.empty();
     private volatile LobbyRescue rescue;
+    private volatile TravelGate gate = TravelGate.OPEN;
     private volatile CommandRoutes routes = CommandRoutes.ALL;
 
     public SocialContext(Object plugin, ProxyServer proxy, Logger logger, CoreServices services,
@@ -375,6 +378,14 @@ public final class SocialContext {
 
     public void rescueWith(LobbyRescue lobbyRescue) {
         this.rescue = lobbyRescue;
+    }
+
+    public void gateWith(TravelGate travelGate) {
+        this.gate = travelGate;
+    }
+
+    public boolean turnedAway(Player player, String server) {
+        return gate.turnedAway(player, QueueTarget.server(server));
     }
 
     public void routeWith(CommandRoutes commandRoutes) {

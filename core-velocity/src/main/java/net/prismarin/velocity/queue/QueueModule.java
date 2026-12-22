@@ -17,6 +17,7 @@ import net.prismarin.shared.status.NetworkStatusService;
 import net.prismarin.velocity.ProxyModules;
 import net.prismarin.velocity.compat.ProxyCommands;
 import net.prismarin.velocity.locale.ProxyMessages;
+import net.prismarin.velocity.server.TravelGate;
 import net.prismarin.velocity.social.FollowPlan;
 import net.prismarin.velocity.social.SocialSettings;
 import org.slf4j.Logger;
@@ -41,9 +42,9 @@ public final class QueueModule {
     }
 
     public static void start(QueueManager queue, Object plugin, ProxyServer proxy, Logger logger,
-                             ProxyMessages messages, Predicate<String> maintenance, SocialSettings social,
-                             ReloadService reloads, ProxyCommands commands) {
-        queue.start(maintenance, follows(social));
+                             ProxyMessages messages, TravelGate gate, SocialSettings social, ReloadService reloads,
+                             ProxyCommands commands) {
+        queue.start(gate, follows(social));
         QueueApi.register(queue);
         reloads.register("queue", queue::reload);
         proxy.getEventManager().register(plugin, ProxyShutdownEvent.class, event -> {

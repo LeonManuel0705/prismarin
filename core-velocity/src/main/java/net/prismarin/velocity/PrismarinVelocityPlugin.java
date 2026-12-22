@@ -241,7 +241,10 @@ public final class PrismarinVelocityPlugin {
         QueueManager queue = QueueModule.create(this, proxy, logger, coreConfig, directory, networkStatus, messages,
                 services.events(), dataDirectory);
         NetworkConnector connector = new QueueingConnector(new SelectingConnector(directory, networkStatus,
-                new ProxyConnectorTransport(proxy, rescue, logger)), directory, QueueApi::service);
+                new ProxyConnectorTransport(proxy, rescue, logger),
+                server -> maintenance.access().closed(server.name()),
+                (player, server) -> maintenance.gate().mayJoin(player, server.name())), directory, QueueApi::service,
+                maintenance.gate()::turnedAway);
         PrismarinProvider.register(services.prismarin(directory, networkStatus, new SimpleGameStateService(),
                 connector));
         if (coreConfig.systemEnabled(PrismarinSystems.LEVELS)) {
@@ -250,10 +253,10 @@ public final class PrismarinVelocityPlugin {
         AdminContext admin = new AdminContext(proxy, services, messages, vanish, moderationChannel, connector,
                 directory, networkStatus, AdminSettings.load(dataDirectory.resolve("admin.yml")), commands);
         registerAdmin(coreConfig, admin, commands, compatibility);
-        ProxyRemote.register(admin, maintenance.service(), logger);
+        ProxyRemote.register(admin, maintenance.service(), maintenance.gate(), logger);
         PlayerService players = ProxyPlayers.register(this, admin, executor);
         SocialSettings social = SocialModule.register(this, logger, coreConfig, admin, commands, executor,
-                dataDirectory, rescue);
+                dataDirectory, rescue, maintenance.gate());
         if (coreConfig.moduleEnabled(ProxyModules.VOTES)) {
             VoteModule.register(this, logger, admin, commands, executor, dataDirectory);
         }
@@ -264,14 +267,14 @@ public final class PrismarinVelocityPlugin {
             maintenance.moveWith(queue::expectMove);
             queue.rescueWith(rescue);
             QueueModule.start(queue, this, proxy, logger, messages,
-                    maintenance.access()::closed, social, platform.reloads(), commands);
+                    maintenance.gate(), social, platform.reloads(), commands);
             if (QueuedTeleportSync.wanted(coreConfig.storageMode())) {
                 new QueuedTeleportSync(services.documents(), executor, logger, Clock.systemUTC())
                         .attach(services.events(), queue);
             }
         }
         if (coreConfig.moduleEnabled(ProxyModules.JOINME)) {
-            JoinMeModule.register(this, logger, admin, players, executor, dataDirectory);
+            JoinMeModule.register(this, logger, admin, players, executor, dataDirectory, maintenance.gate());
         }
         maintenance.ready();
         logger.info("PRISMARIN proxy core enabled as '{}' with {}, systems {} and modules {}",

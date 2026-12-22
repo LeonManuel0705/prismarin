@@ -17,6 +17,7 @@ import java.util.concurrent.CompletionException;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.prismarin.api.admin.MaintenanceState;
+import net.prismarin.api.admin.MaintenanceTarget;
 import net.prismarin.shared.admin.AuditLog;
 import net.prismarin.shared.storage.JsonFileDocumentStore;
 import org.junit.jupiter.api.BeforeEach;

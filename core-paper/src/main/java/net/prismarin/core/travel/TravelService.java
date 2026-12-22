@@ -268,7 +268,7 @@ public final class TravelService {
 
     static Optional<String> statusKey(QueueStatus status) {
         return switch (status) {
-            case SENT, QUEUED, ALREADY_QUEUED, ALREADY_THERE, NOT_LEADER -> Optional.empty();
+            case SENT, QUEUED, ALREADY_QUEUED, ALREADY_THERE, NOT_LEADER, MAINTENANCE -> Optional.empty();
             case UNKNOWN_TARGET -> Optional.of("teleport.unknown-server");
             case NO_SERVER -> Optional.of("teleport.server-unavailable");
             case OFFLINE, CANCELLED, DISABLED, FAILED -> Optional.of("teleport.failed");

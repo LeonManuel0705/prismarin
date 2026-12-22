@@ -1,8 +1,8 @@
-package net.prismarin.velocity.maintenance;
+package net.prismarin.api.admin;
 
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
-import net.prismarin.api.admin.MaintenanceState;
 
 public record MaintenanceTarget(Kind kind, String name) {
 
@@ -15,12 +15,17 @@ public record MaintenanceTarget(Kind kind, String name) {
     public static final String NETWORK_ID = "network";
     public static final MaintenanceTarget NETWORK = new MaintenanceTarget(Kind.NETWORK, "");
 
+    public MaintenanceTarget {
+        Objects.requireNonNull(kind, "kind");
+        name = kind == Kind.NETWORK ? "" : MaintenanceState.name(name);
+    }
+
     public static MaintenanceTarget server(String name) {
-        return new MaintenanceTarget(Kind.SERVER, MaintenanceState.name(name));
+        return new MaintenanceTarget(Kind.SERVER, name);
     }
 
     public static MaintenanceTarget group(String name) {
-        return new MaintenanceTarget(Kind.GROUP, MaintenanceState.name(name));
+        return new MaintenanceTarget(Kind.GROUP, name);
     }
 
     public static Optional<MaintenanceTarget> parse(String id) {

@@ -10,6 +10,7 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
+import net.prismarin.api.admin.MaintenanceTarget;
 import net.prismarin.api.brand.Branding;
 import net.prismarin.api.locale.LocaleService;
 import net.prismarin.api.server.NetworkServer;

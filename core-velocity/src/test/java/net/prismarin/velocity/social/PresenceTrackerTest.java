@@ -1,5 +1,6 @@
 package net.prismarin.velocity.social;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -17,6 +18,9 @@ import com.velocitypowered.api.proxy.server.RegisteredServer;
 import com.velocitypowered.api.proxy.server.ServerInfo;
 import com.velocitypowered.api.scheduler.Scheduler;
 import java.net.InetSocketAddress;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -25,16 +29,21 @@ import java.util.concurrent.CompletableFuture;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.prismarin.api.locale.LocaleService;
+import net.prismarin.api.queue.QueueTarget;
 import net.prismarin.api.server.NetworkServer;
 import net.prismarin.api.server.ServerDirectory;
 import net.prismarin.api.server.ServerStatusService;
+import net.prismarin.api.social.SocialResult;
+import net.prismarin.shared.storage.JsonFileDocumentStore;
 import net.prismarin.velocity.admin.ModerationChannel;
 import net.prismarin.velocity.admin.NickDirectory;
 import net.prismarin.velocity.admin.VanishRegistry;
 import net.prismarin.velocity.locale.PlayerLocaleRegistry;
 import net.prismarin.velocity.locale.ProxyMessages;
+import net.prismarin.velocity.server.TravelGate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.slf4j.helpers.NOPLogger;
 
 class PresenceTrackerTest {
@@ -48,7 +57,14 @@ class PresenceTrackerTest {
     private final ServerInfo gameInfo = new ServerInfo("game-1", InetSocketAddress.createUnresolved("game", 25566));
     private final RegisteredServer lobby = mock(RegisteredServer.class);
     private final RegisteredServer game = mock(RegisteredServer.class);
+    @TempDir
+    Path folder;
+
+    private final List<String> turnedAway = new ArrayList<>();
     private SocialContext context;
+    private SocialStore store;
+    private PartyService party;
+    private FriendService friends;
     private PresenceTracker tracker;
 
     @BeforeEach
@@ -74,15 +90,17 @@ class PresenceTrackerTest {
         SocialSettings settings = followingIntoLobbies(SocialSettings.standard());
         VanishRegistry vanish = new VanishRegistry();
         PlayerLocaleRegistry locales = new PlayerLocaleRegistry();
+        store = new SocialStore(new JsonFileDocumentStore(folder));
         context = new SocialContext(new Object(), proxy, NOPLogger.NOP_LOGGER, null,
-                new ProxyMessages(new Keys(), Locale.ENGLISH, locales), settings, new SocialStore(null), vanish,
+                new ProxyMessages(new Keys(), Locale.ENGLISH, locales), settings, store, vanish,
                 new NickDirectory(null), new ModerationChannel(vanish, locales), Runnable::run, false, true, false,
                 false);
         PartyManager parties = new PartyManager(settings.party().defaults());
         assertTrue(parties.invite(leaderId, memberId, 8, 0L, 60_000L).ok());
         assertTrue(parties.accept(memberId, leaderId, uuid -> 8, 0L).ok());
-        PartyService party = new PartyService(context, parties, directory, mock(ServerStatusService.class));
-        tracker = new PresenceTracker(context, new FriendService(context), party, new MessageService(context), null);
+        party = new PartyService(context, parties, directory, mock(ServerStatusService.class));
+        friends = new FriendService(context);
+        tracker = new PresenceTracker(context, friends, party, new MessageService(context), null);
     }
 
     @Test
@@ -108,6 +126,72 @@ class PresenceTrackerTest {
         tracker.onConnected(new ServerPostConnectEvent(leader, null));
 
         verify(member, never()).createConnectionRequest(any());
+    }
+
+    private void closed(UUID forPlayer) {
+        context.gateWith(new TravelGate() {
+            @Override
+            public boolean turnedAway(Player player, QueueTarget target) {
+                boolean refused = player.getUniqueId().equals(forPlayer) && target.name().equals("lobby-1");
+                if (refused) {
+                    turnedAway.add(player.getUsername());
+                }
+                return refused;
+            }
+        });
+    }
+
+    @Test
+    void aMemberWithoutAccessDoesNotFollowIntoAMaintenanceAndIsToldOnce() {
+        context.announce(leaderId);
+        closed(memberId);
+
+        tracker.onConnected(new ServerPostConnectEvent(leader, game));
+        assertEquals(SocialResult.UNCHANGED, party.warp(leader).join());
+
+        verify(member, never()).createConnectionRequest(any());
+        verify(member, never()).sendMessage(any(Component.class));
+        assertEquals(List.of("Alex", "Alex"), turnedAway);
+        verify(leader).sendMessage(Component.text("party.warp-maintenance"));
+        verify(leader, never()).sendMessage(Component.text("party.warp-nobody"));
+    }
+
+    @Test
+    void aWarpThatMovesNobodySaysThatAllAreThere() {
+        when(member.getCurrentServer()).thenAnswer(call -> leader.getCurrentServer());
+        closed(memberId);
+
+        assertEquals(SocialResult.UNCHANGED, party.warp(leader).join());
+
+        verify(leader).sendMessage(Component.text("party.warp-nobody"));
+        assertEquals(List.of(), turnedAway);
+    }
+
+    @Test
+    void aMemberWithAccessFollowsIntoAMaintenance() {
+        context.announce(leaderId);
+        closed(leaderId);
+
+        tracker.onConnected(new ServerPostConnectEvent(leader, game));
+
+        verify(member).createConnectionRequest(lobby);
+        assertEquals(List.of(), turnedAway);
+    }
+
+    @Test
+    void aJumpToAFriendInAMaintenanceOnlyShowsTheMaintenance() {
+        context.announce(leaderId);
+        store.save(SocialProfile.empty(memberId).withFriend(leaderId, 1L));
+        closed(memberId);
+
+        assertEquals(SocialResult.UNAVAILABLE, friends.jump(member, leaderId).join());
+
+        verify(member, never()).createConnectionRequest(any());
+        verify(member, never()).sendMessage(any(Component.class));
+        assertEquals(List.of("Alex"), turnedAway);
+        context.gateWith(TravelGate.OPEN);
+        assertEquals(SocialResult.SUCCESS, friends.jump(member, leaderId).join());
+        verify(member).createConnectionRequest(lobby);
     }
 
     private void online(Player player, UUID uuid, String name, RegisteredServer on, ServerInfo info) {

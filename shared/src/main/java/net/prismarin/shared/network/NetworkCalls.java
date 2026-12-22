@@ -25,6 +25,8 @@ public final class NetworkCalls {
         AUDIT_LATEST,
         MAINTENANCE_STATE,
         MAINTENANCE_SET,
+        MAINTENANCE_LIST,
+        MAINTENANCE_PLAN,
         STAFF_ALERT,
         STAFF_CHAT,
         BROADCAST,

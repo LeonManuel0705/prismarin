@@ -2,6 +2,7 @@ package net.prismarin.velocity.maintenance;
 
 import java.util.Optional;
 import java.util.UUID;
+import net.prismarin.api.admin.MaintenanceTarget;
 
 public record MaintenanceGrant(String name, Optional<UUID> player, Optional<MaintenanceTarget> target) {
 

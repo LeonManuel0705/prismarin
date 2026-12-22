@@ -27,7 +27,8 @@ public record JoinMeResult(Status status, Optional<JoinMe> joinMe, long waitMill
         OTHER_SERVER,
         SERVER_OFFLINE,
         UNAVAILABLE,
-        FAILED;
+        FAILED,
+        MAINTENANCE;
 
         public boolean success() {
             return this == SUCCESS;

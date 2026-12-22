@@ -10,6 +10,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import net.kyori.adventure.bossbar.BossBar;
+import net.prismarin.api.admin.MaintenanceTarget;
 import net.prismarin.shared.messaging.LocalMessageBus;
 import net.prismarin.shared.storage.JsonFileDocumentStore;
 import net.prismarin.velocity.maintenance.MaintenanceTransition.Type;
@@ -189,7 +190,7 @@ class MaintenanceFlowTest {
         assertTrue(other.module.access().closed("bw-1"));
         TestProxy.seconds(clock, 27, proxy);
 
-        proxy.module.service().extend(SERVER, Duration.ofMinutes(30), "Leon").join();
+        proxy.module.service().extend(SERVER, Duration.ofMinutes(30), MaintenanceActor.named("Leon")).join();
         TestProxy.seconds(clock, 5, other);
 
         assertTrue(other.module.access().closed("bw-1"));
@@ -221,7 +222,7 @@ class MaintenanceFlowTest {
         proxy.on(SERVER, Duration.ZERO, null);
         TestProxy.seconds(clock, 30, other);
         TestPlayer there = other.join("Alex", "bw-1");
-        proxy.module.service().off(SERVER, "Leon").join();
+        proxy.module.service().off(SERVER, MaintenanceActor.named("Leon")).join();
 
         TestProxy.seconds(clock, 15, other);
 
@@ -514,7 +515,7 @@ class MaintenanceFlowTest {
             assertEquals(1, player.bars.size());
 
             if (length == null) {
-                proxy.module.service().off(SERVER, "Leon").join();
+                proxy.module.service().off(SERVER, MaintenanceActor.named("Leon")).join();
             }
             seconds(20);
 
@@ -531,7 +532,7 @@ class MaintenanceFlowTest {
         seconds(15);
         builder.heard();
 
-        proxy.module.service().off(SERVER, "Leon").join();
+        proxy.module.service().off(SERVER, MaintenanceActor.named("Leon")).join();
         seconds(5);
 
         assertEquals(List.of(), builder.heard());
@@ -596,9 +597,10 @@ class MaintenanceFlowTest {
 
     @Test
     void whoeverPlansItIsNotToldTwice() {
-        TestPlayer actor = proxy.join("Leon", "bw-1");
+        TestPlayer actor = proxy.join("Leon", "bw-1", "prismarin.admin.maintenance");
         TestPlayer other = proxy.join("Steve", "bw-1");
-        proxy.on(SERVER, Duration.ofSeconds(20), null);
+        proxy.run(actor, "server bw-1 on in 20s");
+        actor.heard();
 
         seconds(1);
         assertEquals(List.of(), actor.heard());
@@ -658,15 +660,73 @@ class MaintenanceFlowTest {
         TestPlayer actor = proxy.join("Leon", "survival", "prismarin.admin.maintenance");
         TestPlayer guest = proxy.join("Steve", "survival");
 
-        proxy.on(SERVER, Duration.ZERO, Duration.ofSeconds(30));
+        proxy.run(actor, "server bw-1 on for 30s confirm");
         assertTrue(says(staff.heard(), "[Staff] bw-1 is now under maintenance (Leon)"));
-        assertEquals(List.of(), actor.heard());
+        assertFalse(says(actor.heard(), "[Staff]"));
         seconds(31);
 
         assertTrue(says(staff.heard(), "[Staff] bw-1 is no longer under maintenance (Leon)"));
         assertTrue(says(actor.heard(), "[Staff] bw-1 is no longer under maintenance (Leon)"));
         assertEquals(List.of(), guest.heard());
         assertEquals(2, proxy.console.size());
+    }
+
+    @Test
+    void whoeverEndsItDuringTheGraceOnlyReadsTheAnswer() {
+        TestProxy second = another("b", bus, clock);
+        TestPlayer actor = proxy.join("Leon", "bw-1", "prismarin.admin.maintenance");
+        TestPlayer affected = proxy.join("Steve", "bw-1");
+        TestPlayer staff = proxy.join("Alex", "bw-1", "prismarin.admin.maintenance");
+        TestPlayer away = second.join("Bob", "bw-1");
+        proxy.run(actor, "server bw-1 on confirm");
+        TestProxy.seconds(clock, 3, proxy, second);
+        List.of(actor, affected, staff, away).forEach(TestPlayer::heard);
+
+        proxy.run(actor, "server bw-1 off");
+        TestProxy.seconds(clock, 3, proxy, second);
+
+        List<String> answer = actor.heard();
+        assertEquals(1, answer.size(), answer.toString());
+        assertTrue(says(answer, "bw-1 is open again."), answer.toString());
+        assertTrue(says(affected.heard(), "bw-1: the maintenance is called off."));
+        assertTrue(says(staff.heard(), "bw-1: the maintenance is called off."));
+        assertTrue(says(away.heard(), "bw-1: the maintenance is called off."));
+        assertEquals(List.of(), actor.bars);
+    }
+
+    @Test
+    void whoeverCancelsAPlannedOneOnlyReadsTheAnswer() {
+        TestPlayer actor = proxy.join("Leon", "bw-1", "prismarin.admin.maintenance");
+        TestPlayer affected = proxy.join("Steve", "bw-1");
+        for (String line : List.of("server bw-1 cancel", "server bw-1 off")) {
+            proxy.run(actor, "server bw-1 on in 1m");
+            seconds(20);
+            assertTrue(says(actor.heard(), "in 50 s.") || actor.bars.size() == 1);
+            affected.heard();
+            actor.heard();
+
+            proxy.run(actor, line);
+            seconds(2);
+
+            List<String> answer = actor.heard();
+            assertEquals(1, answer.size(), answer.toString());
+            assertTrue(says(answer, "bw-1: the planned maintenance is cancelled."), answer.toString());
+            assertTrue(says(affected.heard(), "bw-1: the maintenance is called off."));
+        }
+    }
+
+    @Test
+    void aPlayerWhoSharesTheNameOfAPluginStillHearsIt() {
+        TestPlayer namesake = proxy.join("Leon", "bw-1", "prismarin.admin.maintenance");
+        proxy.on(SERVER, Duration.ZERO, null);
+        seconds(2);
+        namesake.heard();
+
+        proxy.module.service().end(SERVER, "Leon").join();
+
+        List<String> heard = namesake.heard();
+        assertTrue(says(heard, "[Staff] bw-1 is no longer under maintenance (Leon)"), heard.toString());
+        assertTrue(says(heard, "bw-1: the maintenance is called off."), heard.toString());
     }
 
     @Test
@@ -716,7 +776,8 @@ class MaintenanceFlowTest {
     void theReasonIsPlainText() {
         TestPlayer player = proxy.join("Steve", "bw-1");
         proxy.module.service().open(new MaintenanceOrder(SERVER, "", "<red>New</red> %left% &a map",
-                clock.millis() + 60_000L, clock.millis() + 3_660_000L), "Leon").join();
+                clock.millis() + 60_000L, clock.millis() + 3_660_000L),
+                MaintenanceActor.named("Leon")).join();
 
         seconds(1);
 

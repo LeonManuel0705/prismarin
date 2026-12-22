@@ -12,6 +12,7 @@ import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
+import net.prismarin.api.admin.MaintenanceTarget;
 import net.prismarin.velocity.admin.DurationText;
 import net.prismarin.velocity.admin.DurationText.Unit;
 import net.prismarin.velocity.locale.ProxyMessages;
@@ -50,9 +51,13 @@ final class MaintenanceTexts {
         return switch (target.kind()) {
             case NETWORK -> Placeholder.component(placeholder, render(viewer, "maintenance.name-network"));
             case SERVER -> Placeholder.unparsed(placeholder, target.name());
-            case GROUP -> Placeholder.component(placeholder, render(viewer, "maintenance.name-group",
-                    Placeholder.unparsed("name", target.name())));
+            case GROUP -> group(viewer, placeholder, target.name());
         };
+    }
+
+    TagResolver group(CommandSource viewer, String placeholder, String name) {
+        return Placeholder.component(placeholder, render(viewer, "maintenance.name-group",
+                Placeholder.unparsed("name", name)));
     }
 
     TagResolver left(CommandSource viewer, String placeholder, long until) {

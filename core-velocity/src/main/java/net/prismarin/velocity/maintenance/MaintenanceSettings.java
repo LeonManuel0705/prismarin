@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -16,6 +17,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
+import net.prismarin.api.admin.MaintenanceState;
+import net.prismarin.api.admin.MaintenanceTarget;
 import net.prismarin.shared.config.YamlComments;
 import net.prismarin.shared.moderation.Durations;
 import org.spongepowered.configurate.CommentedConfigurationNode;
@@ -26,7 +29,7 @@ import org.spongepowered.configurate.yaml.NodeStyle;
 import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
 
 public record MaintenanceSettings(Set<String> kinds, List<Long> countdown, int bossBarSeconds, int graceSeconds,
-                                  ZoneId zone, List<String> problems) {
+                                  ZoneId zone, Map<String, List<String>> stopCommands, List<String> problems) {
 
     public static final String FILE_NAME = "maintenance.yml";
     public static final Set<String> RESERVED = Set.of("on", "off", "in", "for", "until", "reason", "confirm",
@@ -58,12 +61,35 @@ public record MaintenanceSettings(Set<String> kinds, List<Long> countdown, int b
                     "the network, disconnected. 0 to 300."),
             "timezone", List.of(
                     "Time zone of the times in commands and messages, for example Europe/Berlin.",
-                    "Empty uses the time zone of the machine."));
+                    "Empty uses the time zone of the machine."),
+            "stop-commands", List.of(
+                    "Console commands for the game servers when a maintenance started by /maintenance begins, one",
+                    "command or a list. The most specific entry of a server counts, [] means none for it. Example:",
+                    "stop-commands:",
+                    "  network: save-all",
+                    "  group:bedwars: [bw stop, save-all]",
+                    "  server:lobby-1: []",
+                    "Each command runs at most once per maintenance. It needs Redis or a storage shared with the",
+                    "game servers (MYSQL or MONGO), and the module netexec switched on there."));
 
     public MaintenanceSettings {
         kinds = Collections.unmodifiableSet(new LinkedHashSet<>(kinds));
         countdown = List.copyOf(countdown);
+        stopCommands = Map.copyOf(stopCommands);
         problems = List.copyOf(problems);
+    }
+
+    List<String> stopCommands(String server, String group) {
+        List<String> targets = new ArrayList<>();
+        if (MaintenanceState.validName(server)) {
+            targets.add(MaintenanceTarget.server(server).id());
+        }
+        if (MaintenanceState.validName(group)) {
+            targets.add(MaintenanceTarget.group(group).id());
+        }
+        targets.add(MaintenanceTarget.NETWORK_ID);
+        return targets.stream().filter(stopCommands::containsKey).findFirst().map(stopCommands::get)
+                .orElse(List.of());
     }
 
     public static MaintenanceSettings load(Path file) {
@@ -122,7 +148,26 @@ public record MaintenanceSettings(Set<String> kinds, List<Long> countdown, int b
         return new MaintenanceSettings(kinds, List.copyOf(steps),
                 Math.clamp(root.node("boss-bar-seconds").getInt(60), 0, MAX_BOSS_BAR_SECONDS),
                 Math.clamp(root.node("grace-seconds").getInt(10), 0, MAX_GRACE_SECONDS),
-                zone(root.node("timezone").getString("").strip(), problems), problems);
+                zone(root.node("timezone").getString("").strip(), problems),
+                stopCommands(root.node("stop-commands"), problems), problems);
+    }
+
+    private static Map<String, List<String>> stopCommands(ConfigurationNode node, List<String> problems) {
+        Map<String, List<String>> commands = new HashMap<>();
+        if (!node.isMap() && !node.empty()) {
+            problems.add("stop-commands: name the targets, for example network: save-all");
+        }
+        node.childrenMap().forEach((key, value) -> MaintenanceTarget.parse(String.valueOf(key))
+                .ifPresentOrElse(target -> commands.put(target.id(), strings(value).stream()
+                                .map(MaintenanceSettings::withoutSlash).filter(line -> !line.isEmpty()).toList()),
+                        () -> problems.add("stop-commands: '" + key
+                                + "' is no target, use server:<name>, group:<name> or network")));
+        return commands;
+    }
+
+    private static String withoutSlash(String line) {
+        String command = line.strip();
+        return command.startsWith("/") ? command.substring(1).strip() : command;
     }
 
     private static ZoneId zone(String name, List<String> problems) {
@@ -159,6 +204,7 @@ public record MaintenanceSettings(Set<String> kinds, List<Long> countdown, int b
         changed |= setIfAbsent(root.node("boss-bar-seconds"), 60);
         changed |= setIfAbsent(root.node("grace-seconds"), 10);
         changed |= setIfAbsent(root.node("timezone"), "");
+        changed |= setIfAbsent(root.node("stop-commands"), Map.of());
         return changed;
     }
 
