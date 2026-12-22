@@ -98,7 +98,8 @@ public final class AltTracker {
                 .thenCompose(hash -> hash.isEmpty() ? CompletableFuture.completedFuture(false)
                         : alts.record(player.getUniqueId(), player.getUsername(), hash.get()).thenApply(done -> true))
                 .exceptionally(error -> {
-                    LOGGER.warn("Storing the address hash of {} failed", player.getUsername(), error);
+                    LOGGER.warn("Could not store the address hash of {} ({})", player.getUsername(),
+                            CheckFailures.cause(error));
                     return true;
                 });
     }
@@ -133,7 +134,7 @@ public final class AltTracker {
                     player.getUsername());
             return null;
         }
-        LOGGER.warn("Checking the alts of {} failed", player.getUsername(), error);
+        LOGGER.warn("Could not check the alts of {} ({})", player.getUsername(), CheckFailures.cause(error));
         return null;
     }
 
