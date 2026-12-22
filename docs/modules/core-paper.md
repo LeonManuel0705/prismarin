@@ -270,7 +270,7 @@ Compatibility: PRISMARIN steps back where another plugin already does the same
 - `NetExecListenerTest` (6): a command runs with clocks that differ, one older than 60 seconds is ignored with one warning, also after a hang of the server.
 - `PaperProxyLinkTest` (5): a player who listens on `prismarin:moderation` carries his own call, a joining player the proxy has not registered yet and a quitting player leave it to another player, without anyone else the call takes the bus or has no route, and it fails at once while Redis is not connected.
 - `ProxyPlayerQueriesTest` (2): a `player-query` goes through the first player who can carry it (not one who is joining or quitting), and through nobody when no online player can.
-- `RankDisplayProviderTest`, `RankDisplaysTest`, `ReportsViewTest`, `NetworkLayoutTest`, `UptimeFormatTest`, `PrismarinPlaceholdersTest`, `VaultAmountsTest`, `SocialViewTest`, `SocialTextsTest`, `AdminResourcesTest` (permissions of `/prismarin`, `/economy` and `/network` in `plugin.yml`), `PrismarinCommandTest` (4: the import permission alone runs and completes the import and nothing else, a typo never starts it).
+- `RankDisplayProviderTest`, `RankDisplaysTest`, `ReportsViewTest`, `NetworkLayoutTest`, `GameStateNamesTest`, `UptimeFormatTest`, `PrismarinPlaceholdersTest`, `VaultAmountsTest`, `SocialViewTest`, `SocialTextsTest`, `AdminResourcesTest` (permissions of `/prismarin`, `/economy` and `/network` in `plugin.yml`), `PrismarinCommandTest` (4: the import permission alone runs and completes the import and nothing else, a typo never starts it).
 
 Classes bound to Bukkit (listeners, managers) are kept thin on purpose and are not unit tested.
 

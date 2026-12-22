@@ -494,7 +494,6 @@ network:
     connect: "<brand_primary>» Click to connect</brand_primary>"
     unreachable: "<dark_gray>Cannot connect right now</dark_gray>"
 game-state:
-  unknown: "<gray>Unknown</gray>"
   waiting: "<color:#2DD4BF>Waiting</color>"
   starting: "<color:#22D3EE>Starting</color>"
   running: "<color:#FBBF24>Running</color>"

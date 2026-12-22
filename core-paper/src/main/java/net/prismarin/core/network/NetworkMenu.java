@@ -25,7 +25,6 @@ import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.prismarin.api.locale.LocaleService;
 import net.prismarin.api.profile.ProfileService;
-import net.prismarin.api.server.GameState;
 import net.prismarin.api.server.NetworkServer;
 import net.prismarin.api.server.ServerDirectory;
 import net.prismarin.api.server.ServerGroup;
@@ -204,10 +203,8 @@ public final class NetworkMenu {
         if (!entry.online()) {
             lore.add(locale.render("network.card.offline", target));
         } else {
-            Component state = entry.state() != GameState.UNKNOWN || entry.full()
-                    ? GameStateNames.render(locale, entry, target)
-                    : locale.render("network.card.online", target);
-            lore.add(locale.render("network.card.state", target, Placeholder.component("state", state)));
+            lore.add(locale.render("network.card.state", target,
+                    Placeholder.component("state", GameStateNames.render(locale, entry, target))));
             lore.add(locale.render("network.card.players", target,
                     Placeholder.unparsed("players", Numbers.format(entry.players(), target)),
                     Placeholder.unparsed("max", Numbers.format(entry.maxPlayers(), target)),
