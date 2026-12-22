@@ -3,7 +3,6 @@ package net.prismarin.core.travel;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -92,12 +91,10 @@ public final class TravelYaml {
     }
 
     public static void replaceText(Path file, String key, String value) {
-        String text = key + ": '" + value.replace("'", "''") + "'";
         try {
-            List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8).stream()
-                    .map(line -> line.startsWith(key + ":") ? text : line)
-                    .toList();
-            Files.write(file, lines, StandardCharsets.UTF_8);
+            CommentedConfigurationNode root = YamlConfigurationLoader.builder().path(file).build().load();
+            root.node(key).set(value);
+            YamlFiles.save(file, root);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

@@ -119,6 +119,25 @@ class LeaderboardsFileTest {
     }
 
     @Test
+    void aBoardWithCapitalLettersKeepsTheNotesOfTheOwner() throws IOException {
+        Path file = directory.resolve(LeaderboardsFile.FILE_NAME);
+        Files.writeString(file, """
+                boards:
+                  # by the gate
+                  Wins:
+                    # all modes
+                    stat: votes
+                    world: lobby # the old one
+                """, StandardCharsets.UTF_8);
+
+        LeaderboardsFile.load(file);
+
+        String text = String.join("\n", Files.readAllLines(file, StandardCharsets.UTF_8));
+        assertTrue(text.contains("  # by the gate\n  wins:\n    # all modes\n    stat: votes\n"), text);
+        assertTrue(text.contains("    world: lobby # the old one\n"), text);
+    }
+
+    @Test
     void aSkippedBoardIsWrittenBackWithoutFilledInDefaults() throws IOException {
         Path file = directory.resolve(LeaderboardsFile.FILE_NAME);
         Files.writeString(file, """

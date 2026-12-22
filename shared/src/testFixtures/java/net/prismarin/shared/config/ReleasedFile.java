@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -22,8 +23,11 @@ public final class ReleasedFile {
     private static final String RELEASE = "/1.1.2/";
     private static final String ABOVE = "# note above ";
     private static final String BEHIND = " # note behind ";
+    private static final String BELOW = "# note below ";
     private static final String END = "# note at the end";
-    private static final Pattern SAVE = Pattern.compile("(loader|loader\\(\\w*\\)|build\\(\\))\\.save\\(");
+    private static final Pattern WRITE = Pattern.compile("(loader|loader\\(\\w*\\)|build\\(\\))\\.save\\("
+            + "|(YamlComments|configurate)[\\s\\S]*\\bFiles\\.(write|writeString|newBufferedWriter|newOutput\\w+)\\(");
+    private static final Set<String> OWN_WAY = Set.of("YamlFiles.java", "DiscordFile.java", "YamlLocaleService.java");
 
     private final Path folder;
     private final String name;
@@ -49,17 +53,25 @@ public final class ReleasedFile {
 
     public void assertNotesStay(String removedKey) throws IOException {
         List<String> noted = new ArrayList<>();
-        for (String line : lines) {
-            if (isValue(line)) {
-                noted.add(" ".repeat(line.length() - line.stripLeading().length()) + ABOVE + key(line));
-                noted.add(line.matches(".*: \\w+") ? line + BEHIND + key(line) : line);
-            } else {
+        for (int index = 0; index < lines.size(); index++) {
+            String line = lines.get(index);
+            if (!isValue(line)) {
                 noted.add(line);
+                continue;
+            }
+            String pad = " ".repeat(indent(line));
+            noted.add(pad + ABOVE + key(line));
+            noted.add(line.matches(".*: \\w+") ? line + BEHIND + key(line) : line);
+            int next = lines.stream().skip(index + 1).filter(ReleasedFile::isValue).findFirst()
+                    .map(ReleasedFile::indent).orElse(0);
+            if (next < indent(line)) {
+                noted.add(pad + BELOW + key(line));
             }
         }
         noted.add(END);
         List<String> saved = loaded(write("noted", noted));
-        assertEquals(notes(noted.stream().filter(line -> !line.endsWith(" " + removedKey)).toList()), notes(saved));
+        noted.removeIf(line -> line.endsWith(" " + removedKey) && !line.contains(BELOW));
+        assertEquals(notes(noted), notes(saved));
         assertEquals(END, saved.getLast());
     }
 
@@ -73,12 +85,14 @@ public final class ReleasedFile {
         assertEquals(current, Files.readAllLines(file));
     }
 
-    public static void assertOnlyYamlFilesSaves() throws IOException {
+    // DiscordFile has its own way to replace a file, YamlLocaleService copies bundled files.
+    public static void assertOnlyYamlFilesWrites() throws IOException {
         List<String> others = new ArrayList<>();
         try (Stream<Path> files = Files.walk(Path.of("src", "main", "java"))) {
             for (Path file : files.filter(Files::isRegularFile).toList()) {
-                if (SAVE.matcher(Files.readString(file)).find() && !file.endsWith("YamlFiles.java")) {
-                    others.add(file.getFileName().toString());
+                String name = file.getFileName().toString();
+                if (WRITE.matcher(Files.readString(file)).find() && !OWN_WAY.contains(name)) {
+                    others.add(name);
                 }
             }
         }
@@ -106,9 +120,28 @@ public final class ReleasedFile {
                 notes.add(line.strip() + " | " + key(next));
             } else if (line.contains(BEHIND)) {
                 notes.add(key(line) + " | " + line.substring(line.indexOf(BEHIND)));
+            } else if (line.contains(BELOW)) {
+                notes.add(line.strip() + " | " + section(text, index));
             }
         }
         return String.join("\n", notes);
+    }
+
+    private static String section(List<String> text, int note) {
+        StringBuilder section = new StringBuilder();
+        int indent = indent(text.get(note));
+        for (int index = note; index >= 0; index--) {
+            String line = text.get(index);
+            if (isValue(line) && indent(line) < indent) {
+                indent = indent(line);
+                section.append(" < ").append(key(line));
+            }
+        }
+        return section.toString();
+    }
+
+    private static int indent(String line) {
+        return line.length() - line.stripLeading().length();
     }
 
     private static List<String> filled(List<String> text) {

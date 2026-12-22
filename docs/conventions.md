@@ -36,7 +36,7 @@ Names and small methods should carry the meaning, so there are few comments in t
 - Every feature can be switched off, keeps its settings in YAML, has a public interface in `:api` with events for its changes, and a section in `docs/modules`.
 - A switched off command or subcommand disappears everywhere: help, tab completion and menus.
 - YAML files written by PRISMARIN explain every option in comments. `YamlComments` writes them. A line that leaves such a comment after a release goes to the `RETIRED` list of its file.
-- YAML files are saved only through `YamlFiles.save`, which keeps the comments of the owner. Configurate would drop them (see [`shared.md`](modules/shared.md#saving-yaml-files)).
+- YAML files are saved only through `YamlFiles.save`, which keeps the comments of the owner and replaces the file at once. Configurate would drop them (see [`shared.md`](modules/shared.md#saving-yaml-files)).
 
 ## Threads on Paper
 

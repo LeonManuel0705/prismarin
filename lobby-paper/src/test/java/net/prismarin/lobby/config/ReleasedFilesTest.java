@@ -27,8 +27,8 @@ class ReleasedFilesTest {
     }
 
     @Test
-    void yamlFilesAreSavedOnlyThroughYamlFiles() throws IOException {
-        ReleasedFile.assertOnlyYamlFilesSaves();
+    void yamlFilesAreWrittenOnlyThroughYamlFiles() throws IOException {
+        ReleasedFile.assertOnlyYamlFilesWrites();
     }
 
     @ParameterizedTest

@@ -11,6 +11,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -59,6 +61,16 @@ class DiscordFileTest {
 
         assertEquals(List.of("new"), moved);
         assertEquals("old", Files.readString(file));
+    }
+
+    @Test
+    void aCommentThatWouldChangeAValueIsLeftOut() throws IOException {
+        String text = "? |\n  x\n  messages: 1\n: 1\nmessages: 2\n";
+        Files.writeString(file, text);
+
+        assertEquals(Optional.empty(), DiscordFile.comment(file, List.of(), Map.of("messages", List.of("Ours"))));
+
+        assertEquals(text, Files.readString(file));
     }
 
     @Test

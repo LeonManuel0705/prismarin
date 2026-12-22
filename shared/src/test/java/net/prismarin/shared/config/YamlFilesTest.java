@@ -2,14 +2,19 @@ package net.prismarin.shared.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.abort;
 
 import java.io.IOException;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
@@ -57,22 +62,22 @@ class YamlFilesTest {
                   primary: coins
                 # storage: later
                 """;
-        assertEquals(saved, Files.readString(file));
+        assertEquals(saved, read(file));
         YamlFiles.save(file, load(file));
-        assertEquals(saved, Files.readString(file), "a second save changes nothing");
+        assertEquals(saved, read(file), "a second save changes nothing");
         assertEquals(List.of(file), files());
     }
 
     @Test
     void yamlFilesAreSavedOnlyHere() throws IOException {
-        ReleasedFile.assertOnlyYamlFilesSaves();
+        ReleasedFile.assertOnlyYamlFilesWrites();
     }
 
     @Test
     void aNewFileIsWrittenInANewFolder() throws IOException {
         Path file = folder.resolve("a").resolve("b.yml");
         YamlFiles.save(file, load("a: {b: [1, 2]}\n"));
-        assertEquals("a:\n  b:\n  - 1\n  - 2\n", Files.readString(file));
+        assertEquals("a:\n  b:\n  - 1\n  - 2\n", read(file));
     }
 
     @Test
@@ -83,7 +88,7 @@ class YamlFilesTest {
             ConfigurationNode root = load(file);
             root.node("a").set(1);
             YamlFiles.save(file, root);
-            assertEquals(pair.getLast(), Files.readString(file));
+            assertEquals(pair.getLast(), read(file));
         }
     }
 
@@ -91,7 +96,7 @@ class YamlFilesTest {
     void windowsLineEndsAreRead() throws IOException {
         Path file = file("# mine\r\na: 1 # one\r\n\r\n# two\r\nb: |-\r\n  # text\r\n  x\r\n");
         YamlFiles.save(file, load(file));
-        assertEquals("# mine\na: 1 # one\n\n# two\nb: |-\n  # text\n  x\n", Files.readString(file));
+        assertEquals("# mine\na: 1 # one\n\n# two\nb: |-\n  # text\n  x\n", read(file));
     }
 
     @Test
@@ -106,17 +111,20 @@ class YamlFilesTest {
         }
         YamlFiles.save(link, load("a: 2\n"));
         assertTrue(Files.isSymbolicLink(link));
-        assertEquals("# mine\na: 2\n", Files.readString(target));
+        assertEquals("# mine\na: 2\n", read(target));
     }
 
     @Test
     void aFolderWithoutAtomicMovesGetsANormalMove() throws IOException {
         Path file = file("a: 1\n");
+        List<Path> tries = new ArrayList<>();
         YamlFiles.write(file, "a: 2\n", (source, target) -> {
+            tries.add(source);
             assertEquals("a: 2\n", Files.readString(source));
             assertEquals("a: 1\n", Files.readString(target));
             throw new AtomicMoveNotSupportedException(source.toString(), target.toString(), "test");
         });
+        assertEquals(1, tries.size(), "another try would not help");
         assertEquals("a: 2\n", Files.readString(file));
         assertEquals(List.of(file), files());
     }
@@ -130,6 +138,57 @@ class YamlFilesTest {
             throw new IOException("test");
         }));
         assertEquals(List.of(file), files());
+    }
+
+    @Test
+    void aFileThatIsHeldForAMomentIsTriedAgain() throws IOException {
+        Path file = file("a: 1\n");
+        List<Path> tries = new ArrayList<>();
+        YamlFiles.write(file, "a: 2\n", (source, target) -> {
+            tries.add(source);
+            if (tries.size() < 4) {
+                throw new FileSystemException(target.toString(), null, "held by another program");
+            }
+            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
+        });
+        assertEquals(4, tries.size());
+        assertEquals("a: 2\n", Files.readString(file));
+        assertEquals(List.of(file), files());
+    }
+
+    @Test
+    void aFileThatStaysHeldGetsANormalMove() throws IOException {
+        Path file = file("a: 1\n");
+        YamlFiles.write(file, "a: 2\n", (source, target) -> {
+            throw new FileSystemException(target.toString(), null, "held by another program");
+        });
+        assertEquals("a: 2\n", Files.readString(file));
+    }
+
+    @Test
+    void aReadOnlyFileFailsBeforeItIsCopied() throws IOException {
+        Path file = file("a: 1\n");
+        assertTrue(file.toFile().setWritable(false));
+        if (Files.isWritable(file)) {
+            abort("This user may write every file");
+        }
+        AccessDeniedException denied = assertThrows(AccessDeniedException.class, () -> YamlFiles.save(file,
+                load("a: 2\n")));
+        assertEquals("config.yml", denied.getFile(), "not the name of a copy");
+        assertEquals(List.of(file), files());
+        assertTrue(file.toFile().setWritable(true));
+        assertEquals("a: 1\n", Files.readString(file));
+    }
+
+    @Test
+    void aFileThatStaysTheSameIsNotWritten() throws IOException {
+        Path file = file("# mine" + System.lineSeparator() + "a: 1" + System.lineSeparator());
+        FileTime old = FileTime.fromMillis(0);
+        Files.setLastModifiedTime(file, old);
+        YamlFiles.save(file, load("a: 1\n"));
+        assertEquals(old, Files.getLastModifiedTime(file));
+        YamlFiles.save(file, load("a: 2\n"));
+        assertNotEquals(old, Files.getLastModifiedTime(file));
     }
 
     @Test
@@ -152,6 +211,13 @@ class YamlFilesTest {
         assertEquals(1, warnings.size());
         assertTrue(warnings.getFirst().contains("discord.yml"));
         assertFalse(warnings.getFirst().contains("secret"));
+    }
+
+    private static String read(Path file) throws IOException {
+        String text = Files.readString(file);
+        String plain = text.replace("\r\n", "\n");
+        assertEquals(plain.replace("\n", System.lineSeparator()), text, "the line ends of the system");
+        return plain;
     }
 
     private Path file(String text) throws IOException {

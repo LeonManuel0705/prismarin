@@ -1,137 +1,142 @@
 package net.prismarin.shared.config;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 final class YamlOutline {
 
-    record Node(String path, String name, List<String> items, int line, int indent, YamlValue value,
-                List<String> above) {
-    }
-
-    private record Frame(int indent, String path, String name, boolean item) {
-    }
-
     private static final Pattern MARKER = Pattern.compile("(---|\\.\\.\\.)(\\s.*)?|%.*");
-    private static final Frame ROOT = new Frame(-1, "", "", false);
-    private static final String KEY = "\nkey ";
-    private static final String ITEM = "\nitem ";
-    private static final String TEXT = "\ntext ";
 
     private final List<String> lines;
-    private final List<Node> nodes = new ArrayList<>();
-    private final List<String> top = new ArrayList<>();
-    private final Deque<Frame> frames = new ArrayDeque<>();
-    private final Map<String, Integer> items = new HashMap<>();
-    private List<String> notes = new ArrayList<>();
+    private final YamlNode root = new YamlNode(null, false, null, 0, 0, -1);
+    private final List<YamlNode> nodes = new ArrayList<>();
+    private final List<String> notes = new ArrayList<>();
+    private YamlNode last = root;
+    private int start;
 
     YamlOutline(List<String> lines) {
         this.lines = lines;
-        boolean started = false;
         for (int index = 0; index < lines.size(); index++) {
             String line = lines.get(index);
-            if (isNote(line)) {
+            if (line.isBlank() || line.stripLeading().startsWith("#")) {
                 notes.add(line);
-            } else if (!MARKER.matcher(line).matches()) {
-                if (!started) {
-                    moveToTop(lastBlank());
-                }
-                started = true;
+                continue;
+            }
+            if (!MARKER.matcher(line).matches()) {
                 index = read(index);
             }
+            start = index + 1;
         }
-        if (!started) {
-            moveToTop(notes.size());
+        settle(node -> true);
+        root.below().addAll(notes);
+        if (nodes.isEmpty() && root.value() == null) {
+            root.above().addAll(root.below());
+            root.below().clear();
         }
     }
 
-    private static boolean isNote(String line) {
-        return line.isBlank() || line.stripLeading().startsWith("#");
+    YamlNode root() {
+        return root;
     }
 
-    List<Node> nodes() {
+    List<YamlNode> nodes() {
         return nodes;
-    }
-
-    List<String> top() {
-        return top;
-    }
-
-    List<String> end() {
-        return notes;
     }
 
     private int read(int index) {
         String line = lines.get(index);
-        int indent = YamlValue.indent(line);
-        int column = indent;
-        Frame parent = ROOT;
-        List<String> begun = new ArrayList<>();
+        int column = YamlValue.indent(line);
+        YamlNode node = null;
         while (YamlValue.isMark(line, column, '-')) {
-            parent = enter(column, true);
-            begun.add(parent.path() + ITEM + items.merge(parent.path(), 1, Integer::sum));
-            frames.push(new Frame(column, begun.getLast(), parent.name(), true));
+            node = begin(index, column, true, null);
             column = YamlValue.skipSpaces(line, column + 1);
-            if (column == line.length()) {
-                return index;
-            }
-            if (line.charAt(column) == '#') {
-                notes.add(" ".repeat(indent) + line.substring(column));
-                return index;
-            }
         }
-        int colon = YamlValue.keyEnd(line, column);
-        String path = null;
-        String name = null;
+        int colon = column < line.length() ? YamlValue.keyEnd(line, column) : -1;
         if (colon >= 0) {
-            Frame above = enter(column, false);
-            String key = YamlValue.plain(line.substring(column, colon).strip());
-            path = above.path() + KEY + key;
-            name = above.name().isEmpty() ? key : above.name() + "." + key;
-            frames.push(new Frame(column, path, name, false));
+            node = begin(index, column, false, YamlValue.plain(line.substring(column, colon).strip()));
+            return read(node, index, colon + 1);
         }
-        int owner = parent().indent();
-        YamlValue value = YamlValue.read(lines, index, colon < 0 ? column : colon + 1, owner, notes);
-        if (colon < 0 && !begun.isEmpty()) {
-            path = value.text().isEmpty() ? begun.getLast() : parent.path() + TEXT + YamlValue.plain(value.text());
+        if (node == null && column > last.column() && (last == root || last.value().isNull())) {
+            node = last;
+            String pad = " ".repeat(Math.max(0, node.column()));
+            if (node.value() != null) {
+                note(node.above(), node.value(), node.column());
+            }
+            notes.forEach(note -> last.above().add(note.isBlank() ? note : pad + note.stripLeading()));
+            notes.clear();
         }
-        if (path != null) {
-            nodes.add(new Node(path, name, begun, index, indent, value, notes));
-            notes = new ArrayList<>();
-        } else if (value.note() != null) {
-            notes.add(" ".repeat(indent) + value.note().strip());
+        if (node != null) {
+            return read(node, index, column);
         }
+        YamlValue unknown = YamlValue.read(lines, index, column, last.column(), notes);
+        note(notes, unknown, column);
+        return unknown.last();
+    }
+
+    private int read(YamlNode node, int index, int column) {
+        YamlValue value = YamlValue.read(lines, index, column, node.column(), node.above());
+        if (node == root) {
+            note(node.below(), value, 0);
+        } else if (node.item() && value.isNull()) {
+            note(node.above(), value, node.column());
+        } else {
+            node.value(value);
+            return value.last();
+        }
+        node.value(value.withoutNote());
         return value.last();
     }
 
-    private int lastBlank() {
+    private static void note(List<String> notes, YamlValue value, int column) {
+        if (value.note() != null) {
+            notes.add(" ".repeat(Math.max(0, column)) + value.note().strip());
+        }
+    }
+
+    private YamlNode begin(int line, int column, boolean item, String key) {
+        settle(node -> node.closedBy(column, item));
+        if (nodes.isEmpty()) {
+            List<String> top = notes.subList(0, afterLastBlank());
+            root.above().addAll(top);
+            top.clear();
+        }
+        YamlNode parent = last;
+        while (parent.closedBy(column, item)) {
+            parent = parent.parent();
+        }
+        last = new YamlNode(parent, item, key, start, line, column);
+        last.above().addAll(notes);
+        notes.clear();
+        parent.children().add(last);
+        nodes.add(last);
+        return last;
+    }
+
+    // Notes that stand deeper than the next key belong to the end of the section that this key closes.
+    private void settle(Predicate<YamlNode> closed) {
+        YamlNode owner = last;
+        int settled = 0;
+        for (int index = 0; index < notes.size(); index++) {
+            if (notes.get(index).isBlank()) {
+                continue;
+            }
+            owner = owner.ownerOf(notes.get(index));
+            if (!closed.test(owner)) {
+                break;
+            }
+            owner.below().addAll(notes.subList(settled, index + 1));
+            settled = index + 1;
+        }
+        notes.subList(0, settled).clear();
+    }
+
+    private int afterLastBlank() {
         int end = notes.size();
         while (end > 0 && !notes.get(end - 1).isBlank()) {
             end--;
         }
         return end;
-    }
-
-    private void moveToTop(int count) {
-        List<String> moved = notes.subList(0, count);
-        top.addAll(moved);
-        moved.clear();
-    }
-
-    private Frame enter(int column, boolean item) {
-        while (!frames.isEmpty() && (frames.peek().indent() > column
-                || frames.peek().indent() == column && (!item || frames.peek().item()))) {
-            frames.pop();
-        }
-        return parent();
-    }
-
-    private Frame parent() {
-        return frames.isEmpty() ? ROOT : frames.peek();
     }
 }

@@ -5,20 +5,32 @@ import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-// `note` is the comment behind the value with the spaces in front of it and stands on `noteLine`. `block` is the
-// indentation of a | or > text and 0 for every other value, `open` marks a text that keeps the empty lines below it.
+// `note` is the comment behind the value with the spaces in front of it and stands on `noteLine`. `text` is empty
+// without a value and null for a flow list or map. `block` is the indentation of a | or > text and 0 for every other
+// value, `open` marks a text that keeps the empty lines below it.
 record YamlValue(int last, int noteLine, String note, String text, int block, boolean open) {
 
     private record Spot(int line, int column) {
     }
 
+    private static final Pattern NULL = Pattern.compile("|~|null|Null|NULL");
     private static final Pattern ESCAPE = Pattern.compile("\\\\(u[0-9A-Fa-f]{4}|x[0-9A-Fa-f]{2}|.)");
+
+    boolean isNull() {
+        return text != null && block == 0 && NULL.matcher(text).matches();
+    }
+
+    YamlValue withoutNote() {
+        return new YamlValue(last, noteLine, null, text, block, open);
+    }
 
     static YamlValue read(List<String> lines, int index, int start, int owner, List<String> notes) {
         String line = lines.get(index);
         int end = start;
         int column = skipSpaces(line, start);
+        boolean tagged = false;
         while (column < line.length() && (line.charAt(column) == '&' || line.charAt(column) == '!')) {
+            tagged |= line.charAt(column) == '!';
             end = column;
             while (end < line.length() && !isSpace(line, end)) {
                 end++;
@@ -26,7 +38,7 @@ record YamlValue(int last, int noteLine, String note, String text, int block, bo
             column = skipSpaces(line, end);
         }
         if (column == line.length() || line.charAt(column) == '#') {
-            return ended(lines, new Spot(index, end), "");
+            return ended(lines, new Spot(index, end), tagged ? "''" : "");
         }
         Spot first = new Spot(index, column);
         return switch (line.charAt(column)) {
@@ -35,7 +47,7 @@ record YamlValue(int last, int noteLine, String note, String text, int block, bo
                 Spot last = quoted(lines, first);
                 yield ended(lines, last, text(lines, first, last));
             }
-            case '[', '{' -> ended(lines, flow(lines, first, notes), "");
+            case '[', '{' -> ended(lines, flow(lines, first, notes), null);
             default -> folded(lines, first, owner);
         };
     }

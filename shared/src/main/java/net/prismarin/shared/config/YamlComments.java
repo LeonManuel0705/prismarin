@@ -2,7 +2,6 @@ package net.prismarin.shared.config;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -37,14 +36,29 @@ public final class YamlComments {
             if (!Files.exists(file)) {
                 return;
             }
-            List<String> original = Files.readAllLines(file, StandardCharsets.UTF_8);
-            List<String> updated = annotate(original, header, comments, retired);
-            if (!updated.equals(original)) {
-                Files.write(file, updated, StandardCharsets.UTF_8);
+            String text = Files.readString(file);
+            String annotated = annotate(text, header, comments, retired);
+            if (!annotated.equals(text)) {
+                YamlFiles.write(file, annotated);
             }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    // Comes back unchanged when the comments would change a value or the text cannot be read.
+    public static String annotate(String text, List<String> header, Map<String, List<String>> comments,
+                                  List<String> retired) {
+        List<String> lines = YamlFiles.lines(text);
+        List<String> annotated = annotate(lines, header, comments, retired);
+        if (annotated.equals(lines)) {
+            return text;
+        }
+        String updated = YamlFiles.join(annotated);
+        if (!text.isEmpty() && !text.endsWith("\n")) {
+            updated = updated.substring(0, updated.length() - System.lineSeparator().length());
+        }
+        return YamlFiles.sameValues(updated, text) ? updated : text;
     }
 
     public static List<String> annotate(List<String> lines, List<String> header, Map<String, List<String>> comments) {
@@ -56,13 +70,20 @@ public final class YamlComments {
         Set<String> old = retired.stream().map(line -> COMMENT + line).collect(Collectors.toSet());
         List<String> out = new ArrayList<>();
         int read = 0;
-        for (YamlOutline.Node node : new YamlOutline(lines).nodes()) {
-            List<String> notes = lines.subList(read, node.line());
-            boolean known = node.items().isEmpty() && comments.containsKey(node.name());
-            renew(out, read == 0 ? titled(notes, header, old) : notes,
-                    block(known ? comments.get(node.name()) : List.of(), node.indent()), old, node.indent() == 0);
-            read = node.value().last() + 1;
-            out.addAll(lines.subList(node.line(), read));
+        int open = -1;
+        for (YamlNode node : new YamlOutline(lines).nodes()) {
+            if (node.line() >= read) {
+                int start = read == 0 ? 0 : node.start();
+                out.addAll(lines.subList(read, start));
+                List<String> notes = lines.subList(start, node.line());
+                boolean known = comments.containsKey(node.name());
+                renew(out, read == 0 ? titled(notes, header, old) : notes,
+                        block(known ? comments.get(node.name()) : List.of(), node.column()), old,
+                        node.column() == 0, start == open);
+                read = node.line() + 1;
+                out.add(lines.get(node.line()));
+            }
+            open = node.value() != null && node.value().open() ? node.value().last() + 1 : -1;
         }
         List<String> rest = lines.subList(read, lines.size());
         out.addAll(read == 0 ? titled(rest, header, old) : rest);
@@ -86,13 +107,15 @@ public final class YamlComments {
     }
 
     private static void renew(List<String> out, List<String> notes, List<String> block, Set<String> old,
-                              boolean spaced) {
+                              boolean spaced, boolean open) {
         Found found = find(notes, block, old);
         int place = found.place() < 0 ? notes.size() : found.place();
         List<String> renewed = new ArrayList<>(found.others());
         renewed.addAll(place, block);
         out.addAll(renewed.subList(0, place));
-        if (spaced && !renewed.equals(notes) && !block.isEmpty() && !out.isEmpty() && !out.getLast().isBlank()) {
+        // An empty line right below a |+ text would become a part of it.
+        if (spaced && !open && !renewed.equals(notes) && !block.isEmpty() && !out.isEmpty()
+                && !out.getLast().isBlank()) {
             out.add("");
         }
         out.addAll(renewed.subList(place, renewed.size()));

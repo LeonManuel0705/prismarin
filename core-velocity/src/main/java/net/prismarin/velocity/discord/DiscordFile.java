@@ -68,11 +68,10 @@ public final class DiscordFile {
 
     static Optional<String> comment(Path file, List<String> header, Map<String, List<String>> comments) {
         try {
-            List<String> lines = Files.readAllLines(file);
-            List<String> commented = YamlComments.annotate(lines, header, comments);
-            if (!commented.equals(lines)) {
-                replace(file, String.join(System.lineSeparator(), commented) + System.lineSeparator(), false,
-                        DiscordFile::atomically);
+            String text = Files.readString(file);
+            String commented = YamlComments.annotate(text, header, comments, List.of());
+            if (!commented.equals(text)) {
+                replace(file, commented, false, DiscordFile::atomically);
             }
             return Optional.empty();
         } catch (IOException e) {

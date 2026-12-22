@@ -5,6 +5,8 @@ import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.StringReader;
 import java.io.StringWriter;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -13,6 +15,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.logging.Logger;
+import java.util.stream.Collectors;
 import org.spongepowered.configurate.ConfigurateException;
 import org.spongepowered.configurate.ConfigurationNode;
 import org.spongepowered.configurate.loader.HeaderMode;
@@ -23,6 +26,7 @@ public final class YamlFiles {
 
     private static final Logger LOGGER = Logger.getLogger(YamlFiles.class.getName());
     private static final String BYTE_ORDER_MARK = "\uFEFF";
+    private static final List<Long> PAUSES = List.of(0L, 5L, 10L, 20L, 40L);
 
     @FunctionalInterface
     interface Move {
@@ -35,36 +39,54 @@ public final class YamlFiles {
     }
 
     public static void save(Path file, ConfigurationNode root) throws IOException {
-        write(file, text(file, root), YamlFiles::atomically);
+        write(file, text(file, root));
+    }
+
+    static void write(Path file, String text) throws IOException {
+        if (Files.notExists(file) || !Files.readString(file).equals(text)) {
+            write(file, text, YamlFiles::atomically);
+        }
     }
 
     public static String text(Path file, ConfigurationNode root) throws IOException {
         StringWriter rendered = new StringWriter();
         yaml().sink(() -> new BufferedWriter(rendered)).build().save(root);
-        String plain = rendered.toString();
+        String plain = join(rendered.toString().lines().toList());
         if (Files.notExists(file)) {
             return plain;
         }
         List<String> existing = lines(Files.readString(file));
-        return checked(file, plain, () -> String.join("\n", YamlNotes.carry(existing, lines(plain))) + "\n");
+        return checked(file, plain, () -> join(YamlNotes.carry(existing, lines(plain))));
     }
 
-    private static List<String> lines(String text) {
+    static List<String> lines(String text) {
         return (text.startsWith(BYTE_ORDER_MARK) ? text.substring(1) : text).lines().toList();
+    }
+
+    static String join(List<String> lines) {
+        return lines.stream().map(line -> line + System.lineSeparator()).collect(Collectors.joining());
     }
 
     static String checked(Path file, String plain, Supplier<String> noted) {
         try {
             String text = noted.get();
-            if (Objects.equals(values(text), values(plain))) {
+            if (sameValues(text, plain)) {
                 return text;
             }
-        } catch (ConfigurateException | RuntimeException ignored) {
-            // The parser quotes the broken line, which may hold a password, so nothing of it is logged.
+        } catch (RuntimeException ignored) {
+            // Its message may quote a line of the file, which may hold a password, so nothing of it is logged.
         }
         LOGGER.warning("The comments in " + file.getFileName() + " could not be kept, its settings are saved without"
                 + " them");
         return plain;
+    }
+
+    static boolean sameValues(String left, String right) {
+        try {
+            return Objects.equals(values(left), values(right));
+        } catch (ConfigurateException e) {
+            return false;
+        }
     }
 
     private static Object values(String text) throws ConfigurateException {
@@ -72,6 +94,9 @@ public final class YamlFiles {
     }
 
     static void write(Path file, String text, Move move) throws IOException {
+        if (Files.exists(file) && !Files.isWritable(file)) {
+            throw new AccessDeniedException(String.valueOf(file.getFileName()));
+        }
         Path target = Files.exists(file) ? file.toRealPath() : file.toAbsolutePath();
         Files.createDirectories(target.getParent());
         Path temporary = target.resolveSibling("." + UUID.randomUUID() + "." + target.getFileName() + ".tmp");
@@ -80,14 +105,30 @@ public final class YamlFiles {
                 Files.copy(target, temporary, StandardCopyOption.COPY_ATTRIBUTES);
             }
             Files.writeString(temporary, text);
-            try {
-                move.move(temporary, target);
-            } catch (IOException e) {
+            if (!moved(temporary, target, move)) {
                 Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
             }
         } finally {
             Files.deleteIfExists(temporary);
         }
+    }
+
+    // On Windows a virus scanner or a backup may hold the file for a moment.
+    private static boolean moved(Path source, Path target, Move move) {
+        for (long pause : PAUSES) {
+            try {
+                Thread.sleep(pause);
+                move.move(source, target);
+                return true;
+            } catch (AtomicMoveNotSupportedException e) {
+                return false;
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            } catch (IOException ignored) {
+            }
+        }
+        return false;
     }
 
     private static void atomically(Path source, Path target) throws IOException {

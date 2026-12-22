@@ -1,11 +1,18 @@
 package net.prismarin.core.config;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.stream.IntStream;
 import net.prismarin.core.CoreModules;
 import net.prismarin.core.compat.CompatibilitySettings;
 import net.prismarin.core.cosmetics.CosmeticSettings;
@@ -27,6 +34,16 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 class ReleasedFilesTest {
 
+    private static final List<Consumer<Path>> CONFIG = List.of(
+            file -> ConfigLoader.load(file, CoreModules.ALL),
+            file -> CompatibilitySettings.load(file, plugin -> false),
+            MenuSettings::load,
+            GameStateSettings::load,
+            VanishSettings::load,
+            RankDisplaySettings::load,
+            PlatformSettings::load,
+            StaffModeSettings::load,
+            EssentialsSettings::load);
     private static final Map<String, Consumer<Path>> LOADERS = Map.of(
             "config.yml", ReleasedFilesTest::loadConfig,
             "chat-filter.yml", file -> ChatFilterSettings.load(file, false),
@@ -46,8 +63,8 @@ class ReleasedFilesTest {
     }
 
     @Test
-    void yamlFilesAreSavedOnlyThroughYamlFiles() throws IOException {
-        ReleasedFile.assertOnlyYamlFilesSaves();
+    void yamlFilesAreWrittenOnlyThroughYamlFiles() throws IOException {
+        ReleasedFile.assertOnlyYamlFilesWrites();
     }
 
     @ParameterizedTest
@@ -72,16 +89,43 @@ class ReleasedFilesTest {
         ReleasedFile.assertRetired(folder.resolve(name), LOADERS.get(name), key, comment);
     }
 
+    @Test
+    void aSectionWithoutValuesStaysOnceInAnyOrderOfTheSavers() throws IOException {
+        List<String> sections = List.of("menu", "game-state", "vanish", "rank-display", "metrics", "update-check",
+                "staff-mode", "essentials");
+        List<String> old = new ArrayList<>();
+        for (String section : sections) {
+            old.addAll(List.of("# above " + section, section + ":", "  # below " + section, ""));
+        }
+        List<Consumer<Path>> savers = new ArrayList<>(CONFIG);
+        for (int order = 0; order < 2 * CONFIG.size(); order++) {
+            Collections.rotate(savers, 1);
+            if (order == CONFIG.size()) {
+                Collections.reverse(savers);
+            }
+            Path file = Files.write(folder.resolve("config.yml"), old);
+            savers.forEach(saver -> saver.accept(file));
+            CoreConfigComments.apply(file);
+            List<String> saved = Files.readAllLines(file);
+            for (String section : sections) {
+                int key = saved.indexOf(section + ":");
+                assertEquals(key, saved.lastIndexOf(section + ":"), section);
+                assertTrue(saved.indexOf("# above " + section) > sectionBefore(saved, key), section);
+                assertTrue(saved.indexOf("# above " + section) < key, section);
+                assertTrue(saved.indexOf("  # below " + section) > key, section);
+                assertEquals(key, sectionBefore(saved, saved.indexOf("  # below " + section)), section);
+            }
+            loadConfig(file);
+            assertEquals(saved, Files.readAllLines(file));
+        }
+    }
+
+    private static int sectionBefore(List<String> lines, int line) {
+        return IntStream.range(0, line).filter(index -> lines.get(index).matches("[a-z].*")).max().orElse(-1);
+    }
+
     private static void loadConfig(Path file) {
-        ConfigLoader.load(file, CoreModules.ALL);
-        CompatibilitySettings.load(file, plugin -> false);
-        MenuSettings.load(file);
-        GameStateSettings.load(file);
-        VanishSettings.load(file);
-        RankDisplaySettings.load(file);
-        PlatformSettings.load(file);
-        StaffModeSettings.load(file);
-        EssentialsSettings.load(file);
+        CONFIG.forEach(saver -> saver.accept(file));
         CoreConfigComments.apply(file);
     }
 }

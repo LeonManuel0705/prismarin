@@ -1,13 +1,21 @@
 package net.prismarin.shared.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class YamlCommentsTest {
+
+    @TempDir
+    Path folder;
 
     private static final List<String> FILE = List.of(
             "server-id: lobby",
@@ -212,5 +220,59 @@ class YamlCommentsTest {
         assertEquals(List.of("text: |-", "  # Old", "  storage: x", "", "# Storage", "storage: 1"),
                 YamlComments.annotate(lines, List.of(), Map.of("storage", List.of("Storage"),
                         "text.storage", List.of("Wrong")), List.of("Old")));
+    }
+
+    @Test
+    void commentsNeverChangeAValue() throws IOException {
+        Map<String, List<String>> comments = Map.of("b", List.of("Ours"));
+        assertEquals("s: |+\n  x\n# Ours\nb: 1\n", applied("s: |+\n  x\nb: 1\n", comments));
+        assertEquals("\n# Ours\nb: |\n  x".substring(1), applied("b: |\n  x", comments));
+        assertEquals("s:\n  |\n  x\n\n# Ours\nb: 1\n", applied("s:\n  |\n  x\nb: 1\n", comments));
+        for (String text : List.of("? |\n  x\n  b: 1\n: 1\nb: 2\n", "b: 1\nc: 'x\n")) {
+            assertEquals(text, applied(text, comments));
+        }
+    }
+
+    @Test
+    void commentsReplaceTheFileAtOnce() throws IOException {
+        Path file = Files.writeString(folder.resolve("config.yml"), "b: 1\n");
+        Path old = Files.createLink(folder.resolve("old.yml"), file);
+        YamlComments.apply(file, List.of(), Map.of("b", List.of("Ours")));
+        assertEquals("# Ours" + System.lineSeparator() + "b: 1" + System.lineSeparator(), Files.readString(file));
+        assertEquals("b: 1\n", Files.readString(old));
+        Path same = Files.createLink(folder.resolve("same.yml"), file);
+        YamlComments.apply(file, List.of(), Map.of("b", List.of("Ours")));
+        assertTrue(Files.isSameFile(same, file), "nothing changed, so nothing is written");
+    }
+
+    @Test
+    void aTextWithoutChangesStaysAsItIs() {
+        assertEquals("a: 1\r\n# x", YamlComments.annotate("a: 1\r\n# x", List.of(), Map.of(), List.of()));
+        assertEquals(YamlFiles.join(List.of("# Title", "")), YamlComments.annotate("", List.of("Title"), Map.of(),
+                List.of()));
+    }
+
+    @Test
+    void keysInsideAListGetNoComments() {
+        List<String> lines = List.of("sites:", "- name: a", "  url: b", "- name: c", "last: 1");
+        assertEquals(List.of("sites:", "- name: a", "  url: b", "- name: c", "", "# Last", "last: 1"),
+                YamlComments.annotate(lines, List.of(), Map.of("sites.name", List.of("Name"), "sites.url",
+                        List.of("Url"), "last", List.of("Last"))));
+    }
+
+    @Test
+    void aNoteAtTheEndOfASectionStaysAboveTheCommentOfTheNextKey() {
+        assertEquals(List.of("a:", "  b: 1", "  # mine", "", "# Ours", "c: 1"), YamlComments.annotate(
+                List.of("a:", "  b: 1", "  # mine", "# Old", "c: 1"), List.of(), Map.of("c", List.of("Ours")),
+                List.of("Old")));
+    }
+
+    private String applied(String text, Map<String, List<String>> comments) throws IOException {
+        Path file = Files.writeString(folder.resolve("config.yml"), text);
+        YamlComments.apply(file, List.of(), comments);
+        String once = Files.readString(file);
+        YamlComments.apply(file, List.of(), comments);
+        assertEquals(once, Files.readString(file), "a second start changes nothing");
+        return once.replace("\r\n", "\n");
     }
 }

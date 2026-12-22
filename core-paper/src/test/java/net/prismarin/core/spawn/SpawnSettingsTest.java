@@ -194,9 +194,24 @@ class SpawnSettingsTest {
         List<String> after = Files.readAllLines(file);
         assertEquals(before.size(), after.size());
         for (int line = 0; line < before.size(); line++) {
-            assertEquals(before.get(line).equals("default-world: ''") ? "default-world: 'hub'" : before.get(line),
+            assertEquals(before.get(line).equals("default-world: ''") ? "default-world: hub" : before.get(line),
                     after.get(line));
         }
+    }
+
+    @Test
+    void settingTheDefaultWorldKeepsTheNotesOfTheOwner() throws IOException {
+        Path file = directory.resolve("spawn.yml");
+        SpawnSettings.load(file, "coins");
+        String text = Files.readString(file).replace("default-world: ''", "# ask first\ndefault-world: '' # the hub");
+        Files.writeString(file, text);
+        Path old = Files.createLink(directory.resolve("old.yml"), file);
+
+        assertTrue(SpawnSettings.setDefaultWorld(file, "coins", "hub"));
+
+        assertTrue(Files.readString(file).contains("# ask first"));
+        assertTrue(Files.readString(file).contains("default-world: hub # the hub"));
+        assertEquals(text, Files.readString(old), "the file is replaced and not written in place");
     }
 
     @Test

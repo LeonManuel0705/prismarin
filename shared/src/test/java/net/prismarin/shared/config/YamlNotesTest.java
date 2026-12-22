@@ -95,8 +95,10 @@ class YamlNotesTest {
                 - name: two
                   # url of two
                   url: b # b
-                  # third
+                # third
                 - name: three
+                # fourth
+                - name: four
                 """, carry("""
                 sites:
                   - name: one
@@ -106,6 +108,9 @@ class YamlNotesTest {
                     url: b # b
                   - # third
                     name: three
+                  -
+                    # fourth
+                    name: four
                 """, """
                 sites:
                 - name: one
@@ -113,6 +118,7 @@ class YamlNotesTest {
                 - name: two
                   url: b
                 - name: three
+                - name: four
                 """));
     }
 
@@ -154,6 +160,227 @@ class YamlNotesTest {
                     text
                 other:
                 - coins
+                """));
+    }
+
+    @Test
+    void itemsThatAreWrittenDifferentlyAreFoundByTheirPlace() {
+        assertEquals("""
+                - 7 # seven
+                # two
+                - true
+                - 1.5 # price
+                - 1110 # evening
+                # last
+                - c
+                """, carry("""
+                - 07 # seven
+                -
+                # two
+                - yes
+                - 1.50 # price
+                - 18:30 # evening
+                # last
+                - c
+                """, """
+                - 7
+                - true
+                - 1.5
+                - 1110
+                - c
+                """));
+        assertEquals("- c # c\n- d\n", carry("- a # a\n- c # c\n", "- c\n- d\n"),
+                "a place whose old item was found elsewhere stays without a note");
+        assertEquals("# empty\n- ''\n# list\n- - a\n- b\n", carry("- # none\n# empty\n- ''\n# list\n- [a]\n- b\n",
+                "- ''\n- - a\n- b\n"));
+    }
+
+    @Test
+    void aPathIsFoundWithoutRegardToCase() {
+        assertEquals("""
+                npcs:
+                  # the shop
+                  shop: # by the gate
+                    # sells
+                    Name: a
+                  # upper
+                  SHOP:
+                    Name: b
+                """, carry("""
+                npcs:
+                  # the shop
+                  Shop: # by the gate
+                    # sells
+                    name: a
+                  # upper
+                  SHOP:
+                    name: b
+                """, """
+                npcs:
+                  shop:
+                    Name: a
+                  SHOP:
+                    Name: b
+                """));
+    }
+
+    @Test
+    void aKeyWithoutAValueKeepsItsPlaceAndItsNotes() {
+        String old = """
+                # first
+                first: # none
+                # stats
+                stats:
+                  shown: 5
+                  # best ones
+                  featured:
+                  # - wins
+
+                  # a list
+                  games: ~
+                    # - bedwars
+
+                # numbers
+                metrics:
+                    # enabled: true
+
+                # last
+                last: 1
+                """;
+        assertEquals(old.replace("last: 1", "last: 1\nnew: 1"), carry(old, """
+                stats:
+                  shown: 5
+                last: 1
+                new: 1
+                """));
+        assertEquals("""
+                # first
+                first: # none
+                # stats
+                stats:
+                  shown: 5
+                  # best ones
+                  featured:
+                  - kills
+                  # - wins
+
+                  # a list
+                  games: ~
+                    # - bedwars
+
+                # last
+                last: 1
+
+                # numbers
+                metrics:
+                  enabled: false
+                  # enabled: true
+                """, carry(old, """
+                stats:
+                  shown: 5
+                  featured:
+                  - kills
+                last: 1
+                metrics:
+                  enabled: false
+                """));
+    }
+
+    @Test
+    void aSectionOfKeysWithoutValuesStays() {
+        String old = """
+                reports: # none yet
+                  # buttons
+                  menu-actions:
+                    # kick: kick %player%
+                """;
+        assertEquals(old, carry(old, "reports: {}\n"));
+        assertEquals("a:\n  # b: 1\n", carry("a:\n  # b: 1\n", "{}\n"));
+        for (String value : List.of("a: 5\n", "a: x {}\n", "a:\n- 5\n", "a:\n  c: 5\n")) {
+            assertEquals(value, carry("a:\n-\n", value));
+        }
+        for (String value : List.of("a: 5\n", "a: x {}\n", "a:\n- 5\n")) {
+            assertEquals(value, carry("a:\n  b:\n", value));
+        }
+        for (String text : List.of("a: |\n", "a: !!str\n")) {
+            assertEquals("b: 1\n", carry(text + "b: 1\n", "b: 1\n"));
+        }
+        assertEquals("a:\n- c: 1\n  b:\n    # b\n", carry("a:\n  - b:\n      # b\n    c: 1\n", "a:\n- c: 1\n"));
+    }
+
+    @Test
+    void notesAtTheEndOfASectionStayInIt() {
+        String old = """
+                permissions:
+                  trust-operators: true
+                  # only on the test server
+                # reports
+                reports:
+                    entries:
+                    - clan
+                    # - party
+                    size: 5
+                      # five is enough
+                gone: 1
+                """;
+        assertEquals("""
+                permissions:
+                  trust-operators: true
+                  strict: false
+                  # only on the test server
+                staff-list:
+                  commands: []
+                # reports
+                reports:
+                  entries:
+                  - clan
+                  - friends
+                  # - party
+                  sort: name
+                  size: 5
+                      # five is enough
+                  color: red
+                """, carry(old, """
+                permissions:
+                  trust-operators: true
+                  strict: false
+                staff-list:
+                  commands: []
+                reports:
+                  entries:
+                  - clan
+                  - friends
+                  sort: name
+                  size: 5
+                  color: red
+                """));
+        assertEquals("a:\n- x\n# - old\nnew: 1\nb: 1\n", carry("a:\n# - old\nb: 1\n", "a:\n- x\nnew: 1\nb: 1\n"));
+        assertEquals("a:\n- x\nnew: 1\n# - old\nb: 1\n", carry("a:\n  - x\n# - old\nb: 1\n",
+                "a:\n- x\nnew: 1\nb: 1\n"));
+        assertEquals("""
+                a:
+                  b:
+                    c: 1
+                    new: 1
+                  new: 1
+                  # b is over
+                    # further in
+                  # a is over
+                new: 1
+                """, carry("""
+                a:
+                  b:
+                    c: 1
+                  # b is over
+                    # further in
+                  # a is over
+                """, """
+                a:
+                  b:
+                    c: 1
+                    new: 1
+                  new: 1
+                new: 1
                 """));
     }
 
@@ -224,6 +451,9 @@ class YamlNotesTest {
                   two
                   # h
                 h: 'x' # x
+                # i
+                # ii
+                i: x # iii
                 """, carry("""
                 a: one two # a
                 b: "one\\ntwo" # b
@@ -235,6 +465,9 @@ class YamlNotesTest {
                   two
                   # h
                 h: 'x'# x
+                i: # i
+                  # ii
+                  x # iii
                 """, """
                 a: one
                   two
@@ -250,6 +483,7 @@ class YamlNotesTest {
                 g: one
                   two
                 h: 'x'
+                i: x
                 """));
     }
 
@@ -353,6 +587,9 @@ class YamlNotesTest {
                 b: |-
                   two
                 """));
+        for (String old : List.of("a: |+\n  x\n\n# a\n\nc: 1\n", "a: |+\n  x\n\nb:\n\nc: 1\n")) {
+            assertEquals(old, carry(old, "a: |+\n  x\n\nc: 1\n"));
+        }
     }
 
     @Test
@@ -362,6 +599,13 @@ class YamlNotesTest {
         assertEquals("# mine\n\n{}\n# end\n", carry("# mine\n\n---\na: 1\n# end\n", "{}\n"));
         assertEquals("# mine\n\nb: 1\n", carry("---\n# mine\n\na: 1\n", "b: 1\n"));
         assertEquals("a: 1\n# mine\n", carry("{a: 1} # mine\n", "a: 1\n"));
+        assertEquals("a: 1 # one\n", carry("--- # start\na: 1 # one\n", "a: 1\n"));
+    }
+
+    @Test
+    void linesThatAreNoKeyKeepTheirNotes() {
+        assertEquals("# a\na:\nb: 1\n# b\n# one\nc: 2\n", carry("# a\na:\n? b # b\n: 1 # one\nc: 2\n",
+                "b: 1\nc: 2\n"));
     }
 
     @Test

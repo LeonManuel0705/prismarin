@@ -21,9 +21,10 @@ net.prismarin.shared
 │   ├── CoreConfig               record + enum StorageMode LOCAL/MONGO/MYSQL/SQLITE
 │   ├── SqlSettings              record for storage.mysql.* and storage.sqlite.file
 │   ├── PlatformSettings         metrics.enabled and update-check.* from config.yml
-│   ├── YamlFiles                saves every YAML file: keeps the comments of the owner, atomic move
+│   ├── YamlFiles                writes every YAML file: keeps the comments of the owner, atomic move
 │   ├── YamlNotes                carries comments and blank lines from the old text over to the new one
-│   ├── YamlOutline, YamlValue   which line belongs to which key, where a value ends and its comment starts
+│   ├── YamlOutline, YamlNode    the tree of keys and list items with the comments above them and at the end of a section
+│   ├── YamlValue                where a value ends and its comment starts
 │   ├── YamlComments             writes comments and a header into YAML files, replaces outdated blocks
 │   └── ConfigComments           comments of config.yml that Paper and the proxy share
 ├── economy
@@ -296,7 +297,7 @@ Unit (the default `test` task):
 - `PlayerCarriedCallsTest`: every call about one player names that player as carrier (queue, votes, clans, reports, JoinMe cancels), a vote claim avoids the claimer, calls about nobody in particular name no carrier.
 - `CallSubjectsTest` (5): the calls the proxy runs only for a connected player name him as subject (read from the real bodies of `QueueCalls`, `RemoteVotes`, `ClanCalls`, `JoinMeCalls`, `AnnouncementCalls`), a vote cast for a player, a JoinMe cancel by its creator and a template punishment name that player and run once, only the calls that write shared data run on a single proxy, the calls any proxy can answer name nobody, an unreadable player leaves the call to every proxy.
 - `QueuedTeleportsTest`: a pending teleport goes only with the queue it travels through, an unreadable one with any queue; a retry of that queue extends it to 10 minutes from the retry (never shortens it) and keeps its write time, one that already ran out, another queue, a missing or unreadable one stay untouched; a cancel with a cutoff leaves one written after it alone, one without write time counts as old.
-- `YamlNotesTest` (12), `YamlFilesTest` (9) and `YamlCommentsTest` (13): saving YAML files, see [below](#saving-yaml-files).
+- `YamlNotesTest` (18), `YamlFilesTest` (13) and `YamlCommentsTest` (18): saving YAML files, see [below](#saving-yaml-files).
 - More unit tests: `ProfileServiceImplTest`, `SimpleEventBusTest`, `DisabledEconomyServiceTest`, `ConfigLoaderTest`, `BrandingTagsTest`, `LanguageFileRefreshTest`, `TextFormatterTest`, `EscapedPlaceholderTest`, `LegacyColorsTest`, `LoreWrapTest`, `DurationTextTest`, `PrefixStyleTest`, `NumbersTest`, `TimeAgoTest`, `AuditLogTest`, `ReportServiceTest`, `ReloadRegistryTest`, `DurationsTest`, `DocumentPunishmentServiceTest`, `PunishmentBusTest` (6: only a shared storage counts, only together with Redis, issued and lifted punishments reach the others with their id, player and type only and never the sender, an answer reaches only the proxy that asked, what is no object is ignored, a receiver that fails does not throw into the bus), `AltStoreTest`, `ClanCodecTest`, `ClanChangesTest`, `ClanTagFormatTest`, `PartyCodecTest`, `PartyChangesTest`, `FriendDocumentsTest`, `PlayerSnapshotsTest`, `PlayerWireTest`, `YamlServerDirectoryTest`, `GameStateParserTest`, `MinecraftPingerTest`, `NetworkStatusServiceTest`, `ServerSelectorTest`, `LobbySelectorTest`, `QueueingConnectorTest`, `UpdateCheckerTest`, `DailyScheduleTest`, `RewardConfigTest`, `RewardPlaceholdersTest`, `VoteRulesTest`.
 
 Integration (`@Tag("integration")`, separate `integrationTest` task, CI only because Docker is not available locally):
@@ -319,13 +320,21 @@ Integration (`@Tag("integration")`, separate `integrationTest` task, CI only bec
 PRISMARIN saves a configuration node only through `YamlFiles.save(file, root)`. Configurate itself writes values only and would drop everything the owner noted in the file.
 
 1. The node is rendered to text (block style, two spaces). `YamlFiles.text(file, root)` returns that text for `discord.yml`, which has its own way of replacing the file.
-2. `YamlNotes` reads the file on disk as text and puts every comment and blank line back at its key: what stands directly above a key or a list item, what stands behind its value, the top of the file and what follows the last key. A key is found by its path, list items by their text, equal ones by their order. Comments of a key that is gone go with it.
+2. `YamlNotes` reads the file on disk as text and puts every comment and blank line back where it stood: directly above a key or a list item, behind its value, at the end of a section, at the top and at the end of the file. Comments of a key that is gone go with it.
 3. The merged text has to load to exactly the same values as the rendered one. If it does not, the file is written without comments and one warning is logged. The warning names the file and never its content.
-4. A temporary file next to the target replaces it with an atomic move, or a normal one where the system cannot do that.
+4. When the text is the same as on disk, nothing is written. Otherwise a temporary file next to the target replaces it with an atomic move. When another program holds the file for a moment (a virus scanner or a backup on Windows), the move is tried again for up to 75 ms, then a normal move follows. A file that is read-only fails with an `AccessDeniedException` before anything is copied, so no temporary file with a password in it stays behind.
 
-`YamlComments.apply` then renews the comments of PRISMARIN. It only takes lines away that it knows as its own: those of the current comment and the retired lines a file passes along. Everything else is a note of the owner and stays, also between a comment and its key. **When you change or remove a comment line that was part of a release, add the old line to the `RETIRED` list of that file**, otherwise it stays in the files of networks that update.
+The saved file always has the line ends of the platform.
 
-`ReleasedFile` (test fixtures of `:shared`) checks that. `ReleasedFilesTest` in `core-paper`, `core-velocity` and `lobby-paper` runs it over the files as 1.1.2 wrote them (`src/test/resources/1.1.2`): no old comment stays, a note above every key, behind values and at the end survives the update, and a second start changes nothing. Lines that left before 1.1.2 are listed in the same tests, which also refuse any other save of a configuration node.
+What belongs to what:
+
+- **A comment that is indented deeper than the next key belongs to the end of the section above it.** It is written behind the last line of that section, also when an update adds keys there, and it stays when the next key goes. A commented list item (`# - wins`) also counts as part of a list whose items stand at the column of their key. Every other comment belongs to the next key, blank lines go with the comment or key below them.
+- **A key is found by its path**, first as it is written and then without regard to case, because some files write their ids in lower case. List items are found by their text, equal ones by their order, and the rest by their position (`- 07` comes back as `- 7`).
+- **A key without a value stays.** Configurate leaves it out, so `YamlNotes` writes its own lines again behind the key they followed, with the comments above and below. This keeps a section whose entries are all commented out. When a later save gives the key a value, the comments stay with it.
+
+`YamlComments.apply` then renews the comments of PRISMARIN. It only takes lines away that it knows as its own: those of the current comment and the retired lines a file passes along. Everything else is a note of the owner and stays, also between a comment and its key. It compares the values and replaces the file the same way as `YamlFiles.save`. If a value would change or the file cannot be read, the file stays as it is, without a log line because that would come at every start. **When you change or remove a comment line that was part of a release, add the old line to the `RETIRED` list of that file**, otherwise it stays in the files of networks that update.
+
+`ReleasedFile` (test fixtures of `:shared`) checks that. `ReleasedFilesTest` in `core-paper`, `core-velocity` and `lobby-paper` runs it over the files as 1.1.2 wrote them (`src/test/resources/1.1.2`): no old comment stays, a note above every key, at the end of every section, behind values and at the end of the file survives the update, and a second start changes nothing. Lines that left before 1.1.2 are listed in the same tests. They also refuse any other save of a configuration node and any class that works with YAML files and writes a file directly. The exceptions are named in `ReleasedFile`: `DiscordFile` replaces its file in its own way, `YamlLocaleService` writes language files.
 
 ## Chat filter engine
 
