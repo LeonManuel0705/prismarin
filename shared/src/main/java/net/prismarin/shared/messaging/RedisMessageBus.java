@@ -15,6 +15,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -32,6 +33,7 @@ public final class RedisMessageBus implements MessageBus {
     private final StatefulRedisPubSubConnection<String, String> subConnection;
     private final Map<String, CopyOnWriteArrayList<Consumer<NetworkMessage>>> subscribers = new ConcurrentHashMap<>();
     private final Set<String> subscribedChannels = ConcurrentHashMap.newKeySet();
+    private final AtomicBoolean failing = new AtomicBoolean();
 
     public RedisMessageBus(String serverId, String host, int port, String password) {
         this.serverId = serverId;
@@ -78,8 +80,24 @@ public final class RedisMessageBus implements MessageBus {
         }
     }
 
+    public boolean connected() {
+        return pubConnection.isOpen() && subConnection.isOpen();
+    }
+
     @Override
     public void publish(String channel, String payloadJson) {
+        send(channel, payloadJson).whenComplete((receivers, throwable) -> {
+            if (throwable == null) {
+                failing.set(false);
+            } else if (failing.compareAndSet(false, true)) {
+                LOGGER.log(Level.WARNING, "Could not publish a message on channel {0} ({1}), more failures are not "
+                        + "logged until Redis takes messages again", new Object[] {channel, throwable.getMessage()});
+            }
+        });
+    }
+
+    // This is the command itself: one that a caller gave up, with a timeout for example, is not sent after a reconnect.
+    public CompletableFuture<Long> send(String channel, String payloadJson) {
         NetworkMessage message = new NetworkMessage(
                 UUID.randomUUID().toString(),
                 channel,
@@ -87,11 +105,7 @@ public final class RedisMessageBus implements MessageBus {
                 System.currentTimeMillis(),
                 payloadJson
         );
-        pubConnection.async().publish(channel, gson.toJson(message)).whenComplete((receivers, throwable) -> {
-            if (throwable != null) {
-                LOGGER.log(Level.WARNING, "Could not publish message on channel " + channel, throwable);
-            }
-        });
+        return pubConnection.async().publish(channel, gson.toJson(message)).toCompletableFuture();
     }
 
     @Override

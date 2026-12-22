@@ -2,10 +2,19 @@ package net.prismarin.velocity.admin;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.velocitypowered.api.command.CommandSource;
+import com.velocitypowered.api.command.SimpleCommand;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
 import java.io.IOException;
@@ -15,6 +24,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -22,6 +32,10 @@ import net.prismarin.api.economy.Currency;
 import net.prismarin.api.economy.EconomyService;
 import net.prismarin.api.locale.LocaleService;
 import net.prismarin.api.profile.PlayerProfile;
+import net.prismarin.shared.admin.AuditLog;
+import net.prismarin.shared.config.CoreConfig;
+import net.prismarin.shared.messaging.RedisMessageBus;
+import net.prismarin.shared.platform.CoreServices;
 import net.prismarin.velocity.locale.PlayerLocaleRegistry;
 import net.prismarin.velocity.locale.ProxyMessages;
 import org.junit.jupiter.api.BeforeEach;
@@ -76,6 +90,76 @@ class InfoCommandsTest {
         assertTrue(InfoCommands.visibleOnline(context, staff(Set.of("prismarin.staff.pinfo")), ADMIN).isEmpty());
         assertEquals(Optional.of(admin), InfoCommands.visibleOnline(context,
                 staff(Set.of("prismarin.staff.pinfo", VanishRegistry.SEE_PERMISSION)), ADMIN));
+    }
+
+    private final RedisMessageBus bus = mock(RedisMessageBus.class);
+    private final AuditLog audit = mock(AuditLog.class);
+    private final CommandSource console = mock(CommandSource.class);
+
+    private void netexec() {
+        CoreConfig config = mock(CoreConfig.class);
+        when(config.redisEnabled()).thenReturn(true);
+        CoreServices services = mock(CoreServices.class);
+        when(services.config()).thenReturn(config);
+        when(services.messageBus()).thenReturn(bus);
+        when(services.audit()).thenReturn(audit);
+        when(console.hasPermission("prismarin.staff.netexec")).thenReturn(true);
+        SimpleCommand.Invocation invocation = mock(SimpleCommand.Invocation.class);
+        when(invocation.source()).thenReturn(console);
+        when(invocation.arguments()).thenReturn(new String[] {"all", "say", "hi"});
+        InfoCommands.netExec(new AdminContext(proxy, services, new ProxyMessages(new Keys(), Locale.ENGLISH,
+                new PlayerLocaleRegistry()), vanish, null, null, null, null, null)).execute(invocation);
+    }
+
+    @Test
+    void netexecSendsNothingWhileRedisIsNotConnected() {
+        netexec();
+
+        verify(console).sendMessage(Component.text("netexec.not-connected"));
+        verify(bus, never()).send(anyString(), anyString());
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void netexecIsRecordedOnceRedisHasTheCommand() {
+        CompletableFuture<Long> sent = new CompletableFuture<>();
+        when(bus.connected()).thenReturn(true);
+        when(bus.send(InfoCommands.NETEXEC_CHANNEL, "{\"target\":\"all\",\"command\":\"say hi\",\"actor\":\"Console\"}"))
+                .thenReturn(sent);
+
+        netexec();
+        verify(console, never()).sendMessage(any(Component.class));
+        verifyNoInteractions(audit);
+
+        sent.complete(2L);
+        verify(console).sendMessage(Component.text("netexec.sent"));
+        verify(audit).record("Console", "netexec", "all", "say hi");
+    }
+
+    @Test
+    void netexecSaysWhenItIsUnclearWhetherTheCommandArrived() {
+        CompletableFuture<Long> silent = new CompletableFuture<>();
+        when(bus.connected()).thenReturn(true);
+        when(bus.send(anyString(), anyString())).thenReturn(silent,
+                CompletableFuture.failedFuture(new IllegalStateException("connection reset")));
+
+        netexec();
+        verify(console, after(1_000L).never()).sendMessage(any(Component.class));
+        verify(console, timeout(5_000L)).sendMessage(Component.text("netexec.unclear"));
+        assertTrue(silent.isCompletedExceptionally());
+
+        netexec();
+        verify(console, times(2)).sendMessage(Component.text("netexec.unclear"));
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void netexecAnswersInBothLanguages() throws IOException {
+        Map<String, String> german = PunishmentMessagesTest.texts("messages_de.yml", "netexec");
+        Map<String, String> english = PunishmentMessagesTest.texts("messages_en.yml", "netexec");
+
+        assertEquals(english.keySet(), german.keySet());
+        assertTrue(english.keySet().containsAll(Set.of("not-connected", "unclear")));
     }
 
     @Test

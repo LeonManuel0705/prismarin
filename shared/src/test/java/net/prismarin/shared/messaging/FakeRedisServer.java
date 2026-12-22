@@ -1,0 +1,149 @@
+package net.prismarin.shared.messaging;
+
+import java.io.BufferedInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+final class FakeRedisServer implements AutoCloseable {
+
+    static final String HOST = "127.0.0.1";
+
+    final List<String> published = new CopyOnWriteArrayList<>();
+    volatile boolean silent;
+    volatile boolean refusing;
+
+    private final Set<Socket> clients = ConcurrentHashMap.newKeySet();
+    private final int port;
+    private volatile ServerSocket server;
+
+    FakeRedisServer() {
+        this.server = listen(0);
+        this.port = server.getLocalPort();
+        accept(server);
+    }
+
+    int port() {
+        return port;
+    }
+
+    void stop() {
+        try {
+            server.close();
+            for (Socket client : clients) {
+                client.close();
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    void start() {
+        server = listen(port);
+        accept(server);
+    }
+
+    @Override
+    public void close() {
+        stop();
+    }
+
+    private static ServerSocket listen(int port) {
+        try {
+            ServerSocket socket = new ServerSocket();
+            socket.setReuseAddress(true);
+            socket.bind(new InetSocketAddress(InetAddress.getByName(HOST), port));
+            return socket;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private void accept(ServerSocket socket) {
+        Thread.ofVirtual().start(() -> {
+            while (!socket.isClosed()) {
+                try {
+                    Socket client = socket.accept();
+                    clients.add(client);
+                    if (socket.isClosed()) {
+                        client.close();
+                    }
+                    Thread.ofVirtual().start(() -> serve(client));
+                } catch (IOException e) {
+                    return;
+                }
+            }
+        });
+    }
+
+    private void serve(Socket client) {
+        try (client) {
+            InputStream in = new BufferedInputStream(client.getInputStream());
+            for (List<String> command = read(in); command != null; command = read(in)) {
+                if (!silent) {
+                    answer(client, command);
+                }
+            }
+        } catch (IOException e) {
+            return;
+        } finally {
+            clients.remove(client);
+        }
+    }
+
+    private void answer(Socket client, List<String> command) throws IOException {
+        if (refusing) {
+            write(client, "-ERR refused\r\n");
+            return;
+        }
+        switch (command.getFirst().toUpperCase(Locale.ROOT)) {
+            case "PING" -> write(client, "+PONG\r\n");
+            case "PUBLISH" -> {
+                published.add(command.get(2));
+                write(client, ":1\r\n");
+            }
+            default -> write(client, "-ERR unknown command\r\n");
+        }
+    }
+
+    private static void write(Socket client, String answer) throws IOException {
+        client.getOutputStream().write(answer.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static List<String> read(InputStream in) throws IOException {
+        String head = line(in);
+        if (head == null) {
+            return null;
+        }
+        List<String> command = new ArrayList<>();
+        for (int left = Integer.parseInt(head.substring(1)); left > 0; left--) {
+            int length = Integer.parseInt(line(in).substring(1));
+            command.add(new String(in.readNBytes(length), StandardCharsets.UTF_8));
+            in.skipNBytes(2);
+        }
+        return command;
+    }
+
+    private static String line(InputStream in) throws IOException {
+        StringBuilder line = new StringBuilder();
+        for (int next = in.read(); next != '\r'; next = in.read()) {
+            if (next < 0) {
+                return null;
+            }
+            line.append((char) next);
+        }
+        in.skipNBytes(1);
+        return line.toString();
+    }
+}

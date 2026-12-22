@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
@@ -26,6 +27,7 @@ import net.prismarin.api.moderation.PunishmentType;
 import net.prismarin.api.profile.PlayerProfile;
 import net.prismarin.api.server.NetworkServer;
 import net.prismarin.shared.admin.AuditLog;
+import net.prismarin.shared.messaging.RedisMessageBus;
 import net.prismarin.shared.text.Numbers;
 
 public final class InfoCommands {
@@ -190,15 +192,25 @@ public final class InfoCommands {
                 context.send(source, "netexec.needs-redis");
                 return;
             }
+            if (!(context.services().messageBus() instanceof RedisMessageBus bus) || !bus.connected()) {
+                context.send(source, "netexec.not-connected");
+                return;
+            }
             String command = String.join(" ", Arrays.copyOfRange(args, 1, args.length));
             JsonObject payload = new JsonObject();
             payload.addProperty("target", args[0]);
             payload.addProperty("command", command);
             payload.addProperty("actor", AdminContext.actor(source));
-            context.services().messageBus().publish(NETEXEC_CHANNEL, payload.toString());
-            context.services().audit().record(AdminContext.actor(source), "netexec", args[0], command);
-            context.send(source, "netexec.sent", Placeholder.unparsed("target", args[0]),
-                    Placeholder.unparsed("command", command));
+            bus.send(NETEXEC_CHANNEL, payload.toString()).orTimeout(3L, TimeUnit.SECONDS)
+                    .whenComplete((receivers, error) -> {
+                        if (error != null) {
+                            context.send(source, "netexec.unclear");
+                            return;
+                        }
+                        context.services().audit().record(AdminContext.actor(source), "netexec", args[0], command);
+                        context.send(source, "netexec.sent", Placeholder.unparsed("target", args[0]),
+                                Placeholder.unparsed("command", command));
+                    });
         };
     }
 

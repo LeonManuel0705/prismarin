@@ -82,7 +82,7 @@ From Minecraft 1.20.2 on Velocity closes the connection to the old server as soo
 | `/alert [-t] [server:<name>\|group:<name>] <message>` (`/broadcast`) | a MiniMessage text to everyone in the scope, with `-t` also as a title; audit entry `alert` | `prismarin.staff.alert` | `alert` |
 | `/pinfo <player>` (`/playerinfo`) | record of a player: UUID, online state and server or last seen, first join, level, language, balances, lines of other plugins, punishments, alts | `prismarin.staff.pinfo` | `player-info` |
 | `/audit [<target>]` | the latest 15 audit entries, optionally for one target | `prismarin.staff.audit` | `audit` |
-| `/netexec all\|<server>\|group:<name> <command>` | runs a console command on the matching backends over Redis (their module `netexec` must be on too); audit entry `netexec` | `prismarin.staff.netexec` | `netexec` |
+| `/netexec all\|<server>\|group:<name> <command>` | runs a console command on the matching backends over Redis (their module `netexec` must be on too); audit entry `netexec` once Redis has the command. Without a connection to Redis nothing is sent, and when Redis does not answer within 3 seconds it says that it is unclear whether the command arrived. A server ignores a command older than 60 seconds with a warning, so the clocks of the machines must not be further apart | `prismarin.staff.netexec` | `netexec` |
 | `/prismarinproxy` (`/pproxy`) | version, storage, message bus, systems and counts; `migrate <from> <to>` from the console only; `compat` lists what PRISMARIN left to other plugins; `reload`; `discord test [entry]` sends [test messages](#test-and-reload) | `prismarin.admin.info`, `reload` and `discord` need `prismarin.admin.reload` | always |
 
 For staff without `prismarin.vanish.see`, vanished players count as offline in `/find`, `/goto`, `/send <player>`, `/pinfo` and in the tab completion, and the tab completion of the staff commands only offers names to players with the permission of the command. The punishment, report, social, queue, vote and announcement commands are described in their sections.
@@ -501,7 +501,7 @@ The older switches work the same way now: a module that is off in `config.yml` (
 
 ## Clans
 
-Clans are persistent groups across the whole network. They live on the proxy like friends and parties, are stored in the shared document store (collection `clans`, one document per clan) and therefore work with `LOCAL`, `SQLITE`, `MYSQL`, `MARIADB` and `MONGO`. The proxy loads every clan on start and writes each change right away. With several proxies and Redis, a proxy that changes a clan tells the others on the message bus channel `prismarin:clans` and they reload that clan. Switch the whole feature off with `modules.clans: false` in `config.yml`.
+Clans are persistent groups across the whole network. They live on the proxy like friends and parties, are stored in the shared document store (collection `clans`, one document per clan) and therefore work with `LOCAL`, `SQLITE`, `MYSQL`, `MARIADB` and `MONGO`. The proxy loads every clan on start and writes each change right away. When that load fails, clan actions fail until one that comes at least 5 seconds later has loaded them. With several proxies and Redis, a proxy that changes a clan tells the others on the message bus channel `prismarin:clans` and they reload that clan. Switch the whole feature off with `modules.clans: false` in `config.yml`.
 
 ### Roles and rights
 
@@ -562,7 +562,7 @@ A clan base (`/clan home`) is not part of this version.
 
 ### Classes
 
-`ClanManager` (state and rules, pure, tested in `ClanManagerTest`), `ClanService` (commands, messages, management calls, pre events), `ClanStore` (document store and message bus, tested in `ClanStoreTest` on local files and SQLite), `ClanFeed` (events, relay to backends, `clan-sync`), `ClanCommands`, `ClanNaming`, `ProxyClanApi`, `SubCommands`; `:shared`: `ClanCodec`, `ClanChanges`, `ClanEvents`, `ClanColors`, `ClanTagFormat`, `ClanCalls`. `/pinfo` shows extra lines from `PlayerInfoLines`, which other proxy plugins can use too (`PlayerInfoLines.add((viewer, player) -> Optional.of(line))`).
+`ClanManager` (state and rules, pure, tested in `ClanManagerTest`), `ClanService` (commands, messages, management calls, pre events), `ClanStore` (document store and message bus, tested in `ClanStoreTest` on local files and SQLite; a failed first load in `ClanServiceLoadTest`), `ClanFeed` (events, relay to backends, `clan-sync`), `ClanCommands`, `ClanNaming`, `ProxyClanApi`, `SubCommands`; `:shared`: `ClanCodec`, `ClanChanges`, `ClanEvents`, `ClanColors`, `ClanTagFormat`, `ClanCalls`. `/pinfo` shows extra lines from `PlayerInfoLines`, which other proxy plugins can use too (`PlayerInfoLines.add((viewer, player) -> Optional.of(line))`).
 
 ### Channel `prismarin:moderation` for clans
 

@@ -14,6 +14,7 @@ import net.prismarin.api.messaging.NetworkMessage;
 import net.prismarin.core.PrismarinCorePlugin;
 import net.prismarin.core.moderation.ModerationChannel;
 import net.prismarin.shared.config.CoreConfig;
+import net.prismarin.shared.messaging.RedisMessageBus;
 import net.prismarin.shared.network.NetworkCalls;
 import net.prismarin.shared.network.NetworkEvents;
 import net.prismarin.shared.network.NoRouteException;
@@ -96,7 +97,8 @@ public final class PaperProxyLink implements ProxyLink, Listener {
 
     private CompletableFuture<JsonObject> route(NetworkCalls.Action action, JsonObject body, UUID preferred,
                                                 UUID avoid) {
-        Route route = pick(plugin.getServer().getOnlinePlayers(), preferred, avoid, config.redisEnabled());
+        Route route = pick(plugin.getServer().getOnlinePlayers(), preferred, avoid,
+                bus instanceof RedisMessageBus redis && redis.connected());
         if (!route.reachable()) {
             return CompletableFuture.failedFuture(new NoRouteException());
         }

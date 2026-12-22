@@ -299,6 +299,8 @@ alert:
 netexec:
   usage: "%brand_prefix%Usage: <color:#22D3EE>/netexec all|\\<server>|group:\\<name> \\<command></color></gray>"
   needs-redis: "%error_prefix%/netexec needs Redis so the command reaches the servers.</gray>"
+  not-connected: "%error_prefix%Redis is not connected, nothing was sent.</gray>"
+  unclear: "%error_prefix%It is unclear whether the command arrived, the servers ignore it after 60 seconds.</gray>"
   sent: "%success_prefix%Sent <color:#22D3EE>%command%</color> to <color:#22D3EE>%target%</color>.</gray>"
 alerts:
   server-up: "<dark_gray>[</dark_gray><color:#2DD4BF>Network</color><dark_gray>]</dark_gray> <white>%server%</white> <gray>is back online.</gray>"

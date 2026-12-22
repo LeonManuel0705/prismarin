@@ -44,7 +44,8 @@ net.prismarin.shared
 ├── messaging
 │   ├── LocalMessageBus          in process pub/sub (CopyOnWriteArrayList per channel)
 │   ├── MessageBusFactory        create(CoreConfig) -> Redis or local
-│   └── RedisMessageBus          Lettuce pub/sub, Gson envelope, separate pub and sub connections
+│   └── RedisMessageBus          Lettuce pub/sub, Gson envelope, separate pub and sub connections, connected(),
+│                                send() for callers who need to know whether Redis has the message
 ├── network                    calls from game servers to the proxy (see below)
 │   ├── NetworkCalls             wire format network-request/-answer, actions, 30 000 byte limit, within(...)
 │   ├── ApiJson                  Gson for API records (Duration as milliseconds), field readers with clear errors
@@ -238,6 +239,7 @@ Unit (the default `test` task):
 - `EconomyServiceImplTest`: reading balances, deposit and withdraw delegation, `INSUFFICIENT_FUNDS`, refusing amounts that are not positive.
 - `YamlLocaleServiceTest`: seeding, flattening to dotted keys, fallback language → `locale.default` → key, placeholder resolvers, the text filter (PrismarinCore uses it to name the label that still reaches its commands; a missing key comes back unchanged).
 - `LocalMessageBusTest`: publish/subscribe, envelope fields, channel isolation, close.
+- `RedisMessageBusTest` (4, against `FakeRedisServer`, a small server on 127.0.0.1): whether the bus is connected, a sent message is answered by Redis, one the caller gave up is not sent after a reconnect, an outage is logged once.
 - `JsonFileProfileRepositoryTest`: round trip, upsert, atomic increments, protection against negative balances, missing profile.
 - `SqliteProfileRepositoryTest`: `ProfileRepositoryContract` against SQLite plus reopening the file and an idempotent schema.
 - `JsonFileDocumentStoreTest` and `SqliteDocumentStoreTest`: `DocumentStoreContract` (round trip, replacing, sorting, `findBy` rules, special characters, exact ids, validation, `update` and `deleteIf`) plus cases of each store (for JSON also long ids in `entries`).

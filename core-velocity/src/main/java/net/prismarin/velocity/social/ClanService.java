@@ -12,6 +12,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import java.util.function.LongSupplier;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
@@ -40,6 +41,7 @@ import net.prismarin.velocity.admin.ProxyRemote;
 public final class ClanService {
 
     public static final int LIST_PAGE_SIZE = 8;
+    private static final long RELOAD_NANOS = TimeUnit.SECONDS.toNanos(5);
     private static final List<ClanRole> ORDER = List.of(ClanRole.LEADER, ClanRole.CO_LEADER, ClanRole.MODERATOR,
             ClanRole.MEMBER);
 
@@ -48,19 +50,41 @@ public final class ClanService {
     private final ClanStore store;
     private final ClanFeed feed;
     private final Map<UUID, Long> disbandRequests = new ConcurrentHashMap<>();
-    private final CompletableFuture<Void> loaded;
+    private final LongSupplier nanos;
+    private final Object loading = new Object();
+    private CompletableFuture<Void> loaded;
+    private volatile long failedAt;
 
     public ClanService(SocialContext context, ClanManager clans, ClanStore store) {
+        this(context, clans, store, System::nanoTime);
+    }
+
+    ClanService(SocialContext context, ClanManager clans, ClanStore store, LongSupplier nanos) {
         this.context = context;
         this.clans = clans;
         this.store = store;
         this.feed = new ClanFeed(context);
-        this.loaded = context.async(() -> {
-            List<Clan> stored = store.loadAll();
-            stored.forEach(clans::load);
-            context.logger().info("Loaded {} clans", stored.size());
-        });
+        this.nanos = nanos;
+        this.loaded = load();
         store.listen(id -> context.async(() -> remote(id)));
+    }
+
+    private CompletableFuture<Void> load() {
+        return context.<Void>supply(() -> {
+            List<Clan> stored = store.loadAll();
+            for (Clan clan : stored) {
+                if (clans.clan(clan.id()).isEmpty()) {
+                    clans.load(clan);
+                }
+            }
+            context.logger().info("Loaded {} clans", stored.size());
+            return null;
+        }).whenComplete((unused, error) -> {
+            if (error != null) {
+                failedAt = nanos.getAsLong();
+                context.logger().warn("Could not load the clans, the next clan action tries again", error);
+            }
+        });
     }
 
     public ClanManager clans() {
@@ -76,7 +100,14 @@ public final class ClanService {
     }
 
     public void ready() {
-        loaded.join();
+        CompletableFuture<Void> current;
+        synchronized (loading) {
+            if (loaded.isCompletedExceptionally() && nanos.getAsLong() - failedAt >= RELOAD_NANOS) {
+                loaded = load();
+            }
+            current = loaded;
+        }
+        current.join();
     }
 
     public Component tag(Clan clan) {

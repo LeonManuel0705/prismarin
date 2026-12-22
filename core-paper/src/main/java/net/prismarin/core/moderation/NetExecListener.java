@@ -14,6 +14,7 @@ import net.prismarin.shared.config.CoreConfig;
 public final class NetExecListener {
 
     public static final String CHANNEL = "prismarin:netexec";
+    private static final long MAX_AGE_MILLIS = 60_000L;
 
     private final PrismarinCorePlugin plugin;
     private final CoreConfig config;
@@ -37,6 +38,13 @@ public final class NetExecListener {
                     return;
                 }
                 plugin.getServer().getScheduler().runTask(plugin, () -> {
+                    long age = System.currentTimeMillis() - message.timestamp();
+                    if (age > MAX_AGE_MILLIS) {
+                        plugin.getLogger().warning("Ignoring netexec by " + actor + " that is " + age / 1000L
+                                + " seconds old: " + command
+                                + ". If nothing was slow, check the clocks of the machines");
+                        return;
+                    }
                     plugin.getLogger().info("netexec by " + actor + ": " + command);
                     plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(), command);
                 });
