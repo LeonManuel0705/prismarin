@@ -49,6 +49,7 @@ class PunishmentRulesTest {
                 "", 0L);
         assertEquals("entry-active", PunishmentFlow.state(active, now));
         assertEquals("entry-expired", PunishmentFlow.state(active, 5_000L));
+        assertEquals("entry-active-permanent", PunishmentFlow.state(ban(0L, ""), now));
         assertEquals("entry-lifted", PunishmentFlow.state(active.revoke("Mod", 500L, ""), now));
         assertEquals("entry-replaced", PunishmentFlow.state(active.replace("Mod", 500L, "b"), now));
         Punishment kick = new Punishment("k", player, "Steve", PunishmentType.KICK, "x", "Leon", 0L, 0L, false,

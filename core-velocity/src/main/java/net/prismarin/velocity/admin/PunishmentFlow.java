@@ -591,7 +591,7 @@ public final class PunishmentFlow {
             Optional<Punishment> active = active(history, type);
             String name = type == PunishmentType.BAN ? "ban" : "mute";
             if (active.isPresent()) {
-                context.send(source, KEY + "check.active", resolvers(source, active.get(), false));
+                context.send(source, KEY + "check." + activeKey(active.get()), resolvers(source, active.get(), false));
             } else {
                 context.send(source, KEY + "check.no-" + name);
             }
@@ -657,7 +657,7 @@ public final class PunishmentFlow {
             return "entry";
         }
         if (entry.inForce(now)) {
-            return "entry-active";
+            return "entry-" + activeKey(entry);
         }
         if (entry.replaced()) {
             return "entry-replaced";
@@ -728,7 +728,7 @@ public final class PunishmentFlow {
             List<Component> headLore = new ArrayList<>();
             for (PunishmentType type : List.of(PunishmentType.BAN, PunishmentType.MUTE)) {
                 active(history, type).ifPresent(active -> headLore.add(context.messages().render(staff,
-                        KEY + "menu.active", resolvers(staff, active, false))));
+                        KEY + "menu." + activeKey(active), resolvers(staff, active, false))));
             }
             headLore.add(context.messages().render(staff, KEY + "menu.record",
                     Placeholder.unparsed("total", String.valueOf(history.size())),
@@ -823,6 +823,10 @@ public final class PunishmentFlow {
 
     TagResolver[] resolvers(CommandSource viewer, Punishment punishment, boolean playerFacing) {
         return array(placeholders(viewer, punishment, playerFacing));
+    }
+
+    private static String activeKey(Punishment punishment) {
+        return punishment.permanent() ? "active-permanent" : "active";
     }
 
     static TagResolver[] array(Map<String, TagResolver> placeholders) {
