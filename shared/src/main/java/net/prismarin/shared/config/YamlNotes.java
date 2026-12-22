@@ -12,7 +12,6 @@ import java.util.function.BiPredicate;
 final class YamlNotes {
 
     private static final String NO_KEYS = "{}";
-    private static final String NO_ITEMS = "[]";
 
     private final List<String> from;
     private final List<String> to;
@@ -59,7 +58,9 @@ final class YamlNotes {
         }
         if (own != null) {
             boolean moved = !children.isEmpty() && !own.below().isEmpty();
-            place(own.below(), moved ? childColumn(own) : -1, children.isEmpty() ? Math.max(0, node.column()) : column);
+            List<String> below = children.isEmpty() && own.empty()
+                    ? shifted(own.below(), node.column() - own.column()) : own.below();
+            place(below, moved ? childColumn(own) : -1, children.isEmpty() ? Math.max(0, node.column()) : column);
         }
     }
 
@@ -123,30 +124,33 @@ final class YamlNotes {
 
     private void keep(List<YamlNode> nodes, int column) {
         for (YamlNode node : nodes == null ? List.<YamlNode>of() : nodes) {
-            int shift = column - node.column();
             place(node.above(), node.column(), column);
             out.add(" ".repeat(column) + from.get(node.line()).substring(node.column()));
             open = false;
             List<String> rest = new ArrayList<>(from.subList(node.line() + 1, node.value().last() + 1));
             rest.addAll(node.below());
-            for (String line : rest) {
-                int indent = Math.max(0, YamlValue.indent(line) + shift);
-                out.add(line.isBlank() ? "" : " ".repeat(indent) + line.stripLeading());
-            }
+            out.addAll(shifted(rest, column - node.column()));
         }
     }
 
+    private static List<String> shifted(List<String> lines, int shift) {
+        return lines.stream().map(line -> line.isBlank() ? "" : " ".repeat(Math.max(0, YamlValue.indent(line) + shift))
+                + line.stripLeading()).toList();
+    }
+
+    // The rendered text has no flow values but {} and [], both leave when something is written below them.
     private void copy(YamlNode node, String note, boolean keeps) {
         YamlValue value = node.value();
         if (value == null) {
             return;
         }
+        boolean cut = keeps && value.text() == null;
         for (int index = node.line(); index <= value.last(); index++) {
             String line = to.get(index);
-            if (keeps && (line.endsWith(NO_KEYS) || line.endsWith(NO_ITEMS))) {
+            if (cut) {
                 line = line.substring(0, line.length() - NO_KEYS.length()).stripTrailing();
             }
-            if (!line.isEmpty() || !keeps) {
+            if (!line.isEmpty() || !cut) {
                 out.add(note != null && index == value.noteLine() ? line + note : line);
             }
         }

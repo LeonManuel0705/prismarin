@@ -319,6 +319,15 @@ class YamlNotesTest {
                 actions: {}
                 pads: {}
                 """));
+        String deep = "a:\n  b:\n  # - x\n  c: 1\n";
+        assertEquals(deep, carry("a:\n b:\n # - x\n c: 1\n", "a:\n  b: []\n  c: 1\n"));
+    }
+
+    @Test
+    void aTextWithBracesOrEmptyLinesStaysWhole() {
+        assertEquals("a: x []\n  # - x\nb: 1\n", carry("a:\n  # - x\nb: 1\n", "a: x []\nb: 1\n"));
+        assertEquals("a: |-\n  give {}\n\n  give []\n# - x\nb: 1\n", carry("a:\n  # - x\nb: 1\n",
+                "a: |-\n  give {}\n\n  give []\nb: 1\n"));
     }
 
     @Test

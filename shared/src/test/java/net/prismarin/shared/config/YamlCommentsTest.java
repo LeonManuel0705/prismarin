@@ -282,6 +282,46 @@ class YamlCommentsTest {
                 Map.of("gone", List.of("Gone"))), "the key is not in the file, so its comment stays");
     }
 
+    @Test
+    void aCommentThatWasCopiedWithItsSectionStays() {
+        List<String> lines = List.of("items:", "  # mine", "  shop:", "    # 0 means none", "    model: 5",
+                "    # Who may", "    # permission: ''", "  example:", "    # 0 means none", "    model: 0",
+                "    # Who may", "    permission: ''");
+        assertEquals(lines, YamlComments.annotate(lines, List.of(), Map.of("items.example.model",
+                List.of("0 means none"), "items.example.permission", List.of("Who may"))));
+    }
+
+    @Test
+    void aCommentLeftBehindMayShareItsLinesWithOthers() {
+        Map<String, List<String>> comments = Map.of("low", List.of("Low", "0 turns it off"), "next",
+                List.of("Next", "0 turns it off"), "off", List.of("0 turns it off"), "help", List.of("Help"));
+        assertEquals(List.of("# Title", "# Help", "", "# Next", "# 0 turns it off", "next: 1", "# 0 turns it off",
+                "off: 1", "x: 1", "", "# Low", "# 0 turns it off", "low: 1", "", "# Help", "help: 1"),
+                YamlComments.annotate(List.of("# Title", "# Help", "", "# Low", "# 0 turns it off", "# Next",
+                        "# 0 turns it off", "next: 1", "# Low", "# 0 turns it off", "# 0 turns it off", "off: 1",
+                        "# Low", "# 0 turns it off", "x: 1", "low: 1", "help: 1"), List.of("Title", "Help"), comments));
+    }
+
+    @Test
+    void aCommentLeftBehindAtTheEndOfASectionGoesToo() throws IOException {
+        Map<String, List<String>> comments = Map.of("a.low", List.of("Low"));
+        assertEquals("a:\n  # Low\n  low: 1\n  c:\n    d: 1\nb: 1\n", applied(
+                "a:\n  # Low\n  low: 1\n  c:\n    d: 1\n  # Low\nb: 1\n", comments));
+        assertEquals("a:\n  # Low\n  low: 1\n", applied("a:\n  low: 1\n  # Low\n", comments));
+    }
+
+    @Test
+    void emptyLinesAroundACommentLeftBehindStayInOrder() throws IOException {
+        Map<String, List<String>> comments = Map.of("low", List.of("Low"));
+        assertEquals("b: 1\n\n# Low\nlow: 1\n", applied("# Low\n\nb: 1\n\nlow: 1\n", comments));
+        assertEquals("a: 1\n\nb: 1\n\n# Low\nlow: 1\n", applied("a: 1\n# Low\n\nb: 1\n\nlow: 1\n", comments));
+        assertEquals("a: 1\n\nb: 1\n\n# Low\nlow: 1\n", applied("a: 1\n\n# Low\n\nb: 1\n\nlow: 1\n", comments));
+        assertEquals("a: |+\n  x\nb: 1\n\n# Low\nlow: 1\n", applied("a: |+\n  x\n# Low\n\n\nb: 1\nlow: 1\n",
+                comments));
+        assertEquals("# Low\nlow: 1\na: |+\n  x\n", applied("low: 1\na: |+\n  x\n# Low\n\n", comments));
+        assertEquals("# Low\nlow: |-\n  # Low\n  x\n", applied("low: |-\n  # Low\n  x\n", comments));
+    }
+
     private String applied(String text, Map<String, List<String>> comments) throws IOException {
         Path file = Files.writeString(folder.resolve("config.yml"), text);
         YamlComments.apply(file, List.of(), comments);

@@ -5,7 +5,9 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collection;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -69,70 +71,67 @@ public final class YamlComments {
     public static List<String> annotate(List<String> lines, List<String> header, Map<String, List<String>> comments,
                                         List<String> retired) {
         Set<String> old = retired.stream().map(line -> COMMENT + line).collect(Collectors.toSet());
+        List<YamlNode> nodes = new YamlOutline(lines).nodes();
+        Map<String, List<String>> known = nodes.stream().map(YamlNode::name).distinct()
+                .filter(name -> !String.join("", comments.getOrDefault(name, List.of())).isEmpty())
+                .collect(Collectors.toMap(name -> name, name -> block(comments.get(name), 0)));
         List<String> out = new ArrayList<>();
         int read = 0;
         int open = -1;
-        for (YamlNode node : new YamlOutline(lines).nodes()) {
+        YamlNode before = null;
+        for (YamlNode node : nodes) {
             if (node.line() >= read) {
                 int start = read == 0 ? 0 : node.start();
                 out.addAll(lines.subList(read, start));
-                List<String> notes = lines.subList(start, node.line());
-                boolean known = comments.containsKey(node.name());
-                renew(out, read == 0 ? titled(notes, header, old) : notes,
-                        block(known ? comments.get(node.name()) : List.of(), node.column()), old,
-                        node.column() == 0, start == open);
+                List<String> own = block(comments.getOrDefault(node.name(), List.of()), node.column());
+                List<String> notes = withoutLeftovers(lines.subList(start, node.line()),
+                        near(known, before, node.parent()), own, read == 0 || start == open);
+                renew(out, read == 0 ? titled(notes, header, old) : notes, own, old, node.column() == 0, start == open);
                 read = node.line() + 1;
                 out.add(lines.get(node.line()));
             }
             open = node.value() != null && node.value().open() ? node.value().last() + 1 : -1;
+            before = node;
         }
-        List<String> rest = lines.subList(read, lines.size());
-        out.addAll(read == 0 ? titled(rest, header, old) : rest);
-        return withoutLeftovers(out, comments);
-    }
-
-    // An owner who deletes a key often leaves its comment behind, and the key comes back with a new one.
-    private static List<String> withoutLeftovers(List<String> lines, Map<String, List<String>> comments) {
-        List<YamlNode> nodes = new YamlOutline(lines).nodes();
-        Map<String, List<String>> present = nodes.stream().map(YamlNode::name).distinct()
-                .filter(name -> !comments.getOrDefault(name, List.of()).isEmpty())
-                .collect(Collectors.toMap(name -> name, name -> block(comments.get(name), 0)));
-        List<String> out = new ArrayList<>();
-        int read = 0;
-        for (YamlNode node : nodes) {
-            if (node.line() >= read) {
-                int start = Math.max(read, node.start());
-                out.addAll(lines.subList(read, start));
-                leave(out, lines.subList(start, node.line()), present.getOrDefault(node.name(), List.of()),
-                        present.values());
-                read = node.line();
-            }
-        }
-        int end = nodes.isEmpty() ? lines.size() : Math.max(read, nodes.getLast().value().last() + 1);
+        int end = before == null ? 0 : before.value().last() + 1;
         out.addAll(lines.subList(read, end));
-        leave(out, lines.subList(end, lines.size()), List.of(), present.values());
+        List<String> rest = withoutLeftovers(lines.subList(end, lines.size()), near(known, before, null), List.of(),
+                end == open);
+        out.addAll(end == 0 ? titled(rest, header, old) : rest);
         return out;
     }
 
-    private static void leave(List<String> out, List<String> notes, List<String> own,
-                              Collection<List<String>> blocks) {
-        int index = 0;
-        while (index < notes.size()) {
-            int from = index;
-            int size = blocks.stream().filter(block -> from + block.size() <= notes.size()
-                    && IntStream.range(0, block.size()).allMatch(line -> {
-                        String note = notes.get(from + line).strip();
-                        return note.equals(block.get(line).strip()) && (note.equals(SEPARATOR) || !own.contains(note));
-                    })).mapToInt(List::size).max().orElse(0);
-            if (size == 0) {
-                out.add(notes.get(index++));
-                continue;
-            }
-            index += size;
-            if (index < notes.size() && notes.get(index).isBlank() && (out.isEmpty() || out.getLast().isBlank())) {
-                index++;
+    // The comments of the sections that end or go on behind a key, the longest first. In any other section the same
+    // text is a note of the owner, who copied an entry together with its comments.
+    private static List<List<String>> near(Map<String, List<String>> known, YamlNode before, YamlNode section) {
+        Set<String> sections = new HashSet<>(Set.of(section == null ? "" : section.name()));
+        for (YamlNode node = before; node != null && node != section; node = node.parent()) {
+            sections.add(node.name());
+        }
+        return known.entrySet().stream()
+                .filter(entry -> sections.contains(entry.getKey().substring(0, Math.max(0,
+                        entry.getKey().lastIndexOf('.')))))
+                .map(Map.Entry::getValue).sorted(Comparator.comparing(block -> -block.size())).toList();
+    }
+
+    // An owner who deletes a key often leaves its comment behind, and the key comes back with a new one.
+    private static List<String> withoutLeftovers(List<String> notes, List<List<String>> known, List<String> own,
+                                                 boolean open) {
+        List<String> left = new ArrayList<>(notes);
+        for (List<String> block : known) {
+            for (int place = at(own, block) < 0 ? at(left, block) : -1; place >= 0; place = at(left, block)) {
+                left.subList(place, place + block.size()).clear();
+                while (place < left.size() && left.get(place).isBlank()
+                        && (place == 0 ? open : left.get(place - 1).isBlank())) {
+                    left.remove(place);
+                }
             }
         }
+        return left;
+    }
+
+    private static int at(List<String> notes, List<String> block) {
+        return Collections.indexOfSubList(notes.stream().map(String::strip).toList(), block);
     }
 
     private static List<String> block(List<String> comment, int indent) {

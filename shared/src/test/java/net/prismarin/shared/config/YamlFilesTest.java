@@ -180,6 +180,26 @@ class YamlFilesTest {
     }
 
     @Test
+    void aSaveWithoutACompleteCopyLeavesTheFileAlone() throws IOException {
+        Path file = Files.writeString(folder.resolve("a".repeat(230) + ".yml"), "a: 1\n");
+        assertThrows(IOException.class, () -> YamlFiles.write(file, "a: 2\n"), "the name of the copy is too long");
+        assertEquals("a: 1\n", Files.readString(file));
+        assertEquals(List.of(file), files());
+    }
+
+    @Test
+    void anInterruptedSaveIsWrittenInPlace() throws IOException {
+        Path file = file("a: 1\n");
+        YamlFiles.write(file, "a: 2\n", (source, target) -> {
+            Files.delete(source);
+            Thread.currentThread().interrupt();
+            throw new IOException("held by another program");
+        });
+        assertTrue(Thread.interrupted());
+        assertEquals("a: 2\n", Files.readString(file));
+    }
+
+    @Test
     void anEmptySectionCountsAsNoValue() {
         assertTrue(YamlFiles.sameValues("a:\nb: 1\n", "a: {}\nb: 1\n"));
         assertTrue(YamlFiles.sameValues("a:\n  c:\nb: 1\n", "a: []\nb: 1\n"));
