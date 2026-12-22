@@ -10,6 +10,9 @@ import com.velocitypowered.api.proxy.Player;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
@@ -34,17 +37,23 @@ public final class AltTracker {
     private final DocumentAltService alts;
     private final AddressKeys addresses;
     private final PunishmentFlow punishments;
+    private final Executor executor;
+
+    private record Finding(List<AltAccount> banned, Optional<Punishment> ban) {
+    }
 
     public AltTracker(AdminContext context, AltSettings settings, DocumentAltService alts, AddressKeys addresses,
-                      PunishmentFlow punishments) {
+                      PunishmentFlow punishments, Executor executor) {
         this.context = context;
         this.settings = settings;
         this.alts = alts;
         this.addresses = addresses;
         this.punishments = punishments;
+        this.executor = executor;
         settings.problems().forEach(problem -> LOGGER.warn("{}: {}", AltSettings.FILE_NAME, problem));
         if (enforcing()) {
             context.services().events().subscribe(PunishmentIssuedEvent.class, event -> banned(event.punishment()));
+            punishments.enforcer().onBanFromElsewhere(this::banned);
         }
     }
 
@@ -62,42 +71,66 @@ public final class AltTracker {
     @Subscribe(order = PostOrder.LATE)
     public EventTask onLogin(LoginEvent event) {
         Player player = event.getPlayer();
-        Optional<String> hash = addresses.of(player.getRemoteAddress());
-        if (hash.isEmpty()) {
-            return EventTask.resumeWhenComplete(CompletableFuture.completedFuture(null));
-        }
-        CompletableFuture<Void> recorded = alts.record(player.getUniqueId(), player.getUsername(), hash.get())
+        CompletableFuture<Boolean> recorded = CompletableFuture
+                .supplyAsync(() -> addresses.of(player.getRemoteAddress()), executor)
+                .thenCompose(hash -> hash.isEmpty() ? CompletableFuture.completedFuture(false)
+                        : alts.record(player.getUniqueId(), player.getUsername(), hash.get()).thenApply(done -> true))
                 .exceptionally(error -> {
                     LOGGER.warn("Storing the address hash of {} failed", player.getUsername(), error);
-                    return null;
+                    return true;
                 });
         if (!event.getResult().isAllowed() || player.hasPermission(BYPASS)
                 || !settings.alertStaff() && !enforcing()) {
             return EventTask.resumeWhenComplete(CompletableFuture.completedFuture(null));
         }
-        CompletableFuture<Void> checked = recorded.thenCompose(done -> alts.bannedAlts(player.getUniqueId()))
-                .thenCompose(banned -> banned.isEmpty() ? CompletableFuture.<Void>completedFuture(null)
-                        : react(event, player, banned))
-                .exceptionally(error -> {
-                    LOGGER.warn("Checking the alts of {} failed", player.getUsername(), error);
-                    return null;
-                });
-        return EventTask.resumeWhenComplete(enforcing() ? checked : CompletableFuture.completedFuture(null));
+        CompletableFuture<Finding> found = recorded
+                .thenCompose(known -> known ? alts.bannedAlts(player.getUniqueId())
+                        : CompletableFuture.completedFuture(List.<AltAccount>of()))
+                .thenCompose(this::withBan);
+        if (!enforcing() || punishments.missedAtLogin(player)) {
+            afterLogin(player, found);
+            return EventTask.resumeWhenComplete(CompletableFuture.completedFuture(null));
+        }
+        return EventTask.resumeWhenComplete(PunishmentLimits
+                .within(punishments.limits().login(), found, () -> afterLogin(player, found.thenCompose(finding ->
+                        withBan(finding.banned()))))
+                .thenAccept(finding -> react(player, finding, event.getResult().isAllowed(), screen ->
+                        event.setResult(ResultedEvent.ComponentResult.denied(screen))))
+                .exceptionallyAsync(error -> failed(player, error), executor));
     }
 
-    private CompletableFuture<Void> react(LoginEvent event, Player player, List<AltAccount> banned) {
-        if (!enforcing()) {
-            announce(player, banned, false);
-            return CompletableFuture.completedFuture(null);
+    private void afterLogin(Player player, CompletableFuture<Finding> found) {
+        found.thenAccept(finding -> react(player, finding, player.isActive(), player::disconnect))
+                .exceptionally(error -> failed(player, error));
+    }
+
+    private CompletableFuture<Finding> withBan(List<AltAccount> banned) {
+        if (banned.isEmpty() || !enforcing()) {
+            return CompletableFuture.completedFuture(new Finding(banned, Optional.empty()));
         }
         return context.services().punishments().active(banned.getFirst().uuid(), PunishmentType.BAN)
-                .thenAccept(ban -> {
-                    boolean denied = ban.isPresent() && event.getResult().isAllowed();
-                    if (denied) {
-                        event.setResult(ResultedEvent.ComponentResult.denied(punishments.screen(player, ban.get())));
-                    }
-                    announce(player, banned, denied);
-                });
+                .thenApply(ban -> new Finding(banned, ban));
+    }
+
+    private void react(Player player, Finding finding, boolean stillThere, Consumer<Component> turnAway) {
+        if (finding.banned().isEmpty()) {
+            return;
+        }
+        boolean denied = finding.ban().isPresent() && stillThere;
+        if (denied) {
+            turnAway.accept(punishments.screen(player, finding.ban().get()));
+        }
+        announce(player, finding.banned(), denied);
+    }
+
+    private static Void failed(Player player, Throwable error) {
+        if (error.getCause() instanceof TimeoutException) {
+            LOGGER.warn("Checking the alts of {} takes too long, the login goes on until the storage answers",
+                    player.getUsername());
+            return null;
+        }
+        LOGGER.warn("Checking the alts of {} failed", player.getUsername(), error);
+        return null;
     }
 
     private void announce(Player player, List<AltAccount> banned, boolean denied) {

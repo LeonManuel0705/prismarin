@@ -2,6 +2,7 @@ package net.prismarin.shared.platform;
 
 import java.nio.file.Path;
 import java.time.Clock;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -31,6 +32,7 @@ import net.prismarin.shared.locale.BrandingTags;
 import net.prismarin.shared.locale.YamlLocaleService;
 import net.prismarin.shared.messaging.MessageBusFactory;
 import net.prismarin.shared.moderation.DocumentPunishmentService;
+import net.prismarin.shared.moderation.PunishmentBus;
 import net.prismarin.shared.profile.ProfileServiceImpl;
 import net.prismarin.shared.storage.DocumentStore;
 import net.prismarin.shared.storage.PluginDataStorage;
@@ -49,6 +51,7 @@ public final class CoreServices implements AutoCloseable {
     private final EconomyService economy;
     private final MessageBus messageBus;
     private final PunishmentService punishments;
+    private final PunishmentBus punishmentBus;
     private final ReportService reports;
     private final AuditLog audit;
     private final AuditService auditService;
@@ -68,6 +71,10 @@ public final class CoreServices implements AutoCloseable {
                 : new DisabledEconomyService();
         this.messageBus = MessageBusFactory.create(config);
         this.punishments = new DocumentPunishmentService(documents, executor, events, Clock.systemUTC());
+        this.punishmentBus = PunishmentBus.wanted(config) ? new PunishmentBus(messageBus) : null;
+        if (punishmentBus != null) {
+            punishmentBus.relay(events);
+        }
         this.reports = new ReportService(documents, executor, Clock.systemUTC());
         this.audit = new AuditLog(documents, executor, Clock.systemUTC());
         this.auditService = new LocalAuditService(audit);
@@ -122,6 +129,10 @@ public final class CoreServices implements AutoCloseable {
 
     public PunishmentService punishments() {
         return punishments;
+    }
+
+    public Optional<PunishmentBus> punishmentBus() {
+        return Optional.ofNullable(punishmentBus);
     }
 
     public ReportService reports() {

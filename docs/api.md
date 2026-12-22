@@ -896,7 +896,7 @@ The proxy stores a salted SHA-256 hash of every login address (IPv6 as its /64 n
 
 ## Punishments
 
-`punishments()` is the raw `PunishmentService`: `punish`, `active`, `history`, `inForce`, `revoke`. It writes to the shared storage directly and does not kick or notify; for the full flow (escalation, kick, staff message, audit) use `punishmentTemplates().punish`.
+`punishments()` is the raw `PunishmentService`: `punish`, `active`, `history`, `inForce`, `revoke`. It writes to the storage directly. The proxy that holds the player enforces it: a ban or a kick disconnects him with the normal screen, a mute and its end reach his server, a warning shows him the notice. From a game server, or from a proxy the player is not on, that needs shared storage and Redis; without Redis a ban or a mute takes effect with his next server switch and a kick or a warning only goes into the record (see [`core-velocity.md`](modules/core-velocity.md#punishments-with-several-proxies)). That enforcement belongs to the `punishments` module of the proxy: with the module switched off, or given up because LiteBans or LibertyBans is installed, `punishments()` only writes the record and nobody is disconnected or muted. There is no escalation, no exemption, no staff message and no audit entry; for the full flow use `punishmentTemplates().punish`.
 
 ## Audit log
 

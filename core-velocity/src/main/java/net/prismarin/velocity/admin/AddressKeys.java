@@ -66,8 +66,11 @@ public final class AddressKeys {
     }
 
     private Optional<String> stored() {
-        return documents.find(COLLECTION, SALT_ID)
-                .map(json -> JsonParser.parseString(json).getAsJsonObject())
+        return documents.find(COLLECTION, SALT_ID).flatMap(AddressKeys::saltIn);
+    }
+
+    private static Optional<String> saltIn(String json) {
+        return Optional.of(JsonParser.parseString(json).getAsJsonObject())
                 .filter(object -> object.has("salt"))
                 .map(object -> object.get("salt").getAsString())
                 .filter(value -> !value.isBlank());
@@ -78,7 +81,7 @@ public final class AddressKeys {
         new SecureRandom().nextBytes(bytes);
         JsonObject object = new JsonObject();
         object.addProperty("salt", HexFormat.of().formatHex(bytes));
-        documents.save(COLLECTION, SALT_ID, object.toString());
-        return stored().orElseThrow();
+        return documents.update(COLLECTION, SALT_ID, current -> current != null && saltIn(current).isPresent()
+                ? null : object.toString()).flatMap(AddressKeys::saltIn).orElseThrow();
     }
 }

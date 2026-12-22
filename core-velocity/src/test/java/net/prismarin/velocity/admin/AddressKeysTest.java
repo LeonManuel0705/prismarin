@@ -3,11 +3,17 @@ package net.prismarin.velocity.admin;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.UnknownHostException;
 import java.nio.file.Path;
+import java.util.Optional;
+import net.prismarin.shared.storage.DocumentStore;
 import net.prismarin.shared.storage.JsonFileDocumentStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -43,5 +49,19 @@ class AddressKeysTest {
         String second = new AddressKeys(store).of(new InetSocketAddress(address.getAddress(), 61000)).orElseThrow();
         assertEquals(first, second);
         assertTrue(new AddressKeys(store).of(null).isEmpty());
+    }
+    @Test
+    void twoProxiesThatStartTogetherAgreeOnOneSalt() throws UnknownHostException {
+        JsonFileDocumentStore store = new JsonFileDocumentStore(directory);
+        DocumentStore late = mock(DocumentStore.class);
+        when(late.find(anyString(), anyString())).thenReturn(Optional.empty());
+        when(late.update(anyString(), anyString(), any())).thenAnswer(call ->
+                store.update(call.getArgument(0), call.getArgument(1), call.getArgument(2)));
+        InetSocketAddress address = new InetSocketAddress(InetAddress.getByName("198.51.100.4"), 50000);
+
+        String first = new AddressKeys(store).of(address).orElseThrow();
+
+        assertEquals(first, new AddressKeys(late).of(address).orElseThrow());
+        assertEquals(first, new AddressKeys(store).of(address).orElseThrow());
     }
 }

@@ -3,11 +3,15 @@ package net.prismarin.velocity.admin;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.velocitypowered.api.proxy.Player;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
 import net.prismarin.shared.storage.DocumentStore;
 
 public final class NickDirectory {
@@ -22,6 +26,7 @@ public final class NickDirectory {
     private volatile Map<UUID, Claim> byOwner = Map.of();
     private volatile Map<String, Claim> byName = Map.of();
     private volatile long loadedAt;
+    private volatile long answeredAt;
 
     public NickDirectory(DocumentStore documents) {
         this.documents = documents;
@@ -43,6 +48,15 @@ public final class NickDirectory {
 
     public String shownName(Player player) {
         return shownNick(player).orElse(player.getUsername());
+    }
+
+    boolean surelyWithoutNick(UUID owner, Duration limit, Executor executor) {
+        long oldest = System.currentTimeMillis() - CACHE_MILLIS;
+        if (answeredAt <= oldest) {
+            CompletableFuture.runAsync(this::refresh, executor)
+                    .completeOnTimeout(null, limit.toMillis(), TimeUnit.MILLISECONDS).join();
+        }
+        return answeredAt > oldest && !byOwner.containsKey(owner);
     }
 
     private void refresh() {
@@ -69,5 +83,6 @@ public final class NickDirectory {
         }
         byOwner = Map.copyOf(owners);
         byName = Map.copyOf(names);
+        answeredAt = now;
     }
 }

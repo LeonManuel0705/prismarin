@@ -7,7 +7,6 @@ import com.velocitypowered.api.event.connection.LoginEvent;
 import com.velocitypowered.api.event.connection.PostLoginEvent;
 import com.velocitypowered.api.event.player.ServerPostConnectEvent;
 import com.velocitypowered.api.proxy.Player;
-import net.prismarin.api.moderation.PunishmentType;
 
 public final class ModerationListener {
 
@@ -24,8 +23,7 @@ public final class ModerationListener {
         Player player = event.getPlayer();
         return EventTask.resumeWhenComplete(flow.loginBlock(player)
                 .thenAccept(block -> block.ifPresent(screen ->
-                        event.setResult(ResultedEvent.ComponentResult.denied(screen))))
-                .exceptionally(error -> null));
+                        event.setResult(ResultedEvent.ComponentResult.denied(screen)))));
     }
 
     @Subscribe
@@ -35,8 +33,6 @@ public final class ModerationListener {
 
     @Subscribe
     public void onServerConnected(ServerPostConnectEvent event) {
-        Player player = event.getPlayer();
-        context.services().punishments().active(player.getUniqueId(), PunishmentType.MUTE)
-                .thenAccept(mute -> mute.ifPresent(punishment -> flow.muteOn(player, punishment)));
+        flow.enforcer().arrived(event.getPlayer(), event.getPreviousServer() != null);
     }
 }

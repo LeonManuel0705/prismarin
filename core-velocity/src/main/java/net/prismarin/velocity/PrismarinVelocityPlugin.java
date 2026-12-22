@@ -318,7 +318,7 @@ public final class PrismarinVelocityPlugin {
         PunishmentFlow punishmentFlow = null;
         if (config.moduleEnabled(ProxyModules.PUNISHMENTS)) {
             PunishmentFlow punishments = new PunishmentFlow(context,
-                    PunishmentSettings.load(dataDirectory.resolve(PunishmentSettings.FILE_NAME)), addresses);
+                    PunishmentSettings.load(dataDirectory.resolve(PunishmentSettings.FILE_NAME)), addresses, executor);
             punishmentFlow = punishments;
             ModerationApi.registerTemplates(new ProxyPunishmentTemplates(punishments));
             proxy.getEventManager().register(this, new ModerationListener(context, punishments));
@@ -367,7 +367,7 @@ public final class PrismarinVelocityPlugin {
             DocumentAltService alts = new DocumentAltService(new AltStore(context.services().documents(),
                     Clock.systemUTC(), settings.maxAddresses(), settings.sharedLimit(), settings.retentionMillis()),
                     context.services().punishments(), executor);
-            AltTracker tracker = new AltTracker(context, settings, alts, addresses, punishments);
+            AltTracker tracker = new AltTracker(context, settings, alts, addresses, punishments, executor);
             proxy.getEventManager().register(this, tracker);
             ModerationApi.registerAlts(alts);
             commands.register(ProxyModules.ALTS, List.of("alts"), AltCommands.alts(context, alts));

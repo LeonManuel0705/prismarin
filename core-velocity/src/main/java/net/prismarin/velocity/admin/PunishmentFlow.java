@@ -16,6 +16,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.HoverEvent;
@@ -24,10 +26,13 @@ import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.prismarin.api.moderation.AltAccount;
 import net.prismarin.api.moderation.Punishment;
+import net.prismarin.api.moderation.PunishmentIssuedEvent;
 import net.prismarin.api.moderation.PunishmentRequest;
+import net.prismarin.api.moderation.PunishmentRevokedEvent;
 import net.prismarin.api.moderation.PunishmentType;
 import net.prismarin.shared.admin.Report;
 import net.prismarin.shared.moderation.Durations;
+import net.prismarin.shared.moderation.PunishmentBus;
 import net.prismarin.shared.text.LegacyColors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,7 +50,28 @@ public final class PunishmentFlow {
     private static final String FALLBACK_DATE = "dd.MM.yyyy HH:mm";
     private static final String KEY = "punishment.";
 
-    public record Subject(UUID uuid, String name, Player online) {
+    public record Subject(UUID uuid, String name, Player online, PunishmentNetwork.Sighting elsewhere) {
+
+        Subject(UUID uuid, String name, Player online) {
+            this(uuid, name, online, null);
+        }
+
+        boolean present() {
+            return online != null || elsewhere != null;
+        }
+
+        boolean exempt() {
+            return online != null ? online.hasPermission(EXEMPT) : elsewhere != null && elsewhere.exempt();
+        }
+
+        boolean vanished(VanishRegistry vanish) {
+            return online != null ? vanish.vanished(uuid) : elsewhere != null && elsewhere.vanished();
+        }
+
+        boolean visibleTo(CommandSource viewer, VanishRegistry vanish) {
+            return online != null ? vanish.canSee(viewer, online) : elsewhere != null
+                    && (!elsewhere.vanished() || viewer.hasPermission(VanishRegistry.SEE_PERMISSION));
+        }
     }
 
     private record Pending(UUID target, String targetName, Set<String> templates, long expires) {
@@ -55,17 +81,56 @@ public final class PunishmentFlow {
     private final PunishmentSettings settings;
     private final NickDirectory nicks;
     private final AddressKeys addresses;
+    private final Executor executor;
+    private final PunishmentLimits limits;
+    private final LoginCheck loginCheck;
+    private final PunishmentEnforcer enforcer;
+    private final PunishmentNetwork network;
     private final Map<UUID, Pending> menus = new ConcurrentHashMap<>();
     private final Map<String, DateTimeFormatter> formats = new ConcurrentHashMap<>();
     private final Map<String, PunishmentTemplate> added = new LinkedHashMap<>();
 
-    public PunishmentFlow(AdminContext context, PunishmentSettings settings, AddressKeys addresses) {
+    public PunishmentFlow(AdminContext context, PunishmentSettings settings, AddressKeys addresses,
+                          Executor executor) {
+        this(context, settings, addresses, executor, PunishmentLimits.DEFAULT);
+    }
+
+    PunishmentFlow(AdminContext context, PunishmentSettings settings, AddressKeys addresses, Executor executor,
+                   PunishmentLimits limits) {
         this.context = context;
         this.settings = settings;
         this.nicks = new NickDirectory(context.services().documents());
         this.addresses = addresses;
+        this.executor = executor;
+        this.limits = limits;
+        PunishmentBus bus = context.services().punishmentBus().orElse(null);
+        CheckFailures failures = new CheckFailures(LOGGER,
+                CompletableFuture.delayedExecutor(1L, TimeUnit.MINUTES, executor));
+        this.loginCheck = new LoginCheck(this::banOf, failures, executor, limits.retry(), limits.login());
+        this.enforcer = new PunishmentEnforcer(context, this, addresses, bus, executor, loginCheck, failures, limits);
+        this.network = bus == null ? null : new PunishmentNetwork(context, bus, enforcer, addresses, executor);
         context.channel().handlePunishments(this::chosen);
         settings.problems().forEach(problem -> LOGGER.warn("{}: {}", PunishmentSettings.FILE_NAME, problem));
+        context.services().events().subscribe(PunishmentIssuedEvent.class,
+                event -> enforcer.enforce(event.punishment()));
+        context.services().events().subscribe(PunishmentRevokedEvent.class,
+                event -> enforcer.lifted(event.punishment().id(), event.punishment().target(),
+                        event.punishment().type()));
+        if (network != null) {
+            network.start();
+        }
+    }
+
+    PunishmentEnforcer enforcer() {
+        return enforcer;
+    }
+
+    PunishmentLimits limits() {
+        return limits;
+    }
+
+    boolean missedAtLogin(Player player) {
+        return loginCheck.missed(player);
     }
 
     public PunishmentSettings settings() {
@@ -155,14 +220,32 @@ public final class PunishmentFlow {
                 return CompletableFuture.<Punishment>failedFuture(new IllegalArgumentException(target
                         + " never joined"));
             }
-            return context.services().punishments().history(target).thenCompose(history -> {
-                Escalation.Outcome outcome = Escalation.next(template.get(), history, now(), settings.countLifted());
-                PunishmentRequest request = request(found.get(), template.get(), outcome.step(), actor, cleanNote);
-                return issue(context.proxy().getConsoleCommandSource(), found.get(), request, outcome)
-                        .thenApply(issued -> issued.orElseThrow(() -> new IllegalStateException(found.get().name()
-                                + " already has a longer punishment")));
-            });
+            return locate(found.get()).thenCombine(context.services().punishments().history(target), Map::entry)
+                    .thenCompose(known -> {
+                        Escalation.Outcome outcome = Escalation.next(template.get(), known.getValue(), now(),
+                                settings.countLifted());
+                        PunishmentRequest request = request(known.getKey(), template.get(), outcome.step(), actor,
+                                cleanNote);
+                        return issue(context.proxy().getConsoleCommandSource(), known.getKey(), request, outcome)
+                                .thenApply(issued -> issued.orElseThrow(() -> new IllegalStateException(
+                                        found.get().name() + " already has a longer punishment")));
+                    });
         });
+    }
+
+    private CompletableFuture<Subject> locate(Subject subject) {
+        if (subject.online() != null || network == null) {
+            return CompletableFuture.completedFuture(subject);
+        }
+        return network.look(subject.uuid(), false).thenApply(seen -> new Subject(subject.uuid(), subject.name(), null,
+                seen.orElse(null)));
+    }
+
+    private CompletableFuture<Optional<String>> addressOf(Subject subject) {
+        return subject.online() != null
+                ? CompletableFuture.completedFuture(addresses.of(subject.online().getRemoteAddress()))
+                : network.look(subject.uuid(), true).thenApply(seen -> seen.map(PunishmentNetwork.Sighting::address)
+                        .filter(hash -> !hash.isEmpty()));
     }
 
     private PunishmentRequest request(Subject subject, PunishmentTemplate template, PunishmentTemplate.Step step,
@@ -200,21 +283,23 @@ public final class PunishmentFlow {
         withSubject(source, parsed.target(), subject -> {
             PunishmentKind kind = parsed.kind();
             boolean needsOnline = kind == PunishmentKind.KICK || kind == PunishmentKind.IPBAN;
-            if (needsOnline && (subject.online() == null || !context.vanish().canSee(source, subject.online()))) {
+            if (needsOnline && !subject.visibleTo(source, context.vanish())) {
                 context.send(source, "staff.not-online", Placeholder.unparsed("player", parsed.target()));
                 return;
             }
             PunishmentRequest request = PunishmentRequest.of(subject.uuid(), subject.name(), parsed.type(),
                     parsed.reason(), AdminContext.actor(source), parsed.duration());
-            if (kind == PunishmentKind.IPBAN) {
-                Optional<String> hash = addresses.of(subject.online().getRemoteAddress());
+            if (kind != PunishmentKind.IPBAN) {
+                issue(source, subject, request, null);
+                return;
+            }
+            addressOf(subject).thenAccept(hash -> {
                 if (hash.isEmpty()) {
                     context.send(source, KEY + "no-address", Placeholder.unparsed("player", subject.name()));
                     return;
                 }
-                request = request.withAddress(hash.get());
-            }
-            issue(source, subject, request, null);
+                issue(source, subject, request.withAddress(hash.get()), null);
+            }).exceptionally(error -> failed(source, error));
         });
     }
 
@@ -248,7 +333,7 @@ public final class PunishmentFlow {
                 return;
             }
             PunishmentRequest request = request(subject, template, step, AdminContext.actor(source), note.trim());
-            if (step.type() == PunishmentType.KICK && subject.online() == null) {
+            if (step.type() == PunishmentType.KICK && !subject.present()) {
                 context.send(source, KEY + "kick-offline", Placeholder.unparsed("player", subject.name()));
             }
             issue(source, subject, request, outcome);
@@ -266,11 +351,17 @@ public final class PunishmentFlow {
                 context.send(source, KEY + "self");
                 return;
             }
-            if (source instanceof Player && subject.online() != null && subject.online().hasPermission(EXEMPT)) {
-                context.send(source, KEY + "exempt", Placeholder.unparsed("player", subject.name()));
+            withoutExempt(source, subject, action);
+        }).exceptionally(error -> failed(source, error));
+    }
+
+    private void withoutExempt(CommandSource source, Subject subject, Consumer<Subject> action) {
+        locate(subject).thenAccept(located -> {
+            if (source instanceof Player && located.exempt()) {
+                context.send(source, KEY + "exempt", Placeholder.unparsed("player", located.name()));
                 return;
             }
-            action.accept(subject);
+            action.accept(located);
         }).exceptionally(error -> failed(source, error));
     }
 
@@ -284,10 +375,11 @@ public final class PunishmentFlow {
                 context.send(source, KEY + "already-longer", resolvers(source, active.get(), false));
                 return CompletableFuture.<Optional<Punishment>>completedFuture(Optional.empty());
             }
-            return context.services().punishments().punish(request).thenApply(punishment -> {
-                issued(source, subject, punishment, outcome, active.orElse(null));
-                return Optional.of(punishment);
-            });
+            return context.services().punishments().punish(request).thenCompose(punishment ->
+                    reached(subject, punishment).thenApply(reached -> {
+                        issued(source, subject, punishment, outcome, active.orElse(null), reached);
+                        return Optional.of(punishment);
+                    }));
         });
         result.whenComplete((issued, error) -> {
             if (error != null) {
@@ -295,6 +387,12 @@ public final class PunishmentFlow {
             }
         });
         return result;
+    }
+
+    private CompletableFuture<Boolean> reached(Subject subject, Punishment punishment) {
+        return enforcer.enforce(punishment).thenCompose(here -> here || subject.elsewhere() == null
+                || punishment.type() != PunishmentType.KICK ? CompletableFuture.completedFuture(here)
+                : network.kick(punishment));
     }
 
     static boolean outlasts(Punishment active, PunishmentRequest request) {
@@ -311,13 +409,17 @@ public final class PunishmentFlow {
     }
 
     private void issued(CommandSource source, Subject subject, Punishment punishment, Escalation.Outcome outcome,
-                        Punishment replaced) {
+                        Punishment replaced, boolean reached) {
         PunishmentKind kind = PunishmentKind.of(punishment);
-        enforce(punishment);
         context.services().audit().record(punishment.actor(), kind.key(), punishment.targetName(),
                 auditDetails(punishment, outcome));
+        boolean missed = kind == PunishmentKind.KICK && !reached;
+        if (missed && subject.present()) {
+            context.send(source, KEY + "kick-offline", Placeholder.unparsed("player", subject.name()));
+            return;
+        }
         Component step = Component.empty();
-        String nick = subject.online() == null ? null : nicks.shownNick(subject.online()).orElse(null);
+        String nick = subject.present() ? nicks.shownNick(subject.uuid()).orElse(null) : null;
         for (CommandSource staff : staffAudience(source)) {
             Map<String, TagResolver> placeholders = placeholders(staff, punishment, false);
             TagResolver[] hover = array(placeholders);
@@ -336,7 +438,9 @@ public final class PunishmentFlow {
                     .hoverEvent(HoverEvent.showText(context.messages().render(staff, KEY + "staff.issued-hover",
                             hover))));
         }
-        broadcast(subject, punishment, kind, nick);
+        if (!missed) {
+            broadcast(subject, punishment, kind, nick);
+        }
     }
 
     private List<CommandSource> staffAudience(CommandSource source) {
@@ -371,38 +475,6 @@ public final class PunishmentFlow {
         return details.append(" #").append(punishment.id()).toString();
     }
 
-    void enforce(Punishment punishment) {
-        Optional<Player> online = context.proxy().getPlayer(punishment.target());
-        switch (punishment.type()) {
-            case BAN -> {
-                online.ifPresent(player -> player.disconnect(screen(player, punishment)));
-                if (punishment.addressBound()) {
-                    for (Player player : context.proxy().getAllPlayers()) {
-                        if (!player.getUniqueId().equals(punishment.target()) && !player.hasPermission(IP_BYPASS)
-                                && addresses.of(player.getRemoteAddress()).map(punishment.addressHash()::equals)
-                                .orElse(false)) {
-                            player.disconnect(screen(player, punishment));
-                        }
-                    }
-                }
-            }
-            case KICK -> online.ifPresent(player -> player.disconnect(context.messages().render(player,
-                    KEY + "screen.kick", resolvers(player, punishment, true))));
-            case MUTE -> online.ifPresent(player -> {
-                muteOn(player, punishment);
-                context.send(player, KEY + "notice." + PunishmentKind.of(punishment).key(),
-                        resolvers(player, punishment, true));
-            });
-            case WARN -> online.ifPresent(player -> context.send(player, KEY + "notice.warn",
-                    resolvers(player, punishment, true)));
-        }
-    }
-
-    void muteOn(Player player, Punishment punishment) {
-        context.channel().sendMute(player, punishment.expiresAt(), reason(player, punishment), punishment.id(),
-                settings.appealUrl());
-    }
-
     Component screen(Player viewer, Punishment punishment) {
         return context.messages().render(viewer, KEY + "screen." + PunishmentKind.of(punishment).key(),
                 resolvers(viewer, punishment, true));
@@ -412,7 +484,7 @@ public final class PunishmentFlow {
         if (!settings.broadcast().covers(kind)) {
             return;
         }
-        if (subject.online() != null && context.vanish().vanished(subject.online().getUniqueId())) {
+        if (subject.vanished(context.vanish())) {
             return;
         }
         String shown = nick == null ? punishment.targetName() : nick;
@@ -442,12 +514,6 @@ public final class PunishmentFlow {
                     return;
                 }
                 Punishment punishment = revoked.get();
-                if (type == PunishmentType.MUTE) {
-                    context.proxy().getPlayer(subject.uuid()).ifPresent(player -> {
-                        context.channel().sendUnmute(player);
-                        context.send(player, KEY + "notice.unmuted");
-                    });
-                }
                 String action = type == PunishmentType.BAN ? "unban" : "unmute";
                 context.services().audit().record(actor, action, subject.name(),
                         (why.isBlank() ? "" : why + " ") + "#" + punishment.id());
@@ -464,27 +530,34 @@ public final class PunishmentFlow {
     }
 
     public CompletableFuture<Optional<Component>> loginBlock(Player player) {
+        return loginCheck.ban(player).thenApply(ban -> {
+            ban.filter(punishment -> !punishment.target().equals(player.getUniqueId()))
+                    .ifPresent(punishment -> context.notifyStaff(StaffCommands.STAFF, KEY + "staff.address-blocked",
+                            Placeholder.unparsed("player", player.getUsername()),
+                            Placeholder.unparsed("target", punishment.targetName()),
+                            Placeholder.unparsed("id", punishment.id())));
+            return ban.map(punishment -> screen(player, punishment));
+        });
+    }
+
+    private CompletableFuture<Optional<Punishment>> banOf(Player player) {
         return context.services().punishments().active(player.getUniqueId(), PunishmentType.BAN)
-                .thenCompose(ban -> {
-                    if (ban.isPresent()) {
-                        return CompletableFuture.<Optional<Component>>completedFuture(
-                                Optional.of(screen(player, ban.get())));
-                    }
-                    if (!settings.ipBans() || player.hasPermission(IP_BYPASS)) {
-                        return CompletableFuture.<Optional<Component>>completedFuture(Optional.empty());
-                    }
-                    Optional<String> hash = addresses.of(player.getRemoteAddress());
-                    if (hash.isEmpty()) {
-                        return CompletableFuture.<Optional<Component>>completedFuture(Optional.empty());
-                    }
-                    return context.services().punishments().activeForAddress(hash.get()).thenApply(found -> {
-                        found.ifPresent(punishment -> context.notifyStaff(StaffCommands.STAFF,
-                                KEY + "staff.address-blocked", Placeholder.unparsed("player", player.getUsername()),
-                                Placeholder.unparsed("target", punishment.targetName()),
-                                Placeholder.unparsed("id", punishment.id())));
-                        return found.map(punishment -> screen(player, punishment));
-                    });
-                });
+                .thenCompose(ban -> ban.isPresent() ? CompletableFuture.completedFuture(ban) : addressBan(player));
+    }
+
+    CompletableFuture<Optional<Punishment>> addressBan(Player player) {
+        if (!settings.ipBans() || player.hasPermission(IP_BYPASS)) {
+            return CompletableFuture.completedFuture(Optional.empty());
+        }
+        return CompletableFuture.supplyAsync(() -> addresses.of(player.getRemoteAddress()), executor)
+                .thenCompose(hash -> hash.map(context.services().punishments()::activeForAddress)
+                        .orElseGet(() -> CompletableFuture.completedFuture(Optional.empty())));
+    }
+
+    static Optional<Punishment> active(List<Punishment> history, PunishmentType type) {
+        long now = now();
+        return history.stream().filter(entry -> entry.type() == type && entry.inForce(now))
+                .max(Comparator.comparingLong(Punishment::createdAt));
     }
 
     void check(CommandSource source, String input) {
@@ -515,8 +588,7 @@ public final class PunishmentFlow {
                         Placeholder.unparsed("server", StaffCommands.serverOf(subject.online())))
                         : context.messages().render(source, KEY + "check.offline")));
         for (PunishmentType type : List.of(PunishmentType.BAN, PunishmentType.MUTE)) {
-            Optional<Punishment> active = history.stream().filter(entry -> entry.type() == type && entry.inForce(now))
-                    .max(Comparator.comparingLong(Punishment::createdAt));
+            Optional<Punishment> active = active(history, type);
             String name = type == PunishmentType.BAN ? "ban" : "mute";
             if (active.isPresent()) {
                 context.send(source, KEY + "check.active", resolvers(source, active.get(), false));
@@ -655,10 +727,8 @@ public final class PunishmentFlow {
             }
             List<Component> headLore = new ArrayList<>();
             for (PunishmentType type : List.of(PunishmentType.BAN, PunishmentType.MUTE)) {
-                history.stream().filter(entry -> entry.type() == type && entry.inForce(now))
-                        .max(Comparator.comparingLong(Punishment::createdAt))
-                        .ifPresent(active -> headLore.add(context.messages().render(staff,
-                                KEY + "menu.active", resolvers(staff, active, false))));
+                active(history, type).ifPresent(active -> headLore.add(context.messages().render(staff,
+                        KEY + "menu.active", resolvers(staff, active, false))));
             }
             headLore.add(context.messages().render(staff, KEY + "menu.record",
                     Placeholder.unparsed("total", String.valueOf(history.size())),
@@ -722,11 +792,7 @@ public final class PunishmentFlow {
             return;
         }
         Subject subject = new Subject(target, request.targetName(), context.proxy().getPlayer(target).orElse(null));
-        if (subject.online() != null && subject.online().hasPermission(EXEMPT)) {
-            context.send(staff, KEY + "exempt", Placeholder.unparsed("player", subject.name()));
-            return;
-        }
-        applyTemplate(staff, subject, template.get(), "");
+        withoutExempt(staff, subject, located -> applyTemplate(staff, located, template.get(), ""));
     }
 
     String stepText(CommandSource viewer, PunishmentTemplate.Step step) {
@@ -802,7 +868,7 @@ public final class PunishmentFlow {
         }
         Optional<Player> actor = context.proxy().getPlayer(punishment.actor());
         if (actor.isEmpty() || context.vanish().vanished(actor.get().getUniqueId())
-                || nicks.shownNick(actor.get()).isPresent()) {
+                || !nicks.surelyWithoutNick(actor.get().getUniqueId(), limits.nick(), executor)) {
             return raw(viewer, "team");
         }
         return actor.get().getUsername();
