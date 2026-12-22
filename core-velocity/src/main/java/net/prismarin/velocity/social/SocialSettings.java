@@ -22,6 +22,7 @@ import net.prismarin.api.social.ClanRole;
 import net.prismarin.api.social.PartyRole;
 import net.prismarin.api.social.PartySettings;
 import net.prismarin.shared.config.YamlComments;
+import net.prismarin.shared.config.YamlFiles;
 import net.prismarin.shared.social.ClanTagFormat;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurateException;
@@ -147,6 +148,11 @@ public record SocialSettings(Friends friends, Party party, Messages messages, Cl
 
     private static final Map<String, List<String>> COMMENTS = comments();
 
+    private static final List<String> RETIRED = List.of(
+            "PRISMARIN friends, parties and private messages on the proxy.",
+            "Switch whole parts off in config.yml under modules: friends, party and private-messages.",
+            "true lets players with prismarin.msg.spy read private and party messages after /socialspy.");
+
     public static SocialSettings standard() {
         return read(filled(), new ArrayList<>());
     }
@@ -171,9 +177,9 @@ public record SocialSettings(Friends friends, Party party, Messages messages, Cl
                 return read(filled(), warnings);
             }
             if (fillDefaults(root)) {
-                loader.save(root);
+                YamlFiles.save(file, root);
             }
-            YamlComments.apply(file, HEADER, COMMENTS);
+            YamlComments.apply(file, HEADER, COMMENTS, RETIRED);
             return read(root, new ArrayList<>());
         } catch (IOException e) {
             throw new UncheckedIOException(e);

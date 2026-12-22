@@ -20,6 +20,7 @@ import net.prismarin.api.announcement.Announcement;
 import net.prismarin.api.announcement.AnnouncementDisplay;
 import net.prismarin.api.server.NetworkServer;
 import net.prismarin.shared.config.YamlComments;
+import net.prismarin.shared.config.YamlFiles;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurateException;
 import org.spongepowered.configurate.ConfigurationNode;
@@ -154,7 +155,7 @@ public record AnnouncementSettings(int intervalSeconds, Order order, int minPlay
                         + e.getMessage()));
             }
             if (fillDefaults(root)) {
-                loader.save(root);
+                YamlFiles.save(file, root);
             }
             YamlComments.apply(file, HEADER, COMMENTS);
             return read(root, defaultLanguage, List.of());

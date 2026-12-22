@@ -43,7 +43,7 @@ public final class ConfigLoader {
             YamlConfigurationLoader loader = loaderFor(file);
             CommentedConfigurationNode root = Files.exists(file) ? loader.load() : loader.createNode();
             if (fillDefaults(root, modules)) {
-                loader.save(root);
+                YamlFiles.save(file, root);
             }
             return read(root);
         } catch (IOException e) {

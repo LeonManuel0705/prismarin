@@ -20,6 +20,7 @@ dependencies {
         isTransitive = false
     }
 
+    testImplementation(testFixtures(project(":shared")))
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
     testImplementation(libs.mockito.core)

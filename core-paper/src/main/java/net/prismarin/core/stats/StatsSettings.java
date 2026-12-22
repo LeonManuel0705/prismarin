@@ -20,6 +20,7 @@ import net.prismarin.api.stats.StatFormat;
 import net.prismarin.api.stats.StatKeys;
 import net.prismarin.api.stats.StatOrder;
 import net.prismarin.shared.config.YamlComments;
+import net.prismarin.shared.config.YamlFiles;
 import net.prismarin.shared.reward.RewardConfig;
 import net.prismarin.shared.stats.DocumentStatsService;
 import net.prismarin.shared.stats.GameConfig;
@@ -217,7 +218,7 @@ public record StatsSettings(StatPeriods periods, int refreshSeconds, int cacheSi
                         + e.getMessage()));
             }
             if (fillDefaults(root)) {
-                loader.save(root);
+                YamlFiles.save(file, root);
             }
             YamlComments.apply(file, HEADER, COMMENTS);
             return read(root, List.of());

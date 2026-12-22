@@ -16,6 +16,7 @@ import java.util.stream.Stream;
 import net.prismarin.api.server.GameState;
 import net.prismarin.api.server.NetworkServer;
 import net.prismarin.shared.config.YamlComments;
+import net.prismarin.shared.config.YamlFiles;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurateException;
 import org.spongepowered.configurate.ConfigurationNode;
@@ -54,6 +55,9 @@ public record NickSettings(NickPolicy policy, Set<GameState> roundStates, int ac
 
     static final Map<String, List<String>> COMMENTS = comments();
 
+    private static final List<String> RETIRED = List.of(
+            "Tab list sort weight. -1: the weight of the group, else 0.");
+
     public NickSettings {
         roundStates = Set.copyOf(roundStates);
         problems = List.copyOf(problems);
@@ -81,9 +85,9 @@ public record NickSettings(NickPolicy policy, Set<GameState> roundStates, int ac
                 return read(filled(), List.of(FILE_NAME + " could not be read, using the defaults: " + e.getMessage()));
             }
             if (fillDefaults(root)) {
-                loader.save(root);
+                YamlFiles.save(file, root);
             }
-            YamlComments.apply(file, HEADER, COMMENTS);
+            YamlComments.apply(file, HEADER, COMMENTS, RETIRED);
             return read(root, List.of());
         } catch (IOException e) {
             throw new UncheckedIOException(e);

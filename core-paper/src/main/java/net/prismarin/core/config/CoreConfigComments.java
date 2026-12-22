@@ -110,11 +110,17 @@ public final class CoreConfigComments {
             Map.entry("essentials.commands.hat", List.of("/hat puts the item in your hand on your head.")),
             Map.entry("essentials.commands.skull", List.of("/skull [name] gives you a player head.")));
 
+    private static final List<String> RETIRED = List.of(
+            "when EssentialsX or CMI is installed. Every command has its permission prismarin.essentials.<name>,",
+            "acting on another player needs .others. Vanished players are never listed or targeted",
+            "by players who cannot see them.",
+            "without case.");
+
     private CoreConfigComments() {
         throw new AssertionError();
     }
 
     public static void apply(Path file) {
-        ConfigComments.apply(file, PAPER);
+        ConfigComments.apply(file, PAPER, RETIRED);
     }
 }

@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import net.prismarin.shared.config.YamlComments;
+import net.prismarin.shared.config.YamlFiles;
 import net.prismarin.velocity.discord.DiscordFile;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -151,6 +152,9 @@ public record AdminSettings(int reportCooldownSeconds, int alertIntervalSeconds,
             Map.entry("permissions.trust-backend-operators", List.of("Gives every player who is OP on a PRISMARIN backend all",
                     "prismarin.* permissions on the proxy. Keep it off when you use a permission plugin.")));
 
+    private static final List<String> RETIRED = List.of(
+            "fr: \"Triche\" to support another language. The first name is used when a language is missing.");
+
     public Optional<ReportReason> reason(String id) {
         String key = id.toLowerCase(Locale.ROOT);
         return reportReasons.stream().filter(reason -> reason.id().equals(key)).findFirst();
@@ -212,7 +216,7 @@ public record AdminSettings(int reportCooldownSeconds, int alertIntervalSeconds,
                 changed = true;
             }
             if (changed) {
-                loader.save(root);
+                YamlFiles.save(file, root);
             }
             comment(file);
             return new AdminSettings(
@@ -246,7 +250,7 @@ public record AdminSettings(int reportCooldownSeconds, int alertIntervalSeconds,
 
     private static void comment(Path file) {
         try {
-            YamlComments.apply(file, HEADER, COMMENTS);
+            YamlComments.apply(file, HEADER, COMMENTS, RETIRED);
         } catch (UncheckedIOException e) {
             LOGGER.warn("Could not update the comments in {} ({}), the settings work all the same", file.getFileName(),
                     e.getCause().getClass().getSimpleName());

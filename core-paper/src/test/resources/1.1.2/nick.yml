@@ -1,0 +1,104 @@
+# Nick settings of this server. Every server reads its own copy, so lobbies and game servers
+# can behave differently. Commands: /nick, /nick <name>, /nick auto, /unnick and /realname <nick>.
+#
+# Every text accepts MiniMessage tags such as <red>, <bold> or <gradient:#22D3EE:#2DD4BF>,
+# classic colour codes such as &a, &l or &r, and hex colours written as &#22D3EE or <#22D3EE>.
+# Placeholders are written as %name%, for example %player%, %brand% or %brand_prefix%.
+# %success_prefix% and %error_prefix% start messages that confirm a command or report a problem.
+
+# Where nicks are shown: everywhere, non-lobby (every server outside lobby-groups) or
+# round-servers (servers in round-groups and servers that report a game state).
+where: everywhere
+
+# When a nick is shown: always, or in-round (only while the player is in a round, the real
+# name comes back when the round is over).
+when: always
+
+# Players with prismarin.nick.auto who turned on /nick auto get a random nick when they join
+# a server (when: always) or start a round (when: in-round) where nicks are shown.
+auto-nick: true
+
+# Server groups from servers.yml that count as lobbies.
+lobby-groups:
+- lobby
+
+# Server groups from servers.yml that count as round based game servers.
+round-groups:
+- game
+
+# Game states that mean a round runs on this server: waiting, starting, running or ending.
+# Add starting to nick players during the countdown, before most game plugins build their teams.
+# Multi arena plugins mark single players through NickService#markInRound instead.
+round-states:
+- running
+
+# Shows the nick in the action bar for this many seconds once it becomes visible on this server,
+# not during a round and not while vanished. 0 turns it off, -1 keeps it on all the time.
+action-bar-seconds: 3
+
+# For servers with several worlds instead of several servers: decide per world whether nicks
+# are shown. Players are nicked or revealed within half a second after changing worlds.
+worlds:
+  enabled: false
+  # whitelist shows nicks only in the listed worlds, blacklist everywhere except the listed worlds.
+  mode: whitelist
+  list:
+  - world
+  # true treats world, world_nether and world_the_end as one world, so listing one of them
+  # covers all three. Set false to decide for every dimension on its own.
+  link-dimensions: true
+names:
+  # Builds names such as SilentFox42 when no listed name is free.
+  generator: true
+  # Preferred nicks, tried in random order before the generator.
+  list: []
+  # A nick must not contain any of these words, case is ignored.
+  blocked:
+  - admin
+  - owner
+  - staff
+  - moderator
+  - support
+  # The nick of a player who has not been on any server for this many days is free again.
+  claim-expiry-days: 30
+skins:
+  # pool: a random skin from the pool, own: the player keeps his skin, default: Steve or Alex.
+  mode: pool
+  # Mojang user names whose current skin is used. Every skin is fetched once and shared
+  # with the other servers through the database. Pick accounts with plain skins.
+  # A pool skin that is not fetched yet shows as the default skin, never as the real one.
+  pool:
+  - Notch
+  - jeb_
+  - Dinnerbone
+  - Grumm
+  - Searge
+  - slicedlime
+  - kingbdogz
+  - C418
+  # Pool skins older than this are fetched again.
+  refresh-hours: 72
+
+# The rank nicked players appear to have in chat, tab list, name tag and sidebar.
+# Their real permissions stay untouched.
+fake-rank:
+  # LuckPerms group whose prefix, weight and name-color meta the fake rank copies.
+  group: default
+  # Overrides the prefix. Empty: the prefix of the group, without LuckPerms rank.default-prefix.
+  # If a LuckPerms group shows the same text, nicked players sort and colour like that group.
+  prefix: ''
+  # Overrides the name colour, for example gray. Empty: the name-color meta of the group, else gray.
+  name-color: ''
+  # Tab list sort weight. -1: the weight of the group above, or of the group whose prefix matches
+  # fake-rank.prefix, so nicked players stand between the real members of the rank they show.
+  weight: -1
+  # Cosmetic PRISMARIN perks nicked players keep, for example prismarin.chat.format.
+  # With LuckPerms the perks of the group above count as well.
+  perks: []
+  # Adds a temporary LuckPerms prefix and name-color meta that is never saved, so TAB and chat
+  # plugins that read LuckPerms show the fake rank as well.
+  # TAB sorts by the real LuckPerms group. Set its sorting-types to
+  # PLACEHOLDER_HIGH_TO_LOW:%prismarin_rank_weight% so nicked players sort by the fake rank.
+  luckperms-disguise: true
+  # Priority of that prefix. It has to be higher than the priority of every real prefix.
+  luckperms-priority: 1000000

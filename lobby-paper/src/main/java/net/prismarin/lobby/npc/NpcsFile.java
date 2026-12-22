@@ -19,6 +19,7 @@ import net.prismarin.lobby.leaderboard.LeaderboardsFile;
 import net.prismarin.lobby.util.KeptNumbers;
 import net.prismarin.lobby.util.YamlKeys;
 import net.prismarin.shared.config.YamlComments;
+import net.prismarin.shared.config.YamlFiles;
 import net.prismarin.shared.skin.SkinTextures;
 import org.spongepowered.configurate.ConfigurateException;
 import org.spongepowered.configurate.ConfigurationNode;
@@ -247,7 +248,7 @@ public final class NpcsFile {
                 root.node("npcs", entry.getKey()).from(entry.getValue());
             }
             numbers.writeBack(root);
-            loader.save(root);
+            YamlFiles.save(file, root);
             YamlComments.apply(file, HEADER, COMMENTS);
         } catch (IOException e) {
             throw new UncheckedIOException(e);

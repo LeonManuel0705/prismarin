@@ -5,6 +5,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import net.prismarin.shared.config.YamlFiles;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurationNode;
 import org.spongepowered.configurate.serialize.SerializationException;
@@ -37,7 +38,7 @@ public record VanishSettings(boolean silentContainers, boolean silentBlocks, boo
                 entry.setValue(vanish.node(entry.getKey()).getBoolean(entry.getValue()));
             }
             if (changed) {
-                loader.save(root);
+                YamlFiles.save(file, root);
             }
             return new VanishSettings(values.get("silent-containers"), values.get("silent-blocks"),
                     values.get("flight"), values.get("invincible"), values.get("no-hunger"),

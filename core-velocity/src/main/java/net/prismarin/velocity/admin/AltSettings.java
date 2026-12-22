@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import net.prismarin.shared.config.YamlComments;
+import net.prismarin.shared.config.YamlFiles;
 import net.prismarin.shared.moderation.Durations;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurateException;
@@ -44,6 +45,9 @@ public record AltSettings(int maxAddresses, int sharedLimit, long retentionMilli
             Map.entry("enforce-bans", List.of("true also keeps such accounts out with the ban screen of the banned account",
                     "and removes online alts when an account is banned. Careful with shared addresses.")));
 
+    private static final List<String> RETIRED = List.of(
+            "Older entries are removed on start and once a day.");
+
     public AltSettings {
         problems = List.copyOf(problems);
     }
@@ -74,9 +78,9 @@ public record AltSettings(int maxAddresses, int sharedLimit, long retentionMilli
                         List.of(FILE_NAME + " could not be read, using the defaults: " + e.getMessage()));
             }
             if (fillDefaults(root)) {
-                loader.save(root);
+                YamlFiles.save(file, root);
             }
-            YamlComments.apply(file, HEADER, COMMENTS);
+            YamlComments.apply(file, HEADER, COMMENTS, RETIRED);
             return read(root);
         } catch (IOException e) {
             throw new UncheckedIOException(e);

@@ -1,0 +1,92 @@
+# Daily rewards with a login streak. Players claim once per day with /daily or in the lobby profile.
+# With MONGO or MYSQL storage the claim and the streak count for the whole network, a second server
+# never pays the same day twice. With LOCAL or SQLITE every server counts on its own.
+# Every server reads its own copy, keep it the same on every server that hands out rewards.
+#
+# A reward has currencies (any currency of economy.currencies), xp, levels, commands (run by the
+# console, %player%, %uuid%, %streak% and %day% are replaced), message (a text, a message key or one
+# text per language) and custom (rewards other plugins register through the API).
+#
+# Every text accepts MiniMessage tags such as <red>, <bold> or <gradient:#22D3EE:#2DD4BF>,
+# classic colour codes such as &a, &l or &r, and hex colours written as &#22D3EE or <#22D3EE>.
+# Placeholders are written as %name%, for example %player%, %brand% or %brand_prefix%.
+# %success_prefix% and %error_prefix% start messages that confirm a command or report a problem.
+
+# Time zone of the daily reset, for example Europe/Berlin.
+# server uses the time zone of the machine.
+time-zone: server
+
+# Time of day a new reward becomes available, for example 00:00 or 06:00.
+reset-time: 00:00
+
+# Days a player may miss without losing the streak. 0: missing one day starts again at day 1.
+grace-days: 0
+
+# Tells players who join the network that today's reward is still waiting,
+# not after a switch between servers.
+reminder:
+  on-join: true
+  # Seconds after the join before the reminder appears.
+  delay-seconds: 5
+
+# Shows the daily reward in the lobby profile menu, claim by click.
+profile-entry: true
+
+# Length of the reward cycle in days. Day 8 of a streak gives the reward of day 1 again.
+cycle: 7
+
+# Reward per day of the cycle. Days that are missing give the default reward.
+days:
+  '1':
+    currencies:
+      coins: 50
+    xp: 25
+  '2':
+    currencies:
+      coins: 75
+    xp: 50
+  '3':
+    currencies:
+      coins: 100
+    xp: 75
+  '4':
+    currencies:
+      coins: 125
+    xp: 100
+  '5':
+    currencies:
+      coins: 150
+    xp: 125
+  '6':
+    currencies:
+      coins: 200
+    xp: 150
+  '7':
+    currencies:
+      coins: 300
+      gems: 5
+    xp: 175
+    message:
+      en: '%success_prefix%A full week in a row, here are <color:#2DD4BF>5 gems</color>
+        on top.</gray>'
+      de: '%success_prefix%Eine ganze Woche am Stück, dafür gibt es <color:#2DD4BF>5
+        Gems</color> dazu.</gray>'
+
+# Reward for every day of the cycle that has no entry under days.
+default:
+  currencies:
+    coins: 50
+
+# Extra rewards when the streak reaches exactly this many days, on top of the day's reward.
+milestones:
+  '30':
+    currencies:
+      gems: 25
+    message:
+      en: '%success_prefix%30 days in a row. Thank you for playing with us.</gray>'
+      de: '%success_prefix%30 Tage am Stück. Danke, dass du bei uns spielst.</gray>'
+    custom:
+      cosmetic: streak-flame
+  '100':
+    currencies:
+      gems: 100

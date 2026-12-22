@@ -5,11 +5,12 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 public final class YamlComments {
 
@@ -20,18 +21,24 @@ public final class YamlComments {
             "%success_prefix% and %error_prefix% start messages that confirm a command or report a problem.");
 
     private static final String COMMENT = "# ";
+    private static final String SEPARATOR = "#";
 
     private YamlComments() {
         throw new AssertionError();
     }
 
     public static void apply(Path file, List<String> header, Map<String, List<String>> comments) {
+        apply(file, header, comments, List.of());
+    }
+
+    public static void apply(Path file, List<String> header, Map<String, List<String>> comments,
+                             List<String> retired) {
         try {
             if (!Files.exists(file)) {
                 return;
             }
             List<String> original = Files.readAllLines(file, StandardCharsets.UTF_8);
-            List<String> updated = annotate(original, header, comments);
+            List<String> updated = annotate(original, header, comments, retired);
             if (!updated.equals(original)) {
                 Files.write(file, updated, StandardCharsets.UTF_8);
             }
@@ -41,130 +48,74 @@ public final class YamlComments {
     }
 
     public static List<String> annotate(List<String> lines, List<String> header, Map<String, List<String>> comments) {
+        return annotate(lines, header, comments, List.of());
+    }
+
+    public static List<String> annotate(List<String> lines, List<String> header, Map<String, List<String>> comments,
+                                        List<String> retired) {
+        Set<String> old = retired.stream().map(line -> COMMENT + line).collect(Collectors.toSet());
         List<String> out = new ArrayList<>();
-        int start = 0;
-        if (!header.isEmpty()) {
-            List<String> headerLines = header.stream().map(line -> line.isEmpty() ? "#" : COMMENT + line).toList();
-            out.addAll(headerLines);
-            if (startsWith(lines, headerLines)) {
-                start = headerLines.size();
-            } else {
-                start = outdatedHeaderEnd(lines, headerLines);
-                if (start == 0 || !lines.get(start - 1).strip().startsWith("#")) {
-                    out.add("");
-                }
-            }
+        int read = 0;
+        for (YamlOutline.Node node : new YamlOutline(lines).nodes()) {
+            List<String> notes = lines.subList(read, node.line());
+            boolean known = node.items().isEmpty() && comments.containsKey(node.name());
+            renew(out, read == 0 ? titled(notes, header, old) : notes,
+                    block(known ? comments.get(node.name()) : List.of(), node.indent()), old, node.indent() == 0);
+            read = node.value().last() + 1;
+            out.addAll(lines.subList(node.line(), read));
         }
-        Deque<Entry> stack = new ArrayDeque<>();
-        for (int index = start; index < lines.size(); index++) {
-            String line = lines.get(index);
-            String trimmed = line.strip();
-            if (trimmed.isEmpty() || trimmed.startsWith("#") || trimmed.startsWith("- ") || trimmed.equals("-")) {
-                out.add(line);
-                continue;
-            }
-            String key = keyOf(trimmed);
-            if (key == null) {
-                out.add(line);
-                continue;
-            }
-            int indent = line.length() - line.stripLeading().length();
-            while (!stack.isEmpty() && stack.peek().indent() >= indent) {
-                stack.pop();
-            }
-            String path = stack.isEmpty() ? key : stack.peek().path() + "." + key;
-            stack.push(new Entry(indent, path));
-            List<String> comment = comments.get(path);
-            if (comment != null && !comment.isEmpty()) {
-                String pad = " ".repeat(indent);
-                List<String> block = comment.stream()
-                        .map(text -> text.isEmpty() ? pad + "#" : pad + COMMENT + text).toList();
-                if (!endsWith(out, block)) {
-                    dropOutdated(out, block, indent);
-                    if (indent == 0 && !out.isEmpty() && !out.getLast().isBlank()) {
-                        out.add("");
-                    }
-                    out.addAll(block);
-                }
-            }
-            out.add(line);
-        }
+        List<String> rest = lines.subList(read, lines.size());
+        out.addAll(read == 0 ? titled(rest, header, old) : rest);
         return out;
     }
 
-    private static String keyOf(String trimmed) {
-        if (trimmed.startsWith("\"") || trimmed.startsWith("'")) {
-            char quote = trimmed.charAt(0);
-            int end = trimmed.indexOf(quote, 1);
-            if (end < 0 || end + 1 >= trimmed.length() || trimmed.charAt(end + 1) != ':') {
-                return null;
-            }
-            return trimmed.substring(1, end);
-        }
-        int colon = trimmed.indexOf(':');
-        if (colon <= 0) {
-            return null;
-        }
-        if (colon + 1 < trimmed.length() && trimmed.charAt(colon + 1) != ' ') {
-            return null;
-        }
-        return trimmed.substring(0, colon);
+    private static List<String> block(List<String> comment, int indent) {
+        String pad = " ".repeat(indent);
+        return comment.stream().map(text -> pad + (text.isEmpty() ? SEPARATOR : COMMENT + text)).toList();
     }
 
-    private static int outdatedHeaderEnd(List<String> lines, List<String> header) {
-        if (lines.isEmpty() || !lines.getFirst().equals(header.getFirst())) {
-            return 0;
+    private static List<String> titled(List<String> notes, List<String> header, Set<String> old) {
+        List<String> block = block(header, 0);
+        Found found = find(notes, block, old);
+        List<String> out = new ArrayList<>(found.others());
+        if (found.place() < 0 && !block.isEmpty()) {
+            out.addFirst("");
         }
-        int block = 0;
-        while (block < lines.size() && lines.get(block).strip().startsWith("#")) {
-            block++;
-        }
-        String last = header.getLast();
-        for (int index = header.size() - 1; index > 0 && last.equals("#"); index--) {
-            last = header.get(index - 1);
-        }
-        int known = last.equals("#") ? -1 : lines.subList(0, block).lastIndexOf(last);
-        if (known >= 0 && known + 1 < block) {
-            return known + 1;
-        }
-        int end = block;
-        while (end < lines.size() && lines.get(end).isBlank()) {
-            end++;
-        }
-        return end;
+        out.addAll(Math.max(0, found.place()), block);
+        return out;
     }
 
-    private static void dropOutdated(List<String> out, List<String> block, int indent) {
-        int start = out.size();
-        while (start > 0) {
-            String line = out.get(start - 1);
-            if (!line.strip().startsWith("#") || line.length() - line.stripLeading().length() != indent) {
-                break;
-            }
-            start--;
+    private static void renew(List<String> out, List<String> notes, List<String> block, Set<String> old,
+                              boolean spaced) {
+        Found found = find(notes, block, old);
+        int place = found.place() < 0 ? notes.size() : found.place();
+        List<String> renewed = new ArrayList<>(found.others());
+        renewed.addAll(place, block);
+        out.addAll(renewed.subList(0, place));
+        if (spaced && !renewed.equals(notes) && !block.isEmpty() && !out.isEmpty() && !out.getLast().isBlank()) {
+            out.add("");
         }
-        for (int index = start; index < out.size(); index++) {
-            if (out.get(index).equals(block.getFirst())) {
-                out.subList(index, out.size()).clear();
-                return;
-            }
-        }
+        out.addAll(renewed.subList(place, renewed.size()));
     }
 
-    private static boolean startsWith(List<String> lines, List<String> prefix) {
-        if (lines.size() < prefix.size()) {
-            return false;
+    // Only lines known as ours are taken away, whatever else stands between them is a note of the owner.
+    private static Found find(List<String> notes, List<String> block, Set<String> old) {
+        Set<String> ours = block.stream().map(String::strip).filter(line -> !line.equals(SEPARATOR))
+                .collect(Collectors.toSet());
+        ours.addAll(old);
+        List<Integer> places = IntStream.range(0, notes.size()).filter(index -> ours.contains(notes.get(index).strip()))
+                .boxed().toList();
+        if (places.isEmpty()) {
+            return new Found(-1, notes);
         }
-        return lines.subList(0, prefix.size()).equals(prefix);
+        int first = places.getFirst();
+        int last = places.getLast();
+        List<String> others = IntStream.range(0, notes.size()).filter(index -> !places.contains(index)
+                && !(index > first && index < last && notes.get(index).strip().equals(SEPARATOR)))
+                .mapToObj(notes::get).toList();
+        return new Found(first, others);
     }
 
-    private static boolean endsWith(List<String> lines, List<String> suffix) {
-        if (lines.size() < suffix.size()) {
-            return false;
-        }
-        return lines.subList(lines.size() - suffix.size(), lines.size()).equals(suffix);
-    }
-
-    private record Entry(int indent, String path) {
+    private record Found(int place, List<String> others) {
     }
 }

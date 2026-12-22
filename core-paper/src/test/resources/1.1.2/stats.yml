@@ -1,0 +1,162 @@
+# Statistics and leaderboards. Game plugins count stats through prismarin.stats(), for example
+# bedwars.wins or bedwars.kills. A key has lower case letters, digits, dots and dashes, the part
+# before the first dot is the game (/stats <player> bedwars). Every server reads its own copy.
+# With MONGO or MYSQL storage every server sees the same numbers, with LOCAL or SQLITE each its own.
+#
+# Stats of other plugins show up without any setup: pushed keys get a name made from the key
+# (bedwars.final-kills is Final kills under Bedwars). Plugins with their own storage register a
+# stat source, plugins without an API are read through PlaceholderAPI (placeholder under stats).
+#
+# Every text accepts MiniMessage tags such as <red>, <bold> or <gradient:#22D3EE:#2DD4BF>,
+# classic colour codes such as &a, &l or &r, and hex colours written as &#22D3EE or <#22D3EE>.
+# Placeholders are written as %name%, for example %player%, %brand% or %brand_prefix%.
+# %success_prefix% and %error_prefix% start messages that confirm a command or report a problem.
+
+# Besides the all time value every stat keeps a weekly and a monthly total.
+# They start at 0 again when the week or the month begins.
+periods:
+  # Time zone of the resets, for example Europe/Berlin. server uses the time zone of the machine.
+  time-zone: server
+  # Time of day the new week and month begin, for example 00:00.
+  reset-time: 00:00
+  # First day of the week: monday, sunday, ...
+  week-starts: monday
+  # false turns the weekly totals off.
+  weekly: true
+  # false turns the monthly totals off.
+  monthly: true
+
+# Top lists are built from one read of all stats and kept in memory, never read on every call.
+leaderboards:
+  # How often a top list that is in use is rebuilt. Lists nobody asked for in the last ten
+  # minutes are not rebuilt.
+  refresh-seconds: 60
+  # Entries kept per top list. Ranks below it are counted from the values.
+  cache-size: 100
+  # true gives equal values the same rank (1, 1, 3). false ranks the one who reached the
+  # value first higher (1, 2, 3).
+  shared-ranks: false
+
+# Shows stats in /stats that are not listed under stats below, with a name made from the key.
+show-unlisted: true
+
+# Stat sources of plugins that keep their stats in their own storage.
+sources:
+  # Longest wait for a source. A source that takes longer is skipped and the stored values show.
+  timeout-millis: 3000
+
+# Stats with a placeholder are read for the players on this server when they join, when they
+# leave and every this many minutes, then written to the shared stats. The same run reads the
+# stat sources of these players again. 0 reads only on join and on leave.
+placeholder-sync-minutes: 5
+
+# Wait after a join before the placeholders are read, so the other plugin can load its data.
+placeholder-join-delay-seconds: 10
+
+# How a placeholder value is read: auto guesses from the text (1,234 and 1.234 are thousands,
+# 1.5 and 1,5 are decimals), . or , fixes the decimal separator.
+placeholder-decimal-separator: auto
+
+# Layout of /stats.
+command:
+  # Stat lines per page, 3 to 30.
+  page-size: 10
+  # With more games than this, /stats first shows a clickable list of the games.
+  game-list-above: 3
+
+# Stats entry in the lobby profile menu.
+profile:
+  enabled: true
+  # At most this many stats with in-profile: true appear there.
+  limit: 6
+
+# Stats PRISMARIN counts itself. An empty key turns one off.
+# votes: one per vote reward, daily-claims: one per daily reward,
+# daily-streak: the longest login streak.
+built-in:
+  votes: votes
+  daily-claims: daily.claims
+  daily-streak: daily.streak
+
+# The games in /stats. Plugins can register the same through the API, values here win.
+# name: a text, a message key or one text per language. icon: a material for menus.
+# color: #RRGGBB or a colour name such as gold. order: lower comes first.
+# featured: stats shown first, with or without the game in front (wins or bedwars.wins).
+games:
+  general:
+    name:
+      en: General
+      de: Allgemein
+    icon: NETHER_STAR
+    color: '#22D3EE'
+    order: 0
+    featured:
+    - votes
+  daily:
+    name:
+      en: Daily rewards
+      de: Tagesbelohnungen
+    icon: CHEST
+    color: '#FBBF24'
+    order: 10
+    featured:
+    - streak
+  example:
+    name:
+      en: Example
+      de: Beispiel
+    icon: DIAMOND_SWORD
+    color: '#F472B6'
+    order: 20
+    featured:
+    - wins
+
+# Shown name, format and order per stat key.
+# name: a text, a message key or one text per language (en, de, ...).
+# format: number (1,234), plain (1234), duration (seconds as 1:02:03), millis (1:02.345)
+# or decimal (the value divided by 100, for example a K/D of 1.25 stored as 125).
+# order: highest (most wins first) or lowest (fastest time first).
+# in-stats shows it in /stats, in-profile in the lobby profile menu.
+# placeholder: reads the value through PlaceholderAPI, for example "%bedwars_stats_wins%".
+# Only servers where the placeholder works write the value, so others never overwrite it.
+stats:
+  votes:
+    name:
+      en: Votes
+      de: Stimmen
+    format: number
+    order: highest
+    in-stats: true
+    in-profile: true
+  daily.streak:
+    name:
+      en: Best login streak
+      de: Beste Login-Serie
+    format: number
+    order: highest
+    in-stats: true
+    in-profile: true
+  daily.claims:
+    name:
+      en: Daily rewards
+      de: Tagesbelohnungen
+    format: number
+    order: highest
+    in-stats: true
+    in-profile: false
+  example.wins:
+    name:
+      en: Wins
+      de: Siege
+    format: number
+    order: highest
+    in-stats: true
+    in-profile: true
+  example.games:
+    name:
+      en: Games played
+      de: Gespielte Runden
+    format: number
+    order: highest
+    in-stats: true
+    in-profile: false

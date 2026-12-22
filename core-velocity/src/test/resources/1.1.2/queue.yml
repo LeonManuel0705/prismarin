@@ -1,0 +1,109 @@
+# PRISMARIN server queue on the proxy. A player who wants onto a full server or group, or onto a server
+# whose round is running, waits in a queue and is sent as soon as there is room.
+# Switch the whole queue off in config.yml under modules: queue.
+# Every connection counts: the lobby navigator, /play, /server, party warp and follow, friend jumps and
+# plugins that send players through the API.
+# Players with prismarin.queue.bypass (or prismarin.queue.bypass.<group or server>) skip every queue and
+# may join full servers. Staff commands need prismarin.staff.queue.list, .pause, .clear and .send.
+# The queue lives in the memory of this proxy. With several proxies every proxy keeps its own queues.
+# /prismarinproxy reload reads this file again, commands and sub-commands need a restart.
+
+# Rules for every server and group. groups and servers below override
+# single keys, servers win over their group.
+defaults:
+  # false lets connections through without a queue.
+  enabled: true
+  # Players a server takes before the queue holds the rest. 0 uses max-players of the server,
+  # a lower number keeps servers below their own limit, for example 12 for a BedWars round.
+  max-players: 0
+  # true also holds players while the server reports a running, ending or restarting round
+  # (see the game state API). Waiting and starting servers take players.
+  respect-game-state: true
+  # true lets players queue even when no server of the target is online, for example during
+  # a restart. false answers that no server is online.
+  queue-when-offline: false
+  # A party at the front waits until the whole party fits. true holds the players behind it,
+  # so slots add up for the party. false lets smaller units behind it take free slots.
+  hold-for-parties: true
+
+# Overrides per server group from servers.yml, for example
+# bedwars: {max-players: 12}. The lobby group is not queued by default, the lobby balancer
+# already spreads players there.
+groups:
+  lobby:
+    enabled: false
+
+# Overrides per server, for example bw-1: {enabled: false}.
+servers: {}
+
+# true: joining another queue leaves the old one. false allows several queues at once,
+# the first one that sends the player wins and the others are left.
+one-queue-per-player: true
+
+# true removes players from their queue when they switch to another server themselves.
+leave-on-server-switch: true
+
+# A player who disconnects keeps the place this long. Coming back in time keeps the position,
+# players behind move on meanwhile. 0 removes the player at once.
+reconnect-grace-seconds: 60
+
+# How often the queue looks for free slots, 250 to 10000.
+tick-millis: 1000
+
+# How often the proxy pings the servers for players, slots and game state while someone waits.
+status-refresh-seconds: 3
+
+# Failed sends in a row before a player is taken out of the queue. A failed player goes back
+# to his place and waits retry-delay-seconds.
+max-send-attempts: 3
+
+# Seconds a player waits after a failed send or after a plugin held the send back.
+retry-delay-seconds: 5
+
+# Priority levels: name: weight. prismarin.queue.priority.<name> gives the weight, the highest
+# matching weight wins and goes first. Same weight keeps first come, first served.
+# Players without a level have weight 0. A party uses the weight of its leader.
+priorities:
+  vip: 10
+  mvp: 20
+
+# Parties need modules.party in config.yml.
+party:
+  # true: when the leader queues, the whole party queues as one unit and is only sent when
+  # there is room for everyone. Only parties with follow on (party setting and social.yml
+  # follow rules) queue together, otherwise the leader queues alone.
+  together: true
+  # false: only the leader may queue. /queue join and /play tell members to ask the leader,
+  # their own connects to full servers fail as they would without a queue.
+  members-queue-alone: true
+
+# How waiting players see their place.
+display:
+  # Shows "Queue for BedWars: 3 of 12" above the hotbar.
+  action-bar: true
+  # Shows the same text as a boss bar that fills up towards the front.
+  boss-bar: false
+  # pink, blue, red, green, yellow, purple or white.
+  boss-bar-color: blue
+  # progress, notched_6, notched_10, notched_12 or notched_20.
+  boss-bar-style: progress
+  # Seconds between two updates of the display.
+  interval-seconds: 2
+
+# Command and aliases. The first name is the main command.
+commands:
+- queue
+
+# Short commands for /queue leave.
+leave-commands:
+- leavequeue
+
+# false switches a part of /queue off. It disappears from the help and the tab completion.
+# pause also takes resume with it, leave also the leave-commands.
+sub-commands:
+  join: true
+  leave: true
+  list: true
+  pause: true
+  clear: true
+  send: true

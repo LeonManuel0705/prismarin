@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.OptionalDouble;
 import net.prismarin.lobby.util.KeptNumbers;
 import net.prismarin.shared.config.YamlComments;
+import net.prismarin.shared.config.YamlFiles;
 import org.spongepowered.configurate.ConfigurationNode;
 import org.spongepowered.configurate.serialize.SerializationException;
 import org.spongepowered.configurate.yaml.NodeStyle;
@@ -110,7 +111,7 @@ public final class LocationsFile {
                 root.node("void-heights").set(Map.of());
             }
             numbers.writeBack(root);
-            loader.save(root);
+            YamlFiles.save(file, root);
             YamlComments.apply(file, HEADER, Map.of());
         } catch (IOException e) {
             throw new UncheckedIOException(e);

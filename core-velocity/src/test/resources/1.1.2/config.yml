@@ -1,0 +1,131 @@
+# PRISMARIN core configuration.
+# Missing keys are added on every start, your values stay as they are.
+#
+# Every text accepts MiniMessage tags such as <red>, <bold> or <gradient:#22D3EE:#2DD4BF>,
+# classic colour codes such as &a, &l or &r, and hex colours written as &#22D3EE or <#22D3EE>.
+# Placeholders are written as %name%, for example %player%, %brand% or %brand_prefix%.
+# %success_prefix% and %error_prefix% start messages that confirm a command or report a problem.
+
+# Unique name of this server in the network. Must match the name in servers.yml
+# and in the proxy, for example lobby-1 or bedwars-2.
+server-id: proxy
+
+# Where profiles, balances, punishments and reports are stored.
+storage:
+  # LOCAL (JSON files), SQLITE (one file), MYSQL or MARIADB, MONGO.
+  # LOCAL and SQLITE only work for a single server. A network shares MYSQL or MONGO.
+  # Move existing data with /prismarin migrate <from> <to> in the console.
+  # The SQLite and MongoDB drivers are downloaded on first start when that mode is used.
+  mode: LOCAL
+  mongo:
+    uri: mongodb://localhost:27017
+    database: prismarin
+  mysql:
+    host: localhost
+    port: 3306
+    database: prismarin
+    username: prismarin
+    password: ''
+    # Connections this server keeps open.
+    pool-size: 8
+    # Options passed to the database driver, for example
+    # sslMode: trust for self signed certificates or sslMode: disable without TLS.
+    properties: {}
+  sqlite:
+    # Path of the SQLite file, relative to the plugin folder.
+    file: prismarin.db
+
+# Redis connects all servers live: network overview metrics, staff chat,
+# /netexec and instant updates. Without it every server only knows itself.
+redis:
+  enabled: false
+  host: localhost
+  port: 6379
+  password: ''
+locale:
+  # Language for players whose client language has no messages_<tag>.yml.
+  # Add a file such as messages_fr.yml to the plugin folder to support another language.
+  default: en
+
+# Your network's name and colours. Used by %brand%, %brand_prefix%,
+# <brand_primary> and <brand_accent> in every text.
+branding:
+  name: PRISMARIN
+  # Hex colour #RRGGBB.
+  primary-color: '#22D3EE'
+  # Hex colour #RRGGBB, the second colour of the brand gradient.
+  accent-color: '#2DD4BF'
+  # Prefix in front of chat messages. Example: "&8[&bMyNetwork&8] &7"
+  prefix: '%brand% <dark_gray>|</dark_gray> <gray>'
+  # Prefix of messages that confirm a command worked (%success_prefix%).
+  # The default puts the text in light green after the normal prefix.
+  success-prefix: '%brand_prefix%<color:#86EFAC>'
+  # Prefix of messages that report a problem (%error_prefix%).
+  # The default puts the text in light red after the normal prefix.
+  error-prefix: '%brand_prefix%<color:#FCA5A5>'
+economy:
+  # Currency ids of your network. Players get a balance in each one.
+  currencies:
+  - coins
+  - gems
+  # The currency Vault and /coins use.
+  primary: coins
+compatibility:
+  # Switches PRISMARIN's own tablist, sidebar or chat format off
+  # when TAB, a scoreboard plugin or a chat plugin is installed.
+  auto-detect: true
+
+# Whole systems. false removes the commands, displays and data of a system,
+# for example economy: false when you keep your own coin plugin.
+systems:
+  economy: true
+  levels: true
+  network-status: true
+
+# Single features. false turns one off without touching the rest.
+modules:
+  motd: true
+  maintenance: true
+  hub-command: true
+  sendall-command: true
+  lobby-fallback: true
+  lobby-balancing: true
+  staff-chat: true
+  staff-list: true
+  find: true
+  send: true
+  goto: true
+  alert: true
+  punishments: true
+  reports: true
+  player-info: true
+  audit: true
+  chat-filter: true
+  alts: true
+  netexec: true
+  server-maintenance: true
+  network-alerts: true
+  friends: true
+  party: true
+  private-messages: true
+  clans: true
+  # Vote rewards through NuVotifier and /vote, see votes.yml. Backends hand the rewards out.
+  votes: true
+  queue: true
+  # JoinMe: /joinme on game servers sends a clickable invite through the
+  # proxy, see joinme.yml. Needs the module on the proxy and on the game servers.
+  joinme: true
+
+# Anonymous usage statistics through bStats (bstats.org): server software, versions,
+# player count and storage mode, never names, IPs or chat. plugins/bStats/config.yml turns it off
+# for every plugin at once.
+metrics:
+  enabled: true
+
+# Asks GitHub for a newer PRISMARIN release on start and then regularly.
+update-check:
+  enabled: true
+  # Hours between two checks.
+  interval-hours: 6
+  # Staff with prismarin.admin.update get a clickable note on join while an update is available.
+  notify-staff: true

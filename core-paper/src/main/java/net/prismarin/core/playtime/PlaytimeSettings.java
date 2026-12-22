@@ -21,6 +21,7 @@ import net.prismarin.api.playtime.ActivityKind;
 import net.prismarin.api.playtime.PlaytimeMilestone;
 import net.prismarin.api.reward.Reward;
 import net.prismarin.shared.config.YamlComments;
+import net.prismarin.shared.config.YamlFiles;
 import net.prismarin.shared.reward.RewardConfig;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurateException;
@@ -238,7 +239,7 @@ public record PlaytimeSettings(int intervalSeconds, int afkMinutes, boolean perG
             }
             List<String> notes = new ArrayList<>();
             if (fillDefaults(root, currency, notes)) {
-                loader.save(root);
+                YamlFiles.save(file, root);
             }
             YamlComments.apply(file, HEADER, COMMENTS);
             return read(root, notes);

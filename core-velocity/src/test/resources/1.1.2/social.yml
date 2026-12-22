@@ -1,0 +1,204 @@
+# PRISMARIN friends, parties and private messages on the proxy, clans included.
+# Switch whole parts off in config.yml under modules: friends, party, clans and private-messages.
+# sub-commands switch single commands off. Switched off commands disappear from the help, the tab
+# completion and the lobby menus.
+# Changes take effect after a proxy restart.
+
+# Friend lists are stored in the shared database, so every server can read them.
+friends:
+  # How many friends a player may have.
+  max-friends: 100
+  # Bigger friend lists by permission: permission: limit. The highest matching limit wins.
+  limit-permissions:
+    prismarin.friends.limit.vip: 200
+  # Open friend requests disappear after this time. 0 keeps them.
+  request-expiry-hours: 72
+  # Time between two friend requests of one player.
+  request-cooldown-seconds: 5
+  # Friends hear about a join this long after the player reached a server.
+  # The wait lets vanished staff stay hidden, keep it at 3 or more.
+  join-delay-seconds: 3
+  # Tells joining players how many friend requests wait for them.
+  join-summary: true
+  # Command and aliases. The first name is the main command.
+  commands:
+  - friend
+  - friends
+  - f
+  # false switches a part of /friend off: requests (the list of open requests), jump (also the
+  # jump setting and the jump button) and settings (the personal settings and their menu).
+  sub-commands:
+    requests: true
+    jump: true
+    settings: true
+
+# Parties live in the memory of this proxy and end with a restart.
+# With several proxies every proxy keeps its own parties.
+party:
+  # Players per party, the leader included.
+  max-size: 8
+  # Bigger parties by permission of the leader: permission: size. The highest matching size wins.
+  size-permissions:
+    prismarin.party.size.vip: 16
+  # How long a party invite stays open.
+  invite-expiry-seconds: 60
+  # Settings every new party starts with. The leader and moderators change them with
+  # /party settings <setting> <value> or in the lobby menu.
+  # Roles: the leader may do everything. Moderators may invite, remove members and change settings.
+  # Members may chat, look at the party and leave.
+  defaults:
+    # Who may invite: leader, moderators or members.
+    invite: moderators
+    # Who may join without an invite through /party join <player>:
+    # invite-only, friends (friends of the leader) or open (everyone).
+    access: invite-only
+    # on: members follow the leader to other servers. Only works while follow.enabled is true.
+    follow: 'on'
+    # Who may write in the party chat: members, moderators or leader.
+    chat: members
+  # Members who disconnect stay in the party this long. The leader role moves on right away,
+  # moderators first. 0 removes them at once.
+  offline-grace-seconds: 120
+  # Members follow the leader when the leader switches servers,
+  # for example through the navigator or /play, as long as the server has room.
+  # enabled: false switches following off for every party, whatever the party settings say.
+  follow:
+    enabled: true
+    # true also pulls members back when the leader goes to a lobby.
+    into-lobbies: false
+    # Server groups from servers.yml where members do not follow.
+    skip-groups: []
+  commands:
+  - party
+  - p
+  # Commands for party chat, for example /pc hello.
+  chat-commands:
+  - pc
+  - partychat
+  # false switches a part of /party off. promote also takes demote with it, chat also the party
+  # chat commands and the chat setting, join also the access setting.
+  sub-commands:
+    join: true
+    kick: true
+    promote: true
+    transfer: true
+    disband: true
+    warp: true
+    chat: true
+    settings: true
+
+# Private messages across the whole network with /msg and /r.
+messages:
+  commands:
+  - msg
+  - tell
+  - w
+  - whisper
+  - m
+  reply-commands:
+  - r
+  - reply
+  # true lets players with prismarin.msg.spy read private, party and clan messages after /socialspy.
+  # false also removes /socialspy.
+  staff-spy: false
+  # false removes the reply commands (reply) or /msgtoggle (toggle).
+  sub-commands:
+    reply: true
+    toggle: true
+
+# Clans are stored in the shared database and stay after a restart.
+# Roles from low to high: member, moderator, co-leader, leader.
+clans:
+  # Players per clan, the leader included.
+  max-members: 20
+  # Bigger clans by permission of the leader: permission: size. The highest matching size wins.
+  size-permissions:
+    prismarin.clan.size.vip: 40
+  # Length of the clan name, for example /clan create Nightowls OWL.
+  name:
+    min-length: 3
+    max-length: 16
+  # The short tag next to the names of members.
+  tag:
+    min-length: 2
+    max-length: 5
+    # How the tag looks. %name% is the tag in the clan colour, %clan% the full clan name.
+    # & codes, hex (&#RRGGBB) and MiniMessage work.
+    format: '&7[&f%name%&7]'
+    # before or after the player name.
+    position: after
+    # Shows the tag in the chat line. %clan_tag% in chat.line works as well.
+    chat: true
+    # Shows the tag in the tab list and above the head. Minecraft uses one team for both.
+    tablist: true
+  # Regular expression every name and tag has to match. The default allows letters, digits and _.
+  allowed-characters: '[A-Za-z0-9_]+'
+  # Names and tags nobody may use, upper and lower case ignored.
+  blocked-names:
+  - admin
+  - staff
+  - team
+  - mod
+  - owner
+  - server
+  # How long a clan invite stays open.
+  invite-expiry-seconds: 300
+  # Time to repeat /clan disband confirm after /clan disband.
+  disband-confirm-seconds: 30
+  # How new clans start: invite-only or open (everyone may /clan join). Changeable with /clan settings.
+  default-access: invite-only
+  # Permission for /clan create. Empty means everyone.
+  create-permission: ''
+  # Permission for /clan color, on top of the color right below. Empty means everyone with the right.
+  color-permission: prismarin.clan.color
+  # Lowest role that may do something: member, moderator, co-leader or leader.
+  # Kicking, promoting and demoting also need a higher role than the target. Promoting goes up to
+  # co-leader, only the leader can hand over the lead and disband. color needs at least co-leader.
+  rights:
+    invite: moderator
+    kick: moderator
+    promote: co-leader
+    demote: co-leader
+    color: co-leader
+    rename: leader
+    settings: co-leader
+    chat: member
+  # Where the clan tag of other players shows up: friends (friend list and friends menu), party
+  # (party list and party menu) and player-info (/pinfo for staff). Nicked players never show one.
+  show-in:
+    friends: true
+    party: true
+    player-info: true
+  # Command and aliases. The first name is the main command.
+  commands:
+  - clan
+  # Commands for clan chat, for example /cc hello.
+  chat-commands:
+  - cc
+  - clanchat
+  # false switches a part of /clan off. invite also takes accept and deny with it, promote takes demote,
+  # chat also the clan chat commands, join only joining open clans, info the info about other clans.
+  sub-commands:
+    info: true
+    invite: true
+    join: true
+    kick: true
+    promote: true
+    transfer: true
+    disband: true
+    list: true
+    chat: true
+    color: true
+    rename: true
+    settings: true
+
+# Settings of new players. Players change their own with /friend settings or in the lobby menu.
+# requests: everyone, friends-of-friends or nobody. notifications and jump: on or off.
+# party-invites and messages: everyone, friends or nobody.
+defaults:
+  requests: everyone
+  notifications: 'on'
+  jump: 'on'
+  party-invites: everyone
+  messages: everyone
+  clan-invites: everyone

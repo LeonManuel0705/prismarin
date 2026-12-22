@@ -21,6 +21,7 @@ import net.prismarin.lobby.action.SoundSpec;
 import net.prismarin.lobby.api.ParkourGoal;
 import net.prismarin.lobby.util.KeptNumbers;
 import net.prismarin.shared.config.YamlComments;
+import net.prismarin.shared.config.YamlFiles;
 import net.prismarin.shared.reward.RewardConfig;
 import org.spongepowered.configurate.ConfigurateException;
 import org.spongepowered.configurate.ConfigurationNode;
@@ -245,7 +246,7 @@ public final class ParkourFile {
                 root.node("courses", entry.getKey()).from(entry.getValue());
             }
             numbers.writeBack(root);
-            loader.save(root);
+            YamlFiles.save(file, root);
             YamlComments.apply(file, HEADER, COMMENTS);
         } catch (IOException e) {
             throw new UncheckedIOException(e);

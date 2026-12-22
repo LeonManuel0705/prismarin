@@ -19,6 +19,7 @@ dependencies {
     testImplementation(libs.gson)
     testImplementation(project(":api"))
     testImplementation(project(":shared"))
+    testImplementation(testFixtures(project(":shared")))
 }
 
 tasks.processResources {

@@ -18,6 +18,7 @@ import net.kyori.adventure.bossbar.BossBar;
 import net.prismarin.api.queue.QueueApi;
 import net.prismarin.api.queue.QueueTarget;
 import net.prismarin.shared.config.YamlComments;
+import net.prismarin.shared.config.YamlFiles;
 import net.prismarin.velocity.social.SubCommands;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurateException;
@@ -210,7 +211,7 @@ public record QueueSettings(QueueRules defaults, Map<String, QueueRules.Override
                 return read(filled(), warnings);
             }
             if (fillDefaults(root)) {
-                loader.save(root);
+                YamlFiles.save(file, root);
             }
             YamlComments.apply(file, HEADER, COMMENTS);
             return read(root, new ArrayList<>());

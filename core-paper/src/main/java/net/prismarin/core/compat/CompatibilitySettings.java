@@ -12,6 +12,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 import net.prismarin.core.CoreModules;
+import net.prismarin.shared.config.YamlFiles;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurationNode;
 import org.spongepowered.configurate.yaml.NodeStyle;
@@ -74,7 +75,7 @@ public record CompatibilitySettings(Map<String, CompatibilityMode> modes, boolea
                 }
             }
             if (changed) {
-                loader.save(root);
+                YamlFiles.save(file, root);
             }
             CompatibilitySettings read = read(section);
             return new CompatibilitySettings(read.modes(), legacyKeep, read.warnings(), upgrade);

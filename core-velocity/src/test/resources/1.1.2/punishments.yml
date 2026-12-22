@@ -1,0 +1,143 @@
+# PRISMARIN punishments for the proxy: templates, escalation and screens.
+# Changes take effect after a proxy restart. The texts live in messages_<language>.yml under punishment.
+
+# Where punished players can appeal. Shown wherever a text uses %appeal%.
+appeal-url: ''
+
+# Time zone for %expires% and dates, for example Europe/Berlin.
+# Empty uses the time zone of the proxy machine.
+time-zone: ''
+
+# true shows the staff name in %actor% on ban screens and notices.
+# false, or a nicked or vanished staff member, shows the team instead.
+show-actor-to-player: false
+
+# /ipban bans the current address of an online player, so other accounts
+# on that connection cannot join either. Addresses are only stored as salted hashes.
+# Careful: schools, dorms and mobile networks share addresses.
+# prismarin.punish.ipban.bypass lets an account join anyway.
+ip-bans:
+  enabled: true
+
+# How previous offences of a template are counted.
+escalation:
+  # false ignores punishments that staff lifted early with
+  # /unban or /unmute, for example after an appeal.
+  count-lifted: false
+
+# Tells all players without prismarin.staff that someone was punished.
+# Nicked players appear with their nick, vanished players never.
+public-broadcast:
+  enabled: false
+  # ban, tempban, ipban, mute, tempmute, kick, warn
+  kinds:
+  - ban
+  - tempban
+  - ipban
+
+# /punish <player> <template> and /ban <player> <template> pick the next step
+# from the previous offences of that template. Without a template /punish <player> opens a menu.
+# Every key below is one template id. Add a block to add a template, delete a block to remove it
+# and move blocks to change their order in the menu and in the suggestions.
+# templates: {} keeps no template at all, deleting the whole section brings the defaults back.
+# name: one name per language tag. A missing language uses en, otherwise the first name.
+# description: optional short note per language tag, shown in the punish menu.
+# icon: item shown in the menu. type: ban, mute, kick or warn for steps without a type.
+# steps: as many levels as you need, one entry per offence, the last one repeats.
+# A step is a duration such as 30m, 12h, 7d, 1w or 1y, permanent, or a type with a duration:
+# "mute 2h", "ban 7d", "ban permanent", "warn", "kick". One template may mix types,
+# for example [warn, "mute 1h", "ban 1d", "ban permanent"].
+# permission: optional extra permission needed to use the template. Without
+# prismarin.staff.punish a command only applies a template when its next step is allowed
+# for the staff member, /mute <player> hacking does not ban for someone with mute rights only.
+# forget-after: offences older than this no longer count, empty keeps them forever.
+# Removed or renamed templates stay in the history of old punishments.
+templates:
+  hacking:
+    name:
+      de: Hacking oder Cheats
+      en: Hacking or cheats
+    icon: DIAMOND_SWORD
+    type: ban
+    steps:
+    - 30d
+    - 90d
+    - permanent
+    permission: ''
+    forget-after: ''
+  chat:
+    name:
+      de: Beleidigung im Chat
+      en: Insults in chat
+    icon: WRITABLE_BOOK
+    type: mute
+    steps:
+    - 1h
+    - 6h
+    - 1d
+    - 7d
+    permission: ''
+    forget-after: 180d
+  spam:
+    name:
+      de: Spam oder Werbung
+      en: Spam or advertising
+    icon: PAPER
+    type: mute
+    steps:
+    - warn
+    - 30m
+    - 2h
+    - 1d
+    - 7d
+    permission: ''
+    forget-after: 90d
+  name:
+    name:
+      de: Unangemessener Name oder Skin
+      en: Inappropriate name or skin
+    icon: NAME_TAG
+    type: ban
+    steps:
+    - kick
+    - 1d
+    - 7d
+    - permanent
+    permission: ''
+    forget-after: ''
+  teaming:
+    name:
+      de: Teaming
+      en: Teaming
+    icon: LEAD
+    type: ban
+    steps:
+    - 1d
+    - 3d
+    - 7d
+    - 30d
+    permission: ''
+    forget-after: 365d
+  bugusing:
+    name:
+      de: Bugusing oder Griefing
+      en: Bug abuse or griefing
+    icon: TNT
+    type: ban
+    steps:
+    - 3d
+    - 14d
+    - 30d
+    - permanent
+    permission: ''
+    forget-after: ''
+  evasion:
+    name:
+      de: Umgehen einer Sperre
+      en: Ban evasion
+    icon: BARRIER
+    type: ban
+    steps:
+    - permanent
+    permission: prismarin.punish.template.evasion
+    forget-after: ''

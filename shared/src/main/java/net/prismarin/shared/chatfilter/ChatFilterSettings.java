@@ -18,6 +18,7 @@ import net.prismarin.api.moderation.ChatFilterAction;
 import net.prismarin.api.moderation.ChatFilterMatch;
 import net.prismarin.api.moderation.ChatFilterRule;
 import net.prismarin.shared.config.YamlComments;
+import net.prismarin.shared.config.YamlFiles;
 import net.prismarin.shared.moderation.Durations;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurateException;
@@ -196,7 +197,7 @@ public record ChatFilterSettings(String replacement, Words words, Caps caps, Lin
                 return read(filled(proxy), proxy, problems);
             }
             if (fillDefaults(root, proxy)) {
-                loader.save(root);
+                YamlFiles.save(file, root);
             }
             YamlComments.apply(file, HEADER, COMMENTS);
             return read(root, proxy, new ArrayList<>());

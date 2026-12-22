@@ -2,6 +2,7 @@ package net.prismarin.shared.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -61,7 +62,7 @@ class YamlCommentsTest {
                 "",
                 "server-id: lobby");
         List<String> header = List.of("Title", "new second line", "", "new note");
-        List<String> annotated = YamlComments.annotate(lines, header, Map.of());
+        List<String> annotated = YamlComments.annotate(lines, header, Map.of(), List.of("old second line", "old note"));
         assertEquals(List.of(
                 "# Title",
                 "# new second line",
@@ -82,7 +83,7 @@ class YamlCommentsTest {
                 "",
                 "server-id: lobby");
         List<String> header = List.of("Title", "new second line", "Shared last line");
-        List<String> annotated = YamlComments.annotate(lines, header, Map.of());
+        List<String> annotated = YamlComments.annotate(lines, header, Map.of(), List.of("old second line"));
         assertEquals(List.of(
                 "# Title",
                 "# new second line",
@@ -118,7 +119,7 @@ class YamlCommentsTest {
                 "  chat: 1");
         List<String> annotated = YamlComments.annotate(lines, List.of(), Map.of(
                 "templates", List.of("Templates", "new second line", "third line"),
-                "templates.chat", List.of("Chat")));
+                "templates.chat", List.of("Chat")), List.of("old second line"));
         assertEquals(List.of(
                 "# my own note",
                 "",
@@ -132,5 +133,84 @@ class YamlCommentsTest {
         assertEquals(annotated, YamlComments.annotate(annotated, List.of(), Map.of(
                 "templates", List.of("Templates", "new second line", "third line"),
                 "templates.chat", List.of("Chat"))));
+    }
+
+    @Test
+    void aNoteBetweenOurCommentAndItsKeyStays() {
+        Map<String, List<String>> comments = Map.of("storage", List.of("Storage settings", "", "Ask the host"));
+        List<String> header = List.of("Title");
+        List<String> current = List.of(
+                "# Title",
+                "",
+                "# Storage settings",
+                "#",
+                "# Ask the host",
+                "# moved in May",
+                "#",
+                "# mode: MONGODB",
+                "",
+                "storage:",
+                "  mode: LOCAL");
+        assertEquals(current, YamlComments.annotate(current, header, comments));
+        List<String> outdated = new ArrayList<>(current);
+        outdated.set(4, "# Ask your host");
+        assertEquals(current, YamlComments.annotate(outdated, header, comments, List.of("Ask your host")));
+    }
+
+    @Test
+    void anOwnerMayTakeTheBlankLineAway() {
+        List<String> lines = List.of("a: 1", "# Storage", "storage: 1");
+        assertEquals(lines, YamlComments.annotate(lines, List.of(), Map.of("storage", List.of("Storage"))));
+    }
+
+    @Test
+    void aFileWithoutKeysGetsTheHeader() {
+        assertEquals(List.of("# Title", "", "# mine", "{}"),
+                YamlComments.annotate(List.of("# mine", "{}"), List.of("Title"), Map.of()));
+    }
+
+    @Test
+    void aRetiredFirstLineLeavesWithItsBlock() {
+        List<String> lines = List.of(
+                "# Old title",
+                "# Shared line",
+                "",
+                "# mine",
+                "a: 1",
+                "",
+                "# Old first line",
+                "# shared",
+                "# my note",
+                "b: 2");
+        Map<String, List<String>> comments = Map.of("b", List.of("New first line", "shared"));
+        List<String> header = List.of("New title", "Shared line");
+        List<String> retired = List.of("Old title", "Old first line");
+        List<String> annotated = YamlComments.annotate(lines, header, comments, retired);
+        assertEquals(List.of(
+                "# New title",
+                "# Shared line",
+                "",
+                "# mine",
+                "a: 1",
+                "",
+                "# New first line",
+                "# shared",
+                "# my note",
+                "b: 2"), annotated);
+        assertEquals(annotated, YamlComments.annotate(annotated, header, comments, retired));
+    }
+
+    @Test
+    void aRetiredLineLeavesAKeyThatHasNoCommentAnyMore() {
+        assertEquals(List.of("a: 1", "# mine", "b: 2"), YamlComments.annotate(
+                List.of("a: 1", "# Old", "# mine", "b: 2"), List.of(), Map.of(), List.of("Old")));
+    }
+
+    @Test
+    void theTextOfAValueIsNeitherAKeyNorAComment() {
+        List<String> lines = List.of("text: |-", "  # Old", "  storage: x", "storage: 1");
+        assertEquals(List.of("text: |-", "  # Old", "  storage: x", "", "# Storage", "storage: 1"),
+                YamlComments.annotate(lines, List.of(), Map.of("storage", List.of("Storage"),
+                        "text.storage", List.of("Wrong")), List.of("Old")));
     }
 }

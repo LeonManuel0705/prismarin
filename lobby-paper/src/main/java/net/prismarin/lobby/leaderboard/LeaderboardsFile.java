@@ -17,6 +17,7 @@ import net.prismarin.api.stats.StatPeriod;
 import net.prismarin.lobby.util.KeptNumbers;
 import net.prismarin.lobby.util.YamlKeys;
 import net.prismarin.shared.config.YamlComments;
+import net.prismarin.shared.config.YamlFiles;
 import org.spongepowered.configurate.ConfigurateException;
 import org.spongepowered.configurate.ConfigurationNode;
 import org.spongepowered.configurate.serialize.Scalars;
@@ -267,7 +268,7 @@ public final class LeaderboardsFile {
                 root.node("boards", entry.getKey()).from(entry.getValue());
             }
             numbers.writeBack(root);
-            loader.save(root);
+            YamlFiles.save(file, root);
             YamlComments.apply(file, HEADER, COMMENTS);
         } catch (IOException e) {
             throw new UncheckedIOException(e);

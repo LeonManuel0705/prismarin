@@ -1,0 +1,44 @@
+# JoinMe on this game server. The rules for /joinme (cooldowns, costs, lifetime, audience, groups)
+# are in joinme.yml on the proxy, the texts in the messages files under joinme.
+#
+# A player who clicks a JoinMe arrives here. A game plugin that registered a JoinMe handler decides
+# what happens next. Without one, or when the handler hands the player back, the fallback below
+# puts him into the creator's world.
+
+# What happens without a game plugin handler.
+fallback:
+  # Puts the player into the world of the creator, for servers with one arena per world.
+  # false leaves him where the server puts every joining player.
+  same-world: true
+  # spawn: the spawn of that world. creator: right next to the creator.
+  position: spawn
+
+# Arriving players.
+arrival:
+  # Ticks to wait after the join before the player is moved, so join plugins finish first.
+  delay-ticks: 10
+  # Sends the player back to the server he came from when a handler refuses him.
+  send-back-when-refused: true
+  # Tells the player whom he joined (joinme.arrived).
+  message: true
+
+# false hides a part of /joinme everywhere: help, tab completion and menus.
+# preview sends the JoinMe message only to the player who types /joinme preview, on every
+# server and without cooldown or cost, so he can see how it looks. It needs prismarin.joinme.
+sub-commands:
+  list: true
+  cancel: true
+  preview: true
+lobby:
+  # With PrismarinLobby: a JoinMe entry in the navigator that lists the open JoinMes as heads.
+  navigator-entry: true
+
+# Skin faces for prismarin.skinFaces() on this server: 8 x 8 chat pixels of a player's face.
+# Skins come only from the public URL on textures.minecraft.net.
+face:
+  # Faces kept in memory, by texture.
+  cache-size: 512
+  # Also keeps computed faces in the folder skin-faces.
+  disk-cache: true
+  # Longest wait for one skin download.
+  download-timeout-millis: 3000

@@ -1,0 +1,119 @@
+# PRISMARIN admin settings for the proxy.
+# Changes take effect after a proxy restart.
+
+# Outage and performance alerts for staff with prismarin.staff.alerts.
+alerts:
+  # Optional Discord webhook URL that also receives alerts and reports.
+  discord-webhook: ''
+  interval-seconds: 15
+  # Staff get a warning when a server reports fewer TPS than this.
+  low-tps: 15.0
+
+# /report <player> opens a menu with these reasons on servers running PRISMARIN
+# and shows them as clickable chat lines everywhere else.
+reports:
+  # How long a player has to wait between two reports. Staff skip it.
+  cooldown-seconds: 60
+  # Allows /report <player> <any text> besides the listed reasons.
+  allow-custom-reason: true
+  # Reason id, item icon, colour and one name per language tag. Add a line like
+  # fr: "Triche" to support another language. A missing language uses en, otherwise the first name.
+  # Names accept MiniMessage tags such as <bold> and classic codes such as &l or &c.
+  # color: a colour name such as red, gold, aqua, light_purple or orange, a hex value such as
+  # #FF8C00 or a code such as &c. It colours the reason in the report menu, the chat and /reports.
+  reasons:
+    hacking:
+      icon: DIAMOND_SWORD
+      color: red
+      name:
+        de: Hacking oder Cheats
+        en: Hacking or cheats
+    chat:
+      icon: WRITABLE_BOOK
+      color: gold
+      name:
+        de: Beleidigung im Chat
+        en: Insults in chat
+    spam:
+      icon: PAPER
+      color: yellow
+      name:
+        de: Spam oder Werbung
+        en: Spam or advertising
+    name:
+      icon: NAME_TAG
+      color: aqua
+      name:
+        de: Unangemessener Name oder Skin
+        en: Inappropriate name or skin
+    teaming:
+      icon: LEAD
+      color: light_purple
+      name:
+        de: Teaming
+        en: Teaming
+    bugusing:
+      icon: TNT
+      color: orange
+      name:
+        de: Bugusing oder Griefing
+        en: Bug abuse or griefing
+    other:
+      icon: BOOK
+      color: gray
+      name:
+        de: Sonstiges
+        en: Something else
+  # Reports against the same player within this time become one case
+  # with several reporters instead of separate reports. 0 turns bundling off.
+  merge-minutes: 30
+  # From this many reporters a case is marked as urgent for staff.
+  priority-reporters: 3
+  # Opening a case in /reports marks it as in progress for that staff member.
+  # After this many minutes without any action on it the case is free for others again.
+  # 0 keeps a case in progress until it is closed.
+  claim-minutes: 10
+  # Staff see the number of open reports when they join.
+  staff-join-reminder: true
+  # Staff are told when a player with open reports comes back online.
+  return-notice: true
+  # A ban, mute, kick or warning closes all open reports against that player.
+  close-on-punishment: true
+  # Reporters get a thank you once their report was handled, on their next
+  # join if they are offline.
+  thank-reporters: true
+  # Extra buttons in the case view of /reports and in the chat list.
+  # Every key is one action id, for example:
+  #   spectate:
+  #     icon: ENDER_EYE
+  #     name: {de: "Zuschauen", en: "Spectate"}
+  #     command: "spectate %player%"
+  #     permission: ""
+  #     console: false
+  #     close: true
+  # command runs as the staff member, or as the proxy console with console: true. Placeholders:
+  # %player% (real name), %uuid%, %id% (report), %server% and %staff%.
+  # Proxy commands run directly, other commands go to the server of the staff member.
+  # permission: optional permission needed to see and use the button. close: closes the menu.
+  # Plugins add more actions through the PRISMARIN API.
+  menu-actions: {}
+  # Attaches the recent chat of the reported player's server to a report,
+  # so staff can read what happened. Kept in memory on the proxy only.
+  chat-evidence:
+    enabled: true
+    # How far back the attached chat goes.
+    minutes: 15
+    max-lines: 40
+    # true attaches only the reported player's own lines,
+    # false the whole conversation on that server.
+    only-reported-player: false
+    # Reason ids that attach chat. An empty list attaches it to every reason.
+    reasons:
+    - chat
+    - spam
+    # Also attach chat to reports with a free text reason.
+    custom-reasons: true
+permissions:
+  # Gives every player who is OP on a PRISMARIN backend all
+  # prismarin.* permissions on the proxy. Keep it off when you use a permission plugin.
+  trust-backend-operators: false

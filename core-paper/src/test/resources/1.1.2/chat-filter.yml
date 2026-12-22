@@ -1,0 +1,232 @@
+# Chat filter of this server. It checks every chat message before it is sent.
+# Players with prismarin.chatfilter.bypass skip the whole filter,
+# prismarin.chatfilter.bypass.<rule> skips a single rule, for example prismarin.chatfilter.bypass.caps.
+#
+# Every rule below has the same switches:
+#   enabled: false turns the rule off.
+#   action: block (the message is not sent, the writer is told why), replace (the bad part is
+#     replaced, caps are written in small letters), warn (the message is sent, the writer gets a
+#     warning) or log (sent unchanged, only staff and the audit log see it).
+#   notify-staff: show it to staff with prismarin.staff.chatfilter on the whole network.
+#   audit: write it into the audit log (/audit on the proxy).
+#   skip-channels: channels the rule ignores: public, private, party or a channel a plugin uses.
+#   escalation: after <violations> hits within <within> the proxy applies the punishment template
+#     <template> from punishments.yml (empty: none) and files a report with the messages as
+#     evidence when report is true. report-reason is a reason id from admin.yml.
+#     Hits are counted on the proxy for the whole network.
+#
+# Texts for players live in messages_<language>.yml under chat-filter.
+
+# Text that replaces a blocked word or link when the action is replace.
+replacement: '***'
+
+# Blocked words and patterns. Words are matched without case and accents, with
+# repeated letters (fuuuck), common leetspeak (f4ck, @, $), dots or spaces between letters (f.u.c.k,
+# f u c k) and look-alike letters from other alphabets.
+words:
+  enabled: true
+  action: block
+  notify-staff: true
+  audit: true
+  skip-channels: []
+  # A plain entry matches whole words only, so "cunt" leaves Scunthorpe alone.
+  # word* also matches longer words that start with it, *word words that end with it,
+  # *word* any word that contains it. Entries with spaces match these words in a row.
+  list:
+  - '*hurensohn*'
+  - hure
+  - huso
+  - '*wichser'
+  - '*fotze'
+  - '*missgeburt'
+  - spast
+  - spasti
+  - spasten
+  - '*schwuchtel*'
+  - kanake*
+  - neger*
+  - '*arschloch'
+  - fick dich
+  - nigger*
+  - nigga*
+  - faggot*
+  - fag
+  - retard
+  - retarded
+  - retards
+  - cunt*
+  - kys
+  - kill yourself
+  - kill urself
+  - motherfucker*
+  - whore*
+  - slut*
+  - tranny
+  # Regular expressions checked against the original message, without case.
+  patterns: []
+  # Words that never count, for example a town that contains a blocked word.
+  allowed: []
+  escalation:
+    enabled: true
+    violations: 3
+    within: 10m
+    template: chat
+    report: true
+    report-reason: chat
+
+# Messages written mostly in capital letters.
+caps:
+  enabled: true
+  action: replace
+  notify-staff: false
+  audit: false
+  skip-channels: []
+  # Share of capital letters from which a message counts as shouting.
+  percent: 70
+  # Shorter messages are never checked, so OK, GG or LOL stay allowed.
+  min-letters: 8
+  escalation:
+    enabled: false
+    violations: 10
+    within: 10m
+    template: spam
+    report: false
+    report-reason: spam
+
+# Advertising: web addresses, server addresses and IP addresses, also written as
+# "example dot com" or "example (.) com".
+links:
+  enabled: true
+  action: block
+  notify-staff: true
+  audit: true
+  skip-channels: []
+  # Also catch IPv4 addresses such as 127.0.0.1:25565.
+  block-ips: true
+  # Domains that may be posted, together with all their subdomains,
+  # for example your own: play.example.net and example.net.
+  allowed-domains: []
+  # Endings that count as an address without http:// in front.
+  # Addresses with http:// or https:// always count.
+  top-level-domains:
+  - com
+  - net
+  - org
+  - de
+  - eu
+  - at
+  - ch
+  - gg
+  - io
+  - me
+  - tv
+  - co
+  - uk
+  - us
+  - info
+  - biz
+  - xyz
+  - online
+  - site
+  - fun
+  - club
+  - top
+  - pro
+  - app
+  - dev
+  - link
+  - live
+  - store
+  - shop
+  - world
+  - network
+  - games
+  - host
+  - space
+  - tech
+  - website
+  - cloud
+  - ru
+  - su
+  - fr
+  - nl
+  - pl
+  - es
+  - cz
+  - dk
+  - se
+  - fi
+  - be
+  - to
+  - ly
+  - sh
+  - cc
+  - ws
+  - tk
+  - ml
+  - ga
+  - cf
+  - gq
+  - ua
+  - br
+  - ca
+  - au
+  - tr
+  - ro
+  - hu
+  - sk
+  - pt
+  escalation:
+    enabled: true
+    violations: 3
+    within: 30m
+    template: spam
+    report: true
+    report-reason: spam
+
+# The same or nearly the same message again within a short time.
+repeat:
+  enabled: true
+  action: block
+  notify-staff: false
+  audit: false
+  skip-channels:
+  - private
+  # How similar two messages must be, in percent. 100 only catches exact copies.
+  similarity: 85
+  # How long a message is remembered.
+  within: 30s
+  # How many earlier messages of a player are compared.
+  history: 3
+  # Shorter messages such as gg or hi may be repeated.
+  min-length: 4
+  escalation:
+    enabled: true
+    violations: 5
+    within: 5m
+    template: spam
+    report: false
+    report-reason: spam
+
+# Too many messages in a short time. Blocked attempts count as well.
+flood:
+  enabled: true
+  action: block
+  notify-staff: false
+  audit: false
+  skip-channels: []
+  # Messages allowed within the time below.
+  messages: 4
+  # The time window, for example 5s or 10s.
+  within: 5s
+  escalation:
+    enabled: true
+    violations: 6
+    within: 2m
+    template: spam
+    report: false
+    report-reason: spam
+
+# Settings for rules that other plugins add through the API, by rule id:
+# enabled, action (empty keeps the plugin's choice), notify-staff, audit, skip-channels and escalation.
+custom: {}

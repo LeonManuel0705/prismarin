@@ -3,6 +3,7 @@ package net.prismarin.core.config;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import net.prismarin.shared.config.YamlFiles;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurationNode;
 import org.spongepowered.configurate.yaml.NodeStyle;
@@ -29,7 +30,7 @@ public record MenuSettings(String clickSound, float clickVolume, float clickPitc
                 menu.node("click-sound").set(menu.node("click-sound").getString(DEFAULT_SOUND));
                 menu.node("click-volume").set(menu.node("click-volume").getDouble(DEFAULT_VOLUME));
                 menu.node("click-pitch").set(menu.node("click-pitch").getDouble(DEFAULT_PITCH));
-                loader.save(root);
+                YamlFiles.save(file, root);
             }
             return new MenuSettings(
                     menu.node("click-sound").getString(DEFAULT_SOUND),

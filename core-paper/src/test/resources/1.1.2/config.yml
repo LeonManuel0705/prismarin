@@ -1,0 +1,276 @@
+# PRISMARIN core configuration.
+# Missing keys are added on every start, your values stay as they are.
+#
+# Every text accepts MiniMessage tags such as <red>, <bold> or <gradient:#22D3EE:#2DD4BF>,
+# classic colour codes such as &a, &l or &r, and hex colours written as &#22D3EE or <#22D3EE>.
+# Placeholders are written as %name%, for example %player%, %brand% or %brand_prefix%.
+# %success_prefix% and %error_prefix% start messages that confirm a command or report a problem.
+
+# Unique name of this server in the network. Must match the name in servers.yml
+# and in the proxy, for example lobby-1 or bedwars-2.
+server-id: unknown
+
+# Where profiles, balances, punishments and reports are stored.
+storage:
+  # LOCAL (JSON files), SQLITE (one file), MYSQL or MARIADB, MONGO.
+  # LOCAL and SQLITE only work for a single server. A network shares MYSQL or MONGO.
+  # Move existing data with /prismarin migrate <from> <to> in the console.
+  # The SQLite and MongoDB drivers are downloaded on first start when that mode is used.
+  mode: LOCAL
+  mongo:
+    uri: mongodb://localhost:27017
+    database: prismarin
+  mysql:
+    host: localhost
+    port: 3306
+    database: prismarin
+    username: prismarin
+    password: ''
+    # Connections this server keeps open.
+    pool-size: 8
+    # Options passed to the database driver, for example
+    # sslMode: trust for self signed certificates or sslMode: disable without TLS.
+    properties: {}
+  sqlite:
+    # Path of the SQLite file, relative to the plugin folder.
+    file: prismarin.db
+
+# Redis connects all servers live: network overview metrics, staff chat,
+# /netexec and instant updates. Without it every server only knows itself.
+redis:
+  enabled: false
+  host: localhost
+  port: 6379
+  password: ''
+locale:
+  # Language for players whose client language has no messages_<tag>.yml.
+  # Add a file such as messages_fr.yml to the plugin folder to support another language.
+  default: en
+
+# Your network's name and colours. Used by %brand%, %brand_prefix%,
+# <brand_primary> and <brand_accent> in every text.
+branding:
+  name: PRISMARIN
+  # Hex colour #RRGGBB.
+  primary-color: '#22D3EE'
+  # Hex colour #RRGGBB, the second colour of the brand gradient.
+  accent-color: '#2DD4BF'
+  # Prefix in front of chat messages. Example: "&8[&bMyNetwork&8] &7"
+  prefix: '%brand% <dark_gray>|</dark_gray> <gray>'
+  # Prefix of messages that confirm a command worked (%success_prefix%).
+  # The default puts the text in light green after the normal prefix.
+  success-prefix: '%brand_prefix%<color:#86EFAC>'
+  # Prefix of messages that report a problem (%error_prefix%).
+  # The default puts the text in light red after the normal prefix.
+  error-prefix: '%brand_prefix%<color:#FCA5A5>'
+economy:
+  # Currency ids of your network. Players get a balance in each one.
+  currencies:
+  - coins
+  - gems
+  # The currency Vault and /coins use.
+  primary: coins
+compatibility:
+  # Switches PRISMARIN's own tablist, sidebar or chat format off
+  # when TAB, a scoreboard plugin or a chat plugin is installed.
+  auto-detect: true
+
+# Whole systems. false removes the commands, displays and data of a system,
+# for example economy: false when you keep your own coin plugin.
+systems:
+  economy: true
+  levels: true
+  network-status: true
+
+# Single features. false turns one off without touching the rest.
+modules:
+  chat: true
+  tablist: true
+  sidebar: true
+  join-messages: true
+  economy-commands: true
+  network-menu: true
+  play-command: true
+  vanish: true
+  mute-enforcement: true
+  netexec: true
+  vault: true
+  placeholderapi: true
+  level-commands: true
+  rank-commands: true
+  nick: true
+  essentials: true
+  chat-filter: true
+  # Stats and leaderboards for game plugins, /stats and the
+  # %prismarin_stat_...% placeholders, see stats.yml.
+  stats: true
+  # /daily with a login streak, see daily-rewards.yml.
+  daily-rewards: true
+  # Hands out the vote rewards the proxy queued,
+  # see votes.yml on the proxy.
+  vote-rewards: true
+  queue: true
+  # JoinMe: /joinme on game servers sends a clickable invite through the
+  # proxy, see joinme.yml. Needs the module on the proxy and on the game servers.
+  joinme: true
+  # Trails, auras, hats and game effects with /cosmetics,
+  # see cosmetics.yml. Steps aside when another cosmetics plugin is installed.
+  cosmetics: true
+
+# Sound played when a player clicks a button in a PRISMARIN menu.
+menu:
+  click-sound: minecraft:ui.button.click
+  click-volume: 0.6
+  click-pitch: 1.2
+
+# Tells lobbies whether this game server is waiting, running or full.
+# Game plugins can set it through the API, otherwise it is read from a placeholder.
+game-state:
+  # PlaceholderAPI placeholder of your game plugin that shows the
+  # state, for example %bedwars_state%. Leave empty when a plugin sets the state through the API.
+  placeholder: ''
+  # Puts the state into the server list MOTD so lobbies see it
+  # without Redis.
+  write-motd: true
+  # Words in the placeholder text that mean each state, compared
+  # without case and only as whole words, so "wait" does not match "waiting".
+  mapping:
+    restarting:
+    - restarting
+    - neustart
+    - resetting
+    ending:
+    - ending
+    - ended
+    - finished
+    - endphase
+    - beendet
+    starting:
+    - starting
+    - countdown
+    - startet
+    running:
+    - ingame
+    - in-game
+    - in game
+    - playing
+    - running
+    - läuft
+    waiting:
+    - waiting
+    - wartet
+    - warten
+
+# Vanish hides staff completely, like SuperVanish, instead of an invisibility effect.
+vanish:
+  # Open chests and other containers without animation or sound.
+  silent-containers: true
+  # Break blocks without sound and particles for other players.
+  silent-blocks: true
+  # Allow flying while vanished. It is taken away again on unvanish.
+  flight: true
+  # No damage while vanished, except the void and /kill.
+  invincible: true
+  # Food does not drop while vanished.
+  no-hunger: true
+  # Mobs neither attack nor look at vanished players.
+  mobs-ignore: true
+  # Right click a player while vanished to watch his inventory,
+  # armour and off hand live. Needs prismarin.vanish.inspect.
+  inspect-inventories: true
+
+# How the rank appears. %prefix% is the prefix as LuckPerms or a rank plugin sets it,
+# %rank% the rank on its own: the LuckPerms meta below, else the prefix without its separator.
+# Nicked players run through the same lines, so their fake rank looks exactly like a real one.
+rank-display:
+  # In front of the name in the tab list, the name tag and chat. Minecraft uses one prefix for tab
+  # list and name tag. With plain ranks in LuckPerms ("&cAdmin") this line adds the separator for
+  # every rank at once, for example "%rank% <dark_gray>┃</dark_gray>".
+  before-name: '%prefix%'
+  # Where the rank stands alone: sidebar, lobby profile, menus and %prismarin_rank_label%.
+  alone: '%rank%'
+  # Characters cut off the end of the prefix for %rank%, so "&cAdmin &8┃" becomes "Admin".
+  trim:
+  - ┃
+  - '|'
+  - │
+  - »
+  - '>'
+  - •
+  - ·
+  - ':'
+  - '-'
+  - ➤
+  - ▏
+  # LuckPerms meta key that sets %rank% directly, for example
+  # /lp group admin meta set rank-label "&cAdmin". Empty: always the trimmed prefix.
+  luckperms-meta: rank-label
+
+# Anonymous usage statistics through bStats (bstats.org): server software, versions,
+# player count and storage mode, never names, IPs or chat. plugins/bStats/config.yml turns it off
+# for every plugin at once.
+metrics:
+  enabled: true
+
+# Asks GitHub for a newer PRISMARIN release on start and then regularly.
+update-check:
+  enabled: true
+  # Hours between two checks.
+  interval-hours: 6
+  # Staff with prismarin.admin.update get a clickable note on join while an update is available.
+  notify-staff: true
+
+# /mod (or /staff) turns the staff mode on and off. It stays on across servers.
+staff-mode:
+  # Staff are nicked while in staff mode and get nicked again after every
+  # server switch, even when they unnick in between.
+  nick: true
+  # Staff are vanished while in staff mode. Both options can be on.
+  vanish: false
+
+# Basic admin commands of the essentials module. The whole module steps aside
+# when EssentialsX or CMI is installed. Every command has its permission prismarin.essentials.<name>,
+# acting on another player needs .others. Vanished players are never listed or targeted
+# by players who cannot see them.
+essentials:
+  # false removes a single command.
+  commands:
+    # /tpall brings every visible, not vanished player to you.
+    tpall: true
+    # /tphere <player>
+    tphere: true
+    # /heal [player]: health, hunger, fire and harmful effects.
+    heal: true
+    # /feed [player]
+    feed: true
+    # /fly [player] toggles flying. Flight given by vanish stays
+    # after unvanish once it was toggled with /fly.
+    fly: true
+    # /gm <0-3|s|c|a|sp> [player] plus /gms, /gmc, /gma, /gmsp.
+    gamemode: true
+    # /speed <1-10|reset> [player], the fly speed while flying.
+    speed: true
+    # /clearinventory [player], also /ci. The vanilla
+    # /clear stays untouched for command blocks and data packs.
+    clearinventory: true
+    # /invsee <player>. Changing items needs
+    # prismarin.essentials.invsee.modify, otherwise it is view only.
+    invsee: true
+    # /enderchest [player], also /ec. Other players need
+    # .others, changing their items .modify.
+    enderchest: true
+    # /day and /night [world]
+    time: true
+    # /sun, /rain and /thunder [world]
+    weather: true
+    # /ping [player], allowed for everyone by default.
+    ping: true
+    pingtest: true
+    list: true
+    # /hat puts the item in your hand on your head.
+    hat: true
+    # /skull [name] gives you a player head.
+    skull: true
+  # How long /pingtest measures. Minecraft reports a new ping
+  # about every 15 seconds, so 30 seconds or more give several real readings.
+  pingtest-seconds: 30

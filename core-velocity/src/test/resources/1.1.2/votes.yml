@@ -1,0 +1,66 @@
+# Vote rewards. Votes arrive through NuVotifier on this proxy (install it next to PRISMARIN) or from
+# other plugins through prismarin.votes(). Every vote is queued here and handed out by the next
+# PRISMARIN server the player is on with modules.vote-rewards, also after a restart or days later.
+# /vote shows the sites below, staff with prismarin.vote.test count a test vote with /vote test.
+#
+# A reward has currencies (any currency of economy.currencies), xp, levels, commands (run by the
+# console of the server that hands it out, %player%, %uuid%, %streak% and %service% are replaced),
+# message (a text, a message key or one text per language) and custom (plugin rewards).
+#
+# Every text accepts MiniMessage tags such as <red>, <bold> or <gradient:#22D3EE:#2DD4BF>,
+# classic colour codes such as &a, &l or &r, and hex colours written as &#22D3EE or <#22D3EE>.
+# Placeholders are written as %name%, for example %player%, %brand% or %brand_prefix%.
+# %success_prefix% and %error_prefix% start messages that confirm a command or report a problem.
+
+# Vote sites shown by /vote. service is the name the site sends through Votifier, the
+# site's own reward replaces the reward below for its votes. enabled: false hides a site.
+sites:
+  example:
+    enabled: false
+    name: Example list
+    url: https://example.com/vote/your-server
+    service: example.com
+
+# Counts the votes NuVotifier receives. Needs the NuVotifier plugin.
+votifier: true
+
+# Tells everyone on the network when somebody voted.
+broadcast: true
+
+# Reminds players who have not voted for a while.
+reminder:
+  # Once per visit, shortly after the player joined.
+  on-join: true
+  # Hours since the last vote after which a player is reminded.
+  after-hours: 24
+  delay-seconds: 10
+  # Reminds again every this many minutes, 0 turns it off.
+  interval-minutes: 0
+
+# Days in a row with at least one vote.
+streak:
+  enabled: true
+  # Time zone of the day change, server uses the machine's.
+  time-zone: server
+  reset-time: 00:00
+  # Days without a vote that do not end the streak.
+  grace-days: 0
+  # Extra reward on the first vote of the day the streak reaches exactly this many days.
+  milestones:
+    '7':
+      currencies:
+        gems: 5
+    '30':
+      currencies:
+        gems: 25
+
+# Reward for every vote from a site without its own reward.
+reward:
+  currencies:
+    coins: 100
+  xp: 50
+
+# Votes wait here until the player is on a server that hands out rewards.
+queue:
+  # Votes older than this are dropped without a reward, 0 keeps them.
+  keep-days: 30

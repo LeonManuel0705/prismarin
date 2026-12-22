@@ -1,0 +1,1597 @@
+# Cosmetics: particle trails and auras, hats, arrow trails, kill effects and win effects.
+# Players open the menu with /cosmetics or the cosmetics item in the lobby hotbar and buy with the
+# currencies of economy.currencies. Ownership and what is equipped are stored per player in the
+# network storage, so with MONGO or MYSQL they count on every server.
+# Keep this file the same on every server, /prismarin reload reads it again.
+#
+# Every text accepts MiniMessage tags such as <red>, <bold> or <gradient:#22D3EE:#2DD4BF>,
+# classic colour codes such as &a, &l or &r, and hex colours written as &#22D3EE or <#22D3EE>.
+# Placeholders are written as %name%, for example %player%, %brand% or %brand_prefix%.
+# %success_prefix% and %error_prefix% start messages that confirm a command or report a problem.
+
+# Server groups of servers.yml (or server ids) where trails, auras and hats show.
+# A category can list its own groups, "*" means every server. Game plugins can switch a
+# category on for a round through the API.
+active-groups:
+- lobby
+
+# Puts a cosmetic on right after it was bought in the menu.
+equip-after-purchase: true
+
+# Right click in the menu shows particles in front of the player for this many seconds,
+# only to that player. 0 turns the preview off.
+preview-seconds: 5
+
+# false removes a part of /cosmetics everywhere.
+sub-commands:
+  # /cosmetics hide: a player stops seeing the particles of others.
+  hide: true
+
+# The lobby reaches the menu through its cosmetics hotbar item (items.cosmetics in the lobby
+# config.yml).
+lobby:
+  # Also adds an entry to the lobby profile menu.
+  profile-entry: false
+
+# Particles run on one task that only exists while someone wears a trail or an aura.
+performance:
+  # Ticks between two particle frames, 1 to 20.
+  interval-ticks: 3
+  # Particles sent per frame to all players together. Above it the rest waits for the next frame.
+  max-particles: 1500
+  # Blocks within which players see the particles of others.
+  view-distance: 24
+  # Kill and win effects that may run at the same time on this server. Effects share
+  # max-particles per tick with arrow trails, a full tick skips particles, not the effect.
+  max-effects: 32
+  # Entities effects may have at once (squids, sheep, items, fireworks, displays). They are
+  # only shown to the players who see the effect, cannot be hurt, picked up or used and are
+  # removed when the effect ends, the chunk unloads or the server stops.
+  max-effect-entities: 120
+
+# Arrow trails and kill effects play by themselves, no game plugin needed. A game plugin that
+# wants to decide itself (for example only final kills) sets auto: false here or calls
+# setAutomatic(slot, false) and plays effects through the API or /cosmetics play.
+triggers:
+  projectile-trail:
+    auto: true
+    # Projectile types that get the trail: arrow, spectral_arrow, trident, snowball, egg,
+    # ender_pearl, fishing_bobber, wind_charge, splash_potion, lingering_potion, experience_bottle.
+    projectiles:
+    - arrow
+    - spectral_arrow
+    - trident
+    - snowball
+    - egg
+    - ender_pearl
+    # Ticks between two trail frames, 1 to 10.
+    interval-ticks: 1
+    # A trail stops when the projectile lands, is removed or flew this many ticks.
+    max-ticks: 160
+    # Projectiles with a trail at once.
+    max-tracked: 200
+  kill-effect:
+    auto: true
+    # true also plays kill effects when a player kills a mob.
+    mob-kills: false
+
+# Rarities with their colour. name is a text, a message key or one text per language,
+# order sorts the menu.
+rarities:
+  common:
+    name: cosmetics.rarity.common
+    color: '#D4D4D8'
+    order: 0
+  uncommon:
+    name: cosmetics.rarity.uncommon
+    color: '#4ADE80'
+    order: 1
+  rare:
+    name: cosmetics.rarity.rare
+    color: '#38BDF8'
+    order: 2
+  epic:
+    name: cosmetics.rarity.epic
+    color: '#C084FC'
+    order: 3
+  legendary:
+    name: cosmetics.rarity.legendary
+    color: '#FBBF24'
+    order: 4
+
+# One category per slot, a player wears one cosmetic per slot. enabled: false hides the
+# category and everything in it. groups empty uses active-groups.
+# projectile-trail and kill-effect play by themselves (see triggers), win-effect through
+# /cosmetics play or the API, because there is no common win event.
+categories:
+  trail:
+    enabled: true
+    name: cosmetics.category.trail
+    icon: blaze_powder
+    pane: orange_stained_glass_pane
+    order: 1
+    groups: []
+  aura:
+    enabled: true
+    name: cosmetics.category.aura
+    icon: end_crystal
+    pane: magenta_stained_glass_pane
+    order: 2
+    groups: []
+  hat:
+    enabled: true
+    name: cosmetics.category.hat
+    icon: golden_helmet
+    pane: light_blue_stained_glass_pane
+    order: 3
+    groups: []
+  projectile-trail:
+    enabled: true
+    name: cosmetics.category.projectile-trail
+    icon: spectral_arrow
+    pane: yellow_stained_glass_pane
+    order: 4
+    groups:
+    - '*'
+  kill-effect:
+    enabled: true
+    name: cosmetics.category.kill-effect
+    icon: iron_sword
+    pane: red_stained_glass_pane
+    order: 5
+    groups:
+    - '*'
+  win-effect:
+    enabled: true
+    name: cosmetics.category.win-effect
+    icon: totem_of_undying
+    pane: lime_stained_glass_pane
+    order: 6
+    groups:
+    - '*'
+
+# Newer PRISMARIN versions add their new default cosmetics once and raise this number.
+# Cosmetics you changed or removed are never touched or brought back.
+catalogue-version: 2
+
+# category: trail, aura, hat, projectile-trail, kill-effect, win-effect or a slot of a plugin.
+# name and description: a text, a message key or one text per language.
+# price and currency: bought in the menu. Without a price a cosmetic comes from permission,
+# rewards (custom: {cosmetic: <id>} in daily-rewards.yml or votes.yml), /cosmetics give
+# or plugins. permission: players with it own the cosmetic for free.
+# hidden: true shows it in the menu only once it is owned.
+# Hats: item (any item or block) or texture (head texture value, URL or hash).
+# Particles under effect: particle (dust, flame, note, heart, end_rod, block, ...), shape
+# (point, ring, halo, spiral, orbit, wings, burst, heart, pillar, wave, rings, meteor, rain,
+# swirl, ghost, crown, gyro, rain-cloud, none or one of a plugin), colors for dust, size,
+# count, spread, speed, radius, height (lifts the shape), points, spin and sound (played
+# with kill and win effects). variant is the block or item of block and item particles.
+# Kill and win effects also take kind (particles, lightning, lightning-storm, squid,
+# fountain, tombstone, firework, fireworks, totem, sheep or one of a plugin) and duration
+# in ticks (20 are one second). variant is the item of a fountain, the block of a tombstone
+# and the firework type (ball, ball_large, star, burst, creeper).
+cosmetics:
+  flame-trail:
+    category: trail
+    rarity: common
+    icon: blaze_powder
+    name:
+      en: Flame trail
+      de: Flammenspur
+    description:
+      en: Small flames follow your steps.
+      de: Kleine Flammen folgen deinen Schritten.
+    price: 500
+    currency: coins
+    effect:
+      particle: flame
+      shape: point
+      count: 2
+      spread: 0.08
+      speed: 0.01
+  heart-trail:
+    category: trail
+    rarity: uncommon
+    icon: red_dye
+    name:
+      en: Heart trail
+      de: Herzspur
+    description:
+      en: Hearts wherever you walk.
+      de: Herzen, wo immer du gehst.
+    price: 1000
+    currency: coins
+    effect:
+      particle: heart
+      shape: point
+      spread: 0.2
+      height: 0.3
+  note-trail:
+    category: trail
+    rarity: uncommon
+    icon: note_block
+    name:
+      en: Music trail
+      de: Musikspur
+    description:
+      en: Colourful notes on every step.
+      de: Bunte Noten bei jedem Schritt.
+    price: 1000
+    currency: coins
+    effect:
+      particle: note
+      shape: point
+      spread: 0.3
+      height: 0.4
+  rainbow-trail:
+    category: trail
+    rarity: rare
+    icon: prismarine_crystals
+    name:
+      en: Rainbow trail
+      de: Regenbogenspur
+    description:
+      en: A trail that runs through every colour.
+      de: Eine Spur, die durch alle Farben läuft.
+    price: 2500
+    currency: coins
+    effect:
+      particle: dust
+      shape: point
+      colors:
+      - '#F87171'
+      - '#FB923C'
+      - '#FACC15'
+      - '#4ADE80'
+      - '#22D3EE'
+      - '#A78BFA'
+      size: 1.2
+      count: 3
+      spread: 0.12
+  soul-trail:
+    category: trail
+    rarity: rare
+    icon: soul_torch
+    name:
+      en: Soul trail
+      de: Seelenspur
+    description:
+      en: Blue soul flames, cold as the night.
+      de: Blaue Seelenflammen, kalt wie die Nacht.
+    price: 25
+    currency: gems
+    effect:
+      particle: soul_fire_flame
+      shape: point
+      count: 2
+      spread: 0.08
+      speed: 0.01
+  cherry-trail:
+    category: trail
+    rarity: epic
+    icon: cherry_sapling
+    name:
+      en: Cherry blossom
+      de: Kirschblüten
+    description:
+      en: Petals drift down behind you.
+      de: Blütenblätter schweben hinter dir zu Boden.
+    price: 4000
+    currency: coins
+    effect:
+      particle: cherry_leaves
+      shape: point
+      count: 2
+      spread: 0.35
+      height: 1.2
+  streak-flame:
+    category: trail
+    rarity: epic
+    icon: fire_charge
+    name:
+      en: Streak flame
+      de: Serienflamme
+    description:
+      en: Only for 30 daily rewards in a row.
+      de: Nur für 30 Tagesbelohnungen am Stück.
+    effect:
+      particle: small_flame
+      shape: point
+      count: 3
+      spread: 0.15
+      speed: 0.01
+  ring-aura:
+    category: aura
+    rarity: common
+    icon: prismarine_shard
+    name:
+      en: Prismarine ring
+      de: Prismarinring
+    description:
+      en: A calm ring of light at your feet.
+      de: Ein ruhiger Lichtring um deine Füße.
+    price: 750
+    currency: coins
+    effect:
+      particle: dust
+      shape: ring
+      colors:
+      - '#22D3EE'
+      - '#2DD4BF'
+      size: 0.9
+  snow-cloud:
+    category: aura
+    rarity: uncommon
+    icon: snowball
+    name:
+      en: Snow cloud
+      de: Schneewolke
+    description:
+      en: Your own little snowfall.
+      de: Dein eigener kleiner Schneefall.
+    price: 1500
+    currency: coins
+    effect:
+      particle: snowflake
+      shape: ring
+      radius: 0.5
+      height: 2.3
+      points: 8
+      spread: 0.15
+  light-spiral:
+    category: aura
+    rarity: rare
+    icon: end_rod
+    name:
+      en: Light spiral
+      de: Lichtspirale
+    description:
+      en: Rods of light circle up around you.
+      de: Lichtstäbe kreisen um dich nach oben.
+    price: 3000
+    currency: coins
+    effect:
+      particle: end_rod
+      shape: spiral
+  spark-orbit:
+    category: aura
+    rarity: epic
+    icon: glow_berries
+    name:
+      en: Spark orbit
+      de: Funkenbahn
+    description:
+      en: Three bright sparks circle around you.
+      de: Drei helle Funken kreisen um dich.
+    price: 40
+    currency: gems
+    effect:
+      particle: dust
+      shape: orbit
+      colors:
+      - '#FDE68A'
+      - '#F472B6'
+      - '#22D3EE'
+      size: 1.4
+  angel-wings:
+    category: aura
+    rarity: legendary
+    icon: feather
+    name:
+      en: Angel wings
+      de: Engelsflügel
+    description:
+      en: Soft white wings with a golden rim.
+      de: Weiche weiße Flügel mit goldenem Rand.
+    price: 80
+    currency: gems
+    effect:
+      particle: dust
+      shape: wings
+      colors:
+      - '#FDE68A'
+      - '#FFFFFF'
+      size: 0.9
+  ember-wings:
+    category: aura
+    rarity: legendary
+    icon: magma_cream
+    name:
+      en: Ember wings
+      de: Glutflügel
+    description:
+      en: Dark wings that glow like embers.
+      de: Dunkle Flügel, die wie Glut leuchten.
+    price: 80
+    currency: gems
+    effect:
+      particle: dust
+      shape: wings
+      colors:
+      - '#F97316'
+      - '#7F1D1D'
+      size: 0.9
+  vip-halo:
+    category: aura
+    rarity: epic
+    icon: gold_nugget
+    name:
+      en: VIP halo
+      de: VIP-Heiligenschein
+    description:
+      en: A golden halo for everyone who supports us.
+      de: Ein goldener Heiligenschein für alle, die uns unterstützen.
+    permission: prismarin.cosmetics.vip
+    effect:
+      particle: dust
+      shape: halo
+      colors:
+      - '#FBBF24'
+      size: 0.8
+  team-wings:
+    category: aura
+    rarity: legendary
+    icon: prismarine_crystals
+    name:
+      en: Team wings
+      de: Team-Flügel
+    description:
+      en: Wings in the brand colours, only for the team.
+      de: Flügel in den Markenfarben, nur fürs Team.
+    permission: prismarin.cosmetics.team
+    effect:
+      particle: dust
+      shape: wings
+      colors:
+      - '#22D3EE'
+      - '#2DD4BF'
+      size: 0.9
+  pumpkin-head:
+    category: hat
+    rarity: common
+    name:
+      en: Pumpkin head
+      de: Kürbiskopf
+    description:
+      en: Glows a little, scares a little.
+      de: Leuchtet ein bisschen, erschreckt ein bisschen.
+    price: 600
+    currency: coins
+    item: jack_o_lantern
+  astronaut:
+    category: hat
+    rarity: uncommon
+    name:
+      en: Astronaut helmet
+      de: Astronautenhelm
+    description:
+      en: Ready for space.
+      de: Bereit fürs All.
+    price: 1500
+    currency: coins
+    item: glass
+  tnt-head:
+    category: hat
+    rarity: rare
+    name:
+      en: TNT head
+      de: TNT-Kopf
+    description:
+      en: Please do not light.
+      de: Bitte nicht anzünden.
+    price: 3000
+    currency: coins
+    item: tnt
+  birthday-cake:
+    category: hat
+    rarity: rare
+    name:
+      en: Birthday cake
+      de: Geburtstagstorte
+    description:
+      en: Every day is a party.
+      de: Jeder Tag ist eine Party.
+    price: 20
+    currency: gems
+    item: cake
+  germany-fan:
+    category: hat
+    rarity: epic
+    name:
+      en: Germany fan
+      de: Deutschland-Fan
+    description:
+      en: Black, red and gold for match days.
+      de: Schwarz, Rot und Gold für Spieltage.
+    price: 30
+    currency: gems
+    texture: eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNWU3ODk5YjQ4MDY4NTg2OTdlMjgzZjA4NGQ5MTczZmU0ODc4ODY0NTM3NzQ2MjZiMjRiZDhjZmVjYzc3YjNmIn19fQ==
+  vip-crown:
+    category: hat
+    rarity: legendary
+    name:
+      en: VIP crown
+      de: VIP-Krone
+    description:
+      en: Gold for everyone who supports us.
+      de: Gold für alle, die uns unterstützen.
+    permission: prismarin.cosmetics.vip
+    item: golden_helmet
+  spark-arrows:
+    category: projectile-trail
+    rarity: uncommon
+    icon: arrow
+    name:
+      en: Spark arrows
+      de: Funkenpfeile
+    description:
+      en: Sparks follow your arrows and snowballs.
+      de: Funken folgen deinen Pfeilen und Schneebällen.
+    price: 1200
+    currency: coins
+    effect:
+      particle: electric_spark
+      shape: point
+      count: 2
+      spread: 0.05
+  heart-burst:
+    category: kill-effect
+    rarity: uncommon
+    icon: pink_dye
+    name:
+      en: Heart burst
+      de: Herzexplosion
+    description:
+      en: A heart where your opponent stood.
+      de: Ein Herz, wo dein Gegner stand.
+    price: 1500
+    currency: coins
+    effect:
+      particle: dust
+      shape: heart
+      colors:
+      - '#F43F5E'
+      size: 1.1
+      sound: block.amethyst_block.chime
+  firework-kill:
+    category: kill-effect
+    rarity: rare
+    icon: firework_rocket
+    name:
+      en: Firework
+      de: Feuerwerk
+    description:
+      en: A colourful bang for every knockout.
+      de: Ein bunter Knall für jeden K.o.
+    price: 20
+    currency: gems
+    effect:
+      particle: firework
+      shape: burst
+      speed: 0.02
+      sound: entity.firework_rocket.blast
+  golden-pillar:
+    category: win-effect
+    rarity: epic
+    icon: totem_of_undying
+    name:
+      en: Golden pillar
+      de: Goldene Säule
+    description:
+      en: A column of light for every win.
+      de: Eine Lichtsäule für jeden Sieg.
+    price: 50
+    currency: gems
+    effect:
+      particle: totem_of_undying
+      shape: pillar
+      count: 2
+      spread: 0.1
+      sound: ui.toast.challenge_complete
+  frost-halo:
+    category: aura
+    rarity: uncommon
+    icon: blue_ice
+    name:
+      en: Frost halo
+      de: Frostkranz
+    description:
+      en: A ring of snowflakes above your head.
+      de: Ein Ring aus Schneeflocken über deinem Kopf.
+    price: 1600
+    currency: coins
+    effect:
+      particle: snowflake
+      shape: halo
+      radius: 0.4
+      points: 10
+      spread: 0.02
+  heart-circle:
+    category: aura
+    rarity: rare
+    icon: pink_tulip
+    name:
+      en: Heart circle
+      de: Herzkreis
+    description:
+      en: Hearts circle around you.
+      de: Herzen kreisen um dich herum.
+    price: 2200
+    currency: coins
+    effect:
+      particle: heart
+      shape: ring
+      radius: 0.9
+      height: 0.9
+      points: 8
+      spin: 0.04
+  rain-cloud:
+    category: aura
+    rarity: rare
+    icon: white_wool
+    name:
+      en: Rain cloud
+      de: Regenwolke
+    description:
+      en: Your own little cloud, rain included.
+      de: Deine eigene kleine Wolke, Regen inklusive.
+    price: 25
+    currency: gems
+    effect:
+      particle: dust
+      shape: rain-cloud
+      colors:
+      - '#F1F5F9'
+      - '#38BDF8'
+      size: 1.3
+      points: 12
+  ender-rings:
+    category: aura
+    rarity: epic
+    icon: ender_eye
+    name:
+      en: Ender rings
+      de: Ender-Ringe
+    description:
+      en: Two rings of void light orbit around you.
+      de: Zwei Ringe aus Leerenlicht kreisen um dich.
+    price: 4500
+    currency: coins
+    effect:
+      particle: dust
+      shape: gyro
+      colors:
+      - '#A855F7'
+      - '#22D3EE'
+      size: 0.8
+      points: 14
+  flame-crown:
+    category: aura
+    rarity: epic
+    icon: fire_coral
+    name:
+      en: Crown of flames
+      de: Flammenkrone
+    description:
+      en: A crown of fire that burns nothing.
+      de: Eine Krone aus Feuer, die nichts verbrennt.
+    price: 45
+    currency: gems
+    effect:
+      particle: flame
+      shape: crown
+      radius: 0.3
+      points: 12
+  melon-head:
+    category: hat
+    rarity: common
+    name:
+      en: Melon head
+      de: Melonenkopf
+    description:
+      en: Fresh, round and a little sticky.
+      de: Frisch, rund und ein bisschen klebrig.
+    price: 600
+    currency: coins
+    item: melon
+  glowstone-head:
+    category: hat
+    rarity: common
+    name:
+      en: Glowstone head
+      de: Leuchtsteinkopf
+    description:
+      en: Bright ideas, literally.
+      de: Ein heller Kopf, ganz wörtlich.
+    price: 700
+    currency: coins
+    item: glowstone
+  sea-lantern:
+    category: hat
+    rarity: uncommon
+    name:
+      en: Sea lantern
+      de: Seelaterne
+    description:
+      en: Glows like the ocean at night.
+      de: Leuchtet wie das Meer bei Nacht.
+    price: 1200
+    currency: coins
+    item: sea_lantern
+  slime-head:
+    category: hat
+    rarity: uncommon
+    name:
+      en: Slime head
+      de: Schleimkopf
+    description:
+      en: Wobbly, green and proud of it.
+      de: Wabbelig, grün und stolz darauf.
+    price: 1400
+    currency: coins
+    item: slime_block
+  honey-head:
+    category: hat
+    rarity: uncommon
+    name:
+      en: Honey head
+      de: Honigkopf
+    description:
+      en: Sweet as can be.
+      de: Zuckersüß von oben bis unten.
+    price: 1400
+    currency: coins
+    item: honey_block
+  ice-cube:
+    category: hat
+    rarity: rare
+    name:
+      en: Ice cube
+      de: Eiswürfel
+    description:
+      en: Keeps a cool head in every round.
+      de: Behält in jeder Runde einen kühlen Kopf.
+    price: 2000
+    currency: coins
+    item: packed_ice
+  tinted-visor:
+    category: hat
+    rarity: rare
+    name:
+      en: Tinted visor
+      de: Getöntes Visier
+    description:
+      en: Nobody sees where you are looking.
+      de: Niemand sieht, wohin du schaust.
+    price: 15
+    currency: gems
+    item: tinted_glass
+  jukebox-head:
+    category: hat
+    rarity: rare
+    name:
+      en: DJ booth
+      de: DJ-Pult
+    description:
+      en: The party is wherever you are.
+      de: Die Party ist dort, wo du bist.
+    price: 2500
+    currency: coins
+    item: jukebox
+  soul-lantern:
+    category: hat
+    rarity: rare
+    name:
+      en: Soul lantern
+      de: Seelenlaterne
+    description:
+      en: A blue light that only rewards bring.
+      de: Ein blaues Licht, das nur Belohnungen bringen.
+    item: soul_lantern
+  amethyst-crown:
+    category: hat
+    rarity: epic
+    name:
+      en: Amethyst crown
+      de: Amethystkrone
+    description:
+      en: Crystals that grew right on your head.
+      de: Kristalle, die direkt auf deinem Kopf wuchsen.
+    price: 5000
+    currency: coins
+    item: amethyst_cluster
+  wither-skull:
+    category: hat
+    rarity: epic
+    name:
+      en: Wither skull
+      de: Witherschädel
+    description:
+      en: Dark, rare and a little spooky.
+      de: Dunkel, selten und ein bisschen gruselig.
+    price: 40
+    currency: gems
+    item: wither_skeleton_skull
+  blossom-crown:
+    category: hat
+    rarity: epic
+    name:
+      en: Blossom crown
+      de: Blütenkrone
+    description:
+      en: A blooming bush for the most loyal players.
+      de: Ein blühender Busch für die treuesten Spieler.
+    item: flowering_azalea
+  dragon-head:
+    category: hat
+    rarity: legendary
+    name:
+      en: Dragon head
+      de: Drachenkopf
+    description:
+      en: Its jaw moves while you walk.
+      de: Sein Kiefer bewegt sich, während du läufst.
+    price: 90
+    currency: gems
+    item: dragon_head
+  team-beacon:
+    category: hat
+    rarity: legendary
+    name:
+      en: Team beacon
+      de: Team-Leuchtfeuer
+    description:
+      en: A beacon for the team, so everyone finds you.
+      de: Ein Leuchtfeuer fürs Team, damit dich alle finden.
+    permission: prismarin.cosmetics.team
+    item: beacon
+  smoke-arrows:
+    category: projectile-trail
+    rarity: common
+    icon: campfire
+    name:
+      en: Smoke trail
+      de: Rauchspur
+    description:
+      en: A grey plume marks every shot.
+      de: Eine graue Rauchfahne markiert jeden Schuss.
+    price: 500
+    currency: coins
+    effect:
+      particle: large_smoke
+      shape: point
+      spread: 0.02
+  drip-arrows:
+    category: projectile-trail
+    rarity: common
+    icon: water_bucket
+    name:
+      en: Water drops
+      de: Wassertropfen
+    description:
+      en: Your shots drip as if they came out of the sea.
+      de: Deine Schüsse tropfen, als kämen sie gerade aus dem Meer.
+    price: 500
+    currency: coins
+    effect:
+      particle: falling_water
+      shape: point
+      count: 2
+      spread: 0.05
+  flame-arrows:
+    category: projectile-trail
+    rarity: common
+    icon: flint_and_steel
+    name:
+      en: Flame arrows
+      de: Flammenpfeile
+    description:
+      en: Your arrows burn bright without setting anything alight.
+      de: Deine Pfeile brennen hell, ohne etwas anzuzünden.
+    price: 600
+    currency: coins
+    effect:
+      particle: flame
+      shape: point
+      count: 2
+      spread: 0.03
+      speed: 0.01
+  snow-arrows:
+    category: projectile-trail
+    rarity: common
+    icon: snowball
+    name:
+      en: Snow arrows
+      de: Schneepfeile
+    description:
+      en: Snowflakes drift behind your shots.
+      de: Schneeflocken wehen hinter deinen Schüssen her.
+    price: 600
+    currency: coins
+    effect:
+      particle: snowflake
+      shape: point
+      count: 2
+      spread: 0.05
+  crit-arrows:
+    category: projectile-trail
+    rarity: uncommon
+    icon: glowstone_dust
+    name:
+      en: Crit stars
+      de: Kritische Sterne
+    description:
+      en: Sparkling stars like a perfect hit.
+      de: Funkelnde Sterne wie bei einem perfekten Treffer.
+    price: 900
+    currency: coins
+    effect:
+      particle: crit
+      shape: point
+      count: 3
+      spread: 0.05
+  heart-arrows:
+    category: projectile-trail
+    rarity: uncommon
+    icon: poppy
+    name:
+      en: Love arrows
+      de: Liebespfeile
+    description:
+      en: Hearts follow every shot.
+      de: Herzen folgen jedem Schuss.
+    price: 1000
+    currency: coins
+    effect:
+      particle: heart
+      shape: point
+  note-arrows:
+    category: projectile-trail
+    rarity: uncommon
+    icon: music_disc_cat
+    name:
+      en: Melody arrows
+      de: Melodiepfeile
+    description:
+      en: Every shot plays a little tune in colour.
+      de: Jeder Schuss spielt eine kleine Melodie in Farbe.
+    price: 1000
+    currency: coins
+    effect:
+      particle: note
+      shape: point
+  ender-arrows:
+    category: projectile-trail
+    rarity: uncommon
+    icon: ender_pearl
+    name:
+      en: Ender trail
+      de: Enderspur
+    description:
+      en: Purple portal dust swirls around your shots.
+      de: Violetter Portalstaub wirbelt um deine Schüsse.
+    price: 1200
+    currency: coins
+    effect:
+      particle: portal
+      shape: point
+      count: 3
+      spread: 0.1
+  glyph-arrows:
+    category: projectile-trail
+    rarity: rare
+    icon: enchanting_table
+    name:
+      en: Glyph trail
+      de: Glyphenspur
+    description:
+      en: Glyphs from the enchanting table chase your shots.
+      de: Zeichen vom Zaubertisch jagen deinen Schüssen nach.
+    price: 2000
+    currency: coins
+    effect:
+      particle: enchant
+      shape: point
+      count: 5
+      spread: 0.2
+      speed: 0.4
+  rainbow-arrows:
+    category: projectile-trail
+    rarity: rare
+    icon: amethyst_shard
+    name:
+      en: Rainbow arrows
+      de: Regenbogenpfeile
+    description:
+      en: A streak through every colour of the rainbow.
+      de: Ein Streifen durch alle Farben des Regenbogens.
+    price: 2500
+    currency: coins
+    effect:
+      particle: dust
+      shape: point
+      colors:
+      - '#F87171'
+      - '#FB923C'
+      - '#FACC15'
+      - '#4ADE80'
+      - '#22D3EE'
+      - '#A78BFA'
+      count: 2
+      spread: 0.03
+  soul-arrows:
+    category: projectile-trail
+    rarity: rare
+    icon: soul_campfire
+    name:
+      en: Soul arrows
+      de: Seelenpfeile
+    description:
+      en: Blue soul fire marks the path of every shot.
+      de: Blaues Seelenfeuer zeichnet die Bahn jedes Schusses.
+    price: 20
+    currency: gems
+    effect:
+      particle: soul_fire_flame
+      shape: point
+      count: 2
+      spread: 0.03
+      speed: 0.01
+  cherry-arrows:
+    category: projectile-trail
+    rarity: epic
+    icon: cherry_leaves
+    name:
+      en: Cherry arrows
+      de: Kirschblütenpfeile
+    description:
+      en: Pink petals flutter after every shot.
+      de: Rosa Blüten flattern jedem Schuss hinterher.
+    price: 3500
+    currency: coins
+    effect:
+      particle: cherry_leaves
+      shape: point
+      count: 2
+      spread: 0.15
+  totem-arrows:
+    category: projectile-trail
+    rarity: epic
+    icon: totem_of_undying
+    name:
+      en: Totem sparkle
+      de: Totemfunkeln
+    description:
+      en: Green and gold sparks of a saved life.
+      de: Grüne und goldene Funken eines geretteten Lebens.
+    price: 30
+    currency: gems
+    effect:
+      particle: totem_of_undying
+      shape: point
+      count: 3
+      spread: 0.05
+      speed: 0.1
+  comet-arrows:
+    category: projectile-trail
+    rarity: legendary
+    icon: end_rod
+    name:
+      en: Comet tail
+      de: Kometenschweif
+    description:
+      en: A ring of starlight spins around your shots.
+      de: Ein Ring aus Sternenlicht dreht sich um deine Schüsse.
+    price: 60
+    currency: gems
+    effect:
+      particle: end_rod
+      shape: ring
+      radius: 0.25
+      height: -0.1
+      points: 6
+      spin: 0.4
+  rainbow-ring:
+    category: kill-effect
+    rarity: common
+    icon: lime_dye
+    name:
+      en: Rainbow ring
+      de: Regenbogenring
+    description:
+      en: A ring of colour rolls out from your opponent.
+      de: Ein Farbring rollt von deinem Gegner aus.
+    price: 800
+    currency: coins
+    effect:
+      particle: dust
+      shape: wave
+      colors:
+      - '#F87171'
+      - '#FB923C'
+      - '#FACC15'
+      - '#4ADE80'
+      - '#22D3EE'
+      - '#A78BFA'
+      size: 1.3
+      radius: 1.8
+      duration: 18
+      sound: block.amethyst_block.chime
+  explosion-kill:
+    category: kill-effect
+    rarity: uncommon
+    icon: gunpowder
+    name:
+      en: Kaboom
+      de: Kawumm
+    description:
+      en: A loud bang without a scratch on the map.
+      de: Ein lauter Knall ohne einen Kratzer an der Map.
+    price: 1000
+    currency: coins
+    effect:
+      particle: explosion
+      shape: point
+      count: 3
+      spread: 0.4
+      height: 0.8
+      sound: entity.generic.explode
+  blood-burst:
+    category: kill-effect
+    rarity: uncommon
+    icon: redstone_block
+    name:
+      en: Blood burst
+      de: Blutspritzer
+    description:
+      en: A splash of red where your opponent fell.
+      de: Ein roter Spritzer, wo dein Gegner fiel.
+    price: 1200
+    currency: coins
+    effect:
+      particle: block
+      shape: burst
+      variant: redstone_block
+      radius: 0.6
+      points: 24
+      count: 3
+      spread: 0.1
+      sound: entity.slime.squish
+  soul-rise:
+    category: kill-effect
+    rarity: uncommon
+    icon: soul_sand
+    name:
+      en: Soul rise
+      de: Seelenflug
+    description:
+      en: The soul of your opponent spirals up into the sky.
+      de: Die Seele deines Gegners steigt in Spiralen zum Himmel.
+    price: 1500
+    currency: coins
+    effect:
+      particle: soul
+      shape: pillar
+      radius: 0.35
+      duration: 30
+      sound: particle.soul_escape
+  ice-shatter:
+    category: kill-effect
+    rarity: rare
+    icon: packed_ice
+    name:
+      en: Ice shatter
+      de: Eissplitter
+    description:
+      en: Your opponent shatters like thin ice.
+      de: Dein Gegner zerspringt wie dünnes Eis.
+    price: 2200
+    currency: coins
+    effect:
+      particle: block
+      shape: burst
+      variant: packed_ice
+      radius: 0.8
+      points: 30
+      count: 2
+      spread: 0.1
+      speed: 0.1
+      sound: block.glass.break
+  flame-pillar:
+    category: kill-effect
+    rarity: rare
+    icon: blaze_rod
+    name:
+      en: Flame pillar
+      de: Flammensäule
+    description:
+      en: A spiral of fire rises and nothing catches fire.
+      de: Eine Feuerspirale steigt auf und nichts fängt Feuer.
+    price: 2500
+    currency: coins
+    effect:
+      particle: flame
+      shape: pillar
+      radius: 0.5
+      speed: 0.01
+      duration: 30
+      sound: item.firecharge.use
+  ghost-rise:
+    category: kill-effect
+    rarity: rare
+    icon: phantom_membrane
+    name:
+      en: Ghost
+      de: Geist
+    description:
+      en: A little ghost leaves the body and floats away.
+      de: Ein kleiner Geist verlässt den Körper und schwebt davon.
+    price: 2800
+    currency: coins
+    effect:
+      particle: dust
+      shape: ghost
+      colors:
+      - '#F8FAFC'
+      - '#1E293B'
+      size: 0.8
+      duration: 50
+      sound: entity.vex.ambient
+  cookie-fountain:
+    category: kill-effect
+    rarity: rare
+    icon: cookie
+    name:
+      en: Cookie fountain
+      de: Keksfontäne
+    description:
+      en: Cookies rain down and nobody can pick them up.
+      de: Kekse regnen herab und niemand kann sie aufheben.
+    price: 3000
+    currency: coins
+    effect:
+      particle: happy_villager
+      shape: point
+      kind: fountain
+      variant: cookie
+      points: 20
+      spread: 0.3
+      duration: 50
+      sound: entity.player.burp
+  lightning-kill:
+    category: kill-effect
+    rarity: rare
+    icon: lightning_rod
+    name:
+      en: Lightning strike
+      de: Blitzschlag
+    description:
+      en: A bolt from the sky, only for show.
+      de: Ein Blitz vom Himmel, nur zur Show.
+    price: 25
+    currency: gems
+    effect:
+      particle: electric_spark
+      shape: burst
+      kind: lightning
+      radius: 0.7
+      count: 2
+      spread: 0.1
+      duration: 12
+  tombstone:
+    category: kill-effect
+    rarity: epic
+    icon: chiseled_stone_bricks
+    name:
+      en: Tombstone
+      de: Grabstein
+    description:
+      en: A gravestone rises for a moment and sinks back.
+      de: Ein Grabstein erhebt sich kurz und versinkt wieder.
+    price: 4000
+    currency: coins
+    effect:
+      particle: soul
+      shape: ring
+      kind: tombstone
+      variant: chiseled_stone_bricks
+      radius: 0.6
+      points: 8
+      duration: 70
+      sound: block.bell.use
+  firework-star:
+    category: kill-effect
+    rarity: epic
+    icon: firework_star
+    name:
+      en: Star burst
+      de: Sternenregen
+    description:
+      en: A golden firework star where your opponent fell.
+      de: Ein goldener Feuerwerksstern, wo dein Gegner fiel.
+    price: 30
+    currency: gems
+    effect:
+      particle: firework
+      shape: none
+      kind: firework
+      variant: star
+      colors:
+      - '#FBBF24'
+      - '#FFFFFF'
+      duration: 6
+  squid-launch:
+    category: kill-effect
+    rarity: epic
+    icon: ink_sac
+    name:
+      en: Squid launch
+      de: Tintenfisch-Rakete
+    description:
+      en: A squid rockets into the sky and pops into ink.
+      de: Ein Tintenfisch schießt in den Himmel und platzt zu Tinte.
+    price: 35
+    currency: gems
+    effect:
+      particle: squid_ink
+      shape: burst
+      kind: squid
+      radius: 0.8
+      points: 30
+      count: 2
+      spread: 0.1
+      duration: 30
+      sound: entity.firework_rocket.launch
+  gold-fountain:
+    category: kill-effect
+    rarity: legendary
+    icon: gold_ingot
+    name:
+      en: Gold fountain
+      de: Goldfontäne
+    description:
+      en: A fountain of gold bars, only to look at.
+      de: Eine Fontäne aus Goldbarren, nur zum Anschauen.
+    price: 60
+    currency: gems
+    effect:
+      particle: dust
+      shape: point
+      colors:
+      - '#FBBF24'
+      kind: fountain
+      variant: gold_ingot
+      size: 0.8
+      count: 3
+      spread: 0.3
+      points: 24
+      duration: 60
+      sound: entity.player.levelup
+  firework-creeper:
+    category: kill-effect
+    rarity: legendary
+    icon: creeper_head
+    name:
+      en: Creeper firework
+      de: Creeper-Feuerwerk
+    description:
+      en: A green creeper face lights up the sky.
+      de: Ein grünes Creeper-Gesicht erleuchtet den Himmel.
+    price: 50
+    currency: gems
+    effect:
+      particle: firework
+      shape: none
+      kind: firework
+      variant: creeper
+      colors:
+      - '#4ADE80'
+      - '#14532D'
+      duration: 6
+  winner-halo:
+    category: win-effect
+    rarity: uncommon
+    icon: sunflower
+    name:
+      en: Winner's halo
+      de: Siegerglanz
+    description:
+      en: A golden halo stays with you after the win.
+      de: Ein goldener Heiligenschein bleibt nach dem Sieg bei dir.
+    price: 2500
+    currency: coins
+    effect:
+      particle: dust
+      shape: halo
+      colors:
+      - '#FDE68A'
+      - '#FBBF24'
+      size: 0.9
+      radius: 0.4
+      points: 14
+      duration: 100
+      sound: block.beacon.activate
+  confetti-rain:
+    category: win-effect
+    rarity: rare
+    icon: paper
+    name:
+      en: Confetti rain
+      de: Konfettiregen
+    description:
+      en: Colourful confetti falls all around you.
+      de: Buntes Konfetti fällt rund um dich herab.
+    price: 4500
+    currency: coins
+    effect:
+      particle: dust
+      shape: rain
+      colors:
+      - '#F87171'
+      - '#FB923C'
+      - '#FACC15'
+      - '#4ADE80'
+      - '#22D3EE'
+      - '#A78BFA'
+      size: 1.2
+      radius: 3.0
+      points: 45
+      duration: 80
+      sound: entity.player.levelup
+  totem-pop:
+    category: win-effect
+    rarity: rare
+    icon: totem_of_undying
+    name:
+      en: Totem pop
+      de: Totem-Moment
+    description:
+      en: The totem animation, as if you had just been saved.
+      de: Die Totem-Animation, als wärst du gerade gerettet worden.
+    price: 30
+    currency: gems
+    effect:
+      particle: totem_of_undying
+      shape: burst
+      kind: totem
+      radius: 1.0
+      points: 30
+      count: 2
+      spread: 0.2
+      speed: 0.3
+      duration: 20
+  rainbow-rings:
+    category: win-effect
+    rarity: epic
+    icon: magenta_glazed_terracotta
+    name:
+      en: Rainbow rings
+      de: Regenbogenringe
+    description:
+      en: Rings in every colour rise around you.
+      de: Ringe in allen Farben steigen um dich auf.
+    price: 6000
+    currency: coins
+    effect:
+      particle: dust
+      shape: rings
+      colors:
+      - '#F87171'
+      - '#FB923C'
+      - '#FACC15'
+      - '#4ADE80'
+      - '#22D3EE'
+      - '#A78BFA'
+      size: 1.2
+      radius: 1.0
+      points: 18
+      duration: 80
+      sound: block.note_block.chime
+  dragon-breath:
+    category: win-effect
+    rarity: epic
+    icon: dragon_breath
+    name:
+      en: Dragon breath
+      de: Drachenatem
+    description:
+      en: A purple swirl of dragon breath spreads around you.
+      de: Ein violetter Wirbel aus Drachenatem breitet sich um dich aus.
+    price: 50
+    currency: gems
+    effect:
+      particle: dragon_breath
+      shape: swirl
+      radius: 2.4
+      points: 36
+      duration: 80
+      sound: entity.ender_dragon.growl
+  sheep-disco:
+    category: win-effect
+    rarity: epic
+    icon: pink_wool
+    name:
+      en: Sheep disco
+      de: Schafsdisco
+    description:
+      en: Colourful sheep hop around you to the beat.
+      de: Bunte Schafe hüpfen im Takt um dich herum.
+    price: 60
+    currency: gems
+    effect:
+      particle: note
+      shape: none
+      kind: sheep
+      radius: 2.4
+      points: 6
+      duration: 100
+  fireworks-show:
+    category: win-effect
+    rarity: legendary
+    icon: firework_rocket
+    name:
+      en: Fireworks show
+      de: Feuerwerksshow
+    description:
+      en: Ten rockets light up the sky above you.
+      de: Zehn Raketen erleuchten den Himmel über dir.
+    price: 100
+    currency: gems
+    effect:
+      particle: firework
+      shape: none
+      kind: fireworks
+      colors:
+      - '#F87171'
+      - '#FB923C'
+      - '#FACC15'
+      - '#4ADE80'
+      - '#22D3EE'
+      - '#A78BFA'
+      radius: 3.0
+      points: 10
+      duration: 80
+  meteor-shower:
+    category: win-effect
+    rarity: legendary
+    icon: magma_block
+    name:
+      en: Meteor shower
+      de: Meteoritenschauer
+    description:
+      en: Glowing meteors fall from the sky around you.
+      de: Glühende Meteore fallen rund um dich vom Himmel.
+    price: 90
+    currency: gems
+    effect:
+      particle: dust
+      shape: meteor
+      colors:
+      - '#FDBA74'
+      - '#DC2626'
+      size: 1.6
+      radius: 3.5
+      points: 6
+      duration: 80
+      sound: entity.blaze.shoot
+  lightning-storm:
+    category: win-effect
+    rarity: legendary
+    icon: trident
+    name:
+      en: Lightning storm
+      de: Gewittersturm
+    description:
+      en: Bolts strike all around you, only for show.
+      de: Rund um dich schlagen Blitze ein, nur zur Show.
+    price: 80
+    currency: gems
+    effect:
+      particle: electric_spark
+      shape: none
+      kind: lightning-storm
+      radius: 5.0
+      points: 6
+      count: 2
+      spread: 0.1
+      duration: 70

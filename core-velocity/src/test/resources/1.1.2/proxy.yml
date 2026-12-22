@@ -1,0 +1,25 @@
+# Proxy settings of PRISMARIN. /maintenance on|off writes this file, so keep your own notes elsewhere.
+#
+# Every text accepts MiniMessage tags such as <red>, <bold> or <gradient:#22D3EE:#2DD4BF>,
+# classic colour codes such as &a, &l or &r, and hex colours written as &#22D3EE or <#22D3EE>.
+# Placeholders are written as %name%, for example %player%, %brand% or %brand_prefix%.
+
+# Two lines in the server list.
+motd:
+  line1: '%brand%'
+  line2: <gray>Lobby, Spiele und mehr</gray>
+
+# While enabled only players with prismarin.maintenance.bypass can join.
+maintenance:
+  enabled: false
+  motd:
+    line1: '%brand% <dark_gray>·</dark_gray> <color:#FBBF24><b>Wartung</b></color>'
+    line2: <gray>Wir schrauben gerade am Netzwerk und sind bald zurück.</gray>
+  # Text shown instead of the player count in the server list.
+  version-name: Wartung
+
+# Player limit shown in the server list.
+max-players: 200
+
+# Fallback lobby when no lobby of the lobby group in servers.yml is free.
+lobby-server: lobby

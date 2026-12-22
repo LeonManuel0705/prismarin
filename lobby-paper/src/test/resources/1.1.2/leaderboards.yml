@@ -1,0 +1,27 @@
+# Leaderboards in the lobby, shown as floating text without a hologram plugin.
+# Place them with /leaderboard create <id> <stat> [period] [size] where you stand, then use
+# /leaderboard move, remove and list. Each player sees the board in his language, nicked players
+# appear with their nick. The texts are lobby.leaderboard.* in the PrismarinCore messages files,
+# title and line of a board replace them for that board (a text or a message key with %stat%,
+# %period%, %rank%, %player% and %value%).
+
+# How often the boards show the newest numbers.
+refresh-seconds: 30
+
+# Look of every board.
+display:
+  # center turns the board towards every player, fixed keeps the direction it was placed in,
+  # vertical and horizontal turn it around one axis only.
+  billboard: center
+  # Background colour as #AARRGGBB (alpha first) or #RRGGBB, default for the grey Minecraft
+  # background, none for no background.
+  background: '#80101826'
+  # Shadow behind the letters.
+  shadow: true
+  # Width in pixels after which a line wraps.
+  line-width: 250
+  # Size of the board, 1.0 is normal.
+  scale: 1.0
+
+# Written by /leaderboard, period is alltime, weekly or monthly.
+boards: {}

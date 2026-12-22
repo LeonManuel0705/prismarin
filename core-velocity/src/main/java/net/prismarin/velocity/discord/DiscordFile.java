@@ -1,8 +1,6 @@
 package net.prismarin.velocity.discord;
 
-import java.io.BufferedWriter;
 import java.io.IOException;
-import java.io.StringWriter;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -14,8 +12,8 @@ import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.prismarin.shared.config.YamlComments;
+import net.prismarin.shared.config.YamlFiles;
 import org.spongepowered.configurate.CommentedConfigurationNode;
-import org.spongepowered.configurate.yaml.NodeStyle;
 import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
 
 public final class DiscordFile {
@@ -35,7 +33,7 @@ public final class DiscordFile {
     static CommentedConfigurationNode read(Path file) {
         CommentedConfigurationNode root;
         try {
-            YamlConfigurationLoader loader = loader(file);
+            YamlConfigurationLoader loader = YamlConfigurationLoader.builder().path(file).build();
             root = Files.exists(file) ? loader.load() : loader.createNode();
         } catch (IOException e) {
             throw unreadable(file, e);
@@ -53,9 +51,7 @@ public final class DiscordFile {
             if (parent != null) {
                 Files.createDirectories(parent);
             }
-            StringWriter text = new StringWriter();
-            yaml().sink(() -> new BufferedWriter(text)).build().save(root);
-            replace(file, text.toString(), true, DiscordFile::atomically);
+            replace(file, YamlFiles.text(file, root), true, DiscordFile::atomically);
         } catch (IOException e) {
             throw new IllegalStateException(file.getFileName() + " could not be written ("
                     + e.getClass().getSimpleName() + ")");
@@ -132,13 +128,5 @@ public final class DiscordFile {
             }
         }
         return new IllegalStateException(file.getFileName() + " could not be read" + line);
-    }
-
-    private static YamlConfigurationLoader loader(Path file) {
-        return yaml().path(file).build();
-    }
-
-    private static YamlConfigurationLoader.Builder yaml() {
-        return YamlConfigurationLoader.builder().nodeStyle(NodeStyle.BLOCK).indent(2);
     }
 }

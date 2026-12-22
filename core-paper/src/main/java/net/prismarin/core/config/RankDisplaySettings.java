@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.List;
+import net.prismarin.shared.config.YamlFiles;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurationNode;
 import org.spongepowered.configurate.yaml.NodeStyle;
@@ -43,7 +44,7 @@ public record RankDisplaySettings(String beforeName, String alone, String trim, 
             }
             changed |= fill(display.node("luckperms-meta"), DEFAULT_META);
             if (changed) {
-                loader.save(root);
+                YamlFiles.save(file, root);
             }
             return new RankDisplaySettings(display.node("before-name").getString(PREFIX),
                     display.node("alone").getString(RANK),

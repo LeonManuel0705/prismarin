@@ -20,6 +20,7 @@ import java.util.regex.Pattern;
 import net.prismarin.api.admin.MaintenanceState;
 import net.prismarin.api.admin.MaintenanceTarget;
 import net.prismarin.shared.config.YamlComments;
+import net.prismarin.shared.config.YamlFiles;
 import net.prismarin.shared.moderation.Durations;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurateException;
@@ -107,7 +108,7 @@ public record MaintenanceSettings(Set<String> kinds, List<Long> countdown, int b
                 throw new IllegalStateException(FILE_NAME + " could not be read: " + e.getMessage(), e);
             }
             if (fillDefaults(root)) {
-                loader.save(root);
+                YamlFiles.save(file, root);
             }
             YamlComments.apply(file, HEADER, COMMENTS);
             return read(root);

@@ -17,6 +17,7 @@ import java.util.Optional;
 import java.util.Set;
 import net.prismarin.api.moderation.PunishmentType;
 import net.prismarin.shared.config.YamlComments;
+import net.prismarin.shared.config.YamlFiles;
 import net.prismarin.shared.moderation.Durations;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurationNode;
@@ -99,6 +100,10 @@ public record PunishmentSettings(String appealUrl, ZoneId zone, boolean showActo
                     "forget-after: offences older than this no longer count, empty keeps them forever.",
                     "Removed or renamed templates stay in the history of old punishments.")));
 
+    private static final List<String> RETIRED = List.of(
+            "name: one name per language tag, the first one is used when a language is missing.",
+            "permission: optional extra permission needed to use the template.");
+
     public Optional<PunishmentTemplate> template(String id) {
         if (id == null) {
             return Optional.empty();
@@ -143,9 +148,9 @@ public record PunishmentSettings(String appealUrl, ZoneId zone, boolean showActo
                 changed = true;
             }
             if (changed) {
-                loader.save(root);
+                YamlFiles.save(file, root);
             }
-            YamlComments.apply(file, HEADER, COMMENTS);
+            YamlComments.apply(file, HEADER, COMMENTS, RETIRED);
             return read(root);
         } catch (IOException e) {
             throw new UncheckedIOException(e);

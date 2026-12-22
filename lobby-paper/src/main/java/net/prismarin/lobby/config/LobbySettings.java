@@ -17,6 +17,7 @@ import java.util.function.Function;
 import net.prismarin.lobby.action.ItemAction;
 import net.prismarin.lobby.action.ItemClick;
 import net.prismarin.shared.config.YamlComments;
+import net.prismarin.shared.config.YamlFiles;
 import net.prismarin.shared.status.LobbySelector.Strategy;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurationNode;
@@ -89,6 +90,14 @@ public record LobbySettings(Map<String, Boolean> features, List<String> worlds, 
 
     private static final List<String> HEADER = header();
     private static final Map<String, List<String>> COMMENTS = comments();
+    private static final List<String> RETIRED = List.of(
+            "'menu: navigator|lobbies|profile|languages|friends|party|clan|nick', 'server: <name>',",
+            "Row of language, friends, party and clan. Use the same number as entry-row for one shared row.",
+            "The worlds of the lobbies below and every world with a /setspawn spawn are always included.",
+            "'menu: navigator|lobbies|profile|languages|friends|party|nick', 'server: <name>', 'group: <group>',",
+            "Lore of the profile head item, line by line: currencies, 'currency: <id>', level, rank, empty",
+            "Row of language, friends and party. Use the same number as entry-row for one shared row.",
+            "friends and party show up when the PRISMARIN proxy has the friends or party module on.");
 
     public LobbySettings {
         features = Map.copyOf(features);
@@ -138,9 +147,9 @@ public record LobbySettings(Map<String, Boolean> features, List<String> worlds, 
             LobbyUpgrade upgrade = LobbyUpgrade.detect(root, rival);
             if (writeDefaults(root, defaultWorld == null || defaultWorld.isBlank() ? DEFAULT_WORLD : defaultWorld,
                     upgrade.warns() ? KEEP : AUTO)) {
-                loader.save(root);
+                YamlFiles.save(file, root);
             }
-            YamlComments.apply(file, HEADER, COMMENTS);
+            YamlComments.apply(file, HEADER, COMMENTS, RETIRED);
             return read(root, upgrade);
         } catch (IOException e) {
             throw new UncheckedIOException(e);

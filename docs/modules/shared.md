@@ -21,6 +21,9 @@ net.prismarin.shared
 │   ├── CoreConfig               record + enum StorageMode LOCAL/MONGO/MYSQL/SQLITE
 │   ├── SqlSettings              record for storage.mysql.* and storage.sqlite.file
 │   ├── PlatformSettings         metrics.enabled and update-check.* from config.yml
+│   ├── YamlFiles                saves every YAML file: keeps the comments of the owner, atomic move
+│   ├── YamlNotes                carries comments and blank lines from the old text over to the new one
+│   ├── YamlOutline, YamlValue   which line belongs to which key, where a value ends and its comment starts
 │   ├── YamlComments             writes comments and a header into YAML files, replaces outdated blocks
 │   └── ConfigComments           comments of config.yml that Paper and the proxy share
 ├── economy
@@ -293,7 +296,8 @@ Unit (the default `test` task):
 - `PlayerCarriedCallsTest`: every call about one player names that player as carrier (queue, votes, clans, reports, JoinMe cancels), a vote claim avoids the claimer, calls about nobody in particular name no carrier.
 - `CallSubjectsTest` (5): the calls the proxy runs only for a connected player name him as subject (read from the real bodies of `QueueCalls`, `RemoteVotes`, `ClanCalls`, `JoinMeCalls`, `AnnouncementCalls`), a vote cast for a player, a JoinMe cancel by its creator and a template punishment name that player and run once, only the calls that write shared data run on a single proxy, the calls any proxy can answer name nobody, an unreadable player leaves the call to every proxy.
 - `QueuedTeleportsTest`: a pending teleport goes only with the queue it travels through, an unreadable one with any queue; a retry of that queue extends it to 10 minutes from the retry (never shortens it) and keeps its write time, one that already ran out, another queue, a missing or unreadable one stay untouched; a cancel with a cutoff leaves one written after it alone, one without write time counts as old.
-- More unit tests: `ProfileServiceImplTest`, `SimpleEventBusTest`, `DisabledEconomyServiceTest`, `ConfigLoaderTest`, `YamlCommentsTest`, `BrandingTagsTest`, `LanguageFileRefreshTest`, `TextFormatterTest`, `EscapedPlaceholderTest`, `LegacyColorsTest`, `LoreWrapTest`, `DurationTextTest`, `PrefixStyleTest`, `NumbersTest`, `TimeAgoTest`, `AuditLogTest`, `ReportServiceTest`, `ReloadRegistryTest`, `DurationsTest`, `DocumentPunishmentServiceTest`, `PunishmentBusTest` (6: only a shared storage counts, only together with Redis, issued and lifted punishments reach the others with their id, player and type only and never the sender, an answer reaches only the proxy that asked, what is no object is ignored, a receiver that fails does not throw into the bus), `AltStoreTest`, `ClanCodecTest`, `ClanChangesTest`, `ClanTagFormatTest`, `PartyCodecTest`, `PartyChangesTest`, `FriendDocumentsTest`, `PlayerSnapshotsTest`, `PlayerWireTest`, `YamlServerDirectoryTest`, `GameStateParserTest`, `MinecraftPingerTest`, `NetworkStatusServiceTest`, `ServerSelectorTest`, `LobbySelectorTest`, `QueueingConnectorTest`, `UpdateCheckerTest`, `DailyScheduleTest`, `RewardConfigTest`, `RewardPlaceholdersTest`, `VoteRulesTest`.
+- `YamlNotesTest` (12), `YamlFilesTest` (9) and `YamlCommentsTest` (13): saving YAML files, see [below](#saving-yaml-files).
+- More unit tests: `ProfileServiceImplTest`, `SimpleEventBusTest`, `DisabledEconomyServiceTest`, `ConfigLoaderTest`, `BrandingTagsTest`, `LanguageFileRefreshTest`, `TextFormatterTest`, `EscapedPlaceholderTest`, `LegacyColorsTest`, `LoreWrapTest`, `DurationTextTest`, `PrefixStyleTest`, `NumbersTest`, `TimeAgoTest`, `AuditLogTest`, `ReportServiceTest`, `ReloadRegistryTest`, `DurationsTest`, `DocumentPunishmentServiceTest`, `PunishmentBusTest` (6: only a shared storage counts, only together with Redis, issued and lifted punishments reach the others with their id, player and type only and never the sender, an answer reaches only the proxy that asked, what is no object is ignored, a receiver that fails does not throw into the bus), `AltStoreTest`, `ClanCodecTest`, `ClanChangesTest`, `ClanTagFormatTest`, `PartyCodecTest`, `PartyChangesTest`, `FriendDocumentsTest`, `PlayerSnapshotsTest`, `PlayerWireTest`, `YamlServerDirectoryTest`, `GameStateParserTest`, `MinecraftPingerTest`, `NetworkStatusServiceTest`, `ServerSelectorTest`, `LobbySelectorTest`, `QueueingConnectorTest`, `UpdateCheckerTest`, `DailyScheduleTest`, `RewardConfigTest`, `RewardPlaceholdersTest`, `VoteRulesTest`.
 
 Integration (`@Tag("integration")`, separate `integrationTest` task, CI only because Docker is not available locally):
 
@@ -309,6 +313,19 @@ Integration (`@Tag("integration")`, separate `integrationTest` task, CI only bec
 - New cross server features use `MessageBus` with their own channel name and a Gson payload, the bus itself stays unchanged.
 - More bundled languages: extend `BUNDLED_LANGUAGES` in `YamlLocaleService` and add `messages_<lang>.yml`.
 - `ProfileServiceImpl` and `EconomyServiceImpl` take an executor from outside, for tests and shared pools.
+
+## Saving YAML files
+
+PRISMARIN saves a configuration node only through `YamlFiles.save(file, root)`. Configurate itself writes values only and would drop everything the owner noted in the file.
+
+1. The node is rendered to text (block style, two spaces). `YamlFiles.text(file, root)` returns that text for `discord.yml`, which has its own way of replacing the file.
+2. `YamlNotes` reads the file on disk as text and puts every comment and blank line back at its key: what stands directly above a key or a list item, what stands behind its value, the top of the file and what follows the last key. A key is found by its path, list items by their text, equal ones by their order. Comments of a key that is gone go with it.
+3. The merged text has to load to exactly the same values as the rendered one. If it does not, the file is written without comments and one warning is logged. The warning names the file and never its content.
+4. A temporary file next to the target replaces it with an atomic move, or a normal one where the system cannot do that.
+
+`YamlComments.apply` then renews the comments of PRISMARIN. It only takes lines away that it knows as its own: those of the current comment and the retired lines a file passes along. Everything else is a note of the owner and stays, also between a comment and its key. **When you change or remove a comment line that was part of a release, add the old line to the `RETIRED` list of that file**, otherwise it stays in the files of networks that update.
+
+`ReleasedFile` (test fixtures of `:shared`) checks that. `ReleasedFilesTest` in `core-paper`, `core-velocity` and `lobby-paper` runs it over the files as 1.1.2 wrote them (`src/test/resources/1.1.2`): no old comment stays, a note above every key, behind values and at the end survives the update, and a second start changes nothing. Lines that left before 1.1.2 are listed in the same tests, which also refuse any other save of a configuration node.
 
 ## Chat filter engine
 

@@ -26,6 +26,7 @@ import net.prismarin.api.cosmetics.CosmeticRarity;
 import net.prismarin.api.cosmetics.CosmeticSlot;
 import net.prismarin.api.cosmetics.CosmeticTag;
 import net.prismarin.shared.config.YamlComments;
+import net.prismarin.shared.config.YamlFiles;
 import net.prismarin.shared.cosmetics.CosmeticCategory;
 import net.prismarin.shared.cosmetics.CosmeticShapes;
 import net.prismarin.shared.cosmetics.HatSafety;
@@ -235,6 +236,9 @@ public record CosmeticSettings(List<String> activeGroups, boolean equipAfterPurc
                     "Tags (category tag): text is the title next to the name, a text or one text per language,",
                     "on one line, for example \"&8[&#2DD4BFPro&8]\" or the same in MiniMessage.")));
 
+    private static final List<String> RETIRED = List.of(
+            "/cosmetics play or the API, because there is no common win event.");
+
     public CosmeticSettings {
         activeGroups = List.copyOf(activeGroups);
         tags = tags == null ? Tags.DEFAULT : tags;
@@ -259,9 +263,9 @@ public record CosmeticSettings(List<String> activeGroups, boolean equipAfterPurc
                         + e.getMessage()), currencies, economy);
             }
             if (fillDefaults(root)) {
-                loader.save(root);
+                YamlFiles.save(file, root);
             }
-            YamlComments.apply(file, HEADER, COMMENTS);
+            YamlComments.apply(file, HEADER, COMMENTS, RETIRED);
             return read(root, List.of(), currencies, economy);
         } catch (IOException e) {
             throw new UncheckedIOException(e);

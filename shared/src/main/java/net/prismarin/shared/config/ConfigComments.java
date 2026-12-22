@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 public final class ConfigComments {
 
@@ -52,14 +53,21 @@ public final class ConfigComments {
             Map.entry("modules.joinme", List.of("JoinMe: /joinme on game servers sends a clickable invite through the",
                     "proxy, see joinme.yml. Needs the module on the proxy and on the game servers.")));
 
+    private static final List<String> RETIRED = List.of(
+            "The SQLite and MongoDB drivers are downloaded on first start when that mode is used.");
+
     private ConfigComments() {
         throw new AssertionError();
     }
 
     public static void apply(Path file, Map<String, List<String>> extra) {
+        apply(file, extra, List.of());
+    }
+
+    public static void apply(Path file, Map<String, List<String>> extra, List<String> retired) {
         Map<String, List<String>> comments = new HashMap<>(CORE);
         comments.putAll(extra);
-        YamlComments.apply(file, HEADER, comments);
+        YamlComments.apply(file, HEADER, comments, Stream.concat(RETIRED.stream(), retired.stream()).toList());
     }
 
     private static List<String> header() {

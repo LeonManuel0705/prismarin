@@ -29,7 +29,7 @@ public record PlatformSettings(boolean metrics, boolean updateCheck, int updateI
             changed |= fill(root.node("update-check", "interval-hours"), DEFAULT.updateIntervalHours());
             changed |= fill(root.node("update-check", "notify-staff"), DEFAULT.notifyStaff());
             if (changed) {
-                loader.save(root);
+                YamlFiles.save(file, root);
             }
             return new PlatformSettings(root.node("metrics", "enabled").getBoolean(DEFAULT.metrics()),
                     root.node("update-check", "enabled").getBoolean(DEFAULT.updateCheck()),

@@ -1,6 +1,7 @@
 package net.prismarin.velocity.admin;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -139,7 +140,9 @@ class PunishmentSettingsTest {
         Path file = directory.resolve(PunishmentSettings.FILE_NAME);
         PunishmentSettings.load(file);
         String fresh = Files.readString(file);
-        String old = fresh.replace("# Every key below is one template id.", "# steps: one entry per offence.");
+        String old = fresh.replace("tag. A missing language uses en, otherwise the first name.",
+                "tag, the first one is used when a language is missing.");
+        assertNotEquals(fresh, old);
         Files.writeString(file, old);
         PunishmentSettings.load(file);
         assertEquals(fresh, Files.readString(file));

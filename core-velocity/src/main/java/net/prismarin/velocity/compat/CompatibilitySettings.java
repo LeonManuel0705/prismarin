@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
+import net.prismarin.shared.config.YamlFiles;
 import net.prismarin.velocity.ProxyModules;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurationNode;
@@ -52,7 +53,7 @@ public record CompatibilitySettings(Map<String, CompatibilityMode> modes, boolea
             CommentedConfigurationNode root = Files.exists(file) ? loader.load() : loader.createNode();
             CompatibilityUpgrade upgrade = CompatibilityUpgrade.detect(root.node(SECTION), loaded, enabled);
             if (fill(root, upgrade)) {
-                loader.save(root);
+                YamlFiles.save(file, root);
             }
             CompatibilitySettings read = read(root, modules);
             return new CompatibilitySettings(read.modes(), read.autoDetect(), read.warnings(), upgrade);

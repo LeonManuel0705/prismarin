@@ -14,6 +14,7 @@ import java.util.Optional;
 import net.prismarin.lobby.action.SoundSpec;
 import net.prismarin.lobby.util.KeptNumbers;
 import net.prismarin.shared.config.YamlComments;
+import net.prismarin.shared.config.YamlFiles;
 import org.spongepowered.configurate.ConfigurateException;
 import org.spongepowered.configurate.ConfigurationNode;
 import org.spongepowered.configurate.serialize.SerializationException;
@@ -266,7 +267,7 @@ public final class JumpPadsFile {
                 root.node(entry.getKey().section(), entry.getKey().key()).from(entry.getValue());
             }
             numbers.writeBack(root);
-            loader.save(root);
+            YamlFiles.save(file, root);
             YamlComments.apply(file, HEADER, COMMENTS);
         } catch (IOException e) {
             throw new UncheckedIOException(e);

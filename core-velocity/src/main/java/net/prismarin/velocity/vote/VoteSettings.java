@@ -16,6 +16,7 @@ import java.util.stream.Stream;
 import net.prismarin.api.reward.Reward;
 import net.prismarin.api.reward.VoteSite;
 import net.prismarin.shared.config.YamlComments;
+import net.prismarin.shared.config.YamlFiles;
 import net.prismarin.shared.reward.RewardConfig;
 import net.prismarin.shared.reward.VoteRules;
 import net.prismarin.shared.time.DayClock;
@@ -102,7 +103,7 @@ public record VoteSettings(List<VoteSite> sites, boolean votifier, boolean broad
                         + e.getMessage()));
             }
             if (fillDefaults(root)) {
-                loader.save(root);
+                YamlFiles.save(file, root);
             }
             YamlComments.apply(file, HEADER, COMMENTS);
             return read(root, List.of());

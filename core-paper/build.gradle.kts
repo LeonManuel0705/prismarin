@@ -27,6 +27,7 @@ dependencies {
     }
     compileOnly(libs.guice)
 
+    testImplementation(testFixtures(project(":shared")))
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.paper.api)
     testImplementation(libs.vaultunlocked.api) {

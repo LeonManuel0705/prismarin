@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.prismarin.shared.config.YamlComments;
+import net.prismarin.shared.config.YamlFiles;
 import net.prismarin.shared.joinme.ArrivalPlan;
 import net.prismarin.shared.skin.SkinFaceService;
 import org.spongepowered.configurate.CommentedConfigurationNode;
@@ -86,7 +87,7 @@ public record BackendJoinMeSettings(boolean sameWorld, ArrivalPlan.Position posi
                         + e.getMessage()));
             }
             if (fillDefaults(root)) {
-                loader.save(root);
+                YamlFiles.save(file, root);
             }
             YamlComments.apply(file, HEADER, COMMENTS);
             return read(root, List.of());

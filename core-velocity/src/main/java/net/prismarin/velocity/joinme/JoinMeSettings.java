@@ -18,6 +18,7 @@ import java.util.stream.Stream;
 import net.prismarin.api.joinme.JoinMeAudience;
 import net.prismarin.api.skin.ChatFace;
 import net.prismarin.shared.config.YamlComments;
+import net.prismarin.shared.config.YamlFiles;
 import net.prismarin.shared.skin.FaceRows;
 import net.prismarin.shared.skin.SkinFaceService;
 import org.spongepowered.configurate.CommentedConfigurationNode;
@@ -196,7 +197,7 @@ public record JoinMeSettings(Create create, Tiers<Long> cooldowns, Tiers<Cost> c
                         + e.getMessage()));
             }
             if (fillDefaults(root)) {
-                loader.save(root);
+                YamlFiles.save(file, root);
             }
             YamlComments.apply(file, HEADER, COMMENTS);
             return read(root, List.of());

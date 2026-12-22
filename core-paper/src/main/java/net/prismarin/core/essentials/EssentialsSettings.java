@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.EnumMap;
 import java.util.Map;
+import net.prismarin.shared.config.YamlFiles;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurationNode;
 import org.spongepowered.configurate.yaml.NodeStyle;
@@ -63,7 +64,7 @@ public record EssentialsSettings(Map<EssentialsFeature, Boolean> commands) {
                 changed = true;
             }
             if (changed) {
-                loader.save(root);
+                YamlFiles.save(file, root);
             }
             return new EssentialsSettings(commands);
         } catch (IOException e) {

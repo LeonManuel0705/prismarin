@@ -1,0 +1,199 @@
+# PRISMARIN Lobby settings. Restart the server after changes.
+# Spawns and void heights are set in game with /setspawn and /setvoid and live in locations.yml.
+#
+# Every text accepts MiniMessage tags such as <red>, <bold> or <gradient:#22D3EE:#2DD4BF>,
+# classic colour codes such as &a, &l or &r, and hex colours written as &#22D3EE or <#22D3EE>.
+# Placeholders are written as %name%, for example %player%, %brand% or %brand_prefix%.
+# %success_prefix% and %error_prefix% start messages that confirm a command or report a problem.
+
+# Switch whole lobby features on or off.
+features:
+  navigator: true
+  # Lobby selector item and menu. The item only shows up when there is more than one lobby.
+  lobby-selector: true
+  profile-menu: true
+  player-hider: true
+  # Premium lobby item. It only shows up when a premium lobby exists.
+  premium-lobby: true
+  custom-items: true
+  double-jump: true
+  protection: true
+  # Brings falling players back to the spawn. Stays off per world until /setvoid <y> is used.
+  void-teleport: true
+  # Teleports joining players to a lobby spawn. Nobody is moved while no spawn is set.
+  spawn-on-join: true
+  # Spreads joining players over the world lobbies below instead of always using the first one.
+  lobby-distribution: true
+  sidebar: true
+  join-title: true
+  # Nick tool in the hotbar for players with a nick permission. Needs the nick module of PrismarinCore.
+  nick-tool: true
+  # Silent lobby item: players who switch it on see nobody, nobody sees them and lobby chat stays quiet.
+  silent-lobby: true
+  # Floating leaderboards placed with /leaderboard, see leaderboards.yml. Needs the stats module of
+  # PrismarinCore.
+  leaderboards: true
+  # Shows in the navigator how many wait in the queue of a group or server. Needs modules.queue
+  # on the proxy and in PrismarinCore.
+  navigator-queue: true
+  # Cosmetics item in the hotbar, opens the cosmetics menu. Needs the cosmetics module of
+  # PrismarinCore, see cosmetics.yml there.
+  cosmetics: true
+
+# Worlds where protection, hotbar items, double jump and void teleport apply.
+# The worlds of the lobbies below and every world with a /setspawn spawn are always included.
+worlds:
+- world
+
+# Details of the lobby protection, switched on with features.protection.
+protection:
+  # Creatures do not spawn in lobby worlds unless their entity type or spawn reason is listed here.
+  # PRISMARIN NPCs and cosmetics always spawn.
+  spawning:
+    # Entity types that always spawn, for example ARMOR_STAND, MANNEQUIN or VILLAGER.
+    allow-entities:
+    - ARMOR_STAND
+    - MANNEQUIN
+    # Spawn reasons that always spawn. CUSTOM means another plugin spawned it, such as an NPC plugin,
+    # COMMAND means /summon. Other reasons are NATURAL, SPAWNER, SPAWNER_EGG, BREEDING and DEFAULT.
+    allow-reasons:
+    - CUSTOM
+    - COMMAND
+
+# Several lobbies on this server, one world each.
+lobbies:
+  # How joining players are spread: least-players, fill-first or random.
+  # fill-first fills the lobbies in the order below up to their soft-max-players.
+  distribution: least-players
+  # false keeps premium lobbies for an explicit choice in the selector or with the premium item.
+  premium-auto-join: false
+  # id: display-name and icon (a material) show up in the lobby selector.
+  # soft-max-players only steers the distribution, 0 means no limit.
+  # A permission makes a lobby premium. Every lobby uses the /setspawn spawn of its world.
+  worlds:
+    main:
+      enabled: true
+      world: world
+      display-name: '&#22D3EELobby'
+      icon: PRISMARINE
+      soft-max-players: 50
+      permission: ''
+    # Example premium lobby: create the world, run /setspawn there and set enabled to true.
+    premium:
+      enabled: false
+      world: premium
+      display-name: '&#FBBF24Premium Lobby'
+      icon: GOLD_BLOCK
+      soft-max-players: 30
+      permission: prismarin.lobby.premium
+
+# Built in hotbar items. Slots go from 0 (left) to 8 (right), materials are item names.
+items:
+  navigator:
+    enabled: true
+    slot: 0
+    material: COMPASS
+  lobby-selector:
+    enabled: true
+    slot: 1
+    material: NETHER_STAR
+  profile:
+    enabled: true
+    slot: 4
+    material: PLAYER_HEAD
+  # Brings players to the premium lobby: a premium lobby above or a lobby server in servers.yml
+  # with a permission property. target picks one by id or server name, empty picks automatically.
+  premium-lobby:
+    enabled: true
+    slot: 7
+    material: TNT
+    target: ''
+  player-hider:
+    enabled: true
+    slot: 8
+    material: LIME_DYE
+    hidden-material: GRAY_DYE
+  # Opens a small nick menu. permission empty means every player with a prismarin.nick.* permission.
+  nick-tool:
+    enabled: true
+    slot: 2
+    material: NAME_TAG
+    permission: ''
+  # Toggles the silent lobby. active-material shows while it is on, permission decides who gets it.
+  silent-lobby:
+    enabled: true
+    slot: 6
+    material: AMETHYST_SHARD
+    active-material: ECHO_SHARD
+    permission: prismarin.lobby.silent
+  # Opens the cosmetics menu, the same as /cosmetics.
+  cosmetics:
+    enabled: true
+    slot: 5
+    material: CHEST
+
+# Your own hotbar items. Actions run per click: right-click, left-click, shift-right-click and
+# shift-left-click. Shift clicks fall back to the plain click, a plain list means right click.
+# Actions: 'player: <command>', 'console: <command>', 'message: <text>', 'actionbar: <text>',
+# 'menu: navigator|lobbies|profile|languages|friends|party|clan|nick', 'server: <name>',
+# 'group: <group>',
+# 'lobby: <lobby id>' and 'sound: <key> [volume] [pitch]'.
+# %player% works in commands and texts, PlaceholderAPI placeholders too when it is installed.
+# name and lore also accept message keys from messages_<language>.yml.
+custom-items:
+  # Example item, set enabled to true to try it.
+  example:
+    enabled: false
+    slot: 2
+    material: EMERALD
+    name: '&#2DD4BF◆ Shop &8› &7Right click'
+    lore:
+    - '&7Right click opens the shop.'
+    - '&7Left click shows your coins.'
+    glow: true
+    # 0 means none.
+    custom-model-data: 0
+    # Only players with this permission get the item. Empty means everyone.
+    permission: ''
+    actions:
+      right-click:
+      - 'sound: entity.experience_orb.pickup 0.6 1.2'
+      - 'player: shop'
+      left-click:
+      - 'player: coins'
+      shift-right-click:
+      - 'message: &7Hello &#22D3EE%player%&7, have fun!'
+
+# What the profile head item and the profile menu show.
+profile:
+  # Lore of the profile head item, line by line: currencies, 'currency: <id>', level, rank, clan, empty
+  # or 'text: <text>'. Text lines may use PlaceholderAPI placeholders.
+  # Lines from other plugins: 'attribute: <key>' shows one, attributes shows all others there.
+  # Without an attributes line they follow at the end.
+  head:
+  - currencies
+  - level
+  # Layout of the profile menu. Slots count from 0 (top left), -1 hides.
+  menu:
+    rows: 5
+    head-slot: 13
+    # Row of currencies, level and rank (0 is the top row).
+    entry-row: 2
+    # Row of language, friends, party and clan. Use the same number as entry-row for one shared row.
+    action-row: 3
+    back-slot: 36
+    close-slot: 44
+    # menu (or auto) opens a list of every language with flag heads, toggle switches directly
+    # between two languages.
+    language-click: auto
+    # auto centers the entry in its row, a number pins it to that slot, off hides it.
+    # currencies takes one slot per currency. language needs at least two languages.
+    # friends, party and clan show up when the PRISMARIN proxy has the friends, party or clans module on.
+    entries:
+      currencies: auto
+      level: auto
+      rank: auto
+      language: auto
+      friends: auto
+      party: auto
+      clan: auto

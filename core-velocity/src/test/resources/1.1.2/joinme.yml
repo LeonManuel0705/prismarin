@@ -1,0 +1,118 @@
+# JoinMe. A player with prismarin.joinme types /joinme on a game server and everybody in the audience
+# below gets a clickable message. A click brings the player to the creator: a game plugin that
+# registered a JoinMe handler decides what joining means (for example the same arena or team),
+# otherwise the player is sent to the creator's server and, see joinme.yml on the game server,
+# into the creator's world.
+#
+# Tiers: every entry under cooldowns, costs, lifetime-tiers and max-joins-tiers is granted by the
+# permission prismarin.joinme.cooldown.<name>, .cost.<name>, .lifetime.<name> or .joins.<name>.
+# The entry called default applies to everybody. With several entries the best one wins: the
+# shortest cooldown, the lowest cost, the longest lifetime and the most joins (0 is unlimited).
+#
+# The texts are in the proxy's messages files under joinme, the commands in PrismarinCore.
+#
+# Every text accepts MiniMessage tags such as <red>, <bold> or <gradient:#22D3EE:#2DD4BF>,
+# classic colour codes such as &a, &l or &r, and hex colours written as &#22D3EE or <#22D3EE>.
+# Placeholders are written as %name%, for example %player%, %brand% or %brand_prefix%.
+# %success_prefix% and %error_prefix% start messages that confirm a command or report a problem.
+
+# Rules for /joinme.
+create:
+  # How long a JoinMe can be clicked, unless a tier says more.
+  lifetime-seconds: 120
+  # How many players may join one JoinMe, 0 is unlimited.
+  max-joins: 0
+  # Server groups from servers.yml where /joinme works. Empty means every group.
+  allowed-groups: []
+  # Server groups where /joinme never works, lobbies by default.
+  blocked-groups:
+  - lobby
+  # Only while the game state of the server lets players join (unknown, waiting, starting).
+  joinable-state-only: true
+  # Ends the JoinMe when the creator switches the server or goes offline.
+  end-when-creator-leaves: true
+
+# Seconds between two /joinme per player. Permission prismarin.joinme.cooldown.<name>.
+cooldowns:
+  default: 300
+  premium: 180
+  youtuber: 60
+
+# What /joinme costs, in any currency of economy.currencies. Permission prismarin.joinme.cost.<name>.
+# The game server charges it and gives it back when the proxy refuses the JoinMe.
+costs:
+  default:
+    currency: coins
+    amount: 0
+
+# Longer lifetimes in seconds. Permission prismarin.joinme.lifetime.<name>.
+lifetime-tiers:
+  youtuber: 300
+
+# More joins per JoinMe. Permission prismarin.joinme.joins.<name>.
+max-joins-tiers: {}
+
+# What happens on a click.
+join:
+  # Without a game plugin handler: send the player to the creator's server. Turned off, a JoinMe
+  # only works for players who are already on that server (multi world servers).
+  same-server: true
+  # Refuses clicks while the game state of the target server does not let players join.
+  joinable-state-only: true
+  # Permission needed to click a JoinMe. Empty means everybody.
+  permission: ''
+  # How long the proxy waits for a clicked player to arrive, for example while he waits in a queue.
+  arrival-timeout-seconds: 300
+  # Tells the creator who joined through his JoinMe.
+  notify-creator: true
+
+# Who gets the message.
+audience:
+  # groups: players on servers of the groups below. network: everybody on the network.
+  scope: groups
+  # Server groups for scope groups.
+  groups:
+  - lobby
+  # Limits the message to friends, party and or clan of the creator. Empty means everybody in scope.
+  only: []
+  # Permission needed to get the message. Empty means everybody.
+  permission: ''
+  # Players already in the creator's world get no message.
+  skip-same-world: true
+
+# Extras for the message.
+broadcast:
+  # Also shows a title (joinme.title and joinme.subtitle).
+  title: false
+  # Sound key, for example entity.experience_orb.pickup. Empty plays none.
+  sound: entity.experience_orb.pickup
+  volume: 1.0
+  pitch: 1.2
+
+# Draws the creator's skin face as 8 x 8 coloured blocks in chat, the texts stand to the right.
+# A nicked creator shows the nick's skin, exactly what the other players see.
+face:
+  # false sends the one line text joinme.broadcast instead.
+  enabled: true
+  # Character for one pixel.
+  symbol: █
+  # Without a skin (offline mode, failed download): default shows Steve or Alex, text sends
+  # joinme.broadcast instead.
+  without-skin: default
+  blank-line-before: true
+  blank-line-after: true
+  # Space between the face and the text.
+  gap: ' '
+  # Which text stands next to which row of the face, 1 to 16. Rows above 8 stand below the face.
+  # A value is a message key of the messages files or a text. Plugins can change rows too.
+  rows:
+    '2': joinme.face.title
+    '4': joinme.face.details
+    '5': joinme.face.state
+    '7': joinme.face.button
+  # Faces kept in memory, by texture.
+  cache-size: 512
+  # Also keeps computed faces in the folder skin-faces.
+  disk-cache: true
+  # Longest wait for a skin from textures.minecraft.net. Only the public texture URL is requested.
+  download-timeout-millis: 3000

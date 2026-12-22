@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import net.prismarin.api.server.GameState;
+import net.prismarin.shared.config.YamlFiles;
 import net.prismarin.shared.status.GameStateParser;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurationNode;
@@ -47,7 +48,7 @@ public record GameStateSettings(String placeholder, boolean writeMotd, Map<GameS
                 }
             }
             if (changed) {
-                loader.save(root);
+                YamlFiles.save(file, root);
             }
             Map<GameState, List<String>> mapping = new LinkedHashMap<>();
             for (GameState state : GameStateParser.DEFAULT_MAPPING.keySet()) {

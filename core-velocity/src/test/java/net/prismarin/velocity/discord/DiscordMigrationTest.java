@@ -139,6 +139,22 @@ class DiscordMigrationTest {
     }
 
     @Test
+    void theNotesOfTheOwnerStayInBothFiles() throws IOException {
+        settings();
+        Files.writeString(discord, "# Ask before you change this\n\n" + Files.readString(discord));
+        admin(URL + " # the staff channel");
+
+        start();
+        settings();
+
+        String moved = Files.readString(discord);
+        assertTrue(moved.contains(URL));
+        assertTrue(moved.startsWith("# Ask before you change this"), moved);
+        String text = Files.readString(admin);
+        assertTrue(text.contains("  discord-webhook: '' # the staff channel"), text);
+    }
+
+    @Test
     void anAddressThatNeverWorkedStaysWhereItIs() throws IOException {
         admin("http://discord.com/api/webhooks/1/" + FakeDiscord.TOKEN);
 

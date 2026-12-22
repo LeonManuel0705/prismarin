@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import net.prismarin.shared.config.YamlComments;
+import net.prismarin.shared.config.YamlFiles;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurationNode;
 import org.spongepowered.configurate.yaml.NodeStyle;
@@ -39,11 +40,9 @@ public final class ProxyConfigCodec {
                     "%reason% the reason. When one is not known, its part of the line is left out, up to the next",
                     "separator such as · or |."));
 
-    private static final Map<String, String> OUTDATED = Map.of(
-            "# Proxy settings of PRISMARIN. /maintenance on|off writes this file, so keep your own notes elsewhere.",
-            "# " + HEADER.getFirst(),
-            "# While enabled only players with prismarin.maintenance.bypass can join.",
-            "# " + COMMENTS.get("maintenance").getFirst());
+    private static final List<String> RETIRED = List.of(
+            "Proxy settings of PRISMARIN. /maintenance on|off writes this file, so keep your own notes elsewhere.",
+            "While enabled only players with prismarin.maintenance.bypass can join.");
 
     private ProxyConfigCodec() {
         throw new AssertionError();
@@ -70,8 +69,7 @@ public final class ProxyConfigCodec {
                 return defaults;
             }
             ConfigurationNode root = loaderFor(file).load();
-            renewComments(file);
-            YamlComments.apply(file, HEADER, COMMENTS);
+            YamlComments.apply(file, HEADER, COMMENTS, RETIRED);
             return fromNode(root, defaults);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -92,18 +90,10 @@ public final class ProxyConfigCodec {
             YamlConfigurationLoader loader = loaderFor(file);
             CommentedConfigurationNode root = loader.load();
             root.node("maintenance").removeChild("enabled");
-            loader.save(root);
-            YamlComments.apply(file, HEADER, COMMENTS);
+            YamlFiles.save(file, root);
+            YamlComments.apply(file, HEADER, COMMENTS, RETIRED);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
-        }
-    }
-
-    private static void renewComments(Path file) throws IOException {
-        List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
-        List<String> renewed = lines.stream().map(line -> OUTDATED.getOrDefault(line, line)).toList();
-        if (!renewed.equals(lines)) {
-            Files.write(file, renewed, StandardCharsets.UTF_8);
         }
     }
 
@@ -122,7 +112,7 @@ public final class ProxyConfigCodec {
             root.node("maintenance", "version-name").set(config.maintenanceVersionName());
             root.node("max-players").set(config.maxPlayers());
             root.node("lobby-server").set(config.lobbyServer());
-            loader.save(root);
+            YamlFiles.save(file, root);
             YamlComments.apply(file, HEADER, COMMENTS);
             YamlComments.apply(file, List.of(), NEW_FILE_COMMENTS);
         } catch (IOException e) {

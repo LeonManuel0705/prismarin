@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import net.prismarin.shared.config.YamlFiles;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurationNode;
 import org.spongepowered.configurate.yaml.NodeStyle;
@@ -30,7 +31,7 @@ public record StaffModeSettings(boolean nick, boolean vanish) {
                 changed = true;
             }
             if (changed) {
-                loader.save(root);
+                YamlFiles.save(file, root);
             }
             return new StaffModeSettings(section.node("nick").getBoolean(true), section.node("vanish").getBoolean(false));
         } catch (IOException e) {

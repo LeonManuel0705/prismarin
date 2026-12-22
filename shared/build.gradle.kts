@@ -1,6 +1,7 @@
 plugins {
     id("prismarin.java")
     `java-library`
+    `java-test-fixtures`
 }
 
 dependencies {
@@ -15,6 +16,8 @@ dependencies {
     compileOnly(libs.adventure.api)
     compileOnly(libs.adventure.minimessage)
     compileOnly(libs.adventure.plain)
+
+    testFixturesImplementation(libs.junit.jupiter)
 
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
