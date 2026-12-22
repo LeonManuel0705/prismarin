@@ -106,7 +106,7 @@ public final class PunishmentFlow {
         PunishmentBus bus = context.services().punishmentBus().orElse(null);
         CheckFailures failures = new CheckFailures(LOGGER,
                 CompletableFuture.delayedExecutor(1L, TimeUnit.MINUTES, executor));
-        this.loginCheck = new LoginCheck(this::banOf, failures, executor, limits.retry(), limits.login());
+        this.loginCheck = new LoginCheck(this::banOf, failures, executor, limits);
         this.enforcer = new PunishmentEnforcer(context, this, addresses, bus, executor, loginCheck, failures, limits);
         this.network = bus == null ? null : new PunishmentNetwork(context, bus, enforcer, addresses, executor);
         context.channel().handlePunishments(this::chosen);
@@ -529,8 +529,8 @@ public final class PunishmentFlow {
         }).exceptionally(error -> failed(source, error));
     }
 
-    public CompletableFuture<Optional<Component>> loginBlock(Player player) {
-        return loginCheck.ban(player).thenApply(ban -> {
+    public CompletableFuture<Optional<Component>> loginBlock(Player player, boolean allowed) {
+        return (allowed ? loginCheck.ban(player) : loginCheck.banOfDenied(player)).thenApply(ban -> {
             ban.filter(punishment -> !punishment.target().equals(player.getUniqueId()))
                     .ifPresent(punishment -> context.notifyStaff(StaffCommands.STAFF, KEY + "staff.address-blocked",
                             Placeholder.unparsed("player", player.getUsername()),

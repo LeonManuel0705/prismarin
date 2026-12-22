@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
 import net.prismarin.shared.social.FriendDocuments;
 import net.prismarin.shared.storage.DocumentStore;
 
@@ -61,13 +62,13 @@ public final class SocialStore {
     private final DocumentStore documents;
     private final Map<UUID, Cached> profiles = new ConcurrentHashMap<>();
     private final Map<UUID, Presence> presence = new ConcurrentHashMap<>();
-    private final Object lock = new Object();
+    private final ReentrantLock lock = new ReentrantLock();
 
     public SocialStore(DocumentStore documents) {
         this.documents = documents;
     }
 
-    public Object lock() {
+    public ReentrantLock lock() {
         return lock;
     }
 

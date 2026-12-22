@@ -1,7 +1,6 @@
 package net.prismarin.velocity.admin;
 
 import com.velocitypowered.api.proxy.Player;
-import java.time.Duration;
 import java.util.Collections;
 import java.util.Optional;
 import java.util.Set;
@@ -17,29 +16,34 @@ final class LoginCheck {
     private final Function<Player, CompletableFuture<Optional<Punishment>>> bans;
     private final CheckFailures failures;
     private final Executor executor;
-    private final Duration pause;
-    private final Duration limit;
+    private final PunishmentLimits limits;
     private final Set<Player> missed = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
 
     LoginCheck(Function<Player, CompletableFuture<Optional<Punishment>>> bans, CheckFailures failures,
-               Executor executor, Duration pause, Duration limit) {
+               Executor executor, PunishmentLimits limits) {
         this.bans = bans;
         this.failures = failures;
         this.executor = executor;
-        this.pause = pause;
-        this.limit = limit;
+        this.limits = limits;
     }
 
     CompletableFuture<Optional<Punishment>> ban(Player player) {
-        Executor afterPause = CompletableFuture.delayedExecutor(pause.toMillis(), TimeUnit.MILLISECONDS, executor);
+        Executor afterPause = CompletableFuture.delayedExecutor(limits.retry().toMillis(), TimeUnit.MILLISECONDS,
+                executor);
         return bans.apply(player)
                 .exceptionallyComposeAsync(error -> bans.apply(player), afterPause)
-                .orTimeout(limit.toMillis(), TimeUnit.MILLISECONDS)
+                .orTimeout(limits.login().toMillis(), TimeUnit.MILLISECONDS)
                 .exceptionallyAsync(error -> {
                     missed.add(player);
                     failures.login(player.getUsername(), error);
                     return Optional.empty();
                 }, executor);
+    }
+
+    CompletableFuture<Optional<Punishment>> banOfDenied(Player player) {
+        return bans.apply(player)
+                .orTimeout(limits.denied().toMillis(), TimeUnit.MILLISECONDS)
+                .exceptionallyAsync(error -> Optional.empty(), executor);
     }
 
     boolean missed(Player player) {

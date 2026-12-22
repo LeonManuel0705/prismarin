@@ -21,7 +21,7 @@ public final class ModerationListener {
     @Subscribe
     public EventTask onLogin(LoginEvent event) {
         Player player = event.getPlayer();
-        return EventTask.resumeWhenComplete(flow.loginBlock(player)
+        return EventTask.resumeWhenComplete(flow.loginBlock(player, event.getResult().isAllowed())
                 .thenAccept(block -> block.ifPresent(screen ->
                         event.setResult(ResultedEvent.ComponentResult.denied(screen)))));
     }
@@ -33,6 +33,6 @@ public final class ModerationListener {
 
     @Subscribe
     public void onServerConnected(ServerPostConnectEvent event) {
-        flow.enforcer().arrived(event.getPlayer(), event.getPreviousServer() != null);
+        flow.enforcer().arrived(event.getPlayer(), !context.channel().visits().from(event).isEmpty());
     }
 }

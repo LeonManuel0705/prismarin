@@ -398,6 +398,20 @@ class PunishmentTwoProxiesTest {
     }
 
     @Test
+    void anArrivalAfterALobbyRescueAsksForTheAddressToo() {
+        start(false);
+        Guest sibling = there.join(UUID.randomUUID(), "Alex", HOME);
+        there.arrives(sibling);
+        String hash = new AddressKeys(store).of(sibling.player.getRemoteAddress()).orElseThrow();
+        here.punishments.punish(PunishmentRequest.of(STEVE, "Steve", PunishmentType.BAN, "bot", "Mod", null)
+                .withAddress(hash)).join();
+
+        there.arrives(sibling);
+
+        assertEquals(List.of("punishment.screen.ipban"), sibling.screens);
+    }
+
+    @Test
     void withoutRedisALiftedBanLetsThePlayerSwitchAndAKickSaysNotOnline() {
         start(false);
         Guest steve = steve();

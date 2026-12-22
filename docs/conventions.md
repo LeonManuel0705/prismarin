@@ -40,6 +40,7 @@ Names and small methods should carry the meaning, so there are few comments in t
 ## Threads on Paper
 
 - No I/O on the main thread. Database, file and network work runs as `CompletableFuture` on the virtual thread executor (`Executors.newVirtualThreadPerTaskExecutor()`, a singleton `ExecutorService` in the core injector).
+- Code on that executor never holds `synchronized` around a call to the storage or the network, it takes a `ReentrantLock`. On Java 21 a virtual thread that waits inside a monitor keeps its carrier thread, and after as many of them as the machine has cores nothing runs on the executor any more. `StorageLocksTest` checks the classes with such a lock.
 - The Bukkit API is only touched on the main thread, apart from documented safe calls (Adventure `sendMessage`, the scheduler). After a future completes, code returns with `Bukkit.getScheduler().runTask(plugin, ...)`; `EconomyCommand.handleTransfer` and `LanguageMenu` show the pattern.
 - `AsyncPlayerPreLoginEvent` is the one place that waits for a future (on the auth thread, with a timeout, otherwise the login is refused). Gameplay code reads the profile cache (`ProfileService.getCached`).
 - Shutdown waits for open saves with a timeout (`PrismarinCorePlugin.flushProfiles`) and closes resources in reverse start order.

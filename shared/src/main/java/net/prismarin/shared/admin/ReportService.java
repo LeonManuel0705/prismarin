@@ -10,6 +10,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.locks.ReentrantLock;
 import net.prismarin.shared.storage.DocumentStore;
 
 public final class ReportService {
@@ -57,7 +58,7 @@ public final class ReportService {
     private final Executor executor;
     private final Clock clock;
     private final Gson gson = new Gson();
-    private final Object lock = new Object();
+    private final ReentrantLock lock = new ReentrantLock();
 
     public ReportService(DocumentStore documents, Executor executor, Clock clock) {
         this.documents = documents;
@@ -78,7 +79,8 @@ public final class ReportService {
 
     public CompletableFuture<Submission> submit(Draft draft, long mergeWindowMillis) {
         return CompletableFuture.supplyAsync(() -> {
-            synchronized (lock) {
+            lock.lock();
+            try {
                 long now = clock.millis();
                 Optional<Report> existing = mergeWindowMillis <= 0 ? Optional.empty() : openAgainstNow(draft.target())
                         .stream()
@@ -99,6 +101,8 @@ public final class ReportService {
                         "", draft.context(), "", draft.shownName(), 0L);
                 store(report);
                 return new Submission(report, Outcome.NEW);
+            } finally {
+                lock.unlock();
             }
         }, executor);
     }
@@ -130,7 +134,8 @@ public final class ReportService {
 
     public CompletableFuture<Optional<Claim>> claim(String id, String by, long timeoutMillis, boolean force) {
         return CompletableFuture.supplyAsync(() -> {
-            synchronized (lock) {
+            lock.lock();
+            try {
                 long now = clock.millis();
                 return documents.find(COLLECTION, id)
                         .map(json -> gson.fromJson(json, Report.class))
@@ -146,17 +151,22 @@ public final class ReportService {
                             store(claimed);
                             return new Claim(claimed, outcome, previous);
                         });
+            } finally {
+                lock.unlock();
             }
         }, executor);
     }
 
     public CompletableFuture<Optional<Release>> release(String id) {
         return CompletableFuture.supplyAsync(() -> {
-            synchronized (lock) {
+            lock.lock();
+            try {
                 return documents.find(COLLECTION, id)
                         .map(json -> gson.fromJson(json, Report.class))
                         .filter(Report::open)
                         .map(this::free);
+            } finally {
+                lock.unlock();
             }
         }, executor);
     }
@@ -166,12 +176,15 @@ public final class ReportService {
             return CompletableFuture.completedFuture(List.of());
         }
         return CompletableFuture.supplyAsync(() -> {
-            synchronized (lock) {
+            lock.lock();
+            try {
                 long now = clock.millis();
                 return openNow().stream()
                         .filter(report -> !report.claimedBy().isEmpty() && report.holder(now, timeoutMillis).isEmpty())
                         .map(this::free)
                         .toList();
+            } finally {
+                lock.unlock();
             }
         }, executor);
     }
@@ -202,7 +215,8 @@ public final class ReportService {
 
     public CompletableFuture<Optional<Report>> close(String id, String by, String verdict) {
         return CompletableFuture.supplyAsync(() -> {
-            synchronized (lock) {
+            lock.lock();
+            try {
                 return documents.find(COLLECTION, id)
                         .map(json -> gson.fromJson(json, Report.class))
                         .filter(Report::open)
@@ -211,13 +225,16 @@ public final class ReportService {
                             store(closed);
                             return closed;
                         });
+            } finally {
+                lock.unlock();
             }
         }, executor);
     }
 
     public CompletableFuture<List<Report>> closeAllAgainst(UUID target, String by, String verdict) {
         return CompletableFuture.supplyAsync(() -> {
-            synchronized (lock) {
+            lock.lock();
+            try {
                 List<Report> closed = new ArrayList<>();
                 for (Report report : openAgainstNow(target)) {
                     Report done = report.close(by, clock.millis(), verdict);
@@ -225,6 +242,8 @@ public final class ReportService {
                     closed.add(done);
                 }
                 return List.copyOf(closed);
+            } finally {
+                lock.unlock();
             }
         }, executor);
     }

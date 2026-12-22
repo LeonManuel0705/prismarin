@@ -1,14 +1,18 @@
 package net.prismarin.velocity.admin;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.Mockito.mock;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import net.prismarin.api.moderation.PunishmentRequest;
 import net.prismarin.api.moderation.PunishmentType;
 import net.prismarin.shared.storage.DocumentStore;
@@ -67,6 +71,25 @@ class PunishmentOutageTest {
         punished(STEVE, PunishmentType.BAN, "");
 
         assertEquals(Optional.of("punishment.screen.ban"), proxy.login(steve));
+    }
+
+    @Test
+    void theBanScreenWinsOverTheTextOfAClosedNetwork() {
+        assertEquals(Optional.of(ProxyNode.CLOSED), proxy.loginWhileClosed(steve));
+        punished(STEVE, PunishmentType.BAN, "");
+
+        assertEquals(Optional.of("punishment.screen.ban"), proxy.loginWhileClosed(steve));
+    }
+
+    @Test
+    void aClosedNetworkDoesNotWaitLongForTheStorage() {
+        proxy.activeReads = answer -> new CompletableFuture<>();
+        long start = System.nanoTime();
+
+        assertEquals(Optional.of(ProxyNode.CLOSED), proxy.loginWhileClosed(steve));
+
+        assertTrue(System.nanoTime() - start < Duration.ofSeconds(4).toNanos());
+        assertFalse(proxy.flow.missedAtLogin(steve.player));
     }
 
     @Test

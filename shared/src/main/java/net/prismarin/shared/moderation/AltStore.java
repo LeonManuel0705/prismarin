@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.locks.ReentrantLock;
 import net.prismarin.shared.storage.DocumentStore;
 
 public final class AltStore {
@@ -49,7 +50,7 @@ public final class AltStore {
     private final int sharedLimit;
     private final long retentionMillis;
     private final Gson gson = new Gson();
-    private final Object[] locks = new Object[LOCKS];
+    private final ReentrantLock[] locks = new ReentrantLock[LOCKS];
 
     public AltStore(DocumentStore documents, Clock clock, int maxAddresses, int sharedLimit, long retentionMillis) {
         this.documents = Objects.requireNonNull(documents, "documents");
@@ -58,7 +59,7 @@ public final class AltStore {
         this.sharedLimit = Math.max(1, sharedLimit);
         this.retentionMillis = Math.max(1L, retentionMillis);
         for (int index = 0; index < LOCKS; index++) {
-            locks[index] = new Object();
+            locks[index] = new ReentrantLock();
         }
     }
 
@@ -70,7 +71,9 @@ public final class AltStore {
         long now = clock.millis();
         String id = player.toString();
         String cleanName = name == null ? "" : name;
-        synchronized (lock(ACCOUNTS + id)) {
+        ReentrantLock accountLock = lock(ACCOUNTS + id);
+        accountLock.lock();
+        try {
             Optional<Account> stored = account(id);
             List<Seen> addresses = new ArrayList<>();
             long first = stored.map(Account::first).orElse(now);
@@ -89,8 +92,12 @@ public final class AltStore {
             addresses.sort(Comparator.comparingLong(Seen::last).reversed());
             List<Seen> kept = addresses.subList(0, Math.min(maxAddresses, addresses.size()));
             documents.save(ACCOUNTS, id, gson.toJson(new Account(id, cleanName, first, now, kept)));
+        } finally {
+            accountLock.unlock();
         }
-        synchronized (lock(ADDRESSES + addressHash)) {
+        ReentrantLock addressLock = lock(ADDRESSES + addressHash);
+        addressLock.lock();
+        try {
             Optional<Address> stored = address(addressHash);
             List<Member> members = new ArrayList<>();
             boolean found = false;
@@ -108,6 +115,8 @@ public final class AltStore {
             members.sort(Comparator.comparingLong(Member::last).reversed());
             List<Member> kept = members.subList(0, Math.min(sharedLimit + 1, members.size()));
             documents.save(ADDRESSES, addressHash, gson.toJson(new Address(addressHash, kept)));
+        } finally {
+            addressLock.unlock();
         }
     }
 
@@ -167,7 +176,9 @@ public final class AltStore {
         long now = clock.millis();
         int removed = 0;
         for (Map.Entry<String, String> entry : documents.entries(ACCOUNTS).entrySet()) {
-            synchronized (lock(ACCOUNTS + entry.getKey())) {
+            ReentrantLock accountLock = lock(ACCOUNTS + entry.getKey());
+            accountLock.lock();
+            try {
                 Optional<Account> account = account(entry.getKey());
                 if (account.isEmpty()) {
                     continue;
@@ -181,10 +192,14 @@ public final class AltStore {
                     documents.save(ACCOUNTS, entry.getKey(), gson.toJson(new Account(current.uuid(), current.name(),
                             current.first(), current.last(), kept)));
                 }
+            } finally {
+                accountLock.unlock();
             }
         }
         for (Map.Entry<String, String> entry : documents.entries(ADDRESSES).entrySet()) {
-            synchronized (lock(ADDRESSES + entry.getKey())) {
+            ReentrantLock addressLock = lock(ADDRESSES + entry.getKey());
+            addressLock.lock();
+            try {
                 Optional<Address> address = address(entry.getKey());
                 if (address.isEmpty()) {
                     continue;
@@ -197,6 +212,8 @@ public final class AltStore {
                 } else if (kept.size() < address.get().accounts().size()) {
                     documents.save(ADDRESSES, entry.getKey(), gson.toJson(new Address(address.get().hash(), kept)));
                 }
+            } finally {
+                addressLock.unlock();
             }
         }
         return removed;
@@ -222,7 +239,7 @@ public final class AltStore {
         }
     }
 
-    private Object lock(String key) {
+    private ReentrantLock lock(String key) {
         return locks[Math.floorMod(key.hashCode(), LOCKS)];
     }
 }

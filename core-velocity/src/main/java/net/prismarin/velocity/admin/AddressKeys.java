@@ -11,6 +11,7 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.HexFormat;
 import java.util.Optional;
+import java.util.concurrent.locks.ReentrantLock;
 import net.prismarin.shared.storage.DocumentStore;
 
 public final class AddressKeys {
@@ -20,6 +21,7 @@ public final class AddressKeys {
     private static final int IPV6_PREFIX_BYTES = 8;
 
     private final DocumentStore documents;
+    private final ReentrantLock lock = new ReentrantLock();
     private volatile String salt;
 
     public AddressKeys(DocumentStore documents) {
@@ -57,11 +59,14 @@ public final class AddressKeys {
         if (known != null) {
             return known;
         }
-        synchronized (this) {
+        lock.lock();
+        try {
             if (salt == null) {
                 salt = stored().orElseGet(this::create);
             }
             return salt;
+        } finally {
+            lock.unlock();
         }
     }
 

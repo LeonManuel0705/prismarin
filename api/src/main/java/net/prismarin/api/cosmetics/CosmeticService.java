@@ -33,7 +33,9 @@ public interface CosmeticService {
 
     Optional<Cosmetic> equipped(UUID player, CosmeticSlot slot);
 
-    Optional<Component> tag(UUID player, UUID viewer);
+    default Optional<Component> tag(UUID player, UUID viewer) {
+        return Optional.empty();
+    }
 
     default Optional<Component> tag(UUID player) {
         return tag(player, null);

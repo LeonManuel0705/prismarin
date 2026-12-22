@@ -12,6 +12,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.prismarin.api.social.FriendAddedEvent;
@@ -106,7 +107,9 @@ public final class FriendService {
         }
         long expiry = context.settings().friends().requestExpiryMillis();
         FriendRules.RequestOutcome outcome;
-        synchronized (context.store().lock()) {
+        ReentrantLock lock = context.store().lock();
+        lock.lock();
+        try {
             SocialProfile mine = context.store().load(sender.getUniqueId()).pruned(now, expiry);
             SocialProfile theirs = context.store().load(target).pruned(now, expiry);
             outcome = FriendRules.request(mine, theirs, context.friendLimit(sender.getUniqueId()),
@@ -123,6 +126,8 @@ public final class FriendService {
                 default -> {
                 }
             }
+        } finally {
+            lock.unlock();
         }
         switch (outcome) {
             case SELF -> context.send(sender, "friends.self");
@@ -203,7 +208,9 @@ public final class FriendService {
         long now = System.currentTimeMillis();
         long expiry = context.settings().friends().requestExpiryMillis();
         FriendRules.AcceptOutcome outcome;
-        synchronized (context.store().lock()) {
+        ReentrantLock lock = context.store().lock();
+        lock.lock();
+        try {
             SocialProfile mine = context.store().load(player.getUniqueId()).pruned(now, expiry);
             SocialProfile theirs = context.store().load(other).pruned(now, expiry);
             outcome = FriendRules.accept(mine, theirs, context.friendLimit(player.getUniqueId()),
@@ -212,6 +219,8 @@ public final class FriendService {
                 context.store().save(mine.withFriend(other, now));
                 context.store().save(theirs.withFriend(player.getUniqueId(), now));
             }
+        } finally {
+            lock.unlock();
         }
         String name = context.nameOf(other);
         switch (outcome) {
@@ -240,7 +249,9 @@ public final class FriendService {
 
     private SocialResult denyNow(Player player, UUID other) {
         boolean had;
-        synchronized (context.store().lock()) {
+        ReentrantLock lock = context.store().lock();
+        lock.lock();
+        try {
             SocialProfile mine = context.store().load(player.getUniqueId());
             had = mine.incoming().containsKey(other);
             if (had) {
@@ -248,6 +259,8 @@ public final class FriendService {
                 SocialProfile theirs = context.store().load(other);
                 context.store().save(theirs.withoutOutgoing(player.getUniqueId()));
             }
+        } finally {
+            lock.unlock();
         }
         context.send(player, had ? "friends.denied" : "friends.no-request",
                 Placeholder.unparsed("player", context.nameOf(other)));
@@ -271,13 +284,17 @@ public final class FriendService {
 
     private SocialResult cancelNow(Player player, UUID other) {
         boolean had;
-        synchronized (context.store().lock()) {
+        ReentrantLock lock = context.store().lock();
+        lock.lock();
+        try {
             SocialProfile mine = context.store().load(player.getUniqueId());
             had = mine.outgoing().containsKey(other);
             if (had) {
                 context.store().save(mine.withoutOutgoing(other));
                 context.store().save(context.store().load(other).withoutIncoming(player.getUniqueId()));
             }
+        } finally {
+            lock.unlock();
         }
         context.send(player, had ? "friends.cancelled" : "friends.no-outgoing",
                 Placeholder.unparsed("player", context.nameOf(other)));
@@ -295,13 +312,17 @@ public final class FriendService {
 
     private SocialResult removeNow(Player player, UUID other) {
         boolean had;
-        synchronized (context.store().lock()) {
+        ReentrantLock lock = context.store().lock();
+        lock.lock();
+        try {
             SocialProfile mine = context.store().load(player.getUniqueId());
             had = mine.friendsWith(other);
             if (had) {
                 context.store().save(mine.withoutFriend(other));
                 context.store().save(context.store().load(other).withoutFriend(player.getUniqueId()));
             }
+        } finally {
+            lock.unlock();
         }
         context.send(player, had ? "friends.removed" : "friends.not-friends",
                 Placeholder.unparsed("player", context.nameOf(other)));
@@ -314,13 +335,17 @@ public final class FriendService {
     public CompletableFuture<SocialResult> unfriend(UUID player, UUID other) {
         return context.result(() -> {
             boolean had;
-            synchronized (context.store().lock()) {
+            ReentrantLock lock = context.store().lock();
+            lock.lock();
+            try {
                 SocialProfile mine = context.store().load(player);
                 had = mine.friendsWith(other);
                 if (had) {
                     context.store().save(mine.withoutFriend(other));
                     context.store().save(context.store().load(other).withoutFriend(player));
                 }
+            } finally {
+                lock.unlock();
             }
             if (!had) {
                 return SocialResult.NOT_FRIENDS;
@@ -521,8 +546,12 @@ public final class FriendService {
 
     public CompletableFuture<Void> change(Player player, SocialSetting setting, String value) {
         return context.async(() -> {
-            synchronized (context.store().lock()) {
+            ReentrantLock lock = context.store().lock();
+            lock.lock();
+            try {
                 context.store().save(context.store().load(player.getUniqueId()).withSetting(setting, value));
+            } finally {
+                lock.unlock();
             }
             context.send(player, "friends.setting-changed",
                     Placeholder.component("setting", context.render(player, "friends.setting." + setting.id())),

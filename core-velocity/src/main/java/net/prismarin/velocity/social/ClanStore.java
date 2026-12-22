@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.prismarin.api.messaging.MessageBus;
@@ -22,7 +23,7 @@ public final class ClanStore {
     private final DocumentStore documents;
     private final MessageBus bus;
     private final String origin = UUID.randomUUID().toString();
-    private final Object lock = new Object();
+    private final ReentrantLock lock = new ReentrantLock();
 
     public ClanStore(DocumentStore documents, MessageBus bus) {
         this.documents = documents;
@@ -55,13 +56,16 @@ public final class ClanStore {
     }
 
     public void persist(UUID id, Supplier<Optional<Clan>> current) {
-        synchronized (lock) {
+        lock.lock();
+        try {
             Optional<Clan> clan = current.get();
             if (clan.isPresent()) {
                 documents.save(COLLECTION, id.toString(), ClanCodec.encode(clan.get(), false).toString());
             } else {
                 documents.delete(COLLECTION, id.toString());
             }
+        } finally {
+            lock.unlock();
         }
         announce(id);
     }

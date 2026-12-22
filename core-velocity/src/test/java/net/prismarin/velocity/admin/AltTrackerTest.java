@@ -17,6 +17,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.function.UnaryOperator;
 import net.prismarin.api.moderation.Punishment;
+import net.prismarin.api.moderation.PunishmentRequest;
+import net.prismarin.api.moderation.PunishmentType;
 import net.prismarin.shared.admin.AuditLog;
 import net.prismarin.shared.moderation.AltStore;
 import net.prismarin.shared.moderation.DocumentAltService;
@@ -39,6 +41,8 @@ class AltTrackerTest {
     private final Deque<Runnable> stalled = new ArrayDeque<>();
     private final SharedBus redis = new SharedBus();
     private JsonFileDocumentStore store;
+    private boolean slow;
+    private boolean down;
 
     @TempDir
     Path folder;
@@ -51,7 +55,8 @@ class AltTrackerTest {
     private ProxyNode node(String name, DocumentStore documents, Duration login) {
         return new ProxyNode(folder.resolve(name), documents, redis.connect("proxy"),
                 Map.of("Steve", STEVE, "Alex", ALEX, "Kai", KAI), new PunishmentLimits(Duration.ofMillis(10), login,
-                Duration.ofSeconds(5), Duration.ofSeconds(1), Duration.ofSeconds(2), Duration.ofSeconds(1)));
+                Duration.ofSeconds(1), Duration.ofSeconds(5), Duration.ofSeconds(1), Duration.ofSeconds(2),
+                Duration.ofSeconds(1)));
     }
 
     private AltTracker tracker(ProxyNode node, Executor storage) {
@@ -65,6 +70,24 @@ class AltTrackerTest {
         Guest guest = node.join(uuid, name, HOME, permissions);
         assertEquals(Optional.empty(), node.login(guest, tracker::onLogin));
         return guest;
+    }
+
+    private DocumentStore flaky() {
+        Answer<Object> stored = delegatesTo(store);
+        return mock(DocumentStore.class, call -> {
+            if (down) {
+                throw new IllegalStateException("The storage is down");
+            }
+            return stored.answer(call);
+        });
+    }
+
+    private void storage(Runnable task) {
+        if (slow) {
+            stalled.add(task);
+        } else {
+            task.run();
+        }
     }
 
     private void storageAnswers() {
@@ -97,6 +120,41 @@ class AltTrackerTest {
         assertEquals(List.of("ban"), audit(here));
         assertEquals(1, here.punishments.history(STEVE).join().size());
         assertEquals(List.of(), here.punishments.history(ALEX).join());
+    }
+
+    @Test
+    void aBanLiftedDuringTheLookupLeavesTheAltsAlone() {
+        ProxyNode node = node("a", store, Duration.ofSeconds(5));
+        AltTracker tracker = tracker(node, this::storage);
+        joined(node, tracker, STEVE, "Steve");
+        Guest alex = joined(node, tracker, ALEX, "Alex");
+        slow = true;
+        node.console("ban Steve griefing");
+        node.console("unban Steve");
+        assertEquals(1, stalled.size());
+
+        storageAnswers();
+
+        assertEquals(List.of(), alex.screens);
+    }
+
+    @Test
+    void onlyTheBanInForceRemovesTheAlts() {
+        ProxyNode node = node("a", store, Duration.ofSeconds(5));
+        AltTracker tracker = tracker(node, this::storage);
+        joined(node, tracker, STEVE, "Steve");
+        Guest alex = joined(node, tracker, ALEX, "Alex");
+        slow = true;
+        node.console("ban Steve griefing");
+        node.console("unban Steve");
+        node.punishments.punish(PunishmentRequest.of(STEVE, "Steve", PunishmentType.BAN, "again", "Mod", null)).join();
+        assertEquals(2, stalled.size());
+
+        stalled.remove().run();
+        assertEquals(List.of(), alex.screens);
+        storageAnswers();
+
+        assertEquals(List.of(BANNED), alex.screens);
     }
 
     @Test
@@ -178,25 +236,38 @@ class AltTrackerTest {
 
     @Test
     void afterAFailedBanCheckTheLoginDoesNotWaitForTheAltsButTheBanStillCounts() {
-        boolean[] down = {false};
-        Answer<Object> stored = delegatesTo(store);
-        ProxyNode node = node("a", mock(DocumentStore.class, call -> {
-            if (down[0]) {
-                throw new IllegalStateException("The storage is down");
-            }
-            return stored.answer(call);
-        }), Duration.ofHours(1));
-        joined(node, tracker(node, Runnable::run), STEVE, "Steve");
+        ProxyNode node = node("a", flaky(), Duration.ofHours(1));
+        AltTracker tracker = tracker(node, this::storage);
+        joined(node, tracker, STEVE, "Steve");
+        joined(node, tracker, ALEX, "Alex");
         node.console("ban Steve griefing");
-        AltTracker tracker = tracker(node, stalled::add);
         Guest alex = node.join(ALEX, "Alex", HOME);
-        down[0] = true;
+        down = true;
         assertEquals(Optional.empty(), node.login(alex));
+        slow = true;
 
         assertEquals(Optional.empty(), node.login(alex, tracker::onLogin));
-        down[0] = false;
+        assertEquals(List.of(), alex.screens);
+        down = false;
         storageAnswers();
 
         assertEquals(List.of(BANNED), alex.screens);
+    }
+
+    @Test
+    void afterAFailedBanCheckTheLoginStoresNoAddress() {
+        ProxyNode node = node("a", flaky(), Duration.ofSeconds(5));
+        AltTracker tracker = tracker(node, Runnable::run);
+        Guest alex = node.join(ALEX, "Alex", HOME);
+        down = true;
+        assertEquals(Optional.empty(), node.login(alex));
+        down = false;
+
+        assertEquals(Optional.empty(), node.login(alex, tracker::onLogin));
+        assertEquals(List.of(), store.findAll("alt-accounts"));
+
+        assertEquals(Optional.empty(), node.login(node.join(ALEX, "Alex", HOME)));
+        joined(node, tracker, ALEX, "Alex");
+        assertEquals(1, store.findAll("alt-accounts").size());
     }
 }

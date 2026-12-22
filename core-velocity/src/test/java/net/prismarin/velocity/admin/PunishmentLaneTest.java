@@ -45,7 +45,8 @@ class PunishmentLaneTest {
     private static final String HOME = "203.0.113.7";
     private static final String BANNED = "punishment.screen.ban";
     private static final PunishmentLimits SHORT = new PunishmentLimits(Duration.ofMillis(10), Duration.ofSeconds(5),
-            Duration.ofMillis(300), Duration.ofMillis(100), Duration.ofMillis(100), Duration.ofMillis(100));
+            Duration.ofSeconds(1), Duration.ofMillis(300), Duration.ofMillis(100), Duration.ofMillis(100),
+            Duration.ofMillis(100));
 
     private static final class LateAnswer extends CompletableFuture<List<Punishment>> {
 

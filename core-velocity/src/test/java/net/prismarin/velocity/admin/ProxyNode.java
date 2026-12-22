@@ -12,6 +12,7 @@ import com.velocitypowered.api.command.CommandSource;
 import com.velocitypowered.api.command.SimpleCommand;
 import com.velocitypowered.api.event.Continuation;
 import com.velocitypowered.api.event.EventTask;
+import com.velocitypowered.api.event.ResultedEvent;
 import com.velocitypowered.api.event.connection.LoginEvent;
 import com.velocitypowered.api.event.player.ServerPostConnectEvent;
 import com.velocitypowered.api.proxy.ConsoleCommandSource;
@@ -59,11 +60,13 @@ import net.prismarin.shared.platform.CoreServices;
 import net.prismarin.shared.storage.DocumentStore;
 import net.prismarin.velocity.locale.PlayerLocaleRegistry;
 import net.prismarin.velocity.locale.ProxyMessages;
+import net.prismarin.velocity.server.ServerVisits;
 import org.mockito.stubbing.Answer;
 
 final class ProxyNode {
 
     static final String SERVER = "lobby-1";
+    static final String CLOSED = "maintenance.kick";
 
     static final class Guest {
 
@@ -137,7 +140,7 @@ final class ProxyNode {
         when(services.reports()).thenReturn(new ReportService(store, direct, Clock.systemUTC()));
         when(services.profiles()).thenReturn(profiles);
         context = new AdminContext(proxy, services, new ProxyMessages(new Keys(), Locale.ENGLISH, locales), vanish,
-                new ModerationChannel(vanish, locales), null, null, null, null);
+                new ModerationChannel(vanish, locales, new ServerVisits(proxy::getPlayer)), null, null, null, null);
         flow = new PunishmentFlow(context, PunishmentSettings.load(folder.resolve(PunishmentSettings.FILE_NAME)),
                 new AddressKeys(store), direct, limits);
         listener = new ModerationListener(context, flow);
@@ -205,15 +208,29 @@ final class ProxyNode {
     }
 
     void switches(Guest guest) {
-        listener.onServerConnected(new ServerPostConnectEvent(guest.player, mock(RegisteredServer.class)));
+        RegisteredServer previous = mock(RegisteredServer.class);
+        when(previous.getServerInfo()).thenReturn(new ServerInfo("bw-1", new InetSocketAddress("127.0.0.1", 2)));
+        connected(new ServerPostConnectEvent(guest.player, previous));
     }
 
     void arrives(Guest guest) {
-        listener.onServerConnected(new ServerPostConnectEvent(guest.player, null));
+        connected(new ServerPostConnectEvent(guest.player, null));
+    }
+
+    private void connected(ServerPostConnectEvent event) {
+        context.channel().visits().onPostConnect(event);
+        listener.onServerConnected(event);
     }
 
     Optional<String> login(Guest guest) {
         return login(guest, listener::onLogin);
+    }
+
+    Optional<String> loginWhileClosed(Guest guest) {
+        return login(guest, event -> {
+            event.setResult(ResultedEvent.ComponentResult.denied(Component.text(CLOSED)));
+            return listener.onLogin(event);
+        });
     }
 
     Optional<String> login(Guest guest, Function<LoginEvent, EventTask> handler) {

@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Test;
 class LoginCheckTest {
 
     private static final Duration PAUSE = Duration.ofMillis(50);
+    private static final Duration DENIED = Duration.ofMillis(100);
 
     private final CheckFailures failures = mock(CheckFailures.class);
     private final Player steve = mock(Player.class);
@@ -37,9 +38,19 @@ class LoginCheckTest {
         when(steve.getUsername()).thenReturn("Steve");
     }
 
+    private LoginCheck limited(Duration login) {
+        return new LoginCheck(player -> answers.remove(), failures, Runnable::run,
+                new PunishmentLimits(PAUSE, login, DENIED, login, login, login, login));
+    }
+
     private Optional<Punishment> check(Duration limit) {
-        return new LoginCheck(player -> answers.remove(), failures, Runnable::run, PAUSE, limit).ban(steve)
-                .orTimeout(10, TimeUnit.SECONDS).join();
+        return limited(limit).ban(steve).orTimeout(10, TimeUnit.SECONDS).join();
+    }
+
+    private void assertUncheckedWithoutATrace(LoginCheck check) {
+        assertEquals(Optional.empty(), check.banOfDenied(steve).orTimeout(10, TimeUnit.SECONDS).join());
+        assertFalse(check.missed(steve));
+        verifyNoInteractions(failures);
     }
 
     private static CompletableFuture<Optional<Punishment>> down() {
@@ -70,8 +81,7 @@ class LoginCheckTest {
     @Test
     void afterTwoFailuresThePlayerGetsInAndIsRemembered() {
         answers.addAll(List.of(down(), down(), down()));
-        LoginCheck check = new LoginCheck(player -> answers.remove(), failures, Runnable::run, PAUSE,
-                Duration.ofSeconds(5));
+        LoginCheck check = limited(Duration.ofSeconds(5));
 
         assertEquals(Optional.empty(), check.ban(steve).orTimeout(10, TimeUnit.SECONDS).join());
 
@@ -89,5 +99,28 @@ class LoginCheckTest {
         assertEquals(Optional.empty(), check(Duration.ofMillis(100)));
 
         verify(failures).login(eq("Steve"), any(TimeoutException.class));
+    }
+
+    @Test
+    void aDeniedLoginStillFindsTheBan() {
+        answers.add(CompletableFuture.completedFuture(ban));
+
+        assertEquals(ban, limited(Duration.ofSeconds(5)).banOfDenied(steve).join());
+    }
+
+    @Test
+    void aDeniedLoginHasNoSecondTryAndLeavesNoTrace() {
+        answers.addAll(List.of(down(), CompletableFuture.completedFuture(ban)));
+
+        assertUncheckedWithoutATrace(limited(Duration.ofSeconds(5)));
+
+        assertEquals(1, answers.size());
+    }
+
+    @Test
+    void aStorageThatNeverAnswersHoldsADeniedLoginOnlyShortly() {
+        answers.add(new CompletableFuture<>());
+
+        assertUncheckedWithoutATrace(limited(Duration.ofHours(1)));
     }
 }

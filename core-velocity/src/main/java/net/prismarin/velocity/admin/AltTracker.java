@@ -71,14 +71,8 @@ public final class AltTracker {
     @Subscribe(order = PostOrder.LATE)
     public EventTask onLogin(LoginEvent event) {
         Player player = event.getPlayer();
-        CompletableFuture<Boolean> recorded = CompletableFuture
-                .supplyAsync(() -> addresses.of(player.getRemoteAddress()), executor)
-                .thenCompose(hash -> hash.isEmpty() ? CompletableFuture.completedFuture(false)
-                        : alts.record(player.getUniqueId(), player.getUsername(), hash.get()).thenApply(done -> true))
-                .exceptionally(error -> {
-                    LOGGER.warn("Storing the address hash of {} failed", player.getUsername(), error);
-                    return true;
-                });
+        boolean missed = punishments != null && punishments.missedAtLogin(player);
+        CompletableFuture<Boolean> recorded = missed ? CompletableFuture.completedFuture(true) : record(player);
         if (!event.getResult().isAllowed() || player.hasPermission(BYPASS)
                 || !settings.alertStaff() && !enforcing()) {
             return EventTask.resumeWhenComplete(CompletableFuture.completedFuture(null));
@@ -87,7 +81,7 @@ public final class AltTracker {
                 .thenCompose(known -> known ? alts.bannedAlts(player.getUniqueId())
                         : CompletableFuture.completedFuture(List.<AltAccount>of()))
                 .thenCompose(this::withBan);
-        if (!enforcing() || punishments.missedAtLogin(player)) {
+        if (!enforcing() || missed) {
             afterLogin(player, found);
             return EventTask.resumeWhenComplete(CompletableFuture.completedFuture(null));
         }
@@ -97,6 +91,16 @@ public final class AltTracker {
                 .thenAccept(finding -> react(player, finding, event.getResult().isAllowed(), screen ->
                         event.setResult(ResultedEvent.ComponentResult.denied(screen))))
                 .exceptionallyAsync(error -> failed(player, error), executor));
+    }
+
+    private CompletableFuture<Boolean> record(Player player) {
+        return CompletableFuture.supplyAsync(() -> addresses.of(player.getRemoteAddress()), executor)
+                .thenCompose(hash -> hash.isEmpty() ? CompletableFuture.completedFuture(false)
+                        : alts.record(player.getUniqueId(), player.getUsername(), hash.get()).thenApply(done -> true))
+                .exceptionally(error -> {
+                    LOGGER.warn("Storing the address hash of {} failed", player.getUsername(), error);
+                    return true;
+                });
     }
 
     private void afterLogin(Player player, CompletableFuture<Finding> found) {
@@ -167,7 +171,7 @@ public final class AltTracker {
         if (punishment.type() != PunishmentType.BAN || !punishment.inForce(System.currentTimeMillis())) {
             return;
         }
-        alts.alts(punishment.target()).thenAccept(found -> {
+        alts.alts(punishment.target()).thenCompose(found -> whileBanned(punishment, found)).thenAccept(found -> {
             for (AltAccount alt : found) {
                 context.proxy().getPlayer(alt.uuid())
                         .filter(player -> !player.hasPermission(BYPASS))
@@ -181,6 +185,15 @@ public final class AltTracker {
             LOGGER.warn("Removing the alts of {} failed", punishment.targetName(), error);
             return null;
         });
+    }
+
+    private CompletableFuture<List<AltAccount>> whileBanned(Punishment punishment, List<AltAccount> found) {
+        if (found.isEmpty()) {
+            return CompletableFuture.completedFuture(found);
+        }
+        return context.services().punishments().active(punishment.target(), PunishmentType.BAN)
+                .thenApply(ban -> ban.filter(entry -> entry.id().equals(punishment.id())).isPresent() ? found
+                        : List.of());
     }
 
     private boolean enforcing() {
