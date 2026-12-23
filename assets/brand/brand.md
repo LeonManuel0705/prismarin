@@ -92,12 +92,12 @@ Player entries are sorted by rank weight; rank tag before the name in the rank c
 
 ## Logo usage
 
-The logo is the wave P: a pixel sprite whose bowl curls in like a wave, with spray pixels breaking off the crest. It is drawn on a 13 × 14 pixel grid in flat colours, no gradients.
+The logo is a prismarine block with ice blue crystals growing out of it, seen from an angle, with a dark outline and a transparent background.
 
-- `logo.svg`: the sprite on its own grid. Scale it only by whole numbers (2×, 3×, 4×) with nearest-neighbour scaling (`image-rendering: pixelated`), so no pixel blurs.
-- `wordmark.svg`: sprite plus the pixel lettering PRISMARIN in white, for dark backgrounds.
-- `wordmark-on-light.svg`: the same with navy lettering and darker spray pixels, for white or light backgrounds.
-- `server-icon.svg` and `server-icon.png`: the sprite at 4× on `#0F172A`, 64 × 64, for the Minecraft server list.
-- `assets/listing/icon.png`: the sprite at 48× on `#0F172A`, 1024 × 1024, for Hangar, Spigot and GitHub.
-- Clear space around the sprite: at least two sprite pixels on every side.
-- Do not recolor, rotate, outline, smooth or anti-alias the sprite. Preferred backgrounds: `#0F172A` or white.
+- `logo.png`: the block on its own, 1024 × 1024. Every other size comes from this file.
+- `wordmark.png`: the block plus the pixel lettering PRISMARIN in white, for dark backgrounds.
+- `wordmark-on-light.png`: the same with navy lettering, for white or light backgrounds.
+- `server-icon.png`: the block at 64 × 64, for the Minecraft server list.
+- `assets/listing/icon.png`: the block at 512 × 512, for Hangar, Spigot and GitHub. Spigot wants 96 × 96.
+- Clear space around the block: at least a tenth of its width on every side of a layout.
+- Scale it down smoothly, never up. Do not recolor, rotate, crop or add a second outline.
