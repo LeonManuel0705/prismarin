@@ -124,7 +124,7 @@ repositories {
 }
 
 dependencies {
-    compileOnly("com.github.LeonManuel0705:prismarin:v1.1.2")
+    compileOnly("com.github.LeonManuel0705:prismarin:v1.2.0")
 }
 ```
 
@@ -262,7 +262,7 @@ servers:
 
 ## Testing
 
-More than 1,700 unit tests run on every build. 5 more classes are integration tests, tagged separately, that spin up real MongoDB, Redis, MySQL and MariaDB containers through Testcontainers.
+More than 3,300 unit tests run on every build. 5 more classes are integration tests, tagged separately, that spin up real MongoDB, Redis, MySQL and MariaDB containers through Testcontainers.
 
 ```bash
 ./gradlew build             # compile plus unit tests
@@ -272,7 +272,7 @@ More than 1,700 unit tests run on every build. 5 more classes are integration te
 
 ## Status
 
-Version 1.1.2 is the current release and runs unchanged on Paper 1.21.11, 26.1.2, 26.2, 26.3 and 26.4.1 behind Velocity 3.4, 3.5.1, 4.3.1 or 4.4.1. It brings players back to a lobby when a full server turns them away, keeps `/play` and the lobby navigator working while other players switch servers, and fixes the proxy trusting a backend with the operator and vanish state of other players. 1.1.1 lets NPC plugins such as SimpleCloud NPC spawn their mannequins in lobby worlds; which creatures may spawn there is set under `protection.spawning` in the lobby `config.yml`. On top of 1.0 the 1.1 releases bring clans with roles and a clan chat, network wide stats with weekly and monthly leaderboards, daily and vote rewards, a server queue with priorities and parties, JoinMe invites and 81 cosmetics. Every system has a public API, see `docs/api.md` and the example plugin in `example-paper`.
+Version 1.2.0 is the current release and runs unchanged on Paper 1.21.11, 26.1.2, 26.3 and 26.4.1 behind Velocity 3.4, 3.5.1, 4.3.1 or 4.4.1. It brings homes, warps and a spawn that work across the network with an importer for EssentialsX, planned maintenance with a countdown and an access list, Discord messages, playtime, a settings menu, chat mentions and announcements, lobby NPCs, parkour and jump pads, and PRISMARIN now steps back wherever another plugin already does the same job. Punishments reach a player on every proxy at once, and the notes an owner leaves in the config files stay. The 1.1 releases brought clans, stats with weekly and monthly leaderboards, daily and vote rewards, the server queue, JoinMe and cosmetics. Every system has a public API, see `docs/api.md` and the example plugin in `example-paper`.
 
 ## Help and contributing
 

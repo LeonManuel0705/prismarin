@@ -16,7 +16,7 @@ repositories {
 }
 
 dependencies {
-    compileOnly("com.github.LeonManuel0705:prismarin:v1.1.2")
+    compileOnly("com.github.LeonManuel0705:prismarin:v1.2.0")
 }
 ```
 
@@ -33,7 +33,7 @@ With Maven:
 <dependency>
     <groupId>com.github.LeonManuel0705</groupId>
     <artifactId>prismarin</artifactId>
-    <version>v1.1.2</version>
+    <version>v1.2.0</version>
     <scope>provided</scope>
 </dependency>
 ```
@@ -44,7 +44,7 @@ With Maven:
 ./gradlew :api:publishToMavenLocal
 ```
 
-Then use `mavenLocal()` and `net.prismarin:prismarin-api` with the version of your checkout (`1.1.2` for the tag `v1.1.2`). The publication contains the jar, a sources jar and a POM with the MIT license.
+Then use `mavenLocal()` and `net.prismarin:prismarin-api` with the version of your checkout (`1.2.0` for the tag `v1.2.0`). The publication contains the jar, a sources jar and a POM with the MIT license.
 
 ## Getting the API
 
