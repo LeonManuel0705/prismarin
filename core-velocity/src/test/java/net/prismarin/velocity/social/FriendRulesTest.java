@@ -20,6 +20,17 @@ class FriendRulesTest {
     private final UUID carol = UUID.randomUUID();
 
     @Test
+    void namesOfBedrockPlayersAreAccepted() {
+        assertTrue(FriendService.validName("Notch"));
+        assertTrue(FriendService.validName(".Steve_2011"));
+        assertFalse(FriendService.validName("."));
+        assertFalse(FriendService.validName("..Steve"));
+        assertFalse(FriendService.validName("Ste.ve"));
+        assertFalse(FriendService.validName("<red>x"));
+        assertFalse(FriendService.validName(null));
+    }
+
+    @Test
     void sendsAFreshRequest() {
         assertEquals(FriendRules.RequestOutcome.SENT, request(SocialProfile.empty(alice), SocialProfile.empty(bob),
                 SocialSetting.EVERYONE));

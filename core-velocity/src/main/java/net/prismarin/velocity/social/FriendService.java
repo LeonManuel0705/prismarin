@@ -597,8 +597,9 @@ public final class FriendService {
         return SocialResult.NOT_FOUND;
     }
 
+    // Floodgate puts a dot in front of the names of Bedrock players.
     static boolean validName(String input) {
-        return input != null && input.matches("[A-Za-z0-9_]{1,16}");
+        return input != null && input.matches("\\.?[A-Za-z0-9_]{1,16}");
     }
 
     static List<String> filter(List<String> names, String prefix) {
