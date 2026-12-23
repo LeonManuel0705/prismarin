@@ -99,7 +99,7 @@ public final class DiscordFile {
             }
             Files.writeString(target, text);
         } finally {
-            Files.deleteIfExists(temporary);
+            YamlFiles.discard(temporary);
         }
     }
 

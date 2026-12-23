@@ -19,6 +19,7 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 import java.util.logging.Handler;
 import java.util.logging.LogRecord;
@@ -117,7 +118,7 @@ class YamlFilesTest {
     }
 
     @Test
-    void aFolderWithoutAtomicMovesGetsANormalMove() throws IOException {
+    void aFolderWithoutAtomicMovesIsWrittenInPlace() throws IOException {
         Path file = file("a: 1\n");
         List<Path> tries = new ArrayList<>();
         YamlFiles.write(file, "a: 2\n", (source, target) -> {
@@ -159,12 +160,34 @@ class YamlFilesTest {
     }
 
     @Test
-    void aFileThatStaysHeldGetsANormalMove() throws IOException {
+    void aFileThatStaysHeldIsWrittenInPlace() throws IOException {
         Path file = file("a: 1\n");
         YamlFiles.write(file, "a: 2\n", (source, target) -> {
             throw new FileSystemException(target.toString(), null, "held by another program");
         });
         assertEquals("a: 2\n", Files.readString(file));
+        assertEquals(List.of(file), files());
+    }
+
+    @Test
+    void aCopyThatStaysHeldNeverCostsTheFile() throws IOException {
+        Path file = file("a: 1\n");
+        List<InputStream> scanner = new ArrayList<>();
+        try {
+            // On Windows an open stream keeps the copy from being moved or deleted, elsewhere the move just works.
+            YamlFiles.write(file, "a: 2\n", (source, target) -> {
+                if (scanner.isEmpty()) {
+                    scanner.add(new FileInputStream(source.toFile()));
+                }
+                assertEquals("a: 1\n", Files.readString(target));
+                Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            });
+            assertEquals("a: 2\n", Files.readString(file));
+        } finally {
+            for (InputStream stream : scanner) {
+                stream.close();
+            }
+        }
     }
 
     @Test
@@ -206,6 +229,25 @@ class YamlFilesTest {
         assertFalse(YamlFiles.sameValues("a:\n  c: 1\nb: 1\n", "a: {}\nb: 1\n"));
         assertFalse(YamlFiles.sameValues("a: ['']\n", "a: []\n"));
         assertFalse(YamlFiles.sameValues("a: ''\n", "a:\n"));
+    }
+
+    @Test
+    void binaryValuesAreComparedByTheirContent() {
+        assertTrue(YamlFiles.sameValues("a: !!binary AAEC\n", "# note\na: !!binary AAEC\n"));
+        assertFalse(YamlFiles.sameValues("a: !!binary AAEC\n", "a: !!binary AAED\n"));
+    }
+
+    @Test
+    void aReadOnlyFileKeepsItsOldCommentsAndStillLoads() throws IOException {
+        Path file = file("a: 1\n");
+        assertTrue(file.toFile().setWritable(false));
+        if (Files.isWritable(file)) {
+            abort("This user may write every file");
+        }
+        YamlComments.apply(file, List.of("New header"), Map.of("a", List.of("New comment")));
+        assertEquals("a: 1\n", Files.readString(file));
+        assertEquals(List.of(file), files());
+        assertTrue(file.toFile().setWritable(true));
     }
 
     @Test

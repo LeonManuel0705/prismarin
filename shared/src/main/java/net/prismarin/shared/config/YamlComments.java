@@ -2,6 +2,7 @@ package net.prismarin.shared.config;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -11,6 +12,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.logging.Logger;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -22,6 +24,7 @@ public final class YamlComments {
             "Placeholders are written as %name%, for example %player%, %brand% or %brand_prefix%.",
             "%success_prefix% and %error_prefix% start messages that confirm a command or report a problem.");
 
+    private static final Logger LOGGER = Logger.getLogger(YamlComments.class.getName());
     private static final String COMMENT = "# ";
     private static final String SEPARATOR = "#";
 
@@ -44,6 +47,9 @@ public final class YamlComments {
             if (!annotated.equals(text)) {
                 YamlFiles.write(file, annotated);
             }
+        } catch (AccessDeniedException e) {
+            LOGGER.warning("The comments in " + file.getFileName() + " could not be updated because the file is read"
+                    + " only, its settings work all the same");
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

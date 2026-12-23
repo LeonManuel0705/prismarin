@@ -5,6 +5,7 @@ import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.StringReader;
 import java.io.StringWriter;
+import java.nio.ByteBuffer;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -110,6 +111,9 @@ public final class YamlFiles {
         if (value instanceof List<?> list) {
             return list.isEmpty() ? null : list.stream().map(YamlFiles::filled).toList();
         }
+        if (value instanceof byte[] bytes) {
+            return ByteBuffer.wrap(bytes);
+        }
         return value;
     }
 
@@ -124,8 +128,9 @@ public final class YamlFiles {
             }
             Files.writeString(temporary, text);
             complete = true;
+            // A plain move may delete the old file first and then fail, so the new text goes into the old file.
             if (!moved(temporary, target, move)) {
-                Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
+                Files.writeString(target, text);
             }
         } catch (IOException e) {
             // A single file mounted into a container cannot be replaced, only written. On a full disk
@@ -140,7 +145,16 @@ public final class YamlFiles {
         } finally {
             // Windows does not delete a read-only file.
             temporary.toFile().setWritable(true);
+            discard(temporary);
+        }
+    }
+
+    // A copy that somebody still holds must not make a finished save fail.
+    public static void discard(Path temporary) {
+        try {
             Files.deleteIfExists(temporary);
+        } catch (IOException e) {
+            temporary.toFile().deleteOnExit();
         }
     }
 
