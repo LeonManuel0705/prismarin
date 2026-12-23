@@ -22,15 +22,25 @@ The notes of every version are on the [releases page](https://github.com/LeonMan
 | 0.4.0 | `/prismarin migrate` between storage backends, silent containers in vanish, operators of a backend trusted on the proxy |
 | 1.0 | Friends, parties and `/msg`, nicks with skins, reports with evidence, punishment templates that escalate, essentials, several lobbies, an API for every system and the example plugin; 1.0.1 to 1.0.4 added the rank display, coloured feedback and much smaller jars |
 | 1.1.0 | Clans, the chat filter, alt accounts, `/prismarin reload`, an update check, stats with leaderboards, daily and vote rewards, the server queue, JoinMe and 81 cosmetics; 1.1.1 lets NPC plugins such as SimpleCloud place their NPCs in a protected lobby; 1.1.2 brings players back to a lobby when a full server turns them away, keeps `/play` working while other players switch servers and fixes vanish, nick and operator leaks on the proxy |
+| 1.2.0 | Homes, warps and a spawn across the network with an import from EssentialsX, planned maintenance with a countdown for the network, a group or a server, Discord messages, playtime with an AFK timer, a settings menu, chat mentions, timed announcements, tags, lobby NPCs, parkour and jump pads, PRISMARIN stepping back where another plugin already does the same job, punishments that reach a player on every proxy, and a start that waits for the database |
 
-## Next: 1.2.0
+## Next: 1.3.0
 
-Finished on `main` and due at the end of December 2026: homes, warps and a spawn that work across the network, PRISMARIN stepping back where another plugin already does the same job (EssentialsX, CMI, LibertyBans, LiteBans, kennytv's Maintenance and more), an import of homes, warps and the spawn from EssentialsX, chat mentions, a settings menu behind `/settings`, playtime with AFK detection, an AFK timer, today, break reminders, an auto-kick and milestone rewards, timed announcements, maintenance of the network, a group or a server with a plan and a countdown, Discord messages through webhooks, punishments that reach a player on every proxy, tags as a cosmetic, lobby NPCs, parkour courses and jump pads, numbers grouped in the player's language, `/prismarin migrate` moving every data collection, a broken `leaderboards.yml` that is never overwritten, and login checks on Paper's connection API, so Paper no longer warns that PrismarinCore listens to the old login event.
+The first evening with a network of your own, from the download to playing with friends:
+
+- One profile on all servers of a machine without a database: coins, friends, homes and stats in one shared file, set up by the starter scripts.
+- `/prismarin check` tells in plain words what is set up wrong, also in the console of the proxy when a server cannot be reached.
+- A guide that starts with the question where to run a network and explains the common error messages.
+- Menus and messages that work for Bedrock players without right clicks and without clicking chat.
+- Server groups by name pattern, for clouds that start and stop servers by themselves.
 
 ## Later
 
-- A documentation site on GitHub Pages: installation, a config reference, placeholders and API examples.
+- `/tpa` and `/ignore` across servers, and a starter network that comes with a game to play.
+- Bedrock forms, and working together with DiscordSRV.
 - A toolkit for game modes: arena states, countdowns, map templates with reset, spectators and kits. Optional, a network can just as well keep its own game plugins.
+
+Ideas and wishes go to the [discussions](https://github.com/LeonManuel0705/prismarin/discussions), they decide what comes first.
 
 ## Not planned
 
