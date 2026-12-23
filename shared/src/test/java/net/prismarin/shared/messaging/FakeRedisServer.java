@@ -50,13 +50,32 @@ final class FakeRedisServer implements AutoCloseable {
     }
 
     void start() {
-        server = listen(port);
+        server = listenAgain();
         accept(server);
     }
 
     @Override
     public void close() {
         stop();
+    }
+
+    // Another program may have been given the port in the meantime, usually for a moment.
+    private ServerSocket listenAgain() {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return listen(port);
+            } catch (UncheckedIOException e) {
+                if (attempt == 50) {
+                    throw e;
+                }
+                try {
+                    Thread.sleep(100L);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw e;
+                }
+            }
+        }
     }
 
     private static ServerSocket listen(int port) {
