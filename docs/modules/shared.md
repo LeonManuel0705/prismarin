@@ -74,6 +74,8 @@ net.prismarin.shared
 │   ├── MaintenanceView, MaintenancePlans  what a proxy sends about its state, the body of maintenance-plan
 │   └── NoRouteException, CarrierLeftException, RemoteCallException
 ├── platform
+│   ├── StartWait                waits up to 60 s for MySQL/MariaDB and Redis when the first connection of a start
+│   │                            fails, a wrong password or an unknown database still ends the start at once
 │   ├── CoreServices             builds storage, event bus, locale, profiles, economy, message bus, punishments,
 │   │                            reports, audit and DataStorage for Paper and the proxy
 │   └── SimplePrismarin          record behind PrismarinProvider

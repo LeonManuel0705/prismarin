@@ -226,7 +226,7 @@ On the proxy, PRISMARIN steps back for plugins that already do the same job. Lib
 | `MONGO` | MongoDB, `storage.mongo.uri` and `storage.mongo.database` | yes |
 | `MYSQL` or `MARIADB` | MySQL 5.7 or newer, or MariaDB, through MariaDB Connector/J and a HikariCP pool | yes |
 
-`LOCAL` and `SQLITE` make a single server usable with no infrastructure at all, the message bus then runs in process. Drivers, the Redis client, Guice and Configurate are downloaded from Maven Central on the first start instead of being packed into the jars: Paper loads them through `libraries:` in `plugin.yml`, the proxy fetches only what its configuration uses into `plugins/prismarin-core/libraries/` and checks the SHA-256 of every file. That keeps all three jars under 7 MB together. `MONGO` or `MYSQL` plus `redis.enabled: true` turns the same jars into a network where profiles, messages and heartbeats are shared across every server.
+`LOCAL` and `SQLITE` make a single server usable with no infrastructure at all, the message bus then runs in process. Drivers, the Redis client, Guice and Configurate are downloaded from Maven Central on the first start instead of being packed into the jars: Paper loads them through `libraries:` in `plugin.yml`, the proxy fetches only what its configuration uses into `plugins/prismarin-core/libraries/` and checks the SHA-256 of every file. That keeps all three jars under 9 MB together. `MONGO` or `MYSQL` plus `redis.enabled: true` turns the same jars into a network where profiles, messages and heartbeats are shared across every server.
 
 A MySQL or MariaDB network sets the connection under `storage.mysql`:
 
@@ -245,6 +245,8 @@ storage:
 ```
 
 The database has to exist, the tables `prismarin_profiles`, `prismarin_balances` and `prismarin_documents` are created on startup. `pool-size` is the number of connections each server keeps open. `properties` passes options straight to the driver. The driver verifies TLS certificates by default, so a server with a self signed certificate needs `sslMode: trust`, and a server without TLS needs `sslMode: disable` (MySQL 8 then also wants `allowPublicKeyRetrieval: true`).
+
+The order in which you start things does not matter: when MySQL, MariaDB or Redis is not up yet, the proxy and the servers wait up to a minute for it and then go on.
 
 Servers are listed in `servers.yml` with a group and any extra properties:
 

@@ -59,7 +59,8 @@ public final class CoreServices implements AutoCloseable {
 
     private CoreServices(CoreConfig config, Path dataDirectory, ExecutorService executor) {
         this.config = config;
-        this.storage = ProfileStorage.create(config, dataDirectory);
+        StartWait wait = new StartWait(StartWait.LIMIT, StartWait.PAUSE);
+        this.storage = storage(config, dataDirectory, wait);
         this.events = new SimpleEventBus();
         this.formatter = BrandingTags.formatter(config.branding());
         this.locale = new YamlLocaleService(dataDirectory, config.defaultLocale(), formatter);
@@ -69,7 +70,7 @@ public final class CoreServices implements AutoCloseable {
         this.economy = config.systemEnabled(PrismarinSystems.ECONOMY)
                 ? new EconomyServiceImpl(repository, executor, config.currencies(), config.primaryCurrency(), events)
                 : new DisabledEconomyService();
-        this.messageBus = MessageBusFactory.create(config);
+        this.messageBus = messageBus(config, wait);
         this.punishments = new DocumentPunishmentService(documents, executor, events, Clock.systemUTC());
         this.punishmentBus = PunishmentBus.wanted(config) ? new PunishmentBus(messageBus) : null;
         if (punishmentBus != null) {
@@ -79,6 +80,21 @@ public final class CoreServices implements AutoCloseable {
         this.audit = new AuditLog(documents, executor, Clock.systemUTC());
         this.auditService = new LocalAuditService(audit);
         this.dataStorage = new PluginDataStorage(documents, executor);
+    }
+
+    private static ProfileStorage storage(CoreConfig config, Path dataDirectory, StartWait wait) {
+        if (config.storageMode() != CoreConfig.StorageMode.MYSQL) {
+            return ProfileStorage.create(config, dataDirectory);
+        }
+        return wait.database(config.sql().host(), config.sql().port(),
+                () -> ProfileStorage.create(config, dataDirectory));
+    }
+
+    private static MessageBus messageBus(CoreConfig config, StartWait wait) {
+        if (!config.redisEnabled()) {
+            return MessageBusFactory.create(config);
+        }
+        return wait.redis(config.redisHost(), config.redisPort(), () -> MessageBusFactory.create(config));
     }
 
     public static CoreServices start(CoreConfig config, Path dataDirectory, ExecutorService executor) {
