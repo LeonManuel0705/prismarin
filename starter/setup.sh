@@ -136,6 +136,7 @@ servers:
 YAML
 )
 printf '%s\n' "$SERVERS" > proxy/plugins/prismarin-core/servers.yml
+printf 'permissions:\n  trust-backend-operators: true\n' > proxy/plugins/prismarin-core/admin.yml
 
 for server in lobby game; do
   port=$LOBBY_PORT
@@ -209,5 +210,5 @@ Join localhost:$PROXY_PORT, then make yourself operator from a second terminal:
   ./console.sh lobby op <your name>
   ./console.sh game op <your name>
 
-Try /network, /friend, /party and the compass in the lobby.
+Try /network, /friend, /party, /maintenance and the compass in the lobby.
 DONE

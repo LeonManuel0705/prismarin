@@ -28,7 +28,7 @@ prismarin-network\start.bat
 
 ## After the start
 
-The first start downloads PRISMARIN's libraries and takes a minute or two. Then join `localhost:25565`, make yourself operator and try `/network`, `/friend`, `/party`, `/clan`, `/report` and the compass in the lobby. Each server keeps its data in its own files, so the welcome and the coins start fresh on the game server; a real network points `storage.mode` at MySQL, MariaDB or MongoDB on every server.
+The first start downloads PRISMARIN's libraries and takes a minute or two. Then join `localhost:25565`, make yourself operator and try `/network`, `/friend`, `/party`, `/clan`, `/report`, `/maintenance` and the compass in the lobby. Operators of the lobby and the game server have every PRISMARIN permission on the proxy too (`permissions.trust-backend-operators` in its `admin.yml`), switch that off once you use LuckPerms. Each server keeps its data in its own files, so the welcome and the coins start fresh on the game server; a real network points `storage.mode` at MySQL, MariaDB or MongoDB on every server.
 
 ## Options
 

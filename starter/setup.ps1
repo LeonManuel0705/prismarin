@@ -121,6 +121,7 @@ servers:
 
 "@
 Write-Text "$root\proxy\plugins\prismarin-core\servers.yml" $servers
+Write-Text "$root\proxy\plugins\prismarin-core\admin.yml" "permissions:`n  trust-backend-operators: true`n"
 
 foreach ($server in 'lobby', 'game') {
     $port = if ($server -eq 'lobby') { $LobbyPort } else { $GamePort }
@@ -153,4 +154,4 @@ Write-Host "  $root\start.bat"
 Write-Host ''
 Write-Host 'Three windows open, one per server. The first start downloads libraries and takes a minute or two.'
 Write-Host "Join localhost:$ProxyPort, type op <your name> in the lobby and game windows,"
-Write-Host 'then try /network, /friend, /party and the compass in the lobby. Type stop in the server windows and end in the proxy window to shut down.'
+Write-Host 'then try /network, /friend, /party, /maintenance and the compass in the lobby. Type stop in the server windows and end in the proxy window to shut down.'
