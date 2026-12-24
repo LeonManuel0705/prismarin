@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to make your own Minecraft network (Velocity and Paper, free)</title>
+<meta name="description" content="Build your own Minecraft network step by step: a Velocity proxy, a lobby and game servers on Paper, with friends, parties and bans. Free, for Windows, macOS and Linux.">
+<link rel="canonical" href="https://leonmanuel0705.github.io/prismarin/">
+<meta property="og:title" content="How to make your own Minecraft network">
+<meta property="og:description" content="A Velocity proxy, a lobby and game servers on Paper, set up in six steps. Free.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://leonmanuel0705.github.io/prismarin/">
+<meta property="og:image" content="https://raw.githubusercontent.com/LeonManuel0705/prismarin/media/page/banner.png">
+<meta name="theme-color" content="#052A36">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="icon.png">
+<link rel="preload" href="monocraft.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script>document.documentElement.dataset.os = /Mac|Linux|X11/.test(navigator.userAgent) && !/iPhone|iPad|Android|Mobile/.test(navigator.userAgent) ? 'unix' : 'win';</script>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"TechArticle","headline":"How to make your own Minecraft network","description":"Build a Minecraft network with a Velocity proxy, a lobby and Paper game servers, step by step.","datePublished":"2026-12-24","dateModified":"2026-12-24","inLanguage":"en","author":{"@type":"Organization","name":"PRISMARIN","url":"https://github.com/LeonManuel0705/prismarin"},"image":"https://raw.githubusercontent.com/LeonManuel0705/prismarin/media/page/banner.png"}
+</script>
+</head>
+<body>
+<a class="skip" href="#guide">Skip to the guide</a>
+<header class="hero">
+  <nav>
+    <a class="brand" href="https://hangar.papermc.io/0CPSLeon/Prismarin"><img src="icon.png" alt="" width="32" height="32">PRISMARIN</a>
+    <a href="https://github.com/LeonManuel0705/prismarin">GitHub</a>
+  </nav>
+  <h1>How to make your own Minecraft network</h1>
+  <p class="lede">Several servers that feel like one: players join once, land in your lobby and walk into a game. You can build it on your own computer, for free.</p>
+  <div class="gates" aria-hidden="true">
+    <img src="net.webp" alt="" width="1920" height="414">
+    <span style="--x:16.25%">BedWars</span><span style="--x:38.75%">Survival</span><span style="--x:61.25%">SkyWars</span><span style="--x:83.75%">Parkour</span>
+  </div>
+</header>
+
+<main id="guide">
+<article>
+  <section class="short">
+    <h2>The short answer</h2>
+    <p>You need three things: a <b>Velocity</b> proxy, at least two <b>Paper</b> servers behind it, and a <b>core plugin</b> that ties them together. The free starter script of PRISMARIN downloads and sets up all of it: a proxy, a lobby and a game server. After that you add the games.</p>
+  </section>
+
+  <section id="how">
+    <h2>How a network works</h2>
+    <p><b>The proxy</b> is the address your players type in. It lets them in once and then moves them from server to server.</p>
+    <p><b>The lobby</b> is the first server everyone lands on. From here players pick a game.</p>
+    <p><b>The game servers</b> run one game each. A popular game can have several.</p>
+    <p><b>The core plugin</b> does what a bare proxy cannot: friends, parties, clans, private messages, reports and bans that work on every server. This guide uses <a href="https://hangar.papermc.io/0CPSLeon/Prismarin">PRISMARIN</a>, which is free and open source.</p>
+  </section>
+
+  <div class="steps">
+  <div class="switch" role="group" aria-label="Your computer">
+    <button type="button" data-os="win">Windows</button><button type="button" data-os="unix">macOS or Linux</button>
+  </div>
+
+  <section class="step" id="java" data-step="1">
+    <h2><span>1</span> Install Java 25</h2>
+    <p>The servers run on Java, and Paper 26 needs version 25. Get it from <a href="https://adoptium.net/temurin/releases/">Adoptium</a>, open a new <span class="win">PowerShell</span><span class="or"> or </span><span class="unix">terminal</span> window and check it:</p>
+    <pre><code>java -version</code></pre>
+    <p>The first line should say 25 or higher.</p>
+  </section>
+
+  <section class="step" id="build" data-step="2">
+    <h2><span>2</span> Build the network</h2>
+    <div class="win"><h3>Windows</h3>
+    <p>Open PowerShell in the folder where the network should live and run:</p>
+    <pre><code>Invoke-WebRequest https://raw.githubusercontent.com/LeonManuel0705/prismarin/main/starter/setup.ps1 -OutFile setup.ps1
+powershell -ExecutionPolicy Bypass -File setup.ps1 -PaperVersion 26.3 -VelocityVersion 4.4.1</code></pre></div>
+    <div class="unix"><h3>macOS or Linux</h3>
+    <p>Open a terminal in the folder where the network should live and run:</p>
+    <pre><code>curl -fsSLO https://raw.githubusercontent.com/LeonManuel0705/prismarin/main/starter/setup.sh
+PAPER_VERSION=26.3 VELOCITY_VERSION=4.4.1 bash setup.sh</code></pre></div>
+    <p>The script asks if you accept the <a href="https://aka.ms/MinecraftEULA">Minecraft EULA</a>. Type <code>y</code>. It downloads Velocity and Paper from PaperMC and PRISMARIN from GitHub, checks every file and writes the configs. Everything ends up in one folder called <code>prismarin-network</code>.</p>
+    <p class="aside">You want Minecraft 1.21.11? Leave out both version settings. Java 21 is enough for that one.</p>
+  </section>
+
+  <section class="step" id="start" data-step="3">
+    <h2><span>3</span> Start it</h2>
+    <div class="win"><h3>Windows</h3><pre><code>prismarin-network\start.bat</code></pre>
+    <p>Three windows open: lobby, game and proxy.</p></div>
+    <div class="unix"><h3>macOS or Linux</h3><pre><code>cd prismarin-network && ./start.sh</code></pre>
+    <p>The proxy runs in this window, the lobby and the game server run in the background.</p></div>
+    <p>The first start takes a minute or two, because the servers create their worlds and download libraries.</p>
+  </section>
+
+  <section class="step" id="join" data-step="4">
+    <h2><span>4</span> Join your network</h2>
+    <p>Start Minecraft in the same version as your servers, here 26.3. Go to Multiplayer, add a server and use this address:</p>
+    <pre><code>localhost</code></pre>
+    <p>You are standing in your own lobby. Now make yourself operator, with your player name instead of <code>YourName</code>.</p>
+    <div class="win"><h3>Windows</h3><p>Type this into the lobby window and into the game window:</p><pre><code>op YourName</code></pre></div>
+    <div class="unix"><h3>macOS or Linux</h3><p>Open a second terminal in the <code>prismarin-network</code> folder:</p><pre><code>./console.sh lobby op YourName
+./console.sh game op YourName</code></pre></div>
+    <p>Try the compass in your hotbar, then <code>/friend</code>, <code>/party</code>, <code>/clan</code> and <code>/network</code>.</p>
+    <figure><img src="party-play.gif" width="854" height="480" loading="lazy" alt="A player invites a friend to the party, types /play bedwars and the whole party lands on the BedWars server"><figcaption>A party goes to BedWars together.</figcaption></figure>
+  </section>
+
+  <section class="step" id="games" data-step="5">
+    <h2><span>5</span> Add a game</h2>
+    <p>Put the jar of a game plugin, for example BedWars or SkyWars, into <code>game/plugins</code> and restart. Check on its page that it supports your Paper version.</p>
+    <p>Then give the server its name. The file <code>servers.yml</code> exists three times: in the PRISMARIN plugin folder of the proxy, of the lobby and of the game server. Change it in all three:</p>
+    <pre><code>  game:
+    display-name: "&cBedWars"
+    host: "127.0.0.1"
+    port: 25567
+    group: bedwars
+    icon: RED_BED</code></pre>
+    <p>After a restart, <code>/play bedwars</code> brings players to a free server of that group.</p>
+  </section>
+
+  <section class="step" id="friends" data-step="6">
+    <h2><span>6</span> Let your friends in</h2>
+    <p><b>In the same Wi-Fi</b> they join with the local IP address of your computer. If the firewall asks, allow Java in private networks.</p>
+    <p><b>From everywhere</b>, the good way is a rented Linux server with root access. Run the same commands there, and your network stays online when your computer is off.</p>
+    <p>Forwarding port 25565 in your router can work too. It shows your home IP address to everyone who joins, so ask the person who owns the connection first.</p>
+    <p class="aside">Only ever open port 25565. The script lets the lobby and the game server accept connections from the same machine only, so nobody can sneak past the proxy. Keep it that way.</p>
+  </section>
+
+  </div>
+
+  <section id="plugins">
+    <h2>Which plugins does a network need?</h2>
+    <table>
+      <thead><tr><th scope="col">What players expect</th><th scope="col">What does it</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Friends, parties, clans, private messages</th><td><a href="https://hangar.papermc.io/0CPSLeon/Prismarin">PRISMARIN</a></td></tr>
+        <tr><th scope="row">Reports, bans, nicks, maintenance, staff tools</th><td><a href="https://hangar.papermc.io/0CPSLeon/Prismarin">PRISMARIN</a></td></tr>
+        <tr><th scope="row">A lobby with a server selector and cosmetics</th><td><a href="https://hangar.papermc.io/0CPSLeon/PRISMARIN-Lobby-Extension">PRISMARIN Lobby</a></td></tr>
+        <tr><th scope="row">Ranks and permissions</th><td><a href="https://luckperms.net/download">LuckPerms</a></td></tr>
+        <tr><th scope="row">Joining with a newer Minecraft version</th><td><a href="https://hangar.papermc.io/ViaVersion/ViaVersion">ViaVersion</a></td></tr>
+        <tr><th scope="row">Homes and warps on a Survival server</th><td><a href="https://essentialsx.net">EssentialsX</a></td></tr>
+        <tr><th scope="row">The games</th><td>BedWars, SkyWars or whatever you like to play</td></tr>
+      </tbody>
+    </table>
+    <p>You can also take one plugin per feature. That gives you more choice, and more config files that have to fit together.</p>
+    <p>If you only want a single Survival server, skip all of this. Paper with EssentialsX is enough, without a proxy and without PRISMARIN.</p>
+  </section>
+
+  <section id="grow">
+    <h2>When your network grows</h2>
+    <p><b>Another server</b> is a copy of the <code>game</code> folder with its own port in <code>server.properties</code> and its own <code>server-id</code> in the config of PrismarinCore. Add it to <code>velocity.toml</code>, to every <code>servers.yml</code> and to your start script.</p>
+    <p><b>One profile everywhere</b> needs a database. In the starter network each server keeps its own files, so coins from the lobby do not show up on the game server. Set <code>storage.mode</code> to <code>MYSQL</code>, <code>MARIADB</code> or <code>MONGO</code> on the proxy and on every server, and turn on <code>redis.enabled</code> for live updates.</p>
+  </section>
+
+  <section id="by-hand">
+    <h2>The same thing by hand</h2>
+    <p>You want to know what the script does, or you already have servers? These are the steps:</p>
+    <ol>
+      <li>Download <a href="https://papermc.io/downloads/velocity">Velocity</a> and <a href="https://papermc.io/downloads/paper">Paper</a>. Give the proxy and every server its own folder and start each one once.</li>
+      <li>In <code>velocity.toml</code>, list your servers under <code>[servers]</code> and set <code>player-info-forwarding-mode</code> to <code>"modern"</code>.</li>
+      <li>On every Paper server, set <code>online-mode=false</code> and <code>server-ip=127.0.0.1</code> in <code>server.properties</code>. Players still log in with their real account, the proxy checks it.</li>
+      <li>In <code>config/paper-global.yml</code>, set <code>proxies.velocity.enabled</code> to <code>true</code> and copy the content of the proxy's <code>forwarding.secret</code> into <code>proxies.velocity.secret</code>.</li>
+      <li>Put <code>PrismarinVelocity.jar</code> into the plugins folder of the proxy, <code>PrismarinCore.jar</code> into every Paper server and <code>PrismarinLobby.jar</code> into the lobby as well.</li>
+    </ol>
+    <p>PaperMC explains the forwarding in detail in the <a href="https://docs.papermc.io/velocity/player-information-forwarding">Velocity docs</a>.</p>
+  </section>
+
+  <section id="trouble">
+    <h2>When something does not work</h2>
+    <dl>
+      <dt>Found Java 21, these versions need Java 25 or newer.</dt>
+      <dd>Install Java 25 and open a new window, the old one still knows the old Java.</dd>
+      <dt>Minecraft calls your client outdated or incompatible.</dt>
+      <dd>Your game has a different version than the servers. Pick the right one in the launcher under Installations, or add ViaVersion to let newer versions in.</dd>
+      <dt>If you wish to use IP forwarding, please enable it in your BungeeCord config as well!</dt>
+      <dd>The Paper server expects the old BungeeCord forwarding. Set <code>settings.bungeecord</code> in <code>spigot.yml</code> to <code>false</code> and use the Velocity settings from above.</dd>
+      <dt>This server requires you to connect with Velocity.</dt>
+      <dd>You joined a Paper server directly, or the proxy does not use modern forwarding. Join through port 25565 and check <code>velocity.toml</code>.</dd>
+    </dl>
+    <p>Still stuck? <a href="https://github.com/LeonManuel0705/prismarin/discussions">Ask on GitHub</a> and paste the last lines of the log.</p>
+  </section>
+
+  <section id="questions">
+    <h2>Questions</h2>
+    <h3>What does a Minecraft network cost?</h3>
+    <p>On your own computer nothing, all the software here is free. A rented server costs money every month, depending on its memory.</p>
+    <h3>How much memory does it need?</h3>
+    <p>The three servers of the starter network may take up to 5 GB together: 2 GB each for the lobby and the game server, 1 GB for the proxy. Your own Minecraft comes on top.</p>
+    <h3>Velocity or BungeeCord?</h3>
+    <p>Velocity. PRISMARIN needs it, and PaperMC <a href="https://papermc.io/software/waterfall">recommends it</a> since it ended Waterfall, its version of BungeeCord. Plugins made for the BungeeCord proxy do not run on Velocity, so look for a Velocity version.</p>
+  </section>
+
+  <section class="end">
+    <h2>Build yours</h2>
+    <p>If you get stuck or want to show your network, write in the discussions.</p>
+    <p class="buttons"><a class="mc main" href="https://hangar.papermc.io/0CPSLeon/Prismarin">Get PRISMARIN on Hangar</a> <a class="mc" href="https://github.com/LeonManuel0705/prismarin/discussions">Ask a question</a></p>
+  </section>
+</article>
+
+<aside>
+  <div class="map" id="map" data-at="7">
+    <h2>Your network</h2>
+    <div class="players"><img src="face0.png" alt=""><img src="face1.png" alt=""><img src="face2.png" alt=""><img src="face3.png" alt=""></div>
+    <i class="wire w1"></i>
+    <div class="node proxy"><img src="proxy.png" alt=""><b>Proxy</b><small>Velocity</small></div>
+    <i class="wire w2"></i>
+    <div class="pair">
+      <div class="node lobby"><img src="lobby.png" alt=""><b>Lobby</b><small>Paper</small></div>
+      <div class="node game"><img src="game.png" alt=""><b><span>Game</span><span>BedWars</span></b><small>Paper</small></div>
+    </div>
+    <p class="note" aria-hidden="true"></p>
+  </div>
+</aside>
+</main>
+
+<footer>
+  <p>Written by the maker of PRISMARIN. Checked on 24 December 2026 with Paper 26.3, Velocity 4.4.1 and PRISMARIN 1.1.2.</p>
+  <p>Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft. Pixel font: <a href="https://github.com/IdreesInc/Monocraft">Monocraft</a>.</p>
+</footer>
+<script src="guide.js"></script>
+</body>
+</html>
