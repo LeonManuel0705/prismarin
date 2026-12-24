@@ -145,6 +145,7 @@ for server in lobby game; do
 server-ip=127.0.0.1
 server-port=$port
 online-mode=false
+white-list=false
 PROPS
   mkdir -p "$server/config"
   cat > "$server/config/paper-global.yml" <<YAML

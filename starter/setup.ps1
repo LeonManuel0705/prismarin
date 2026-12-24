@@ -125,7 +125,7 @@ Write-Text "$root\proxy\plugins\prismarin-core\servers.yml" $servers
 foreach ($server in 'lobby', 'game') {
     $port = if ($server -eq 'lobby') { $LobbyPort } else { $GamePort }
     Write-Text "$root\$server\eula.txt" "eula=true`n"
-    Write-Text "$root\$server\server.properties" "server-ip=127.0.0.1`nserver-port=$port`nonline-mode=false`n"
+    Write-Text "$root\$server\server.properties" "server-ip=127.0.0.1`nserver-port=$port`nonline-mode=false`nwhite-list=false`n"
     Write-Text "$root\$server\config\paper-global.yml" @"
 proxies:
   velocity:
