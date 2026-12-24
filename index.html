@@ -88,12 +88,16 @@ PAPER_VERSION=26.3 VELOCITY_VERSION=4.4.1 bash setup.sh</code></pre></div>
 
   <section class="step" id="join" data-step="4">
     <h2><span>4</span> Join your network</h2>
-    <p>Start Minecraft in the same version as your servers, here 26.3. Go to Multiplayer, add a server and use this address:</p>
-    <pre><code>localhost</code></pre>
-    <p>You are standing in your own lobby. Now make yourself operator, with your player name instead of <code>YourName</code>.</p>
-    <div class="win"><h3>Windows</h3><p>Type this into the lobby window and into the game window:</p><pre><code>op YourName</code></pre></div>
+    <p>First open the servers and make yourself operator, with your player name instead of <code>YourName</code>. New servers on Minecraft 26 only let players in who are on their whitelist, so switch that off.</p>
+    <div class="win"><h3>Windows</h3><p>Type both lines into the lobby window, then into the game window:</p><pre><code>op YourName
+whitelist off</code></pre></div>
     <div class="unix"><h3>macOS or Linux</h3><p>Open a second terminal in the <code>prismarin-network</code> folder:</p><pre><code>./console.sh lobby op YourName
-./console.sh game op YourName</code></pre></div>
+./console.sh lobby whitelist off
+./console.sh game op YourName
+./console.sh game whitelist off</code></pre></div>
+    <p>Now start Minecraft in the same version as your servers, here 26.3. Go to Multiplayer, add a server and use this address:</p>
+    <pre><code>localhost</code></pre>
+    <p>You are standing in your own lobby.</p>
     <p>Try the compass in your hotbar, then <code>/friend</code>, <code>/party</code>, <code>/clan</code> and <code>/network</code>.</p>
     <figure><img src="party-play.gif" width="854" height="480" loading="lazy" alt="A player invites a friend to the party, types /play bedwars and the whole party lands on the BedWars server"><figcaption>A party goes to BedWars together.</figcaption></figure>
   </section>
@@ -163,6 +167,8 @@ PAPER_VERSION=26.3 VELOCITY_VERSION=4.4.1 bash setup.sh</code></pre></div>
     <dl>
       <dt>Found Java 21, these versions need Java 25 or newer.</dt>
       <dd>Install Java 25 and open a new window, the old one still knows the old Java.</dd>
+      <dt>You are not whitelisted on this server!</dt>
+      <dd>Type <code>whitelist off</code> into the lobby window and into the game window. If you want a private network, keep the whitelist and add your friends with <code>whitelist add TheirName</code>.</dd>
       <dt>Minecraft calls your client outdated or incompatible.</dt>
       <dd>Your game has a different version than the servers. Pick the right one in the launcher under Installations, or add ViaVersion to let newer versions in.</dd>
       <dt>If you wish to use IP forwarding, please enable it in your BungeeCord config as well!</dt>
