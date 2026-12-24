@@ -206,10 +206,15 @@ Done. Start the network with
 
   cd $TARGET && ./start.sh
 
-Join localhost:$PROXY_PORT, then make yourself operator from a second terminal:
+Join localhost:$PROXY_PORT with Minecraft $PAPER_VERSION (in the launcher, add an
+installation with that release), then make yourself operator from a second terminal:
 
   ./console.sh lobby op <your name>
   ./console.sh game op <your name>
 
 Try /network, /friend, /party, /maintenance and the compass in the lobby.
+
+Every operator of the lobby or the game server can use all staff commands on
+the proxy too. Before you make anybody else operator, switch that off in
+proxy/plugins/prismarin-core/admin.yml (trust-backend-operators: false).
 DONE

@@ -153,5 +153,9 @@ Write-Host ''
 Write-Host "  $root\start.bat"
 Write-Host ''
 Write-Host 'Three windows open, one per server. The first start downloads libraries and takes a minute or two.'
-Write-Host "Join localhost:$ProxyPort, type op <your name> in the lobby and game windows,"
+Write-Host "Join localhost:$ProxyPort with Minecraft $PaperVersion (in the launcher, add an installation with that release),"
+Write-Host "type op <your name> in the lobby and game windows,"
 Write-Host 'then try /network, /friend, /party, /maintenance and the compass in the lobby. Type stop in the server windows and end in the proxy window to shut down.'
+Write-Host ''
+Write-Host 'Every operator of the lobby or the game server can use all staff commands on the proxy too.'
+Write-Host 'Before you make anybody else operator, switch that off in proxy\plugins\prismarin-core\admin.yml (trust-backend-operators: false).'
