@@ -14,6 +14,8 @@ The point of the architecture is that a game mode never talks to a database. It 
 
 The [starter scripts](starter/) download Velocity, Paper and the latest PRISMARIN release, check every checksum and set up a proxy, a lobby and a game server that are ready to join.
 
+New to networks? [How to make your own Minecraft network](https://leonmanuel0705.github.io/prismarin/) explains every step, from Java to the first game.
+
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/LeonManuel0705/prismarin/main/starter/setup.sh
 bash setup.sh
