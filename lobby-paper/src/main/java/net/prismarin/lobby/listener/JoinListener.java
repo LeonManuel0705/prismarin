@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package net.prismarin.lobby.listener;
 
+import com.destroystokyo.paper.event.player.PlayerPostRespawnEvent;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import java.time.Duration;
@@ -20,6 +21,7 @@ import net.prismarin.core.network.ArrivalTracker;
 import net.prismarin.lobby.api.LobbyEnteredEvent;
 import net.prismarin.lobby.api.LobbyLeftEvent;
 import net.prismarin.lobby.config.LobbySettings;
+import net.prismarin.lobby.item.LobbyItems;
 import net.prismarin.lobby.network.LobbyDirectory;
 import net.prismarin.lobby.player.BuildModeService;
 import net.prismarin.lobby.player.LobbyPlayerSetup;
@@ -27,7 +29,9 @@ import net.prismarin.lobby.player.PlayerHiderService;
 import net.prismarin.lobby.world.LobbyWorlds;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -49,11 +53,13 @@ public final class JoinListener implements Listener {
     private final LobbySettings settings;
     private final ArrivalTracker arrivals;
     private final EventBus events;
+    private final LobbyItems items;
 
     @Inject
     public JoinListener(LobbyWorlds worlds, LobbyDirectory lobbies, LobbyPlayerSetup setup, LocaleService locale,
                         ProfileService profiles, BuildModeService buildMode, PlayerHiderService hider,
-                        LobbySettings settings, ArrivalTracker arrivals, EventBus events) {
+                        LobbySettings settings, ArrivalTracker arrivals, EventBus events, LobbyItems items) {
+        this.items = items;
         this.arrivals = arrivals;
         this.events = events;
         this.worlds = worlds;
@@ -107,6 +113,21 @@ public final class JoinListener implements Listener {
         }
         if (isLobby) {
             events.publish(new LobbyEnteredEvent(player.getUniqueId(), to, from, LobbyEnteredEvent.Cause.WORLD_CHANGE));
+        }
+    }
+
+    // The protection keeps the whole inventory. Without it the lobby items would lie on the ground as real items.
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onDeath(PlayerDeathEvent event) {
+        if (!event.getKeepInventory()) {
+            event.getDrops().removeIf(items::isLobbyItem);
+        }
+    }
+
+    @EventHandler
+    public void onRespawned(PlayerPostRespawnEvent event) {
+        if (worlds.isLobbyWorld(event.getPlayer().getWorld())) {
+            setup.refreshItems(event.getPlayer());
         }
     }
 

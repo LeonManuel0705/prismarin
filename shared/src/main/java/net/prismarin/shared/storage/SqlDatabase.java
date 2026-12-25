@@ -38,8 +38,12 @@ public final class SqlDatabase implements AutoCloseable {
         config.setPassword(settings.password());
         config.setMaximumPoolSize(settings.poolSize());
         config.setTransactionIsolation("TRANSACTION_READ_COMMITTED");
-        settings.properties().forEach(config::addDataSourceProperty);
-        return new SqlDatabase(config, SqlDialect.MYSQL);
+        MySqlOptions.of(settings).forEach(config::addDataSourceProperty);
+        try {
+            return new SqlDatabase(config, SqlDialect.MYSQL);
+        } catch (RuntimeException e) {
+            throw MySqlOptions.explain(settings, e);
+        }
     }
 
     public static SqlDatabase sqlite(Path file) {

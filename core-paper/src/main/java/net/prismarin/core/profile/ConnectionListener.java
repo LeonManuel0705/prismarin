@@ -3,15 +3,13 @@
 package net.prismarin.core.profile;
 
 import com.destroystokyo.paper.event.player.PlayerClientOptionsChangeEvent;
+import com.destroystokyo.paper.event.player.PlayerConnectionCloseEvent;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
-import io.papermc.paper.connection.PlayerConfigurationConnection;
-import io.papermc.paper.connection.PlayerConnection;
-import io.papermc.paper.connection.PlayerLoginConnection;
-import io.papermc.paper.event.connection.PlayerConnectionValidateLoginEvent;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -56,6 +54,8 @@ public final class ConnectionListener implements Listener {
     private final ModuleState modules;
     private final VanishService vanish;
     private final FirstJoins firstJoins;
+    private final LoginSessions sessions = new LoginSessions(this::unload);
+    private final Set<AsyncPlayerPreLoginEvent> logins = ConcurrentHashMap.newKeySet();
     private final Set<UUID> leavingHidden = ConcurrentHashMap.newKeySet();
 
     @Inject
@@ -81,32 +81,35 @@ public final class ConnectionListener implements Listener {
         if (event.getLoginResult() != AsyncPlayerPreLoginEvent.Result.ALLOWED) {
             return;
         }
+        logins.add(event);
+        sessions.started(event.getUniqueId());
         try {
             profiles.load(event.getUniqueId(), event.getName()).get(LOAD_TIMEOUT_SECONDS, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             disallow(event);
         } catch (ExecutionException | TimeoutException e) {
+            plugin.getLogger().log(Level.WARNING, "Could not load the profile of " + event.getName(),
+                    e instanceof ExecutionException ? e.getCause() : e);
             disallow(event);
         }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPreLoginResult(AsyncPlayerPreLoginEvent event) {
-        if (event.getLoginResult() != AsyncPlayerPreLoginEvent.Result.ALLOWED) {
-            discard(event.getUniqueId());
+        if (logins.remove(event) && event.getLoginResult() != AsyncPlayerPreLoginEvent.Result.ALLOWED) {
+            sessions.refused(event.getUniqueId());
         }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
-    public void onValidateLogin(PlayerConnectionValidateLoginEvent event) {
-        if (event.isAllowed()) {
-            return;
-        }
-        UUID uuid = connectionUuid(event.getConnection());
-        if (uuid != null) {
-            discard(uuid);
-        }
+    public void onConnectionClose(PlayerConnectionCloseEvent event) {
+        sessions.closed(event.getPlayerUniqueId());
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onJoinStart(PlayerJoinEvent event) {
+        sessions.joined(event.getPlayer().getUniqueId());
     }
 
     @EventHandler
@@ -171,12 +174,10 @@ public final class ConnectionListener implements Listener {
         }
         boards.remove(player.getUniqueId());
         snapshots.forget(player.getUniqueId());
-        profiles.unload(player.getUniqueId()).whenComplete((unused, error) -> {
-            if (error != null) {
-                plugin.getLogger().log(Level.WARNING,
-                        "Could not save profile of " + player.getName() + " on quit", error);
-            }
-        });
+        if (!sessions.quit(player.getUniqueId())) {
+            profiles.getCached(player.getUniqueId())
+                    .ifPresent(profile -> report(player.getUniqueId(), profiles.save(profile)));
+        }
     }
 
     private void broadcast(String key, String playerName, UUID excluded) {
@@ -191,11 +192,14 @@ public final class ConnectionListener implements Listener {
                 locale.render(key, Locale.forLanguageTag(config.defaultLocale()), name));
     }
 
-    private void discard(UUID uuid) {
-        profiles.unload(uuid).whenComplete((unused, error) -> {
+    private void unload(UUID uuid) {
+        report(uuid, profiles.unload(uuid));
+    }
+
+    private void report(UUID uuid, CompletableFuture<Void> saved) {
+        saved.whenComplete((unused, error) -> {
             if (error != null) {
-                plugin.getLogger().log(Level.WARNING,
-                        "Could not discard profile of " + uuid + " after denied login", error);
+                plugin.getLogger().log(Level.WARNING, "Could not save the profile of " + uuid, error);
             }
         });
     }
@@ -203,16 +207,6 @@ public final class ConnectionListener implements Listener {
     private void disallow(AsyncPlayerPreLoginEvent event) {
         event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER,
                 locale.render("join.profile-error", Locale.forLanguageTag(config.defaultLocale())));
-    }
-
-    private static UUID connectionUuid(PlayerConnection connection) {
-        if (connection instanceof PlayerLoginConnection login) {
-            return login.getAuthenticatedProfile() == null ? null : login.getAuthenticatedProfile().getId();
-        }
-        if (connection instanceof PlayerConfigurationConnection configuration) {
-            return configuration.getProfile().getId();
-        }
-        return null;
     }
 
     private static String languageOf(String clientLocale) {

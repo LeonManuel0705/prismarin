@@ -268,7 +268,7 @@ abstract class DocumentStoreContract {
 
     @Test
     void concurrentUpdatesNeverLoseAChange() {
-        int threads = 6;
+        int threads = 16;
         int rounds = 20;
         AtomicInteger decided = new AtomicInteger();
         ExecutorService executor = Executors.newFixedThreadPool(threads);

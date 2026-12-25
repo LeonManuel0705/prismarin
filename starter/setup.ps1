@@ -26,7 +26,7 @@ function Write-Text([string]$Path, [string]$Text) {
 
 $java = Get-Command java -ErrorAction SilentlyContinue
 if (-not $java) { Fail "Java is not installed. Paper $PaperVersion needs Java 21 or newer." }
-$versionLine = (& cmd /c "java -version 2>&1" | Select-Object -First 1)
+$versionLine = (& cmd /c "java -version 2>&1" | Where-Object { $_ -match 'version "' } | Select-Object -First 1)
 $major = if ($versionLine -match 'version "(\d+)') { [int]$Matches[1] } else { 0 }
 $needed = if ($PaperVersion.StartsWith('1.') -and $VelocityVersion.StartsWith('3.')) { 21 } else { 25 }
 if ($major -lt $needed) { Fail "Found Java $major, these versions need Java $needed or newer." }

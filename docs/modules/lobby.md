@@ -53,7 +53,7 @@ net.prismarin.lobby
 
 | Listener | Events |
 | --- | --- |
-| `JoinListener` | `PlayerJoinEvent` (spawn teleport, adventure mode, health, items, `LobbyEnteredEvent`, the welcome title when the player joins the network), `PlayerChangedWorldEvent` (items in and out of lobby worlds, lobby events), `PlayerQuitEvent` (`LobbyLeftEvent`, player hider and build mode cleanup) |
+| `JoinListener` | `PlayerJoinEvent` (spawn teleport, adventure mode, health, items, `LobbyEnteredEvent`, the welcome title when the player joins the network), `PlayerChangedWorldEvent` (items in and out of lobby worlds, lobby events), `PlayerDeathEvent` and `PlayerPostRespawnEvent` (without the protection the lobby items do not drop and come back after the respawn), `PlayerQuitEvent` (`LobbyLeftEvent`, player hider and build mode cleanup) |
 | `HotbarListener` | `PlayerInteractEvent` (clicks on lobby items), `InventoryClickEvent`, `InventoryDragEvent`, `PlayerSwapHandItemsEvent`, `PlayerDropItemEvent` (lobby items stay in place) |
 | `ProtectionListener`, feature `protection` | `BlockBreakEvent`, `BlockPlaceEvent`, `EntityDamageEvent` (players; the void and `/kill` still hurt), `PlayerDeathEvent` (no drops, the inventory stays), `PlayerRespawnEvent` (lobby spawn), `FoodLevelChangeEvent`, `PlayerDropItemEvent`, `EntityPickupItemEvent`, `WeatherChangeEvent`, `ThunderChangeEvent`, `CreatureSpawnEvent` (except the entity types and spawn reasons in `protection.spawning`, and PRISMARIN NPCs and cosmetics), `BlockIgniteEvent`, `BlockBurnEvent`, `EntityExplodeEvent`, `BlockExplodeEvent`. Players in build mode may break and place blocks, drop and pick up items |
 | `VoidTeleportListener`, feature `void-teleport` | `PlayerMoveEvent` (below the void height of the world back to the spawn) |

@@ -3,6 +3,7 @@
 package net.prismarin.shared.profile;
 
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -11,6 +12,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.prismarin.api.economy.BalanceChangedEvent;
+import net.prismarin.api.economy.Currency;
 import net.prismarin.api.event.EventBus;
 import net.prismarin.api.level.LevelChangedEvent;
 import net.prismarin.api.level.LevelProgress;
@@ -31,6 +33,7 @@ public final class ProfileServiceImpl implements ProfileService {
     private final EventBus events;
     private final PlayerNames names;
     private final ConcurrentHashMap<UUID, PlayerProfile> cache = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<UUID, ProfileBaseline> baselines = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, CompletableFuture<Void>> chains = new ConcurrentHashMap<>();
     private final PlayerProfile.ProgressListener progress = this::publishProgress;
 
@@ -48,19 +51,29 @@ public final class ProfileServiceImpl implements ProfileService {
         this.events = events;
         events.subscribe(BalanceChangedEvent.class, event -> getCached(event.uuid())
                 .ifPresent(profile -> profile.balance(event.currency(), event.newBalance())));
-        events.subscribe(ProfileSettingChangedEvent.class, event -> getCached(event.player())
-                .ifPresent(profile -> event.applyTo(profile.getSettings())));
+        events.subscribe(ProfileSettingChangedEvent.class, event -> getCached(event.player()).ifPresent(profile -> {
+            event.applyTo(profile.getSettings());
+            baselines.computeIfPresent(event.player(), (player, baseline) -> baseline.with(event));
+        }));
     }
 
     @Override
     public CompletableFuture<PlayerProfile> load(UUID uuid, String name) {
         return ordered(uuid, () -> {
-            PlayerProfile profile = repository.find(uuid).orElse(null);
+            PlayerProfile online = cache.get(uuid);
+            if (online != null) {
+                refresh(online);
+            }
+            PlayerProfile profile = online != null ? online : repository.find(uuid).orElse(null);
             boolean created = profile == null;
             if (created) {
                 profile = PlayerProfile.create(uuid, name, defaultLocale);
                 repository.save(profile);
-            } else {
+            }
+            if (online == null) {
+                baselines.put(uuid, ProfileBaseline.of(profile));
+            }
+            if (!created) {
                 profile.setName(name);
                 profile.setLastSeen(Instant.now());
             }
@@ -109,7 +122,8 @@ public final class ProfileServiceImpl implements ProfileService {
     @Override
     public CompletableFuture<Void> save(PlayerProfile profile) {
         return ordered(profile.getUuid(), () -> {
-            repository.save(profile);
+            refresh(profile);
+            store(profile);
             return null;
         });
     }
@@ -117,12 +131,19 @@ public final class ProfileServiceImpl implements ProfileService {
     @Override
     public CompletableFuture<Void> unload(UUID uuid) {
         return ordered(uuid, () -> {
-            PlayerProfile profile = cache.remove(uuid);
-            if (profile != null) {
-                profile.setLastSeen(Instant.now());
-                repository.save(profile);
-                events.publish(new ProfileUnloadedEvent(profile));
+            PlayerProfile profile = cache.get(uuid);
+            if (profile == null) {
+                return null;
             }
+            try {
+                refresh(profile);
+                profile.setLastSeen(Instant.now());
+                store(profile);
+            } finally {
+                cache.remove(uuid, profile);
+                baselines.remove(uuid);
+            }
+            events.publish(new ProfileUnloadedEvent(profile));
             return null;
         });
     }
@@ -134,12 +155,39 @@ public final class ProfileServiceImpl implements ProfileService {
             if (profile == null) {
                 profile = repository.find(uuid)
                         .orElseThrow(() -> new IllegalStateException("no profile stored for " + uuid));
+            } else {
+                refresh(profile);
             }
             track(profile);
             action.accept(profile);
-            repository.save(profile);
+            store(profile);
             return profile;
         });
+    }
+
+    private void refresh(PlayerProfile profile) {
+        ProfileBaseline baseline = baselines.get(profile.getUuid());
+        if (baseline == null || cache.get(profile.getUuid()) != profile) {
+            return;
+        }
+        Map<Currency, Long> balances = profile.balances();
+        repository.find(profile.getUuid()).ifPresent(stored -> {
+            profile.progressListener(null);
+            try {
+                baseline.takeOver(profile, stored);
+            } finally {
+                track(profile);
+            }
+            ProfileBaseline.takeOverBalances(profile, balances, stored);
+        });
+    }
+
+    private void store(PlayerProfile profile) {
+        ProfileBaseline written = ProfileBaseline.of(profile);
+        repository.save(profile);
+        if (cache.get(profile.getUuid()) == profile) {
+            baselines.put(profile.getUuid(), written);
+        }
     }
 
     private PlayerProfile track(PlayerProfile profile) {

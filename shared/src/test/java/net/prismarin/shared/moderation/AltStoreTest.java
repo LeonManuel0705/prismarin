@@ -14,8 +14,11 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.UnaryOperator;
 import net.prismarin.api.moderation.AltAccount;
 import net.prismarin.api.moderation.PunishmentType;
 import net.prismarin.shared.event.SimpleEventBus;
@@ -190,5 +193,38 @@ class AltStoreTest {
         assertTrue(service.related(main, alt).join());
         assertFalse(service.related(main, UUID.randomUUID()).join());
         assertEquals(0, service.prune().join());
+    }
+
+    @Test
+    void accountsThatJoinOnTwoProxiesAtOnceAreBothKept() {
+        AtomicReference<Runnable> between = new AtomicReference<>();
+        AltStore there = new AltStore(documents, clock, 10, 10, 90 * DAY);
+        AltStore here = new AltStore(new ForwardingDocumentStore(documents) {
+            private void other(String collection) {
+                Runnable action = collection.equals("alt-addresses") ? between.getAndSet(null) : null;
+                if (action != null) {
+                    action.run();
+                }
+            }
+
+            @Override
+            public Optional<String> find(String collection, String id) {
+                Optional<String> found = super.find(collection, id);
+                other(collection);
+                return found;
+            }
+
+            @Override
+            public Optional<String> update(String collection, String id, UnaryOperator<String> change) {
+                other(collection);
+                return super.update(collection, id, change);
+            }
+        }, clock, 10, 10, 90 * DAY);
+
+        between.set(() -> there.record(alt, "Alt", HOME));
+        here.record(main, "Main", HOME);
+
+        assertEquals(1, there.alts(main).size());
+        assertEquals(1, there.alts(alt).size());
     }
 }

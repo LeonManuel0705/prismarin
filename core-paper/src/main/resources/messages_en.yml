@@ -540,7 +540,7 @@ vanish:
     info-mode: "<gray>Mode</gray> <dark_gray>»</dark_gray> <white>%mode%</white>"
     info-world: "<gray>World</gray> <dark_gray>»</dark_gray> <white>%world%</white>"
   silent-title: "<dark_gray>Opened silently</dark_gray>"
-  container-changed: "%error_prefix%The container changed in the meantime, your changes were not saved.</gray>"
+  container-merged: "%error_prefix%The container changed in the meantime. What you moved was carried over, items that were already gone were taken back.</gray>"
   actionbar: "<brand_accent>▶</brand_accent> <gradient:#22D3EE:#2DD4BF>You are vanished</gradient> <brand_accent>◀</brand_accent>"
   enabled: "%success_prefix%You are now <color:#2DD4BF>vanished</color>.</gray>"
   disabled: "%success_prefix%You are <color:#22D3EE>visible</color> again.</gray>"

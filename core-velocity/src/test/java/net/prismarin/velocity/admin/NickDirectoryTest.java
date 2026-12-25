@@ -50,4 +50,25 @@ class NickDirectoryTest {
         assertEquals(Optional.empty(), nicks.shownNick(PLAIN));
         assertFalse(nicks.surelyWithoutNick(PLAIN, LIMIT, Runnable::run));
     }
+
+    @Test
+    void withoutASharedStorageOnlyTheServerOfThePlayerProvesThatThereIsNoNick() {
+        ReportedNicks reported = new ReportedNicks();
+        NickDirectory local = new NickDirectory(documents, reported, false);
+        when(documents.findAll("nick-claims")).thenReturn(List.of());
+
+        assertFalse(local.surelyWithoutNick(PLAIN, LIMIT, Runnable::run));
+        reported.report(PLAIN, null);
+        reported.report(NICKED, "Fox");
+
+        assertTrue(local.surelyWithoutNick(PLAIN, LIMIT, Runnable::run));
+        assertFalse(local.surelyWithoutNick(NICKED, LIMIT, Runnable::run));
+        assertEquals(Optional.of("Fox"), local.shownNick(NICKED));
+        assertEquals(Optional.of(NICKED), local.ownerOf("fox"));
+        assertEquals(Optional.empty(), local.ownerOf(""));
+
+        reported.forget(NICKED);
+        assertEquals(Optional.empty(), local.shownNick(NICKED));
+        assertEquals(Optional.empty(), local.ownerOf("fox"));
+    }
 }

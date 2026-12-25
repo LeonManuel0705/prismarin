@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package net.prismarin.velocity.admin;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -12,13 +13,16 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.google.gson.JsonObject;
+import com.velocitypowered.api.event.connection.DisconnectEvent;
 import com.velocitypowered.api.event.connection.PluginMessageEvent;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ServerConnection;
 import java.nio.charset.StandardCharsets;
+import java.util.Optional;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
+import net.prismarin.shared.player.PlayerWire;
 import net.prismarin.velocity.locale.PlayerLocaleRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -102,5 +106,26 @@ class ModerationChannelTest {
         kick(CARRIER, "x".repeat(40_000));
 
         verify(carrier, times(2)).disconnect(Component.empty());
+    }
+
+    private void state(UUID subject, String nick) {
+        JsonObject message = new PlayerWire.State("world", nick).toJson();
+        message.addProperty("type", PlayerWire.STATE);
+        message.addProperty("uuid", subject.toString());
+        channel.onPluginMessage(new PluginMessageEvent(connection, mock(Player.class), ModerationChannel.ID,
+                message.toString().getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    void theNickOfAPlayerIsKnownUntilTheyLeave() {
+        state(CARRIER, "Fox");
+        state(OTHER, "Wolf");
+        assertEquals(Optional.of(CARRIER), channel.nicks().ownerOf("fox"));
+        assertEquals(Optional.empty(), channel.nicks().ownerOf("wolf"));
+
+        channel.onDisconnect(new DisconnectEvent(carrier, DisconnectEvent.LoginStatus.SUCCESSFUL_LOGIN));
+
+        assertEquals(Optional.empty(), channel.nicks().nickOf(CARRIER));
+        assertFalse(channel.nicks().withoutNick(CARRIER));
     }
 }

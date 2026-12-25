@@ -71,7 +71,7 @@ public final class ReportFlow {
         this.context = context;
         this.history = history;
         this.discord = discord;
-        this.nicks = new NickDirectory(context.services().documents());
+        this.nicks = NickDirectory.of(context.services(), context.channel());
         this.registry = new ReportRegistry(context.settings().reportReasons(),
                 context.settings().menuActions().stream().map(this::commandAction).toList());
         this.menu = new ReportsMenu(context, this);
@@ -139,7 +139,7 @@ public final class ReportFlow {
                 LOGGER.warn("Report action {} failed", actionId, error);
                 context.send(source, "punishment.failed");
             }
-        });
+        }).exceptionally(error -> failed(source, error));
     }
 
     net.prismarin.api.moderation.Report snapshot(Report report) {
@@ -226,7 +226,7 @@ public final class ReportFlow {
                 return;
             }
             offer(player, target);
-        });
+        }).exceptionally(error -> failed(player, error));
     }
 
     void submit(Player reporter, UUID targetId, String reasonId) {
@@ -295,7 +295,7 @@ public final class ReportFlow {
                     Placeholder.unparsed("staff", staff),
                     Placeholder.unparsed("id", id),
                     Placeholder.unparsed("player", report.targetName()));
-        });
+        }).exceptionally(error -> failed(source, error));
     }
 
     CompletableFuture<Optional<ReportService.Claim>> touch(CommandSource source, String id, boolean force) {
@@ -333,7 +333,7 @@ public final class ReportFlow {
                 context.send(source, reported ? "reports.chat-line-reported" : "reports.chat-line",
                         Placeholder.unparsed("line", line.length() > 2 ? line.substring(2) : line));
             }
-        });
+        }).exceptionally(error -> failed(source, error));
     }
 
     Component reason(CommandSource viewer, String stored) {
@@ -379,7 +379,8 @@ public final class ReportFlow {
     CompletableFuture<Void> close(CommandSource source, String id, boolean invalid) {
         return closeAs(AdminContext.actor(source), id, invalid ? ReportVerdict.INVALID : ReportVerdict.VALID)
                 .thenAccept(closed -> context.send(source, closed.isEmpty() ? "reports.unknown"
-                        : invalid ? "reports.rejected" : "reports.closed", Placeholder.unparsed("id", id)));
+                        : invalid ? "reports.rejected" : "reports.closed", Placeholder.unparsed("id", id)))
+                .exceptionally(error -> failed(source, error));
     }
 
     CompletableFuture<Optional<Report>> closeAs(String staff, String id, ReportVerdict verdict) {
@@ -598,6 +599,12 @@ public final class ReportFlow {
                 + " · " + target.getPing() + " ms";
     }
 
+    Void failed(CommandSource source, Throwable error) {
+        LOGGER.warn("A report command failed", error);
+        context.send(source, "punishment.failed");
+        return null;
+    }
+
     private void file(Player player, Subject target, String reason, String reasonId) {
         lastReport.put(player.getUniqueId(), System.currentTimeMillis());
         String shown = target.shown();
@@ -609,6 +616,9 @@ public final class ReportFlow {
                 default -> {
                 }
             }
+        }).exceptionally(error -> {
+            lastReport.remove(player.getUniqueId());
+            return failed(player, error);
         });
     }
 

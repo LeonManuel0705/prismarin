@@ -234,7 +234,7 @@ final class StopCommands {
         boolean late = open.until() <= now;
         if (late && open.step() == Step.REPORTED) {
             waiting.remove(key(job), open);
-            stored(job).ifPresent(jobs::remove);
+            stored(job).ifPresent(answered -> jobs.remove(answered));
             return;
         }
         Optional<StopJob> stored = stored(job);

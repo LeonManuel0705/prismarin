@@ -246,7 +246,7 @@ storage:
       sslMode: trust
 ```
 
-The database has to exist, the tables `prismarin_profiles`, `prismarin_balances` and `prismarin_documents` are created on startup. `pool-size` is the number of connections each server keeps open. `properties` passes options straight to the driver. The driver verifies TLS certificates by default, so a server with a self signed certificate needs `sslMode: trust`, and a server without TLS needs `sslMode: disable` (MySQL 8 then also wants `allowPublicKeyRetrieval: true`).
+The database has to exist, the tables `prismarin_profiles`, `prismarin_balances` and `prismarin_documents` are created on startup. `pool-size` is the number of connections each server keeps open. `properties` passes options straight to the driver. A database on the same machine (`localhost`) needs no options. For a database on another machine the driver verifies the TLS certificate: a server with a self signed certificate needs `sslMode: trust`, and a server without TLS needs `sslMode: disable` (MySQL 8 then also wants `allowPublicKeyRetrieval: true`). When the connection is refused for one of these reasons, the log names the option.
 
 The order in which you start things does not matter: when MySQL, MariaDB or Redis is not up yet, the proxy and the servers wait up to a minute for it and then go on.
 

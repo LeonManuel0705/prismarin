@@ -235,6 +235,8 @@ A name given back to a plugin that registered it through Paper's command API (Br
 
 PRISMARIN registers as Vault economy (legacy Vault and VaultUnlocked) at priority `Lowest`, so any other economy wins the moment it registers, also for plugins that look the economy up while they enable. As soon as another economy registers on either API (`ServiceRegisterEvent`, checked again when all plugins are enabled), PRISMARIN unregisters from both APIs and logs which plugin is the Vault economy now, so a server never runs two economies side by side. EssentialsX, for example, registers only on the legacy API; PRISMARIN then leaves VaultUnlocked too instead of staying its only economy. VaultUnlocked does not pass a legacy economy on, so plugins that only use the VaultUnlocked API find no economy then, and the log warns about it one tick later, once the other economy had the chance to register on both. `/prismarin compat` lists `vault` under the plugin it was left to. With `compatibility.vault: keep` it registers at `High` on both APIs and stays, listed as kept.
 
+Vault wants its answer at once, so a booking waits up to three seconds for the storage. After that the other plugin hears that it failed, and a deposit or withdrawal that still goes through later is taken back (`VaultBookingTest`).
+
 The balance commands (`/balance`, `/<currency>`, `/economy`) step back only when PRISMARIN is no longer the top provider on one of the APIs, so with `vault: keep` they stay next to another economy that registered lower. An economy that registers after the start takes them as well, the players' command lists are updated and texts stop pointing to the removed balance commands. `compatibility.economy-commands: keep` keeps them in any case.
 
 ### Vanish of other plugins
@@ -270,6 +272,8 @@ Compatibility: PRISMARIN steps back where another plugin already does the same
 - Nicks: `NickStoreTest` (17, also two servers claiming the same nick at once and a login that must not take back a nick another server claimed after its check), `NickSettingsTest`, `NickPolicyTest`, `NickNamesTest`, `NickWorldsTest`, `NickPlaceholdersTest`, `FakeRankResolverTest`, `NickMessagesTest`.
 - `LoginPermissionsTest` (6) and `QueueBypassListenerTest` (5): permissions before a `Player` exists, an explicit denial beating operator status, the bypass nodes for server and group, a full server opened only for them.
 - `NetExecListenerTest` (6): a command runs with clocks that differ, one older than 60 seconds is ignored with one warning, also after a hang of the server.
+- `ModerationChannelTest` (4): a server that players join directly (online mode, no proxy in `paper-global.yml` or `spigot.yml`) ignores `prismarin:moderation`, because there only a client can send it.
+- `LoginSessionsTest` (5): when a second login of the same account keeps or unloads the profile.
 - `PaperProxyLinkTest` (5): a player who listens on `prismarin:moderation` carries his own call, a joining player the proxy has not registered yet and a quitting player leave it to another player, without anyone else the call takes the bus or has no route, and it fails at once while Redis is not connected.
 - `ReleasedFilesTest` (18): a file of 1.1.2 gets no outdated comment and keeps every note of its owner (see [`shared.md`](shared.md#saving-yaml-files)), also `config.yml`, which nine settings classes write one after another.
 - `ProxyPlayerQueriesTest` (2): a `player-query` goes through the first player who can carry it (not one who is joining or quitting), and through nobody when no online player can.
@@ -311,7 +315,7 @@ Switch `modules.essentials`; it steps aside when `Essentials` (EssentialsX), `CM
 | `hat` | `/hat` | `prismarin.essentials.hat` |
 | `skull` | `/skull [name]`, heads of other players are looked up at Mojang off the main thread, also with online mode off (`AccountProfiles`, shared with the skin pool of `nick.yml` and the lobby NPCs) | `prismarin.essentials.skull` |
 
-The vanilla `/clear` stays untouched, so command blocks and data packs keep working. `/fly` takes the flight over from vanish (`VanishService.releaseFlight`), so lifting vanish no longer takes away a flight set with `/fly`. Texts under `essentials` in the language files. Tests: `EssentialsLogicTest`, `EssentialsSettingsTest`, `EssentialsResourcesTest` (both languages, `plugin.yml`), `PingStatsTest`.
+The vanilla `/clear` stays untouched, so command blocks and data packs keep working. `/fly` takes the flight over from vanish (`VanishService.releaseFlight`), so lifting vanish no longer takes away a flight set with `/fly`. When a player quits, `InventoryWatch` closes the inventory and the ender chest for everyone who has them open through `/invsee` or `/enderchest`, before the player is saved. Texts under `essentials` in the language files. Tests: `EssentialsLogicTest`, `EssentialsSettingsTest`, `EssentialsResourcesTest` (both languages, `plugin.yml`), `InventoryWatchTest`, `PingStatsTest`.
 
 ## Plugin APIs on Paper
 
@@ -354,6 +358,8 @@ prismarin.events().subscribe(VanishChangedEvent.class, event -> spectators.updat
 | `vanish(uuid)`, `reveal(uuid)`, `toggle(uuid)` | main thread only, same effect as `/vanish` (hidden, silent, flight, remembered across server switches, the proxy is told). `vanish` and `reveal` return `false` for offline players and when nothing changed, `toggle` returns the new state |
 
 Vanished players carry the Bukkit metadata `vanished` (`true`) like with SuperVanish or EssentialsX, and a `true` from another vanish plugin hides the player in PRISMARIN's join lines and counts too, see [Vanish of other plugins](#vanish-of-other-plugins).
+
+A container a vanished player opens is a copy, so nobody sees the lid move. On closing it goes back into the block when nothing changed there. When somebody else used the container meanwhile, or it is gone, only what the vanished player moved is carried over (`SilentContainer.carryOver`): items that are no longer there are taken back, items that do not fit are handed back (`SilentContainerTest`).
 
 `VanishChangedEvent(player, vanished, level, cause)` fires on the main thread for every real change with the cause `COMMAND`, `STAFF_MODE`, `PLUGIN` or `JOIN` (vanish restored after a server switch). A vanished player who quits fires no event.
 

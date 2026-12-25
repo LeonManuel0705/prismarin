@@ -17,6 +17,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.UnaryOperator;
 import net.prismarin.shared.storage.DocumentStore;
 import net.prismarin.shared.storage.ForwardingDocumentStore;
 import net.prismarin.shared.storage.JsonFileDocumentStore;
@@ -167,12 +169,11 @@ class ReportServiceTest {
         Set<String> taken = new HashSet<>();
         DocumentStore documents = new ForwardingDocumentStore(stored) {
             @Override
-            public Optional<String> find(String collection, String id) {
-                if (collection.equals(ReportService.COLLECTION)
-                        && (taken.contains(id) || taken.size() < 3 && taken.add(id))) {
-                    return Optional.of("{\"id\":\"" + id + "\"}");
+            public Optional<String> update(String collection, String id, UnaryOperator<String> change) {
+                if (taken.size() < 3 && taken.add(id)) {
+                    super.save(collection, id, "{\"id\":\"" + id + "\"}");
                 }
-                return super.find(collection, id);
+                return super.update(collection, id, change);
             }
         };
         ReportService reports = new ReportService(documents, Runnable::run, Clock.systemUTC());
@@ -181,7 +182,7 @@ class ReportServiceTest {
 
         assertEquals(3, taken.size());
         assertFalse(taken.contains(report.id()));
-        assertEquals(1, stored.findAll(ReportService.COLLECTION).size());
+        assertEquals(4, stored.findAll(ReportService.COLLECTION).size());
     }
 
     private static Clock fixed(AtomicLong now) {
@@ -201,5 +202,74 @@ class ReportServiceTest {
                 return Instant.ofEpochMilli(now.get());
             }
         };
+    }
+
+    // The other proxy writes right after this one has read, which is when a plain save would lose its change.
+    private DocumentStore interrupted(DocumentStore stored, AtomicReference<Runnable> between) {
+        return new ForwardingDocumentStore(stored) {
+            private void other() {
+                Runnable action = between.getAndSet(null);
+                if (action != null) {
+                    action.run();
+                }
+            }
+
+            @Override
+            public Optional<String> find(String collection, String id) {
+                Optional<String> found = super.find(collection, id);
+                other();
+                return found;
+            }
+
+            @Override
+            public List<String> findBy(String collection, String field, String value) {
+                List<String> found = super.findBy(collection, field, value);
+                other();
+                return found;
+            }
+
+            @Override
+            public Optional<String> update(String collection, String id, UnaryOperator<String> change) {
+                other();
+                return super.update(collection, id, change);
+            }
+        };
+    }
+
+    @Test
+    void aReportClosedOnAnotherProxyStaysClosed() {
+        DocumentStore stored = new JsonFileDocumentStore(directory);
+        AtomicReference<Runnable> between = new AtomicReference<>();
+        ReportService there = new ReportService(stored, Runnable::run, Clock.systemUTC());
+        ReportService here = new ReportService(interrupted(stored, between), Runnable::run, Clock.systemUTC());
+        UUID target = UUID.randomUUID();
+        Report first = there.file(UUID.randomUUID(), "Alex", target, "Steve", "Hacking", "bw-1").join();
+
+        between.set(() -> there.close(first.id(), "Anna").join());
+        assertTrue(here.claim(first.id(), "Leon").join().isEmpty());
+        assertFalse(there.find(first.id()).join().orElseThrow().open());
+
+        Report second = there.file(UUID.randomUUID(), "Alex", target, "Steve", "Hacking", "bw-1").join();
+        between.set(() -> there.close(second.id(), "Anna").join());
+        ReportService.Submission late = here.submit(new ReportService.Draft(UUID.randomUUID(), "Tom", target,
+                "Steve", "Fly", "bw-1", List.of(), ""), 1_800_000L).join();
+        assertEquals(ReportService.Outcome.NEW, late.outcome());
+        assertFalse(there.find(second.id()).join().orElseThrow().open());
+        assertTrue(there.find(late.report().id()).join().orElseThrow().open());
+    }
+
+    @Test
+    void feedbackQueuedOnTwoProxiesIsCountedTwice() {
+        DocumentStore stored = new JsonFileDocumentStore(directory);
+        AtomicReference<Runnable> between = new AtomicReference<>();
+        ReportService there = new ReportService(stored, Runnable::run, Clock.systemUTC());
+        ReportService here = new ReportService(interrupted(stored, between), Runnable::run, Clock.systemUTC());
+        UUID reporter = UUID.randomUUID();
+
+        between.set(() -> there.queueFeedback(List.of(reporter)).join());
+        here.queueFeedback(List.of(reporter)).join();
+
+        assertEquals(2, here.takeFeedback(reporter).join());
+        assertEquals(0, there.takeFeedback(reporter).join());
     }
 }

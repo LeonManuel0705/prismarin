@@ -412,6 +412,19 @@ class StopCommandsTest {
     }
 
     @Test
+    void withoutASharedStorageTheWaitForALateAnswerEndsQuietly() {
+        TestProxy alone = proxy("alone", null, redis).start();
+        alone.on(SERVER, Duration.ZERO, null);
+        TestProxy.seconds(clock, 31, alone);
+        assertEquals(1, alone.warnings("were not acknowledged"));
+
+        clock.advance(Duration.ofMillis(StopCommands.WATCH_MILLIS));
+        TestProxy.seconds(clock, 3, alone);
+
+        assertEquals(0, alone.warnings(UNREAD));
+    }
+
+    @Test
     void aBusThatCannotBeSubscribedDoesNotStopTheModule() {
         MessageBus broken = mock(MessageBus.class);
         doThrow(new IllegalStateException("no connection")).when(broken).subscribe(any(), any());

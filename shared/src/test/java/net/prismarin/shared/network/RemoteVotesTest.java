@@ -70,7 +70,7 @@ class RemoteVotesTest {
         return new Vote(id, LEON, "Leon", "example.com", "", 1_000L, 2, reward);
     }
 
-    private static final class Proxy implements VoteService {
+    private static class Proxy implements VoteService {
 
         final List<Vote> queue = new ArrayList<>();
         final List<String> cast = new ArrayList<>();
@@ -171,5 +171,29 @@ class RemoteVotesTest {
 
         assertEquals(Optional.of(new VoteReceivedEvent(vote)), decoded);
         assertEquals("vote-claim", NetworkCalls.Action.VOTE_CLAIM.id());
+    }
+
+    @Test
+    void votesOfEarlierBatchesAreNotLostWhenALaterCallFails() {
+        Proxy proxy = new Proxy() {
+            private int calls;
+
+            @Override
+            public synchronized CompletableFuture<List<Vote>> claim(UUID player, String name, int limit) {
+                calls++;
+                return calls == 1 || calls == 4 ? super.claim(player, name, limit)
+                        : CompletableFuture.failedFuture(new IllegalStateException("storage is down"));
+            }
+        };
+        for (int index = 0; index < 23; index++) {
+            proxy.queue.add(queued("v" + index));
+        }
+        RemoteVotes remote = new RemoteVotes(new RemoteRoundTripTest.Loopback(dispatcher(Optional.of(proxy))));
+
+        List<Vote> claimed = remote.claim(LEON, "Leon").join();
+
+        assertEquals("v0", claimed.getFirst().id());
+        assertEquals(23, claimed.size() + proxy.queue.size());
+        assertThrows(CompletionException.class, () -> remote.claim(LEON, "Leon").join());
     }
 }

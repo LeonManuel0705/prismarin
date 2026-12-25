@@ -14,6 +14,8 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
+import net.prismarin.shared.moderation.PunishmentBus;
+import net.prismarin.shared.platform.CoreServices;
 import net.prismarin.shared.storage.DocumentStore;
 
 public final class NickDirectory {
@@ -25,16 +27,35 @@ public final class NickDirectory {
     }
 
     private final DocumentStore documents;
+    private final ReportedNicks reported;
+    private final boolean shared;
     private volatile Map<UUID, Claim> byOwner = Map.of();
     private volatile Map<String, Claim> byName = Map.of();
     private volatile long loadedAt;
     private volatile long answeredAt;
 
     public NickDirectory(DocumentStore documents) {
+        this(documents, new ReportedNicks(), true);
+    }
+
+    // With LOCAL and SQLITE the game servers keep the nick claims in a storage of their own, so the proxy only knows
+    // a nick from what the server of the player reports.
+    NickDirectory(DocumentStore documents, ReportedNicks reported, boolean shared) {
         this.documents = documents;
+        this.reported = reported;
+        this.shared = shared;
+    }
+
+    public static NickDirectory of(CoreServices services, ModerationChannel channel) {
+        return new NickDirectory(services.documents(), channel.nicks(),
+                PunishmentBus.sharedStorage(services.config().storageMode()));
     }
 
     public Optional<UUID> ownerOf(String nick) {
+        Optional<UUID> online = reported.ownerOf(nick);
+        if (online.isPresent()) {
+            return online;
+        }
         refresh();
         return Optional.ofNullable(byName.get(nick.toLowerCase(Locale.ROOT))).map(Claim::owner);
     }
@@ -44,6 +65,10 @@ public final class NickDirectory {
     }
 
     public Optional<String> shownNick(UUID owner) {
+        Optional<String> online = reported.nickOf(owner);
+        if (online.isPresent()) {
+            return online;
+        }
         refresh();
         return Optional.ofNullable(byOwner.get(owner)).map(Claim::name);
     }
@@ -53,6 +78,9 @@ public final class NickDirectory {
     }
 
     boolean surelyWithoutNick(UUID owner, Duration limit, Executor executor) {
+        if (reported.nickOf(owner).isPresent() || !shared && !reported.withoutNick(owner)) {
+            return false;
+        }
         long oldest = System.currentTimeMillis() - CACHE_MILLIS;
         if (answeredAt <= oldest) {
             CompletableFuture.runAsync(this::refresh, executor)

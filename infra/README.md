@@ -62,8 +62,6 @@ storage:
     database: prismarin
     username: prismarin
     password: prismarin
-    properties:
-      sslMode: disable
 ```
 
 `storage.mode` moves profiles, balances and all other documents from local JSON files into the shared database. `redis.enabled: true` switches the message bus from in process to Redis pub/sub, which live updates between servers need. Give every server a unique `server-id`, and use `/prismarin migrate` to move existing data from one storage to another.

@@ -21,6 +21,7 @@ import net.prismarin.core.PrismarinCorePlugin;
 import net.prismarin.core.network.ArrivalTracker;
 import net.prismarin.core.social.SocialClient;
 import net.prismarin.shared.network.NetworkCalls;
+import org.bukkit.Server;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.messaging.PluginMessageListener;
 
@@ -61,9 +62,14 @@ public final class ModerationChannel implements PluginMessageListener {
         this.reportsMenu = reportsMenu;
     }
 
+    // Without a proxy in between, a message on this channel comes straight from the client of the player.
+    public static boolean comesFromProxy(Server server) {
+        return !server.getOnlineMode() || server.getServerConfig().isProxyEnabled();
+    }
+
     @Override
     public void onPluginMessageReceived(String channel, Player carrier, byte[] data) {
-        if (!ID.equals(channel)) {
+        if (!ID.equals(channel) || !comesFromProxy(plugin.getServer())) {
             return;
         }
         try {

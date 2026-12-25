@@ -540,7 +540,7 @@ vanish:
     info-mode: "<gray>Modus</gray> <dark_gray>»</dark_gray> <white>%mode%</white>"
     info-world: "<gray>Welt</gray> <dark_gray>»</dark_gray> <white>%world%</white>"
   silent-title: "<dark_gray>Lautlos geöffnet</dark_gray>"
-  container-changed: "%error_prefix%Der Behälter wurde inzwischen verändert, deine Änderungen wurden nicht übernommen.</gray>"
+  container-merged: "%error_prefix%Der Behälter wurde inzwischen verändert. Was du verschoben hast, wurde übernommen. Gegenstände, die schon weg waren, wurden dir wieder abgezogen.</gray>"
   actionbar: "<brand_accent>▶</brand_accent> <gradient:#22D3EE:#2DD4BF>Du bist unsichtbar</gradient> <brand_accent>◀</brand_accent>"
   enabled: "%success_prefix%Du bist jetzt <color:#2DD4BF>unsichtbar</color>.</gray>"
   disabled: "%success_prefix%Du bist wieder <color:#22D3EE>sichtbar</color>.</gray>"

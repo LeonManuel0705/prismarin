@@ -12,7 +12,10 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Function;
 import net.prismarin.shared.storage.DocumentStore;
 
 public final class ReportService {
@@ -89,20 +92,21 @@ public final class ReportService {
                         .filter(report -> now - report.createdAt() <= mergeWindowMillis)
                         .max(Comparator.comparingLong(Report::createdAt));
                 if (existing.isPresent()) {
-                    Report report = existing.get();
-                    if (report.reportedBy(draft.reporter())) {
-                        return new Submission(report, Outcome.DUPLICATE);
+                    Optional<Submission> joined = change(existing.get().id(), report -> {
+                        if (report.reportedBy(draft.reporter())) {
+                            return Change.keep(new Submission(report, Outcome.DUPLICATE));
+                        }
+                        Report merged = report.support(new Report.Supporter(draft.reporter(), draft.reporterName(),
+                                draft.reason(), now), draft.chat());
+                        return Change.store(merged, new Submission(merged, Outcome.MERGED));
+                    });
+                    if (joined.isPresent()) {
+                        return joined.get();
                     }
-                    Report merged = report.support(new Report.Supporter(draft.reporter(), draft.reporterName(),
-                            draft.reason(), now), draft.chat());
-                    store(merged);
-                    return new Submission(merged, Outcome.MERGED);
                 }
-                Report report = new Report(freeId(), draft.reporter(), draft.reporterName(), draft.target(),
-                        draft.targetName(), draft.reason(), draft.server(), now, true, "", 0L, draft.chat(), List.of(),
-                        "", draft.context(), "", draft.shownName(), 0L);
-                store(report);
-                return new Submission(report, Outcome.NEW);
+                return new Submission(create(id -> new Report(id, draft.reporter(), draft.reporterName(),
+                        draft.target(), draft.targetName(), draft.reason(), draft.server(), now, true, "", 0L,
+                        draft.chat(), List.of(), "", draft.context(), "", draft.shownName(), 0L)), Outcome.NEW);
             } finally {
                 lock.unlock();
             }
@@ -139,20 +143,15 @@ public final class ReportService {
             lock.lock();
             try {
                 long now = clock.millis();
-                return documents.find(COLLECTION, id)
-                        .map(json -> gson.fromJson(json, Report.class))
-                        .filter(Report::open)
-                        .map(report -> {
-                            ClaimOutcome outcome = decide(report, by, now, timeoutMillis, force);
-                            String previous = report.holder(now, timeoutMillis).orElse("");
-                            if (outcome == ClaimOutcome.HELD) {
-                                return new Claim(report, outcome, previous);
-                            }
-                            Report claimed = report.claim(outcome == ClaimOutcome.KEPT ? report.claimedBy() : by,
-                                    now);
-                            store(claimed);
-                            return new Claim(claimed, outcome, previous);
-                        });
+                return change(id, report -> {
+                    ClaimOutcome outcome = decide(report, by, now, timeoutMillis, force);
+                    String previous = report.holder(now, timeoutMillis).orElse("");
+                    if (outcome == ClaimOutcome.HELD) {
+                        return Change.keep(new Claim(report, outcome, previous));
+                    }
+                    Report claimed = report.claim(outcome == ClaimOutcome.KEPT ? report.claimedBy() : by, now);
+                    return Change.store(claimed, new Claim(claimed, outcome, previous));
+                });
             } finally {
                 lock.unlock();
             }
@@ -163,10 +162,7 @@ public final class ReportService {
         return CompletableFuture.supplyAsync(() -> {
             lock.lock();
             try {
-                return documents.find(COLLECTION, id)
-                        .map(json -> gson.fromJson(json, Report.class))
-                        .filter(Report::open)
-                        .map(this::free);
+                return change(id, ReportService::free);
             } finally {
                 lock.unlock();
             }
@@ -182,8 +178,10 @@ public final class ReportService {
             try {
                 long now = clock.millis();
                 return openNow().stream()
-                        .filter(report -> !report.claimedBy().isEmpty() && report.holder(now, timeoutMillis).isEmpty())
-                        .map(this::free)
+                        .filter(report -> idle(report, now, timeoutMillis))
+                        .map(report -> change(report.id(), current -> idle(current, now, timeoutMillis)
+                                ? free(current) : Change.<Release>none()))
+                        .flatMap(Optional::stream)
                         .toList();
             } finally {
                 lock.unlock();
@@ -191,13 +189,16 @@ public final class ReportService {
         }, executor);
     }
 
-    private Release free(Report report) {
+    private static boolean idle(Report report, long now, long timeoutMillis) {
+        return !report.claimedBy().isEmpty() && report.holder(now, timeoutMillis).isEmpty();
+    }
+
+    private static Change<Release> free(Report report) {
         if (report.claimedBy().isEmpty()) {
-            return new Release(report, "");
+            return Change.keep(new Release(report, ""));
         }
         Report released = report.claim("", 0L);
-        store(released);
-        return new Release(released, report.claimedBy());
+        return Change.store(released, new Release(released, report.claimedBy()));
     }
 
     public static ClaimOutcome decide(Report report, String by, long now, long timeoutMillis, boolean force) {
@@ -219,14 +220,7 @@ public final class ReportService {
         return CompletableFuture.supplyAsync(() -> {
             lock.lock();
             try {
-                return documents.find(COLLECTION, id)
-                        .map(json -> gson.fromJson(json, Report.class))
-                        .filter(Report::open)
-                        .map(report -> {
-                            Report closed = report.close(by, clock.millis(), verdict);
-                            store(closed);
-                            return closed;
-                        });
+                return closeNow(id, by, verdict);
             } finally {
                 lock.unlock();
             }
@@ -239,9 +233,7 @@ public final class ReportService {
             try {
                 List<Report> closed = new ArrayList<>();
                 for (Report report : openAgainstNow(target)) {
-                    Report done = report.close(by, clock.millis(), verdict);
-                    store(done);
-                    closed.add(done);
+                    closeNow(report.id(), by, verdict).ifPresent(closed::add);
                 }
                 return List.copyOf(closed);
             } finally {
@@ -253,21 +245,20 @@ public final class ReportService {
     public CompletableFuture<Void> queueFeedback(List<UUID> reporters) {
         return CompletableFuture.runAsync(() -> {
             for (UUID reporter : reporters) {
-                int count = documents.find(FEEDBACK, reporter.toString())
-                        .map(json -> gson.fromJson(json, Feedback.class).count()).orElse(0);
-                documents.save(FEEDBACK, reporter.toString(), gson.toJson(new Feedback(count + 1)));
+                documents.update(FEEDBACK, reporter.toString(), current -> gson.toJson(new Feedback(
+                        current == null ? 1 : gson.fromJson(current, Feedback.class).count() + 1)));
             }
         }, executor);
     }
 
     public CompletableFuture<Integer> takeFeedback(UUID reporter) {
         return CompletableFuture.supplyAsync(() -> {
-            Optional<String> json = documents.find(FEEDBACK, reporter.toString());
-            if (json.isEmpty()) {
-                return 0;
-            }
-            documents.delete(FEEDBACK, reporter.toString());
-            return gson.fromJson(json.get(), Feedback.class).count();
+            AtomicReference<String> taken = new AtomicReference<>();
+            boolean removed = documents.deleteIf(FEEDBACK, reporter.toString(), current -> {
+                taken.set(current);
+                return true;
+            });
+            return removed ? gson.fromJson(taken.get(), Feedback.class).count() : 0;
         }, executor);
     }
 
@@ -286,20 +277,60 @@ public final class ReportService {
                 .toList();
     }
 
-    private void store(Report report) {
-        documents.save(COLLECTION, report.id(), gson.toJson(report));
+    private Optional<Report> closeNow(String id, String by, String verdict) {
+        return change(id, report -> {
+            Report closed = report.close(by, clock.millis(), verdict);
+            return Change.store(closed, closed);
+        });
     }
 
-    private String freeId() {
+    // The lock only covers this proxy. Another one on the same storage may close or claim the report meanwhile, so
+    // every step decides on the text that is stored at that moment.
+    private <T> Optional<T> change(String id, Function<Report, Change<T>> step) {
+        AtomicReference<T> result = new AtomicReference<>();
+        documents.update(COLLECTION, id, current -> {
+            result.set(null);
+            Report report = current == null ? null : gson.fromJson(current, Report.class);
+            if (report == null || !report.open()) {
+                return null;
+            }
+            Change<T> change = step.apply(report);
+            result.set(change.result());
+            return change.report() == null ? null : gson.toJson(change.report());
+        });
+        return Optional.ofNullable(result.get());
+    }
+
+    private Report create(Function<String, Report> draft) {
         int bound = 100_000;
         for (int attempt = 1; ; attempt++) {
-            String id = Integer.toString(ThreadLocalRandom.current().nextInt(10_000, bound));
-            if (documents.find(COLLECTION, id).isEmpty()) {
-                return id;
+            Report report = draft.apply(Integer.toString(ThreadLocalRandom.current().nextInt(10_000, bound)));
+            AtomicBoolean free = new AtomicBoolean();
+            documents.update(COLLECTION, report.id(), current -> {
+                free.set(current == null);
+                return current == null ? gson.toJson(report) : null;
+            });
+            if (free.get()) {
+                return report;
             }
             if (attempt % 20 == 0 && bound < 1_000_000_000) {
                 bound *= 10;
             }
+        }
+    }
+
+    private record Change<T>(Report report, T result) {
+
+        static <T> Change<T> none() {
+            return new Change<>(null, null);
+        }
+
+        static <T> Change<T> keep(T result) {
+            return new Change<>(null, result);
+        }
+
+        static <T> Change<T> store(Report report, T result) {
+            return new Change<>(report, result);
         }
     }
 

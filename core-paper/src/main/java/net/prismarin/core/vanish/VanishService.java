@@ -111,10 +111,7 @@ public final class VanishService {
                 viewer.hidePlayer(plugin, player);
             }
         }
-        player.setCollidable(false);
-        player.setSilent(true);
-        player.setSleepingIgnored(true);
-        player.setAffectsSpawning(false);
+        withdraw(player, true);
         applyPerks(player, false);
         remember(player, true);
         channel.sendVanish(player, true, level);
@@ -130,10 +127,7 @@ public final class VanishService {
         for (Player viewer : plugin.getServer().getOnlinePlayers()) {
             viewer.showPlayer(plugin, player);
         }
-        player.setCollidable(true);
-        player.setSilent(false);
-        player.setSleepingIgnored(false);
-        player.setAffectsSpawning(true);
+        withdraw(player, false);
         dropPerks(player);
         if (vanished.isEmpty()) {
             mobs.release();
@@ -167,10 +161,7 @@ public final class VanishService {
                 viewer.hidePlayer(plugin, player);
             }
         }
-        player.setCollidable(false);
-        player.setSilent(true);
-        player.setSleepingIgnored(true);
-        player.setAffectsSpawning(false);
+        withdraw(player, true);
         applyPerks(player, true);
         events.publish(new VanishChangedEvent(player.getUniqueId(), true, level, VanishChangedEvent.Cause.JOIN));
     }
@@ -181,15 +172,25 @@ public final class VanishService {
 
     void forget(Player player) {
         VanishMarks.clear(player, plugin);
-        if (vanished.remove(player.getUniqueId()) != null && grantedFlight.remove(player.getUniqueId())
-                && survivalLike(player)) {
-            player.setFlying(false);
-            player.setAllowFlight(false);
+        if (vanished.remove(player.getUniqueId()) != null) {
+            // Paper saves the silent flag with the player, who may come back visible.
+            withdraw(player, false);
+            if (grantedFlight.remove(player.getUniqueId()) && survivalLike(player)) {
+                player.setFlying(false);
+                player.setAllowFlight(false);
+            }
         }
         fallGrace.remove(player.getUniqueId());
         if (vanished.isEmpty()) {
             mobs.release();
         }
+    }
+
+    private static void withdraw(Player player, boolean hidden) {
+        player.setCollidable(!hidden);
+        player.setSilent(hidden);
+        player.setSleepingIgnored(hidden);
+        player.setAffectsSpawning(!hidden);
     }
 
     void calmMobs() {

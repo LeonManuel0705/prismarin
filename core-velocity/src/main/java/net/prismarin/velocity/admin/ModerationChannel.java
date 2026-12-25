@@ -6,6 +6,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.velocitypowered.api.event.Subscribe;
+import com.velocitypowered.api.event.connection.DisconnectEvent;
 import com.velocitypowered.api.event.connection.PluginMessageEvent;
 import com.velocitypowered.api.event.player.ServerPostConnectEvent;
 import com.velocitypowered.api.proxy.Player;
@@ -77,6 +78,7 @@ public final class ModerationChannel {
     private final VanishRegistry vanish;
     private final PlayerLocaleRegistry locales;
     private final ServerVisits visits;
+    private final ReportedNicks nicks = new ReportedNicks();
     private volatile OperatorRegistry operators;
     private volatile ReportHandler reports;
     private volatile PunishHandler punishments;
@@ -99,6 +101,10 @@ public final class ModerationChannel {
 
     public ServerVisits visits() {
         return visits;
+    }
+
+    public ReportedNicks nicks() {
+        return nicks;
     }
 
     public void handleReports(ReportHandler reports) {
@@ -235,6 +241,11 @@ public final class ModerationChannel {
     }
 
     @Subscribe
+    public void onDisconnect(DisconnectEvent event) {
+        nicks.forget(event.getPlayer().getUniqueId());
+    }
+
+    @Subscribe
     public void onPluginMessage(PluginMessageEvent event) {
         if (!event.getIdentifier().equals(ID)) {
             return;
@@ -288,6 +299,9 @@ public final class ModerationChannel {
             BiConsumer<String, JsonObject> reportHandler = commandReports;
             if (CommandReports.REPORT.equals(type) && reportHandler != null && carrier.getUniqueId().equals(subject)) {
                 reportHandler.accept(connection.getServerInfo().getName(), message);
+            }
+            if (PlayerWire.STATE.equals(type) && carrier.getUniqueId().equals(subject)) {
+                nicks.report(subject, PlayerWire.State.fromJson(message).nick());
             }
             PlayerHandler playerHandler = players;
             if (playerHandler != null && carrier.getUniqueId().equals(subject)) {

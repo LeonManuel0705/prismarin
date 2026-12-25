@@ -183,16 +183,16 @@ public final class VanishListener implements Listener {
         if (!(event.getInventory().getHolder(false) instanceof SilentContainer silent)) {
             return;
         }
-        if (!(silent.location().getBlock().getState() instanceof Container container)) {
+        Inventory current = silent.location().getBlock().getState() instanceof Container container
+                ? container.getInventory() : null;
+        if (current != null && silent.unchanged(current)) {
+            current.setContents(silent.getInventory().getContents());
             return;
         }
-        Inventory current = container.getInventory();
         Player player = (Player) event.getPlayer();
-        if (!silent.unchanged(current)) {
-            player.sendMessage(locale.render("vanish.container-changed", PlayerLocales.of(player, profiles)));
-            return;
+        if (silent.carryOver(current, player)) {
+            player.sendMessage(locale.render("vanish.container-merged", PlayerLocales.of(player, profiles)));
         }
-        current.setContents(silent.getInventory().getContents());
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)

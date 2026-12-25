@@ -17,6 +17,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import net.prismarin.api.reward.Reward;
 import net.prismarin.api.reward.Vote;
 import net.prismarin.api.reward.VoteStats;
+import net.prismarin.shared.storage.ForwardingDocumentStore;
 import net.prismarin.shared.storage.JsonFileDocumentStore;
 import net.prismarin.shared.time.DayClock;
 import net.prismarin.shared.time.MutableClock;
@@ -173,5 +174,24 @@ class VoteLedgerTest {
         assertEquals(1, ledger.prune(30 * DAY));
         assertEquals(0, ledger.prune(0L));
         assertEquals(1, ledger.pending(LEON, "Leon").size());
+    }
+
+    @Test
+    void votesAlreadyTakenAreReturnedWhenTheStorageFailsInBetween() {
+        AtomicInteger deletes = new AtomicInteger();
+        VoteLedger failing = new VoteLedger(new ForwardingDocumentStore(new JsonFileDocumentStore(directory)) {
+            @Override
+            public boolean delete(String collection, String id) {
+                if (deletes.incrementAndGet() == 2) {
+                    throw new IllegalStateException("storage is down");
+                }
+                return super.delete(collection, id);
+            }
+        }, clock, DayClock.utc(), 0, true);
+        failing.queue(vote("a", LEON, "Leon", clock.millis()));
+        failing.queue(vote("b", LEON, "Leon", clock.millis() + 1L));
+
+        assertEquals(List.of("a"), failing.claim(LEON, "Leon", 0L, 100, 100_000).stream().map(Vote::id).toList());
+        assertEquals(List.of("b"), failing.claim(LEON, "Leon", 0L, 100, 100_000).stream().map(Vote::id).toList());
     }
 }

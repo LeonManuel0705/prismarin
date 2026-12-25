@@ -41,7 +41,7 @@ fail() { echo "Error: $*" >&2; exit 1; }
 
 command -v java >/dev/null || fail "Java is not installed. Paper $PAPER_VERSION needs Java 21 or newer."
 command -v curl >/dev/null || fail "curl is not installed."
-JAVA_MAJOR=$(java -version 2>&1 | sed -n 's/.*version "\([0-9]*\).*/\1/p' | head -1)
+JAVA_MAJOR=$(java -version 2>&1 | sed -n 's/.*version "\([0-9]*\).*/\1/p' | head -1) || true
 NEEDED=21
 case "$PAPER_VERSION" in 1.*) ;; *) NEEDED=25 ;; esac
 case "$VELOCITY_VERSION" in 3.*) ;; *) NEEDED=25 ;; esac

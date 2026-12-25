@@ -76,50 +76,58 @@ public final class AltStore {
         ReentrantLock accountLock = lock(ACCOUNTS + id);
         accountLock.lock();
         try {
-            Optional<Account> stored = account(id);
-            List<Seen> addresses = new ArrayList<>();
-            long first = stored.map(Account::first).orElse(now);
-            boolean found = false;
-            for (Seen seen : stored.map(Account::addresses).orElse(List.of())) {
-                if (seen.hash().equals(addressHash)) {
-                    addresses.add(new Seen(seen.hash(), seen.first(), now));
-                    found = true;
-                } else if (fresh(seen.last(), now)) {
-                    addresses.add(seen);
-                }
-            }
-            if (!found) {
-                addresses.add(new Seen(addressHash, now, now));
-            }
-            addresses.sort(Comparator.comparingLong(Seen::last).reversed());
-            List<Seen> kept = addresses.subList(0, Math.min(maxAddresses, addresses.size()));
-            documents.save(ACCOUNTS, id, gson.toJson(new Account(id, cleanName, first, now, kept)));
+            documents.update(ACCOUNTS, id, json -> gson.toJson(seen(parsed(json, Account.class), id, cleanName,
+                    addressHash, now)));
         } finally {
             accountLock.unlock();
         }
         ReentrantLock addressLock = lock(ADDRESSES + addressHash);
         addressLock.lock();
         try {
-            Optional<Address> stored = address(addressHash);
-            List<Member> members = new ArrayList<>();
-            boolean found = false;
-            for (Member member : stored.map(Address::accounts).orElse(List.of())) {
-                if (member.uuid().equals(id)) {
-                    members.add(new Member(id, cleanName, member.first(), now));
-                    found = true;
-                } else if (fresh(member.last(), now)) {
-                    members.add(member);
-                }
-            }
-            if (!found) {
-                members.add(new Member(id, cleanName, now, now));
-            }
-            members.sort(Comparator.comparingLong(Member::last).reversed());
-            List<Member> kept = members.subList(0, Math.min(sharedLimit + 1, members.size()));
-            documents.save(ADDRESSES, addressHash, gson.toJson(new Address(addressHash, kept)));
+            documents.update(ADDRESSES, addressHash, json -> gson.toJson(joined(parsed(json, Address.class),
+                    addressHash, id, cleanName, now)));
         } finally {
             addressLock.unlock();
         }
+    }
+
+    private Account seen(Optional<Account> stored, String id, String cleanName, String addressHash, long now) {
+        List<Seen> addresses = new ArrayList<>();
+        long first = stored.map(Account::first).orElse(now);
+        boolean found = false;
+        for (Seen seen : stored.map(Account::addresses).orElse(List.of())) {
+            if (seen.hash().equals(addressHash)) {
+                addresses.add(new Seen(seen.hash(), seen.first(), now));
+                found = true;
+            } else if (fresh(seen.last(), now)) {
+                addresses.add(seen);
+            }
+        }
+        if (!found) {
+            addresses.add(new Seen(addressHash, now, now));
+        }
+        addresses.sort(Comparator.comparingLong(Seen::last).reversed());
+        List<Seen> kept = addresses.subList(0, Math.min(maxAddresses, addresses.size()));
+        return new Account(id, cleanName, first, now, kept);
+    }
+
+    private Address joined(Optional<Address> stored, String addressHash, String id, String cleanName, long now) {
+        List<Member> members = new ArrayList<>();
+        boolean found = false;
+        for (Member member : stored.map(Address::accounts).orElse(List.of())) {
+            if (member.uuid().equals(id)) {
+                members.add(new Member(id, cleanName, member.first(), now));
+                found = true;
+            } else if (fresh(member.last(), now)) {
+                members.add(member);
+            }
+        }
+        if (!found) {
+            members.add(new Member(id, cleanName, now, now));
+        }
+        members.sort(Comparator.comparingLong(Member::last).reversed());
+        List<Member> kept = members.subList(0, Math.min(sharedLimit + 1, members.size()));
+        return new Address(addressHash, kept);
     }
 
     public List<Link> alts(UUID player) {
@@ -178,47 +186,41 @@ public final class AltStore {
         long now = clock.millis();
         int removed = 0;
         for (Map.Entry<String, String> entry : documents.entries(ACCOUNTS).entrySet()) {
-            ReentrantLock accountLock = lock(ACCOUNTS + entry.getKey());
-            accountLock.lock();
-            try {
-                Optional<Account> account = account(entry.getKey());
-                if (account.isEmpty()) {
-                    continue;
-                }
-                List<Seen> kept = account.get().addresses().stream().filter(seen -> fresh(seen.last(), now)).toList();
-                if (kept.isEmpty() || !fresh(account.get().last(), now)) {
-                    documents.delete(ACCOUNTS, entry.getKey());
-                    removed++;
-                } else if (kept.size() < account.get().addresses().size()) {
-                    Account current = account.get();
-                    documents.save(ACCOUNTS, entry.getKey(), gson.toJson(new Account(current.uuid(), current.name(),
-                            current.first(), current.last(), kept)));
-                }
-            } finally {
-                accountLock.unlock();
+            if (stale(parsed(entry.getValue(), Account.class), now)
+                    && documents.deleteIf(ACCOUNTS, entry.getKey(),
+                            json -> stale(parsed(json, Account.class), now))) {
+                removed++;
+            } else if (parsed(entry.getValue(), Account.class)
+                    .filter(account -> account.addresses().size() > fresh(account, now).size()).isPresent()) {
+                documents.update(ACCOUNTS, entry.getKey(), json -> parsed(json, Account.class)
+                        .map(account -> gson.toJson(new Account(account.uuid(), account.name(), account.first(),
+                                account.last(), fresh(account, now)))).orElse(null));
             }
         }
         for (Map.Entry<String, String> entry : documents.entries(ADDRESSES).entrySet()) {
-            ReentrantLock addressLock = lock(ADDRESSES + entry.getKey());
-            addressLock.lock();
-            try {
-                Optional<Address> address = address(entry.getKey());
-                if (address.isEmpty()) {
-                    continue;
-                }
-                List<Member> kept = address.get().accounts().stream().filter(member -> fresh(member.last(), now))
-                        .toList();
-                if (kept.isEmpty()) {
-                    documents.delete(ADDRESSES, entry.getKey());
-                    removed++;
-                } else if (kept.size() < address.get().accounts().size()) {
-                    documents.save(ADDRESSES, entry.getKey(), gson.toJson(new Address(address.get().hash(), kept)));
-                }
-            } finally {
-                addressLock.unlock();
+            Optional<Address> listed = parsed(entry.getValue(), Address.class);
+            if (listed.filter(address -> fresh(address, now).isEmpty()).isPresent()
+                    && documents.deleteIf(ADDRESSES, entry.getKey(), json -> parsed(json, Address.class)
+                            .filter(address -> fresh(address, now).isEmpty()).isPresent())) {
+                removed++;
+            } else if (listed.filter(address -> address.accounts().size() > fresh(address, now).size()).isPresent()) {
+                documents.update(ADDRESSES, entry.getKey(), json -> parsed(json, Address.class)
+                        .map(address -> gson.toJson(new Address(address.hash(), fresh(address, now)))).orElse(null));
             }
         }
         return removed;
+    }
+
+    private boolean stale(Optional<Account> account, long now) {
+        return account.filter(found -> fresh(found, now).isEmpty() || !fresh(found.last(), now)).isPresent();
+    }
+
+    private List<Seen> fresh(Account account, long now) {
+        return account.addresses().stream().filter(seen -> fresh(seen.last(), now)).toList();
+    }
+
+    private List<Member> fresh(Address address, long now) {
+        return address.accounts().stream().filter(member -> fresh(member.last(), now)).toList();
     }
 
     private boolean fresh(long last, long now) {
@@ -231,6 +233,10 @@ public final class AltStore {
 
     private Optional<Address> address(String hash) {
         return documents.find(ADDRESSES, hash).flatMap(json -> parse(json, Address.class));
+    }
+
+    private <T> Optional<T> parsed(String json, Class<T> type) {
+        return json == null ? Optional.empty() : parse(json, type);
     }
 
     private <T> Optional<T> parse(String json, Class<T> type) {

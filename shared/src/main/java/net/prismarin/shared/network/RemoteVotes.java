@@ -77,14 +77,19 @@ public final class RemoteVotes implements VoteService {
         body.addProperty("name", name);
         body.addProperty("limit", wanted);
         // The proxy marks the votes claimed before it answers: a claimer who leaves meanwhile would lose them.
-        return link.call(NetworkCalls.Action.VOTE_CLAIM, body, player).thenCompose(answer -> {
+        return link.call(NetworkCalls.Action.VOTE_CLAIM, body, player).handle((answer, error) -> {
+            if (error != null) {
+                // The rounds before this one are out of the ledger already, only the caller can still pay them.
+                return claimed.isEmpty() ? CompletableFuture.<List<Vote>>failedFuture(error)
+                        : CompletableFuture.completedFuture(List.copyOf(claimed));
+            }
             List<Vote> batch = ApiJson.list(answer.get("votes"), Vote.class);
             claimed.addAll(batch);
             if (batch.isEmpty() || truncated(answer)) {
                 return CompletableFuture.completedFuture(List.copyOf(claimed));
             }
             return round(player, name, limit, claimed, rounds + 1);
-        });
+        }).thenCompose(next -> next);
     }
 
     private CompletableFuture<Vote> cast(JsonObject body) {

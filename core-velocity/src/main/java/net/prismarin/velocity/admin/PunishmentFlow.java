@@ -103,7 +103,7 @@ public final class PunishmentFlow {
                    PunishmentLimits limits) {
         this.context = context;
         this.settings = settings;
-        this.nicks = new NickDirectory(context.services().documents());
+        this.nicks = NickDirectory.of(context.services(), context.channel());
         this.addresses = addresses;
         this.executor = executor;
         this.limits = limits;

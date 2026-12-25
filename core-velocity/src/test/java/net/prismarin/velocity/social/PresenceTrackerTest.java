@@ -59,12 +59,15 @@ class PresenceTrackerTest {
     private final ServerInfo gameInfo = new ServerInfo("game-1", InetSocketAddress.createUnresolved("game", 25566));
     private final RegisteredServer lobby = mock(RegisteredServer.class);
     private final RegisteredServer game = mock(RegisteredServer.class);
+    private final Scheduler scheduler = mock(Scheduler.class);
+    private final Scheduler.TaskBuilder task = mock(Scheduler.TaskBuilder.class);
     @TempDir
     Path folder;
 
     private final List<String> turnedAway = new ArrayList<>();
     private SocialContext context;
     private SocialStore store;
+    private PartyManager parties;
     private PartyService party;
     private FriendService friends;
     private PresenceTracker tracker;
@@ -80,9 +83,7 @@ class PresenceTrackerTest {
         ConnectionRequestBuilder request = mock(ConnectionRequestBuilder.class);
         when(request.connect()).thenReturn(CompletableFuture.completedFuture(landed));
         when(member.createConnectionRequest(lobby)).thenReturn(request);
-        Scheduler.TaskBuilder task = mock(Scheduler.TaskBuilder.class);
         when(task.delay(anyLong(), any())).thenReturn(task);
-        Scheduler scheduler = mock(Scheduler.class);
         when(scheduler.buildTask(any(), any(Runnable.class))).thenReturn(task);
         when(proxy.getScheduler()).thenReturn(scheduler);
 
@@ -97,7 +98,7 @@ class PresenceTrackerTest {
                 new ProxyMessages(new Keys(), Locale.ENGLISH, locales), settings, store, vanish,
                 new NickDirectory(null), new ModerationChannel(vanish, locales), Runnable::run, false, true, false,
                 false);
-        PartyManager parties = new PartyManager(settings.party().defaults());
+        parties = new PartyManager(settings.party().defaults());
         assertTrue(parties.invite(leaderId, memberId, 8, 0L, 60_000L).ok());
         assertTrue(parties.accept(memberId, leaderId, uuid -> 8, 0L).ok());
         party = new PartyService(context, parties, directory, mock(ServerStatusService.class));
@@ -183,7 +184,7 @@ class PresenceTrackerTest {
     @Test
     void aJumpToAFriendInAMaintenanceOnlyShowsTheMaintenance() {
         context.announce(leaderId);
-        store.save(SocialProfile.empty(memberId).withFriend(leaderId, 1L));
+        store.change(memberId, profile -> profile.withFriend(leaderId, 1L));
         closed(memberId);
 
         assertEquals(SocialResult.UNAVAILABLE, friends.jump(member, leaderId).join());
@@ -194,6 +195,25 @@ class PresenceTrackerTest {
         context.gateWith(TravelGate.OPEN);
         assertEquals(SocialResult.SUCCESS, friends.jump(member, leaderId).join());
         verify(member).createConnectionRequest(lobby);
+    }
+
+    @Test
+    void anOldAbsenceDoesNotEndTheNextOneEarly() {
+        List<Runnable> timers = new ArrayList<>();
+        when(scheduler.buildTask(any(), any(Runnable.class))).thenAnswer(call -> {
+            timers.add(call.getArgument(1));
+            return task;
+        });
+
+        party.disconnected(member);
+        party.reconnected(member);
+        party.disconnected(member);
+        when(proxy.getPlayer(memberId)).thenReturn(Optional.empty());
+
+        timers.getFirst().run();
+        assertTrue(parties.partyOf(memberId).isPresent());
+        timers.get(1).run();
+        assertTrue(parties.partyOf(memberId).isEmpty());
     }
 
     private void online(Player player, UUID uuid, String name, RegisteredServer on, ServerInfo info) {

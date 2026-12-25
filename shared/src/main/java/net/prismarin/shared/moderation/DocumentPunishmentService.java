@@ -53,16 +53,16 @@ public final class DocumentPunishmentService implements PunishmentService {
             long now = clock.millis();
             PunishmentType type = request.type();
             String id = newId();
-            if (type.lasting()) {
-                load(request.target()).stream()
-                        .filter(existing -> existing.type() == type && existing.inForce(now))
-                        .forEach(existing -> store(existing.replace(request.actor(), now, id)));
-            }
+            List<Punishment> replaced = type.lasting() ? load(request.target()).stream()
+                    .filter(existing -> existing.type() == type && existing.inForce(now))
+                    .toList() : List.of();
             long expires = type.lasting() && request.duration() != null ? Durations.after(now, request.duration()) : 0L;
             Punishment punishment = new Punishment(id, request.target(), request.targetName(), type, request.reason(),
                     request.actor(), now, expires, type.lasting(), "", 0L, request.template(), request.note(),
                     type == PunishmentType.BAN ? request.addressHash() : "", "", "");
+            // The new one is stored first: when the storage fails in between, the old one still holds.
             store(punishment);
+            replaced.forEach(existing -> store(existing.replace(request.actor(), now, id)));
             events.publish(new PunishmentIssuedEvent(punishment));
             return punishment;
         }, executor);

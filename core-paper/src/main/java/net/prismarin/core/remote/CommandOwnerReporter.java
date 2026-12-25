@@ -47,7 +47,7 @@ public final class CommandOwnerReporter implements PluginMessageListener, Listen
 
     @Override
     public void onPluginMessageReceived(String channel, Player carrier, byte[] data) {
-        if (!ModerationChannel.ID.equals(channel)) {
+        if (!ModerationChannel.ID.equals(channel) || !ModerationChannel.comesFromProxy(plugin.getServer())) {
             return;
         }
         Set<String> labels;

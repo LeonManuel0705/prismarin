@@ -32,7 +32,7 @@ public final class PunishmentLists {
     PunishmentLists(AdminContext context, PunishmentFlow flow) {
         this.context = context;
         this.flow = flow;
-        this.nicks = new NickDirectory(context.services().documents());
+        this.nicks = NickDirectory.of(context.services(), context.channel());
     }
 
     SimpleCommand command(PunishmentType type) {

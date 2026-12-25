@@ -118,12 +118,15 @@ public final class FriendService {
                     context.friendLimit(target), context.setting(theirs, SocialSetting.REQUESTS), now, expiry);
             switch (outcome) {
                 case ACCEPTED -> {
-                    context.store().save(mine.withFriend(target, now));
-                    context.store().save(theirs.withFriend(sender.getUniqueId(), now));
+                    context.store().change(mine.uuid(), current -> current.pruned(now, expiry).withFriend(target, now));
+                    context.store().change(target, current -> current.pruned(now, expiry)
+                            .withFriend(sender.getUniqueId(), now));
                 }
                 case SENT -> {
-                    context.store().save(mine.withOutgoing(target, now));
-                    context.store().save(theirs.withIncoming(sender.getUniqueId(), now));
+                    context.store().change(mine.uuid(), current -> current.pruned(now, expiry)
+                            .withOutgoing(target, now));
+                    context.store().change(target, current -> current.pruned(now, expiry)
+                            .withIncoming(sender.getUniqueId(), now));
                 }
                 default -> {
                 }
@@ -218,8 +221,9 @@ public final class FriendService {
             outcome = FriendRules.accept(mine, theirs, context.friendLimit(player.getUniqueId()),
                     context.friendLimit(other), now, expiry);
             if (outcome == FriendRules.AcceptOutcome.ACCEPTED) {
-                context.store().save(mine.withFriend(other, now));
-                context.store().save(theirs.withFriend(player.getUniqueId(), now));
+                context.store().change(mine.uuid(), current -> current.pruned(now, expiry).withFriend(other, now));
+                context.store().change(other, current -> current.pruned(now, expiry)
+                        .withFriend(player.getUniqueId(), now));
             }
         } finally {
             lock.unlock();
@@ -257,9 +261,8 @@ public final class FriendService {
             SocialProfile mine = context.store().load(player.getUniqueId());
             had = mine.incoming().containsKey(other);
             if (had) {
-                context.store().save(mine.withoutIncoming(other));
-                SocialProfile theirs = context.store().load(other);
-                context.store().save(theirs.withoutOutgoing(player.getUniqueId()));
+                context.store().change(mine.uuid(), current -> current.withoutIncoming(other));
+                context.store().change(other, current -> current.withoutOutgoing(player.getUniqueId()));
             }
         } finally {
             lock.unlock();
@@ -292,8 +295,8 @@ public final class FriendService {
             SocialProfile mine = context.store().load(player.getUniqueId());
             had = mine.outgoing().containsKey(other);
             if (had) {
-                context.store().save(mine.withoutOutgoing(other));
-                context.store().save(context.store().load(other).withoutIncoming(player.getUniqueId()));
+                context.store().change(mine.uuid(), current -> current.withoutOutgoing(other));
+                context.store().change(other, current -> current.withoutIncoming(player.getUniqueId()));
             }
         } finally {
             lock.unlock();
@@ -320,8 +323,8 @@ public final class FriendService {
             SocialProfile mine = context.store().load(player.getUniqueId());
             had = mine.friendsWith(other);
             if (had) {
-                context.store().save(mine.withoutFriend(other));
-                context.store().save(context.store().load(other).withoutFriend(player.getUniqueId()));
+                context.store().change(mine.uuid(), current -> current.withoutFriend(other));
+                context.store().change(other, current -> current.withoutFriend(player.getUniqueId()));
             }
         } finally {
             lock.unlock();
@@ -343,8 +346,8 @@ public final class FriendService {
                 SocialProfile mine = context.store().load(player);
                 had = mine.friendsWith(other);
                 if (had) {
-                    context.store().save(mine.withoutFriend(other));
-                    context.store().save(context.store().load(other).withoutFriend(player));
+                    context.store().change(mine.uuid(), current -> current.withoutFriend(other));
+                    context.store().change(other, current -> current.withoutFriend(player));
                 }
             } finally {
                 lock.unlock();
@@ -551,7 +554,7 @@ public final class FriendService {
             ReentrantLock lock = context.store().lock();
             lock.lock();
             try {
-                context.store().save(context.store().load(player.getUniqueId()).withSetting(setting, value));
+                context.store().change(player.getUniqueId(), current -> current.withSetting(setting, value));
             } finally {
                 lock.unlock();
             }

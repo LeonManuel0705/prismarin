@@ -12,6 +12,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
@@ -34,6 +35,7 @@ public final class PartyService {
     private final PartyManager parties;
     private final ServerDirectory directory;
     private final ServerStatusService status;
+    private final Map<UUID, Object> absences = new ConcurrentHashMap<>();
     private final PartyFeed feed;
 
     public PartyService(SocialContext context, PartyManager parties, ServerDirectory directory,
@@ -725,8 +727,11 @@ public final class PartyService {
             feed.changed(handOver, null, null);
         }
         UUID partyId = current.id();
+        Object absence = new Object();
+        absences.put(uuid, absence);
         context.later(() -> {
-            if (context.proxy().getPlayer(uuid).isPresent()) {
+            // A player who came back and left again meanwhile has a new absence with its own full grace time.
+            if (!absences.remove(uuid, absence) || context.proxy().getPlayer(uuid).isPresent()) {
                 return;
             }
             Optional<PartyManager.Party> still = parties.partyOf(uuid);

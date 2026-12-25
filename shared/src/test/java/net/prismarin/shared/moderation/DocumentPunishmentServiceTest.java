@@ -4,6 +4,7 @@ package net.prismarin.shared.moderation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
@@ -16,6 +17,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import net.prismarin.api.event.PrismarinEvent;
 import net.prismarin.api.moderation.Punishment;
@@ -24,6 +27,7 @@ import net.prismarin.api.moderation.PunishmentRequest;
 import net.prismarin.api.moderation.PunishmentRevokedEvent;
 import net.prismarin.api.moderation.PunishmentType;
 import net.prismarin.shared.event.SimpleEventBus;
+import net.prismarin.shared.storage.ForwardingDocumentStore;
 import net.prismarin.shared.storage.JsonFileDocumentStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -187,5 +191,28 @@ class DocumentPunishmentServiceTest {
         assertEquals(List.of("Alex"), service.inForce(PunishmentType.BAN).join().stream()
                 .map(Punishment::targetName).toList());
         assertTrue(service.inForce(PunishmentType.WARN).join().isEmpty());
+    }
+
+    @Test
+    void theOldBanStillHoldsWhenTheNewOneCannotBeStored() {
+        Punishment old = service.punish(player, "Steve", PunishmentType.BAN, "Hacking", "Leon", null).join();
+        AtomicBoolean down = new AtomicBoolean(true);
+        DocumentPunishmentService failing = new DocumentPunishmentService(new ForwardingDocumentStore(store) {
+            @Override
+            public void save(String collection, String id, String json) {
+                if (down.get()) {
+                    throw new IllegalStateException("storage is down");
+                }
+                super.save(collection, id, json);
+            }
+        }, Runnable::run, new SimpleEventBus(), Clock.systemUTC());
+
+        assertThrows(CompletionException.class, () -> failing.punish(player, "Steve", PunishmentType.BAN, "Alt",
+                "Leon", null).join());
+
+        assertEquals(old.id(), service.active(player, PunishmentType.BAN).join().orElseThrow().id());
+        down.set(false);
+        Punishment next = failing.punish(player, "Steve", PunishmentType.BAN, "Alt", "Leon", null).join();
+        assertEquals(next.id(), service.active(player, PunishmentType.BAN).join().orElseThrow().id());
     }
 }

@@ -134,7 +134,7 @@ public final class ReportCommands {
             if (shown.pages() > 1) {
                 source.sendMessage(pager(context, source, shown.page() + 1, shown.pages()));
             }
-        });
+        }).exceptionally(error -> flow.failed(source, error));
     }
 
     private static Component pager(AdminContext context, CommandSource source, int page, int pages) {

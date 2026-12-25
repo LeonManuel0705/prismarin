@@ -154,8 +154,15 @@ public final class VoteLedger {
             if (!expired && !claimed.isEmpty() && used + size > budgetBytes) {
                 break;
             }
-            if (!documents.delete(QUEUE, queued.id) || expired) {
-                continue;
+            try {
+                if (!documents.delete(QUEUE, queued.id) || expired) {
+                    continue;
+                }
+            } catch (RuntimeException e) {
+                if (claimed.isEmpty()) {
+                    throw e;
+                }
+                break;
             }
             used += size;
             claimed.add(vote);

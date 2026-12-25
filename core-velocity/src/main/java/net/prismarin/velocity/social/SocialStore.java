@@ -10,7 +10,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.UnaryOperator;
 import net.prismarin.shared.social.FriendDocuments;
 import net.prismarin.shared.storage.DocumentStore;
 
@@ -90,9 +92,18 @@ public final class SocialStore {
         return load(uuid);
     }
 
-    public void save(SocialProfile profile) {
-        documents.save(FRIENDS, profile.uuid().toString(), profile.toJson());
-        profiles.put(profile.uuid(), new Cached(profile, System.currentTimeMillis()));
+    // The lock only covers this proxy. Another one on the same storage may have added a friend or a request since
+    // the profile was read, so only the step itself goes on top of what is stored at that moment.
+    public SocialProfile change(UUID uuid, UnaryOperator<SocialProfile> step) {
+        AtomicReference<SocialProfile> changed = new AtomicReference<>();
+        documents.update(FRIENDS, uuid.toString(), json -> {
+            SocialProfile next = step.apply(json == null ? SocialProfile.empty(uuid)
+                    : SocialProfile.fromJson(uuid, json));
+            changed.set(next);
+            return next.toJson();
+        });
+        profiles.put(uuid, new Cached(changed.get(), System.currentTimeMillis()));
+        return changed.get();
     }
 
     public void forget(UUID uuid) {

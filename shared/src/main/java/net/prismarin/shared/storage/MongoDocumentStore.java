@@ -23,6 +23,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import org.bson.Document;
@@ -33,7 +36,8 @@ public final class MongoDocumentStore implements DocumentStore {
     private static final String PREFIX = "documents_";
     private static final String BODY = "body";
     private static final String FIELDS = "fields";
-    private static final int UPDATE_ATTEMPTS = 16;
+    private static final int UPDATE_ATTEMPTS = 100;
+    private static final long MAX_PAUSE_MILLIS = 20L;
 
     private final MongoDatabase database;
     private final Set<String> indexed = ConcurrentHashMap.newKeySet();
@@ -105,6 +109,7 @@ public final class MongoDocumentStore implements DocumentStore {
                     .getDeletedCount() > 0) {
                 return true;
             }
+            pause(attempt);
         }
         throw new StorageException("the document " + key + " in " + collection + " changed too often", null);
     }
@@ -135,6 +140,7 @@ public final class MongoDocumentStore implements DocumentStore {
                     .getMatchedCount() > 0) {
                 return Optional.of(updated);
             }
+            pause(attempt);
         }
         throw new StorageException("the document " + key + " in " + collection + " changed too often", null);
     }
@@ -153,6 +159,12 @@ public final class MongoDocumentStore implements DocumentStore {
 
     @Override
     public void close() {
+    }
+
+    // Without a pause, writers of the same document overtake each other until one of them runs out of attempts.
+    private static void pause(int attempt) {
+        long longest = TimeUnit.MILLISECONDS.toNanos(Math.min(attempt + 1L, MAX_PAUSE_MILLIS));
+        LockSupport.parkNanos(ThreadLocalRandom.current().nextLong(longest));
     }
 
     private MongoCollection<Document> collectionFor(String collection) {

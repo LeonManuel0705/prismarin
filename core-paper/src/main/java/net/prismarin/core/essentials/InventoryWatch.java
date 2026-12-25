@@ -3,9 +3,11 @@
 package net.prismarin.core.essentials;
 
 import com.google.inject.Singleton;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -58,6 +60,18 @@ public final class InventoryWatch implements Listener {
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
-        viewOnly.remove(event.getPlayer().getUniqueId());
+        Player player = event.getPlayer();
+        viewOnly.remove(player.getUniqueId());
+        // What a viewer takes out after the player was saved would exist twice.
+        closeViewers(player, player.getInventory());
+        closeViewers(player, player.getEnderChest());
+    }
+
+    private static void closeViewers(Player owner, Inventory inventory) {
+        for (HumanEntity viewer : List.copyOf(inventory.getViewers())) {
+            if (!viewer.getUniqueId().equals(owner.getUniqueId())) {
+                viewer.closeInventory();
+            }
+        }
     }
 }

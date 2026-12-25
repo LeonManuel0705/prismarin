@@ -41,7 +41,7 @@ public final class SocialModule {
         settings.warnings().forEach(warning -> logger.warn("{}: {}", SocialSettings.FILE_NAME, warning));
         SocialContext context = new SocialContext(plugin, admin.proxy(), logger, admin.services(), admin.messages(),
                 settings, new SocialStore(admin.services().documents()), admin.vanish(),
-                new NickDirectory(admin.services().documents()), admin.channel(), executor, friendsOn, partyOn,
+                NickDirectory.of(admin.services(), admin.channel()), admin.channel(), executor, friendsOn, partyOn,
                 messagesOn, clansOn);
         context.rescueWith(rescue);
         context.gateWith(gate);
