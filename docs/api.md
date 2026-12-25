@@ -44,7 +44,7 @@ With Maven:
 ./gradlew :api:publishToMavenLocal
 ```
 
-Then use `mavenLocal()` and `net.prismarin:prismarin-api` with the version of your checkout (`1.2.0` for the tag `v1.2.0`). The publication contains the jar, a sources jar and a POM with the MIT license.
+Then use `mavenLocal()` and `net.prismarin:prismarin-api` with the version of your checkout (`1.2.0` for the tag `v1.2.0`). The publication contains the jar, a sources jar and a POM with the MIT license, which applies to the API: plugins that only use the API can have any license.
 
 ## Getting the API
 

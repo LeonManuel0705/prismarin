@@ -282,4 +282,6 @@ Questions, setups and ideas go to [Discussions](https://github.com/LeonManuel070
 
 ## License
 
-GPL 3.0 with the additional terms in [NOTICE](NOTICE), see [LICENSE](LICENSE). The `api` module and the example plugin are MIT.
+PRISMARIN is licensed under the [GNU General Public License 3.0](LICENSE) with two additional terms in [NOTICE](NOTICE): the author stays named, and modified versions are marked as modified. You can run it on any network, also on one that earns money.
+
+The API in [`api`](api) and the example plugin in [`example-paper`](example-paper) are under the MIT License, so your own game modes and plugins can have any license. Versions up to 1.1.2 stay under MIT.
