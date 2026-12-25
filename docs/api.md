@@ -4,6 +4,8 @@ Everything PRISMARIN does for a network is reachable from other plugins through 
 
 This page lists every service, how to get it on Paper and on Velocity, the events, and short examples. The example plugin in [`example-paper`](../example-paper) uses most of it in small classes. Module details live in [`docs/modules`](modules).
 
+**Your plugin, your license:** whatever you build with this API can have any license, also closed source or paid, and you do not have to publish your code. That includes the menus, sidebar, chat and tab list of PrismarinCore and the lobby API. The examples on this page are free to copy. PRISMARIN itself is GPL 3.0, see [what is allowed](../README.md#license).
+
 ## Adding the dependency
 
 The API is a small jar without platform code. Paper and Velocity already ship Adventure and Gson, so the jar declares no dependencies of its own. Always add it as `compileOnly`, PrismarinCore provides the classes at runtime.

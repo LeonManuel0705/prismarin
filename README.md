@@ -282,6 +282,18 @@ Questions, setups and ideas go to [Discussions](https://github.com/LeonManuel070
 
 ## License
 
-PRISMARIN is licensed under the [GNU General Public License 3.0](LICENSE) with two additional terms in [NOTICE](NOTICE): the author stays named, and modified versions are marked as modified. You can run it on any network, also on one that earns money.
+PRISMARIN is free and open source under the [GPL 3.0](LICENSE). Your own plugins are yours: whatever you build with the API can have any license.
 
-The API in [`api`](api) and the example plugin in [`example-paper`](example-paper) are under the MIT License, so your own game modes and plugins can have any license. Versions up to 1.1.2 stay under MIT.
+| What you want to do | Allowed? |
+|:---|:---|
+| Run PRISMARIN on your network and earn money with it | Yes |
+| Change it for your own servers | Yes, and you can keep the changes to yourself |
+| Write a game mode or plugin with the API | Yes, under any license, also closed source or paid |
+| Copy the example plugin or code from the docs | Yes, the [example plugin](example-paper) is MIT, the examples in the docs are free to use |
+| Publish your own version of PRISMARIN | Yes, under GPL 3.0, with the source code, the name of the author, the link to this page and a note that it is modified |
+| Use code from inside PRISMARIN in a plugin you publish | Yes, if your plugin is under GPL 3.0 too |
+| Sell a changed version or build one for a customer | Yes, they get the source code under GPL 3.0 and may share it |
+| Publish PRISMARIN or parts of it as closed source | No |
+| Remove the author or present PRISMARIN as your own work | No |
+
+Not sure about your case? [Just ask](https://github.com/LeonManuel0705/prismarin/discussions). The table is a summary, [LICENSE](LICENSE) and [NOTICE](NOTICE) are what counts. Versions up to 1.1.2 stay under MIT.
