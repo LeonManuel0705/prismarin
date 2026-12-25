@@ -342,7 +342,7 @@ The tests use JUnit 5 and Mockito and live in `core-velocity/src/test/java`, in 
 
 ## Extension points
 
-- Whatever should happen when maintenance is planned, starts, is extended or ends subscribes to `MaintenanceTransition`, see [Reacting to maintenance](#reacting-to-maintenance).
+- Whatever should happen when maintenance is planned, starts, is extended or ends subscribes to `MaintenanceTransition`, see [Reacting to maintenance](#reacting-to-maintenance). It is internal, other plugins use `MaintenancePhaseEvent` of the API.
 - New commands and listeners are registered in `onProxyInitialize` or in the `register` method of a module (`SocialModule`, `QueueModule`, `VoteModule`, `AnnouncementModule`, `JoinMeModule`) and get what they need, usually the `AdminContext`, through their constructor.
 - A new module switch is a name in `ProxyModules.ALL`, then `modules.<name>` appears in `config.yml` on the next start.
 - `proxy.yml` grows by a field in the `ProxyConfig` record and a key in `ProxyConfigCodec`. A state that changes at runtime belongs in the document store, not in this file.

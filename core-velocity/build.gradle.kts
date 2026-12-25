@@ -122,6 +122,7 @@ tasks.shadowJar {
             into("licenses")
         }
     }
+    exclude("me/lucko/jarrelocator/SelectorUtils.class")
     relocate("org.spongepowered.configurate", "net.prismarin.libs.configurate")
     relocate("io.leangen.geantyref", "net.prismarin.libs.geantyref")
     relocate("net.kyori.option", "net.prismarin.libs.kyori.option")

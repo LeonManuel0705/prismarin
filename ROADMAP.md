@@ -9,7 +9,7 @@ Ground rules for everything that goes in:
 - Every system has a public API with events, so other plugins build on it instead of next to it.
 - Texts understand MiniMessage, `&` colour codes and hex (`&#RRGGBB`), placeholders are written as `%name%`.
 - Platforms are Paper (and forks such as Purpur) and Velocity. Folia and BungeeCord only if networks ask for them.
-- GPL 3.0, with the API and the example plugin under MIT so that anyone can build on them.
+- GPL 3.0. Plugins that use only the public API can have any license, and the `api` module and the example plugin are MIT.
 
 ## Released
 

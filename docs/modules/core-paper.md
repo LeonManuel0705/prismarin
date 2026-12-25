@@ -279,7 +279,7 @@ Classes bound to Bukkit (listeners, managers) are kept thin on purpose and are n
 
 ## Extension points
 
-- **`CoreApi` and a child injector**: the intended way for new Paper plugins (see `docs/conventions.md`).
+- **`CoreApi`**: the entry point for Paper plugins, with `sidebar()`, `tablist()`, `chat()`, `menus()`, `menuStyle()`, `settings()` and `lobbySpawns()`. The child injector in `docs/conventions.md` is for modules inside this repository.
 - **`SidebarProvider`**: any number of plugins register providers with a priority (`SidebarService.register`); for each player the highest one that applies wins and the core renders it (see [Plugin APIs on Paper](#plugin-apis-on-paper)).
 - **`TablistContributor` and `ChatDecorator`**: lines and name decorations in the tab list and in chat, without replacing the core.
 - **Rank sources**: `PlayerService.ranks().register(...)` supplies the rank instead of LuckPerms (see [Extension point: rank sources](#extension-point-rank-sources)).
@@ -315,7 +315,7 @@ The vanilla `/clear` stays untouched, so command blocks and data packs keep work
 
 ## Plugin APIs on Paper
 
-Everything PRISMARIN shows or switches on a backend can be used by other plugins without replacing it. Plugins declare `depend: [PrismarinCore]` (or `softdepend` and check `PrismarinProvider.isAvailable()` / `CoreApi.isAvailable()`). The packages `net.prismarin.api.*`, `net.prismarin.core.api` (with `net.prismarin.core.api.settings`) and `net.prismarin.core.gui` are the stable API; all other `net.prismarin.core.*` packages are internal and may change.
+Everything PRISMARIN shows or switches on a backend can be used by other plugins without replacing it. Plugins declare `depend: [PrismarinCore]` (or `softdepend` and check `PrismarinProvider.isAvailable()` / `CoreApi.isAvailable()`). The packages `net.prismarin.api.*`, `net.prismarin.core.api` (with `net.prismarin.core.api.settings`), `net.prismarin.core.gui`, the class `net.prismarin.core.CoreApi` and `net.prismarin.lobby.api` of PrismarinLobby are the stable API; all other `net.prismarin.core.*` packages are internal and may change.
 
 | Feature | Type | Entry point | Empty or missing when |
 | --- | --- | --- | --- |
@@ -763,7 +763,7 @@ Classes: `PaperPlayerService`, `PlayerTracker` (events, state reports), `ProxyPl
 The proxy decides about maintenance (see [`core-velocity.md`](core-velocity.md#maintenance)). A backend learns about it and shows it, and it runs the stop commands meant for it. There is no switch, `MaintenanceClient` starts with the plugin.
 
 - **Events:** every change arrives as `MaintenancePhaseEvent` on the local `EventBus`, once per change, on the main thread and in the order of the changes. Nothing is sent for what was already planned or active when the server or the proxy started. With Redis every backend gets it. Without Redis it travels through a player on this server, so an empty server misses it.
-- **Current state:** `MaintenanceMirror` (a singleton of `CoreModule`) keeps what is planned and active. `current()` answers at once from memory and is the source for menus: `closing(server, group)`, `closingGroup(group, servers)`, `next(server, group)`, and per window `startsIn(now)` and `left(now)`. The reason is plain text of the staff, show it with `Placeholder.unparsed`. `MaintenanceService.overview()` asks the proxy instead and is for plugins that need the answer of this moment.
+- **Current state:** `MaintenanceMirror` (an internal singleton of `CoreModule`, other plugins use `MaintenanceService.overview()`) keeps what is planned and active. `current()` answers at once from memory and is the source for menus: `closing(server, group)`, `closingGroup(group, servers)`, `next(server, group)`, and per window `startsIn(now)` and `left(now)`. The reason is plain text of the staff, show it with `Placeholder.unparsed`. `MaintenanceService.overview()` asks the proxy instead and is for plugins that need the answer of this moment.
 - **Menus:** `MaintenanceLabels` turns it into text, `maintenance.*` in the message files. `maintenance.time.in.*` are the units after the word `in` (`in 2 Tagen`), `maintenance.time.*` all others (`noch 2 Tage`). What a plugin closed or 1.1 left behind (`blockOnly`) is left out everywhere, the server shows its normal state. Without a proxy that sends the state (1.1) nothing changes. Times are rounded up to whole minutes, from one day on to the nearest hour. The text is made when a menu is built, so an open menu shows a new time with its next refresh.
 
 | Place | Planned | Running |

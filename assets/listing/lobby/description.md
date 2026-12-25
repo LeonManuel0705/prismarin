@@ -57,6 +57,6 @@ PRISMARIN Lobby is the lobby plugin for [PRISMARIN](https://hangar.papermc.io/0C
 
 ## Requirements
 
-Paper 1.21.7 to 1.21.11, 26.1.2, 26.2, 26.3 or 26.4.1, Java 21 (Java 25 on Paper 26) and PRISMARIN 1.2.0 or newer on the same server. GPL 3.0 licensed, source code: https://github.com/LeonManuel0705/prismarin
+Paper 1.21.7 to 1.21.11, 26.1.2, 26.2, 26.3 or 26.4.1, Java 21 (Java 25 on Paper 26) and PRISMARIN 1.2.0 or newer on the same server. GPL 3.0 licensed, plugins you build with the API can have any license, source code: https://github.com/LeonManuel0705/prismarin
 
 Questions and ideas: [GitHub Discussions](https://github.com/LeonManuel0705/prismarin/discussions). Bugs: [GitHub issues](https://github.com/LeonManuel0705/prismarin/issues).

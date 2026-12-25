@@ -44,3 +44,12 @@ publishing {
         }
     }
 }
+
+tasks.withType<Jar>().configureEach {
+    metaInf {
+        from(layout.projectDirectory.file("LICENSE")) {
+            into("licenses")
+            rename { "prismarin-api.txt" }
+        }
+    }
+}

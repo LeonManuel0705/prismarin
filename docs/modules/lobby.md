@@ -143,7 +143,7 @@ Pure logic is tested with JUnit 5, the classes bound to Bukkit stay thin. Beside
 
 - Hotbar items and entries of the navigator, the profile menu and the lobby selector from other plugins: `LobbyService`, see "Lobby API".
 - A new built in hotbar item: an entry in `LobbySettings.DEFAULT_ITEMS`, the item in `LobbyItems`, a branch in `HotbarListener` and its keys in the message files of the core.
-- New menus use the menu framework of the core (`Menu`, `PagedMenu`, `MenuService`); `MenuLayout.centeredRowSlots` keeps rows symmetric.
+- New menus use the menu framework of the core (`Menu`, `PagedMenu`, `MenuService`); `MenuLayout.centeredRowSlots` (internal, only for menus of the lobby itself) keeps rows symmetric.
 - `LobbySidebarProvider` runs with priority 0. Another plugin registers its own `SidebarProvider` with a higher priority through `SidebarService`, for example only for its worlds.
 - Lines in the profile head from other plugins: register a `PlayerAttribute` with a `profileLine` through `PrismarinProvider.get().players().attributes()` (see the player section in `core-paper.md`). The lines follow the configured `profile.head` lines; `attribute: <key>` places one attribute, `attributes` places all that are not placed elsewhere. Parsing is tested in `ProfileAttributeLinesTest`.
 

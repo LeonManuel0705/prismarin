@@ -213,4 +213,4 @@ Add `depend: [PrismarinCore]` to your `plugin.yml`. The full list of services an
 * Bugs: [GitHub issues](https://github.com/LeonManuel0705/prismarin/issues)
 * Source code: [github.com/LeonManuel0705/prismarin](https://github.com/LeonManuel0705/prismarin)
 * API reference: [docs/api.md](https://github.com/LeonManuel0705/prismarin/blob/main/docs/api.md)
-* License: GPL 3.0, the API is MIT
+* License: GPL 3.0. Plugins you build with the API can have any license: [what is allowed](https://github.com/LeonManuel0705/prismarin#license)

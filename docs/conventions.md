@@ -49,6 +49,8 @@ Names and small methods should carry the meaning, so there are few comments in t
 
 ## A new Paper module on PrismarinCore
 
+This is for modules inside this repository. They use internal classes, so they are under GPL 3.0. Your own plugin uses the [public API](api.md) and can have any license.
+
 1. Add `include(":<name>-paper")` to `settings.gradle.kts` and a `build.gradle.kts` like the one of `lobby-paper`:
 
 ```kotlin

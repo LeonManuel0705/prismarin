@@ -82,7 +82,7 @@ Game states travel in the heartbeat and in the backend's server list MOTD (`pris
 
 The `dist` task of the root build collects the three jars in `dist/` as `PrismarinCore.jar`, `PrismarinLobby.jar` and `PrismarinVelocity.jar`.
 
-Other plugins reach every service through the public API, `PrismarinProvider.get()` (on Paper also through the `ServicesManager`). Plugins of this repo that need internal services use `net.prismarin.core.CoreApi`: PrismarinCore registers its Guice injector there in `onEnable` and removes it in `onDisable`, and a dependent plugin builds a child injector with its own bindings, `CoreApi.get().injector().createChildInjector(...)` (see `lobby/LobbyPlugin` and `LobbyModule`).
+Other plugins reach every service through the public API, `PrismarinProvider.get()` (on Paper also through the `ServicesManager`). Paper plugins use `net.prismarin.core.CoreApi` for the sidebar, tab list, chat, menus and settings. Only modules of this repo use its injector: PrismarinCore registers its Guice injector there in `onEnable` and removes it in `onDisable`, and a dependent plugin builds a child injector with its own bindings, `CoreApi.get().injector().createChildInjector(...)` (see `lobby/LobbyPlugin` and `LobbyModule`).
 
 ## Threading
 

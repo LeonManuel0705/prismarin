@@ -25,4 +25,4 @@ Open an [issue](https://github.com/LeonManuel0705/prismarin/issues/new/choose) w
 4. Update the docs in `docs/` when behaviour, commands, permissions or config keys change.
 5. Keep one topic per pull request and describe how you tested it.
 
-By contributing you agree that your work is published under the license of the part you change: the [GPL 3.0](LICENSE) with the terms in [NOTICE](NOTICE), or the MIT License for [`api`](api/LICENSE) and [`example-paper`](example-paper/LICENSE).
+By opening a pull request you confirm that you wrote the change or have the right to submit it. You license it under the license of the part you change: the [GPL 3.0](LICENSE) with the additional terms and the permission for plugins in [NOTICE](NOTICE), or the MIT License for [`api`](api/LICENSE) and [`example-paper`](example-paper/LICENSE). You also allow Leon Manuel Töpper to publish it under the MIT License or a later version of the GPL, for example when code moves into the API. You keep your copyright.

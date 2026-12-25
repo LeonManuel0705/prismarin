@@ -4,7 +4,7 @@ Everything PRISMARIN does for a network is reachable from other plugins through 
 
 This page lists every service, how to get it on Paper and on Velocity, the events, and short examples. The example plugin in [`example-paper`](../example-paper) uses most of it in small classes. Module details live in [`docs/modules`](modules).
 
-**Your plugin, your license:** whatever you build with this API can have any license, also closed source or paid, and you do not have to publish your code. That includes the menus, sidebar, chat and tab list of PrismarinCore and the lobby API. The examples on this page are free to copy. PRISMARIN itself is GPL 3.0, see [what is allowed](../README.md#license).
+**Your plugin, your license:** a plugin that uses only the public API can have any license, also closed source or paid, and you do not have to publish its code. The public API is everything in `net.prismarin.api`, `net.prismarin.core.api`, `net.prismarin.core.gui` and `net.prismarin.lobby.api`, plus the class `CoreApi`. The examples on this page are free to copy. PRISMARIN itself is GPL 3.0, see [what is allowed](../README.md#license).
 
 ## Adding the dependency
 
@@ -46,7 +46,7 @@ With Maven:
 ./gradlew :api:publishToMavenLocal
 ```
 
-Then use `mavenLocal()` and `net.prismarin:prismarin-api` with the version of your checkout (`1.2.0` for the tag `v1.2.0`). The publication contains the jar, a sources jar and a POM with the MIT license, which applies to the API: plugins that only use the API can have any license.
+Then use `mavenLocal()` and `net.prismarin:prismarin-api` with the version of your checkout (`1.2.0` for the tag `v1.2.0`). The publication contains the jar, a sources jar and a POM with the MIT license, which applies to this jar.
 
 ## Getting the API
 
@@ -66,9 +66,9 @@ The same instances are registered in the Bukkit `ServicesManager`: `Prismarin`, 
 NotificationService notifications = Bukkit.getServicesManager().load(NotificationService.class);
 ```
 
-Paper modules on PrismarinCore's child injector can also `@Inject` `PlayerService`, `ProfileService`, `EconomyService`, `EventBus` and the other bound services (see [`conventions.md`](conventions.md)).
+Modules inside this repository can also use a child injector, see [`conventions.md`](conventions.md). It gives access to internal classes, which are not part of the public API.
 
-What only exists on Paper lives in `net.prismarin.core.api` and `net.prismarin.core.gui` of PrismarinCore and is reached through `CoreApi.get()`: the sidebar, the tab list, the chat line, menus (with the click pause of PRISMARIN's menus, which a menu of your own can turn off with `Menu.clickPause(false)`) and the player settings of `/settings` (`CoreApi.get().settings()`, a `PlayerSettingsService` where plugins register their own settings and listen to `PlayerSettingChangedEvent`). See [`core-paper.md`](modules/core-paper.md#plugin-apis-on-paper) and [Player settings](modules/core-paper.md#player-settings).
+What only exists on Paper lives in `net.prismarin.core.api` and `net.prismarin.core.gui` of PrismarinCore and is reached through `CoreApi.get()`: the sidebar, the tab list, the chat line, menus (with the click pause of PRISMARIN's menus, which a menu of your own can turn off with `Menu.clickPause(false)`) and the player settings of `/settings` (`CoreApi.get().settings()`, a `PlayerSettingsService` where plugins register their own settings and listen to `PlayerSettingChangedEvent`). See [`core-paper.md`](modules/core-paper.md#plugin-apis-on-paper) and [Player settings](modules/core-paper.md#player-settings). These classes and the lobby API are not in the JitPack jar: add `PrismarinCore.jar` or `PrismarinLobby.jar` from the [release](https://github.com/LeonManuel0705/prismarin/releases) as `compileOnly`, and never pack them into your own jar.
 
 ### Velocity
 
