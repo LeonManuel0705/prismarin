@@ -1,6 +1,7 @@
 name: PrismarinLobby
 version: "${version}"
 main: net.prismarin.lobby.LobbyPlugin
+author: Leon Manuel Töpper
 api-version: "1.21"
 depend:
   - PrismarinCore

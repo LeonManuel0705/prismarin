@@ -1,6 +1,7 @@
 name: PrismarinCore
 version: "${version}"
 main: net.prismarin.core.PrismarinCorePlugin
+author: Leon Manuel Töpper
 api-version: "1.21"
 softdepend:
   - LuckPerms

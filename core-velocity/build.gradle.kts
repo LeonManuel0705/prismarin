@@ -112,6 +112,16 @@ tasks.shadowJar {
         exclude(dependency("io.projectreactor:.*:.*"))
         exclude(dependency("org.reactivestreams:.*:.*"))
     }
+    metaInf {
+        from(rootProject.files("LICENSE", "NOTICE"))
+        from(rootProject.file("api/LICENSE")) {
+            into("licenses")
+            rename { "prismarin-api.txt" }
+        }
+        from(rootProject.file("licenses")) {
+            into("licenses")
+        }
+    }
     relocate("org.spongepowered.configurate", "net.prismarin.libs.configurate")
     relocate("io.leangen.geantyref", "net.prismarin.libs.geantyref")
     relocate("net.kyori.option", "net.prismarin.libs.kyori.option")

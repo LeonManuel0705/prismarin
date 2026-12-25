@@ -112,7 +112,7 @@ import net.prismarin.velocity.social.SocialSettings;
 import org.bstats.velocity.Metrics;
 import org.slf4j.Logger;
 
-@Plugin(id = "prismarin-core", name = "PrismarinCore", version = BuildConstants.VERSION, authors = {"Leon"},
+@Plugin(id = "prismarin-core", name = "PrismarinCore", version = BuildConstants.VERSION, authors = {"Leon Manuel Töpper"},
         dependencies = {
                 @Dependency(id = "nuvotifier", optional = true),
                 @Dependency(id = "libertybans", optional = true),

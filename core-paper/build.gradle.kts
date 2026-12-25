@@ -54,6 +54,7 @@ val pluginLibraries = mapOf(
 )
 
 tasks.processResources {
+    filteringCharset = "UTF-8"
     inputs.property("version", version)
     inputs.properties(pluginLibraries)
     filesMatching("plugin.yml") {
@@ -71,6 +72,16 @@ tasks.shadowJar {
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     manifest {
         attributes("Multi-Release" to "true")
+    }
+    metaInf {
+        from(rootProject.files("LICENSE", "NOTICE"))
+        from(rootProject.file("api/LICENSE")) {
+            into("licenses")
+            rename { "prismarin-api.txt" }
+        }
+        from(rootProject.files("licenses/LIBRARIES.txt", "licenses/bstats.txt")) {
+            into("licenses")
+        }
     }
     relocate("org.bstats", "net.prismarin.libs.bstats")
 }

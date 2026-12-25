@@ -23,8 +23,15 @@ dependencies {
 }
 
 tasks.processResources {
+    filteringCharset = "UTF-8"
     inputs.property("version", version)
     filesMatching("plugin.yml") {
         expand("version" to version)
+    }
+}
+
+tasks.jar {
+    metaInf {
+        from(rootProject.files("LICENSE", "NOTICE"))
     }
 }
