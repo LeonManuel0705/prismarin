@@ -359,7 +359,7 @@ prismarin.events().subscribe(VanishChangedEvent.class, event -> spectators.updat
 
 Vanished players carry the Bukkit metadata `vanished` (`true`) like with SuperVanish or EssentialsX, and a `true` from another vanish plugin hides the player in PRISMARIN's join lines and counts too, see [Vanish of other plugins](#vanish-of-other-plugins).
 
-A container a vanished player opens is a copy, so nobody sees the lid move. On closing it goes back into the block when nothing changed there. When somebody else used the container meanwhile, or it is gone, only what the vanished player moved is carried over (`SilentContainer.carryOver`): items that are no longer there are taken back, items that do not fit are handed back (`SilentContainerTest`).
+A container a vanished player opens is a copy, so nobody sees the lid move. Every tick, before every inventory click or drag, before a block breaks, at every dropped item and on closing, `SilentContainer.settle` matches the copy with the block: what the vanished player moved goes into the block, what others changed shows up in the copy. When both change it in between all the same, for example with a hopper, or when it is gone, only what the vanished player moved is carried over: items that are no longer there are taken back, items that do not fit are handed back. The window closes when the container is gone or changes its size, for example half of a double chest. A chest whose loot is not generated yet keeps it (`SilentContainerTest`).
 
 `VanishChangedEvent(player, vanished, level, cause)` fires on the main thread for every real change with the cause `COMMAND`, `STAFF_MODE`, `PLUGIN` or `JOIN` (vanish restored after a server switch). A vanished player who quits fires no event.
 

@@ -5,7 +5,10 @@ package net.prismarin.core.vanish;
 import com.destroystokyo.paper.event.server.PaperServerListPingEvent;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import net.prismarin.api.locale.LocaleService;
 import net.prismarin.api.profile.ProfileService;
 import net.prismarin.core.PrismarinCorePlugin;
@@ -29,8 +32,11 @@ import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
 import org.bukkit.event.entity.FoodLevelChangeEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.PlayerAdvancementDoneEvent;
+import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerGameModeChangeEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
@@ -50,7 +56,9 @@ public final class VanishListener implements Listener {
     private final ProfileService profiles;
     private final VanishSettings settings;
     private BukkitTask reminder;
+    private final Map<SilentContainer, Player> silentContainers = new LinkedHashMap<>();
     private BukkitTask mobs;
+    private BukkitTask containers;
 
     @Inject
     public VanishListener(PrismarinCorePlugin plugin, VanishService vanish, LocaleService locale,
@@ -65,6 +73,7 @@ public final class VanishListener implements Listener {
     public void start() {
         reminder = plugin.getServer().getScheduler().runTaskTimer(plugin, this::remind, REMINDER_TICKS, REMINDER_TICKS);
         mobs = plugin.getServer().getScheduler().runTaskTimer(plugin, vanish::calmMobs, MOB_TICKS, MOB_TICKS);
+        containers = plugin.getServer().getScheduler().runTaskTimer(plugin, this::refreshContainers, 1L, 1L);
     }
 
     public void stop() {
@@ -77,6 +86,11 @@ public final class VanishListener implements Listener {
             mobs.cancel();
             mobs = null;
         }
+        if (containers != null) {
+            containers.cancel();
+            containers = null;
+        }
+        settleContainers();
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
@@ -175,7 +189,43 @@ public final class VanishListener implements Listener {
         Locale target = PlayerLocales.of(player, profiles);
         SilentContainer silent = new SilentContainer(event.getClickedBlock().getLocation(), source,
                 locale.render("vanish.silent-title", target));
-        player.openInventory(silent.getInventory());
+        if (player.openInventory(silent.getInventory()) != null) {
+            silentContainers.put(silent, player);
+        }
+    }
+
+    private void refreshContainers() {
+        for (Map.Entry<SilentContainer, Player> open : List.copyOf(silentContainers.entrySet())) {
+            if (!open.getKey().fits(settle(open.getKey(), open.getValue()))) {
+                open.getValue().closeInventory();
+            }
+        }
+    }
+
+    // Several clicks can arrive in one tick. Each one has to see what the clicks before it moved, or the same items
+    // could be taken twice.
+    private void settleContainers() {
+        silentContainers.forEach(this::settle);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onContainerClick(InventoryClickEvent event) {
+        settleContainers();
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onContainerDrag(InventoryDragEvent event) {
+        settleContainers();
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onContainerDrop(PlayerDropItemEvent event) {
+        settleContainers();
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onContainerBreak(BlockBreakEvent event) {
+        settleContainers();
     }
 
     @EventHandler
@@ -183,16 +233,17 @@ public final class VanishListener implements Listener {
         if (!(event.getInventory().getHolder(false) instanceof SilentContainer silent)) {
             return;
         }
-        Inventory current = silent.location().getBlock().getState() instanceof Container container
+        silentContainers.remove(silent);
+        settle(silent, (Player) event.getPlayer());
+    }
+
+    private Inventory settle(SilentContainer silent, Player player) {
+        Inventory current = silent.location().getBlock().getState(false) instanceof Container container
                 ? container.getInventory() : null;
-        if (current != null && silent.unchanged(current)) {
-            current.setContents(silent.getInventory().getContents());
-            return;
-        }
-        Player player = (Player) event.getPlayer();
-        if (silent.carryOver(current, player)) {
+        if (silent.settle(current, player)) {
             player.sendMessage(locale.render("vanish.container-merged", PlayerLocales.of(player, profiles)));
         }
+        return current;
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)

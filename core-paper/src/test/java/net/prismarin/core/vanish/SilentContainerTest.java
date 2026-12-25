@@ -4,23 +4,31 @@ package net.prismarin.core.vanish;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
 
 class SilentContainerTest {
 
@@ -40,6 +48,7 @@ class SilentContainerTest {
         ItemStack stack = mock(ItemStack.class);
         when(stack.getAmount()).thenReturn(amount);
         when(stack.isEmpty()).thenReturn(amount == 0);
+        when(stack.clone()).thenReturn(stack);
         when(stack.asOne()).thenReturn(kind);
         when(stack.isSimilar(any())).thenAnswer(call -> call.getArgument(0) != null
                 && ((ItemStack) call.getArgument(0)).asOne() == kind);
@@ -102,5 +111,71 @@ class SilentContainerTest {
 
         verify(pockets).removeItemAnySlot(like(diamond, 10));
         verify(pockets).addItem(like(stone, 5));
+    }
+
+    private static Inventory inventory(ItemStack... slots) {
+        Inventory inventory = mock(Inventory.class);
+        when(inventory.getSize()).thenReturn(slots.length);
+        when(inventory.getContents()).thenAnswer(call -> slots.clone());
+        doAnswer(call -> slots[call.<Integer>getArgument(0)] = call.getArgument(1)).when(inventory)
+                .setItem(anyInt(), any());
+        doAnswer(call -> {
+            Arrays.fill(slots, null);
+            return null;
+        }).when(inventory).clear();
+        return inventory;
+    }
+
+    private static SilentContainer opened(Inventory block, Inventory view) {
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(() -> Bukkit.createInventory(any(), anyInt(), any(Component.class))).thenReturn(view);
+            return new SilentContainer(null, block, Component.empty());
+        }
+    }
+
+    @Test
+    void whatEitherSideMovesReachesTheOtherAtTheNextTick() {
+        ItemStack diamonds = stack(diamond, 64);
+        ItemStack stones = stack(stone, 5);
+        Inventory block = inventory(diamonds, null);
+        Inventory view = inventory(diamonds, null);
+        SilentContainer silent = opened(block, view);
+
+        view.setItem(0, null);
+        assertFalse(silent.settle(block, player));
+        assertNull(block.getContents()[0]);
+
+        block.setItem(1, stones);
+        assertFalse(silent.settle(block, player));
+        assertSame(stones, view.getContents()[1]);
+        verify(pockets, never()).removeItemAnySlot(any());
+        verify(block, never()).removeItem(any());
+    }
+
+    @Test
+    void onlyLookingWritesNothingIntoTheBlock() {
+        Inventory block = inventory(stack(diamond, 64), null);
+        Inventory view = inventory(block.getContents());
+        SilentContainer silent = opened(block, view);
+
+        silent.settle(block, player);
+        silent.settle(block, player);
+
+        verify(block, never()).setItem(anyInt(), any());
+        verify(block, never()).setContents(any());
+    }
+
+    @Test
+    void aBlockThatIsGoneEmptiesTheViewOnlyOnce() {
+        Inventory view = inventory(stack(diamond, 10));
+        SilentContainer silent = opened(inventory(stack(diamond, 10)), view);
+        view.setItem(0, null);
+
+        assertTrue(silent.settle(null, player));
+        assertFalse(silent.fits(null));
+        assertFalse(silent.settle(null, player));
+
+        verify(pockets).removeItemAnySlot(like(diamond, 10));
+        assertNull(view.getContents()[0]);
     }
 }

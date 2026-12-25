@@ -17,8 +17,8 @@ import org.bukkit.inventory.ItemStack;
 public final class SilentContainer implements InventoryHolder {
 
     private final Location location;
-    private final ItemStack[] snapshot;
     private final Inventory inventory;
+    private ItemStack[] snapshot;
 
     SilentContainer(Location location, Inventory source, Component title) {
         this.location = location;
@@ -36,27 +36,58 @@ public final class SilentContainer implements InventoryHolder {
         return location;
     }
 
-    boolean unchanged(Inventory current) {
-        ItemStack[] contents = current.getContents();
-        if (contents.length != snapshot.length) {
+    // Runs every tick while the view is open, before every click and when it closes. What the player took is then gone
+    // from the container before somebody else can take it a second time. Only slots that changed are written: a chest
+    // whose loot is not generated yet would lose it to a write of all slots.
+    boolean settle(Inventory current, Player player) {
+        ItemStack[] view = inventory.getContents();
+        boolean corrected = false;
+        if (current != null && same(snapshot, current.getContents())) {
+            write(view, snapshot, current);
+        } else {
+            corrected = carryOver(moved(snapshot, view), current, player);
+        }
+        if (fits(current)) {
+            write(current.getContents(), view, inventory);
+            snapshot = copy(current.getContents());
+        } else {
+            inventory.clear();
+            snapshot = new ItemStack[inventory.getSize()];
+        }
+        return corrected;
+    }
+
+    boolean fits(Inventory current) {
+        return current != null && current.getSize() == inventory.getSize();
+    }
+
+    private static void write(ItemStack[] from, ItemStack[] known, Inventory to) {
+        for (int slot = 0; slot < from.length; slot++) {
+            if (!same(from[slot], known[slot])) {
+                to.setItem(slot, from[slot] == null ? null : from[slot].clone());
+            }
+        }
+    }
+
+    private static boolean same(ItemStack[] first, ItemStack[] second) {
+        if (first.length != second.length) {
             return false;
         }
-        for (int i = 0; i < contents.length; i++) {
-            ItemStack before = snapshot[i];
-            ItemStack now = contents[i];
-            if (before == null ? now != null && !now.isEmpty() : !before.equals(now)) {
+        for (int slot = 0; slot < first.length; slot++) {
+            if (!same(first[slot], second[slot])) {
                 return false;
             }
         }
         return true;
     }
 
-    // Somebody else used the container, or it is gone. Writing the whole view back would bring back what they took,
-    // so only what this player moved is carried over.
-    boolean carryOver(Inventory current, Player player) {
-        return carryOver(moved(snapshot, inventory.getContents()), current, player);
+    private static boolean same(ItemStack first, ItemStack second) {
+        boolean empty = first == null || first.isEmpty();
+        return empty ? second == null || second.isEmpty() : first.equals(second);
     }
 
+    // Something else used the container in between, or it is gone. Writing the view back would bring back what was
+    // taken, so only what this player moved is carried over.
     static boolean carryOver(Map<ItemStack, Integer> moved, Inventory current, Player player) {
         moved.forEach((item, amount) -> {
             if (amount < 0) {
