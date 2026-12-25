@@ -1,3 +1,5 @@
+// PRISMARIN, Copyright (C) 2026 Leon Manuel Töpper. Additional terms: NOTICE in https://github.com/LeonManuel0705/prismarin
+// SPDX-License-Identifier: GPL-3.0-only
 package net.prismarin.velocity.queue;
 
 public record QueueRules(boolean enabled, int maxPlayers, boolean respectGameState, boolean queueWhenOffline,

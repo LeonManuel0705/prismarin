@@ -13,6 +13,8 @@ This is how the code base is written. A pull request that follows these points i
 
 ## Comments
 
+Every Java file starts with the same two lines that name the author and the license. Copy them from another file of the module: `api` and `example-paper` are MIT, everything else is GPL 3.0.
+
 Names and small methods should carry the meaning, so there are few comments in the code. A comment is welcome where the reason behind a line is not obvious, like a workaround for a Paper quirk. Longer explanations belong in [`docs/api.md`](api.md) and [`docs/modules/`](modules/), which describe the public API.
 
 ## Texts
