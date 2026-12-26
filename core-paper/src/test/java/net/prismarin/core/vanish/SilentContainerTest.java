@@ -129,7 +129,7 @@ class SilentContainerTest {
     private static SilentContainer opened(Inventory block, Inventory view) {
         try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
             bukkit.when(() -> Bukkit.createInventory(any(), anyInt(), any(Component.class))).thenReturn(view);
-            return new SilentContainer(null, block, Component.empty());
+            return new SilentContainer(null, block, false, Component.empty());
         }
     }
 

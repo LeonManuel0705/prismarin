@@ -15,9 +15,9 @@ import net.prismarin.core.PrismarinCorePlugin;
 import net.prismarin.core.config.VanishSettings;
 import net.prismarin.core.locale.PlayerLocales;
 import org.bukkit.GameMode;
-import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.block.Container;
+import org.bukkit.block.ShulkerBox;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
@@ -188,7 +188,7 @@ public final class VanishListener implements Listener {
         event.setUseItemInHand(Event.Result.DENY);
         Locale target = PlayerLocales.of(player, profiles);
         SilentContainer silent = new SilentContainer(event.getClickedBlock().getLocation(), source,
-                locale.render("vanish.silent-title", target));
+                container instanceof ShulkerBox, locale.render("vanish.silent-title", target));
         if (player.openInventory(silent.getInventory()) != null) {
             silentContainers.put(silent, player);
         }
@@ -255,7 +255,7 @@ public final class VanishListener implements Listener {
         event.setCancelled(true);
         Block block = event.getBlock();
         if (player.getGameMode() == GameMode.CREATIVE) {
-            block.setType(Material.AIR);
+            SilentBreak.inCreative(block);
         } else {
             block.breakNaturally(player.getInventory().getItemInMainHand(), false, true);
         }

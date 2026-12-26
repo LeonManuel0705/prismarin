@@ -10,6 +10,7 @@ import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
+import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
@@ -17,13 +18,17 @@ import org.bukkit.inventory.ItemStack;
 public final class SilentContainer implements InventoryHolder {
 
     private final Location location;
+    private final InventoryType type;
     private final Inventory inventory;
     private ItemStack[] snapshot;
 
-    SilentContainer(Location location, Inventory source, Component title) {
+    // The window of a shulker box refuses other shulker boxes, a plain one of the same size would take them.
+    SilentContainer(Location location, Inventory source, boolean shulkerBox, Component title) {
         this.location = location;
+        this.type = source.getType();
         this.snapshot = copy(source.getContents());
-        this.inventory = Bukkit.createInventory(this, source.getSize(), title);
+        this.inventory = shulkerBox ? Bukkit.createInventory(this, type, title)
+                : Bukkit.createInventory(this, source.getSize(), title);
         this.inventory.setContents(copy(source.getContents()));
     }
 
@@ -39,7 +44,8 @@ public final class SilentContainer implements InventoryHolder {
     // Runs every tick while the view is open, before every click and when it closes. What the player took is then gone
     // from the container before somebody else can take it a second time. Only slots that changed are written: a chest
     // whose loot is not generated yet would lose it to a write of all slots.
-    boolean settle(Inventory current, Player player) {
+    boolean settle(Inventory found, Player player) {
+        Inventory current = sameType(found) ? found : null;
         ItemStack[] view = inventory.getContents();
         boolean corrected = false;
         if (current != null && same(snapshot, current.getContents())) {
@@ -58,7 +64,11 @@ public final class SilentContainer implements InventoryHolder {
     }
 
     boolean fits(Inventory current) {
-        return current != null && current.getSize() == inventory.getSize();
+        return sameType(current) && current.getSize() == inventory.getSize();
+    }
+
+    private boolean sameType(Inventory current) {
+        return current != null && current.getType() == type;
     }
 
     private static void write(ItemStack[] from, ItemStack[] known, Inventory to) {
