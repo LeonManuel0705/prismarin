@@ -1,6 +1,6 @@
 # Roadmap
 
-PRISMARIN is a framework for Minecraft networks on Paper and Velocity. A network installs the jars, puts its own game servers behind it (an existing game plugin just as well as a mode written from scratch) and gets profiles, currencies, languages, server management and staff tools across every server. PRISMARIN ships no game modes of its own, and the lobby is an optional module.
+PRISMARIN is a core plugin for Minecraft networks on Velocity and Paper. A network installs the jars, puts its own game servers behind it (an existing game plugin just as well as a mode written from scratch) and gets profiles, currencies, languages, server management and staff tools across every server. PRISMARIN ships no game modes of its own, and the lobby is an optional module.
 
 Ground rules for everything that goes in:
 

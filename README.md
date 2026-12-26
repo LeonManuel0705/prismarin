@@ -1,14 +1,14 @@
 # PRISMARIN
 
-![PRISMARIN, a network framework for Paper and Velocity](assets/listing/banner.png)
+![PRISMARIN, a free core plugin for Minecraft networks on Velocity and Paper](assets/listing/banner.png)
+
+PRISMARIN is a free core plugin for Minecraft networks on Velocity and Paper. It is one plugin instead of a MOTD plugin, a maintenance plugin, a tab plugin, a hub command plugin, a ban plugin, a staff chat plugin and a party and friends plugin. Players also get clans, homes and warps, nicknames, private messages and cosmetics, and there is a ready-made lobby to go with it. You add the games.
 
 **Download:** [Hangar](https://hangar.papermc.io/0CPSLeon/Prismarin) · [SpigotMC](https://www.spigotmc.org/resources/prismarin.140512/) · [GitHub Releases](https://github.com/LeonManuel0705/prismarin/releases/latest) · Lobby add-on on [Hangar](https://hangar.papermc.io/0CPSLeon/PRISMARIN-Lobby-Extension)
 
 **Help:** [Discussions](https://github.com/LeonManuel0705/prismarin/discussions) for questions and ideas, [issues](https://github.com/LeonManuel0705/prismarin/issues) for bugs
 
-A framework for Minecraft networks on Paper and Velocity. Profiles, currencies, localisation, events, a cross server message bus and a server directory live in one shared layer, and a network plugs its own game servers in behind it, whether that is an existing game plugin or a mode written from scratch.
-
-The point of the architecture is that a game mode never talks to a database. It asks the profile service for a player, the economy service for a balance, or the message bus to reach another server. The implementation behind those interfaces can be JSON files or SQLite on a laptop, or MySQL, MariaDB, MongoDB and Redis across a real network, without a single line changing in the game mode.
+![A player invites a friend to the party, types /play bedwars and the whole party lands on the BedWars server](https://raw.githubusercontent.com/LeonManuel0705/prismarin/media/party-play.gif)
 
 ## Try it in a few minutes
 
@@ -95,6 +95,10 @@ Taken on a test network running PRISMARIN 1.1.
 | Optional | MySQL 5.7+, MariaDB, MongoDB, SQLite, Redis or a Redis compatible server, LuckPerms, Vault or VaultUnlocked, PlaceholderAPI |
 
 ## Architecture
+
+For developers, PRISMARIN is a framework: profiles, currencies, localisation, events, a cross server message bus and a server directory live in one shared layer, and a network plugs its own game servers in behind it, whether that is an existing game plugin or a mode written from scratch.
+
+The point of the architecture is that a game mode never talks to a database. It asks the profile service for a player, the economy service for a balance, or the message bus to reach another server. The implementation behind those interfaces can be JSON files or SQLite on a laptop, or MySQL, MariaDB, MongoDB and Redis across a real network, without a single line changing in the game mode.
 
 ```
         api          public contracts, zero platform dependencies
