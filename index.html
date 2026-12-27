@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="style.css">
 <script>document.documentElement.dataset.os = /Mac|Linux|X11/.test(navigator.userAgent) && !/iPhone|iPad|Android|Mobile/.test(navigator.userAgent) ? 'unix' : 'win';</script>
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"TechArticle","headline":"How to make your own Minecraft network","description":"Build a Minecraft network with a Velocity proxy, a lobby and Paper game servers, step by step.","datePublished":"2026-12-24","dateModified":"2026-12-24","inLanguage":"en","author":{"@type":"Organization","name":"PRISMARIN","url":"https://github.com/LeonManuel0705/prismarin"},"image":"https://raw.githubusercontent.com/LeonManuel0705/prismarin/media/page/banner.png"}
+{"@context":"https://schema.org","@type":"TechArticle","headline":"How to make your own Minecraft network","description":"Build a Minecraft network with a Velocity proxy, a lobby and Paper game servers, step by step.","datePublished":"2026-12-24","dateModified":"2026-12-27","inLanguage":"en","author":{"@type":"Organization","name":"PRISMARIN","url":"https://github.com/LeonManuel0705/prismarin"},"image":"https://raw.githubusercontent.com/LeonManuel0705/prismarin/media/page/banner.png"}
 </script>
 </head>
 <body>
@@ -48,7 +48,7 @@
     <p><b>The proxy</b> is the address your players type in. It lets them in once and then moves them from server to server.</p>
     <p><b>The lobby</b> is the first server everyone lands on. From here players pick a game.</p>
     <p><b>The game servers</b> run one game each. A popular game can have several.</p>
-    <p><b>The core plugin</b> does what a bare proxy cannot: friends, parties, clans, private messages, reports and bans that work on every server. This guide uses <a href="https://hangar.papermc.io/0CPSLeon/Prismarin">PRISMARIN</a>, which is free and open source.</p>
+    <p><b>The core plugin</b> does what a bare proxy cannot: one maintenance mode, one ban list, a <code>/hub</code> command, staff chat, friends, parties and private messages that work on every server. This guide uses <a href="https://hangar.papermc.io/0CPSLeon/Prismarin">PRISMARIN</a>, which is free and open source.</p>
   </section>
 
   <div class="steps">
@@ -128,7 +128,8 @@ PAPER_VERSION=26.3 VELOCITY_VERSION=4.4.1 bash setup.sh</code></pre></div>
       <thead><tr><th scope="col">What players expect</th><th scope="col">What does it</th></tr></thead>
       <tbody>
         <tr><th scope="row">Friends, parties, clans, private messages</th><td><a href="https://hangar.papermc.io/0CPSLeon/Prismarin">PRISMARIN</a></td></tr>
-        <tr><th scope="row">Reports, bans, nicks, maintenance, staff tools</th><td><a href="https://hangar.papermc.io/0CPSLeon/Prismarin">PRISMARIN</a></td></tr>
+        <tr><th scope="row">MOTD, tab list, maintenance mode, <code>/hub</code> and a queue for full servers</th><td><a href="https://hangar.papermc.io/0CPSLeon/Prismarin">PRISMARIN</a></td></tr>
+        <tr><th scope="row">Bans, reports, staff chat, nicknames, vanish</th><td><a href="https://hangar.papermc.io/0CPSLeon/Prismarin">PRISMARIN</a></td></tr>
         <tr><th scope="row">A lobby with a server selector and cosmetics</th><td><a href="https://hangar.papermc.io/0CPSLeon/PRISMARIN-Lobby-Extension">PRISMARIN Lobby</a></td></tr>
         <tr><th scope="row">Ranks and permissions</th><td><a href="https://luckperms.net/download">LuckPerms</a></td></tr>
         <tr><th scope="row">Joining with a newer Minecraft version</th><td><a href="https://hangar.papermc.io/ViaVersion/ViaVersion">ViaVersion</a></td></tr>
@@ -182,6 +183,12 @@ PAPER_VERSION=26.3 VELOCITY_VERSION=4.4.1 bash setup.sh</code></pre></div>
     <p>On your own computer nothing, all the software here is free. A rented server costs money every month, depending on its memory.</p>
     <h3>How much memory does it need?</h3>
     <p>The three servers of the starter network may take up to 5 GB together: 2 GB each for the lobby and the game server, 1 GB for the proxy. Your own Minecraft comes on top.</p>
+    <h3>How do players get back to the lobby with /hub?</h3>
+    <p>Velocity only knows <code>/server lobby</code>. For <code>/hub</code> and <code>/lobby</code> you need a plugin on the proxy. PRISMARIN has both, and with several lobbies it picks the one with the fewest players. It also sends players there when a game server closes.</p>
+    <h3>How do I change the MOTD of the whole network?</h3>
+    <p>Players see the MOTD of the proxy, not the one in <code>server.properties</code>. Without a plugin it is the line <code>motd</code> in <code>velocity.toml</code>. With PRISMARIN it is in <code>plugins/prismarin-core/proxy.yml</code>, with a second text for maintenance.</p>
+    <h3>How do I put a network into maintenance?</h3>
+    <p>Type <code>/maintenance on</code>. Players then see it in the server list and only people with permission get in. <code>/maintenance server survival on</code> closes a single server and leaves the rest open.</p>
     <h3>Velocity or BungeeCord?</h3>
     <p>Velocity. PRISMARIN needs it, and PaperMC <a href="https://papermc.io/software/waterfall">recommends it</a> since it ended Waterfall, its version of BungeeCord. Plugins made for the BungeeCord proxy do not run on Velocity, so look for a Velocity version.</p>
   </section>
