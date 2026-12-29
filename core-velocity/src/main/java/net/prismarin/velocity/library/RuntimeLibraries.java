@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import me.lucko.jarrelocator.JarRelocator;
+import net.prismarin.shared.platform.StartFailure;
 import org.slf4j.Logger;
 
 public final class RuntimeLibraries {
@@ -40,6 +41,8 @@ public final class RuntimeLibraries {
     public static final String REDIS = "REDIS";
     static final String RELOCATED = "relocated";
     static final String RELOCATION_REVISION = "r1";
+    private static final int ATTEMPTS = 3;
+    private static final Duration PAUSE = Duration.ofSeconds(2);
 
     public record Library(String mode, String group, String artifact, String version, String sha256) {
 
@@ -68,6 +71,7 @@ public final class RuntimeLibraries {
     private final Logger logger;
     private final Set<String> relocatedModes;
     private final Relocator relocator;
+    private final Duration pause;
     private final Set<String> loaded = new HashSet<>();
 
     public RuntimeLibraries(List<Library> index, Path folder, String repository, Downloader downloader,
@@ -80,6 +84,12 @@ public final class RuntimeLibraries {
     public RuntimeLibraries(List<Library> index, Path folder, String repository, Downloader downloader,
                             Consumer<Path> classpath, Logger logger, Set<String> relocatedModes,
                             Relocator relocator) {
+        this(index, folder, repository, downloader, classpath, logger, relocatedModes, relocator, PAUSE);
+    }
+
+    RuntimeLibraries(List<Library> index, Path folder, String repository, Downloader downloader,
+                     Consumer<Path> classpath, Logger logger, Set<String> relocatedModes, Relocator relocator,
+                     Duration pause) {
         this.index = List.copyOf(index);
         this.folder = folder;
         this.repository = repository.endsWith("/") ? repository : repository + "/";
@@ -88,6 +98,7 @@ public final class RuntimeLibraries {
         this.logger = logger;
         this.relocatedModes = Set.copyOf(relocatedModes);
         this.relocator = relocator;
+        this.pause = pause;
     }
 
     public static RuntimeLibraries create(Path folder, Consumer<Path> classpath, Logger logger) {
@@ -163,9 +174,11 @@ public final class RuntimeLibraries {
                 classpath.accept(relocatedModes.contains(library.mode()) ? relocated(library, file) : file);
                 loaded.add(library.fileName());
             } catch (IOException e) {
-                throw new IllegalStateException("Could not load " + library.fileName() + " for storage mode "
-                        + library.mode() + ". Put the file into " + folder + " by hand, allow downloads from "
-                        + repository + " or pick another storage.mode.", e);
+                throw new StartFailure("Could not load " + library.fileName() + " for " + library.mode() + " ("
+                        + describe(e) + "). It is downloaded once from " + repository
+                        + " and works offline after that. Try again, put the file into " + folder + " by hand or "
+                        + (library.mode().equals(REDIS) ? "set redis.enabled to false."
+                                : "pick another storage.mode."), e);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw new IllegalStateException("Interrupted while downloading " + library.fileName(), e);
@@ -193,10 +206,10 @@ public final class RuntimeLibraries {
     private void fetch(Library library, Path file) throws IOException, InterruptedException {
         Files.createDirectories(folder);
         URI source = URI.create(repository + library.path());
-        logger.info("Downloading {} for storage mode {} from {}", library.fileName(), library.mode(), repository);
+        logger.info("Downloading {} for {} from {}", library.fileName(), library.mode(), repository);
         Path temporary = Files.createTempFile(folder, library.artifact(), ".part");
         try {
-            downloader.download(source, temporary);
+            download(source, temporary);
             if (!matches(temporary, library.sha256())) {
                 throw new IOException("Checksum of " + library.fileName() + " does not match, refusing to load it");
             }
@@ -204,6 +217,26 @@ public final class RuntimeLibraries {
         } finally {
             Files.deleteIfExists(temporary);
         }
+    }
+
+    private void download(URI source, Path target) throws IOException, InterruptedException {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                downloader.download(source, target);
+                return;
+            } catch (IOException e) {
+                if (attempt == ATTEMPTS) {
+                    throw e;
+                }
+                logger.warn("The download did not work ({}), trying again.", describe(e));
+                Thread.sleep(pause);
+            }
+        }
+    }
+
+    private static String describe(IOException cause) {
+        String message = cause.getMessage();
+        return message == null || message.isBlank() ? cause.getClass().getSimpleName() : message.strip();
     }
 
     static boolean matches(Path file, String sha256) throws IOException {
@@ -231,7 +264,7 @@ public final class RuntimeLibraries {
 
     private static void httpDownload(URI source, Path target) throws IOException, InterruptedException {
         HttpClient client = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(15))
+                .connectTimeout(Duration.ofSeconds(10))
                 .followRedirects(HttpClient.Redirect.NORMAL)
                 .build();
         HttpRequest request = HttpRequest.newBuilder(source).timeout(Duration.ofMinutes(2))

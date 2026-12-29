@@ -9,13 +9,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.URI;
+import java.net.http.HttpConnectTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import net.prismarin.shared.platform.StartFailure;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.slf4j.helpers.NOPLogger;
@@ -84,6 +87,45 @@ class RuntimeLibrariesTest {
         try (var files = Files.list(folder)) {
             assertEquals(0, files.count());
         }
+    }
+
+    @Test
+    void aShortNetworkFailureIsTriedAgain() throws Exception {
+        byte[] jar = "lettuce".getBytes(StandardCharsets.UTF_8);
+        List<URI> downloads = new ArrayList<>();
+        List<Path> added = new ArrayList<>();
+        redis(sha(jar), (source, target) -> {
+            downloads.add(source);
+            if (downloads.size() < 3) {
+                throw new HttpConnectTimeoutException("HTTP connect timed out");
+            }
+            Files.write(target, jar);
+        }, added).ensure(List.of("REDIS"));
+        assertEquals(3, downloads.size());
+        assertEquals(1, added.size());
+    }
+
+    @Test
+    void aMissingConnectionIsNamedInOneLine() throws Exception {
+        List<URI> downloads = new ArrayList<>();
+        RuntimeLibraries libraries = redis(sha(new byte[0]), (source, target) -> {
+            downloads.add(source);
+            throw new HttpConnectTimeoutException("HTTP connect timed out");
+        }, new ArrayList<>());
+        StartFailure failure = assertThrows(StartFailure.class, () -> libraries.ensure(List.of("REDIS")));
+        assertEquals("Could not load lettuce-core-6.jar for REDIS (HTTP connect timed out). It is downloaded once from"
+                + " https://repo.example/ and works offline after that. Try again, put the file into " + folder
+                + " by hand or set redis.enabled to false.", failure.getMessage());
+        assertEquals(3, downloads.size());
+        try (var files = Files.list(folder)) {
+            assertEquals(0, files.count());
+        }
+    }
+
+    private RuntimeLibraries redis(String sha256, RuntimeLibraries.Downloader downloader, List<Path> added) {
+        return new RuntimeLibraries(List.of(new RuntimeLibraries.Library("REDIS", "io.lettuce", "lettuce-core", "6",
+                sha256)), folder, "https://repo.example/", downloader, added::add, NOPLogger.NOP_LOGGER,
+                java.util.Set.of(), (input, output) -> { }, Duration.ZERO);
     }
 
     @Test

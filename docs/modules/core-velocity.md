@@ -215,7 +215,7 @@ The proxy jar does not contain the SQLite and MongoDB drivers or the Redis clien
 
 Velocity ships its own Netty, so the Redis files are relocated once with `jar-relocator` (`io.netty` to `net.prismarin.libs.netty`, likewise `io.lettuce`, `reactor` and `org.reactivestreams`) into `libraries/relocated/` before they are loaded. The rules are built at runtime from parts, otherwise the shadow plugin would rewrite them while building.
 
-Files land in `plugins/prismarin-core/libraries/`. A file whose checksum does not match is never loaded. Files that are already there with the right checksum are used without any download, so a proxy without internet works after copying the jars into that folder by hand. The source is Maven Central, `-Dprismarin.libraryRepository=<url>` or the environment variable `PRISMARIN_LIBRARY_REPOSITORY` point to a mirror. Loading goes through `PluginManager#addToClasspath`, so the drivers stay inside PRISMARIN's class loader. Paper servers do the same through `libraries:` in `plugin.yml`.
+Files land in `plugins/prismarin-core/libraries/`. A file whose checksum does not match is never loaded. Files that are already there with the right checksum are used without any download, so a proxy without internet works after copying the jars into that folder by hand. A download that fails is tried twice more, after that PRISMARIN stays off and one line in the log says why. The source is Maven Central, `-Dprismarin.libraryRepository=<url>` or the environment variable `PRISMARIN_LIBRARY_REPOSITORY` point to a mirror. Loading goes through `PluginManager#addToClasspath`, so the drivers stay inside PRISMARIN's class loader. Paper servers do the same through `libraries:` in `plugin.yml`.
 
 ## Configuration
 
