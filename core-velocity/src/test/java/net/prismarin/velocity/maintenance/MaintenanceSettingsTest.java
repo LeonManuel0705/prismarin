@@ -29,7 +29,7 @@ class MaintenanceSettingsTest {
 
         assertEquals(MaintenanceSettings.defaults(), settings);
         assertEquals(new MaintenanceSettings(Set.of("build"), List.of(600_000L, 300_000L, 60_000L, 30_000L, 10_000L),
-                60, 10, ZoneId.systemDefault(), Map.of(), List.of()), settings);
+                1_200_000L, 600_000L, 60, 10, ZoneId.systemDefault(), Map.of(), List.of()), settings);
         String text = Files.readString(file);
         assertTrue(text.startsWith("# Maintenance of the network"), text);
         assertTrue(text.contains("# Kinds of maintenance for /maintenance on <kind>."), text);
@@ -56,6 +56,22 @@ class MaintenanceSettingsTest {
         assertEquals(0, settings.graceSeconds());
         assertEquals(ZoneId.systemDefault(), settings.zone());
         assertEquals(4, settings.problems().size(), settings.problems().toString());
+    }
+
+    @Test
+    void theNoticeAndTheLockCanBeSwitchedOff() throws IOException {
+        Path file = folder.resolve("maintenance.yml");
+        Files.writeString(file, "join-notice: 1h30m\njoin-lock: 0\n");
+        MaintenanceSettings settings = MaintenanceSettings.load(file);
+        assertEquals(5_400_000L, settings.joinNotice());
+        assertEquals(0L, settings.joinLock());
+        assertEquals(List.of(), settings.problems());
+
+        Files.writeString(file, "join-notice: off\njoin-lock: soon\n");
+        settings = MaintenanceSettings.load(file);
+        assertEquals(0L, settings.joinNotice());
+        assertEquals(0L, settings.joinLock());
+        assertEquals(1, settings.problems().size(), settings.problems().toString());
     }
 
     @Test

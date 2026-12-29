@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package net.prismarin.velocity.maintenance;
 
+import com.velocitypowered.api.event.player.ServerPostConnectEvent;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -147,6 +148,87 @@ class MaintenanceFlowTest {
         player.server = proxy.servers.get("bw-1");
         seconds(1);
         assertEquals(List.of(), player.heard());
+    }
+
+    private void arrive(TestPlayer player, String from, String to) {
+        player.server = proxy.servers.get(to);
+        proxy.module.arrivals().onServerPostConnect(new ServerPostConnectEvent(player.player,
+                from == null ? null : proxy.servers.get(from)));
+    }
+
+    @Test
+    void whoeverArrivesIsToldOnceTheWorldIsThereAndEveryTimeAgain() {
+        proxy.on(SERVER, Duration.ofMinutes(21), null);
+        TestPlayer player = proxy.join("Steve", "lobby");
+        arrive(player, "lobby", "bw-1");
+        seconds(5);
+        assertEquals(List.of(), player.heard());
+        arrive(player, "bw-1", "lobby");
+        seconds(115);
+        assertEquals(List.of(), player.heard());
+
+        arrive(player, "lobby", "bw-1");
+        seconds(1);
+        assertEquals(List.of(), player.heard());
+        assertEquals(List.of(), player.titles);
+        seconds(1);
+
+        assertEquals(List.of("PRISMARIN | bw-1 goes under maintenance in 18 min 58 s."), player.heard());
+        assertEquals(List.of("Maintenance soon | bw-1 closes in 18 min 58 s"), player.titles);
+        seconds(60);
+        assertEquals(List.of(), player.heard());
+        arrive(player, "bw-1", "lobby");
+        seconds(5);
+        arrive(player, "lobby", "bw-1");
+        seconds(2);
+        assertTrue(says(player.heard(), "bw-1 goes under maintenance in 17 min 51 s."));
+        assertEquals(2, player.titles.size());
+
+        proxy.module.service().cancel(SERVER, "Leon").join();
+        assertTrue(says(player.heard(), "the maintenance is called off"));
+    }
+
+    @Test
+    void anArrivalWithinTheCountdownIsToldOnlyOnce() {
+        proxy.on(SERVER, Duration.ofMinutes(10), null);
+        TestPlayer player = proxy.join("Steve", "lobby");
+        seconds(6);
+        arrive(player, "lobby", "bw-1");
+
+        seconds(10);
+
+        assertEquals(List.of("PRISMARIN | bw-1 goes under maintenance in 9 min 52 s."), player.heard());
+        assertEquals(1, player.titles.size());
+    }
+
+    @Test
+    void theNetworkIsAnnouncedOnTheLoginAndNotOnEverySwitch() {
+        proxy.on(NETWORK, Duration.ofMinutes(15), null);
+        TestPlayer player = proxy.join("Steve", "lobby");
+        arrive(player, null, "lobby");
+        seconds(2);
+        assertEquals(List.of("Maintenance soon | The network closes in 14 min 58 s"), player.titles);
+        player.heard();
+
+        arrive(player, "lobby", "survival");
+        seconds(5);
+
+        assertEquals(List.of(), player.heard());
+        assertEquals(1, player.titles.size());
+    }
+
+    @Test
+    void theNoticeOnArrivalCanBeSwitchedOff() {
+        proxy.yaml = "timezone: UTC\njoin-notice: 0\n";
+        proxy.start();
+        proxy.on(SERVER, Duration.ofMinutes(15), null);
+        TestPlayer player = proxy.join("Steve", "lobby");
+        arrive(player, "lobby", "bw-1");
+
+        seconds(5);
+
+        assertEquals(List.of(), player.heard());
+        assertEquals(List.of(), player.titles);
     }
 
     @Test
@@ -829,14 +911,15 @@ class MaintenanceFlowTest {
         proxy.on(SERVER, Duration.ofSeconds(5), null);
         proxy.documents.failWrites = true;
         seconds(8);
-        assertFalse(proxy.module.access().closed("bw-1"));
+        assertEquals(List.of(), proxy.module.service().book().closing());
+        assertTrue(proxy.module.access().closed("bw-1"));
 
         proxy.documents.failWrites = false;
         seconds(1);
-        assertFalse(proxy.module.access().closed("bw-1"));
+        assertEquals(List.of(), proxy.module.service().book().closing());
         seconds(1);
 
-        assertTrue(proxy.module.access().closed("bw-1"));
+        assertEquals(1, proxy.module.service().book().closing().size());
         assertEquals(1, proxy.transitions.stream().filter(change -> change.type() == Type.STARTED).count());
     }
 

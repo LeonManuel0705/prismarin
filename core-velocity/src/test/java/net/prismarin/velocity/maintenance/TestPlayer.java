@@ -22,6 +22,7 @@ import java.util.UUID;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.kyori.adventure.title.Title;
 
 final class TestPlayer {
 
@@ -32,6 +33,7 @@ final class TestPlayer {
     final List<String> messages = new ArrayList<>();
     final List<Component> components = new ArrayList<>();
     final List<BossBar> bars = new ArrayList<>();
+    final List<String> titles = new ArrayList<>();
     RegisteredServer server;
     String disconnected;
 
@@ -56,6 +58,8 @@ final class TestPlayer {
             }
             return null;
         }).when(player).disconnect(any(Component.class));
+        doAnswer(call -> titles.add(plain(call.<Title>getArgument(0).title()) + " | "
+                + plain(call.<Title>getArgument(0).subtitle()))).when(player).showTitle(any(Title.class));
         doAnswer(call -> bars.add(call.getArgument(0))).when(player).showBossBar(any(BossBar.class));
         doAnswer(call -> bars.remove(call.<BossBar>getArgument(0))).when(player).hideBossBar(any(BossBar.class));
     }

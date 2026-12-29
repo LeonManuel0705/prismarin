@@ -139,7 +139,13 @@ final class MaintenanceTexts {
     }
 
     Component refusal(CommandSource viewer, MaintenanceEntry entry, String server) {
-        return detailed(viewer, "maintenance.server-blocked", entry, false, Placeholder.unparsed("server", server));
+        return refusal(viewer, entry, Placeholder.unparsed("server", server));
+    }
+
+    Component refusal(CommandSource viewer, MaintenanceEntry entry, TagResolver server) {
+        return entry.planned() ? detailed(viewer, "maintenance.server-closing", entry, false, server,
+                until(viewer, "left", entry.startAt()))
+                : detailed(viewer, "maintenance.server-blocked", entry, false, server);
     }
 
     Component detailed(CommandSource viewer, String key, MaintenanceEntry entry, boolean spaced,

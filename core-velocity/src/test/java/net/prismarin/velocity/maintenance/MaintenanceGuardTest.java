@@ -192,6 +192,76 @@ class MaintenanceGuardTest {
         assertEquals("lobby", choose(staff, "lobby"));
     }
 
+    private void plan(MaintenanceTarget target, int minutes) {
+        assertTrue(proxy.on(target, Duration.ofMinutes(minutes), Duration.ofHours(1)).changed());
+    }
+
+    @Test
+    void nobodyWithoutAccessJoinsAServerThatIsAboutToClose() {
+        plan(SERVER, 11);
+        TestPlayer player = proxy.join("Steve", "lobby");
+        assertEquals("bw-1", connect(player, "bw-1", "lobby"));
+        assertFalse(proxy.module.gate().maintained("bw-1"));
+
+        TestProxy.seconds(clock, 60, proxy);
+
+        assertEquals("denied", connect(player, "bw-1", "lobby"));
+        String text = String.join("\n", player.heard());
+        assertTrue(text.contains("bw-1 closes for maintenance in 10 min, so you can no longer join."), text);
+        assertTrue(text.contains("Until: "), text);
+        assertEquals("bw-2", connect(player, "bw-2", "lobby"));
+        assertEquals("bw-1", connect(proxy.join("Alex", "lobby", "prismarin.maintenance.bypass"), "bw-1", "lobby"));
+        assertTrue(proxy.module.gate().maintained("bw-1"));
+        assertFalse(proxy.networkClosed());
+    }
+
+    @Test
+    void whoeverIsAlreadyThereStaysUntilTheStart() {
+        TestPlayer inside = proxy.join("Steve", "bw-1");
+        plan(SERVER, 10);
+
+        TestProxy.seconds(clock, 599, proxy);
+
+        assertEquals("bw-1", inside.on());
+        assertNull(inside.disconnected);
+    }
+
+    @Test
+    void lobbiesAndTheLoginStayOpenUntilTheStart() {
+        plan(LOBBIES, 5);
+        plan(MaintenanceTarget.NETWORK, 5);
+        TestPlayer player = new TestPlayer("Steve");
+
+        assertEquals(Optional.empty(), login(player));
+        assertEquals("lobby", choose(player, "lobby"));
+        assertEquals("lobby-2", connect(proxy.join("Alex", "bw-1"), "lobby-2", "bw-1"));
+    }
+
+    @Test
+    void aForcedHostThatIsAboutToCloseEndsInTheLobbyOrWithoutOneOnTheServer() {
+        plan(SERVER, 5);
+        TestPlayer player = new TestPlayer("Steve");
+
+        assertEquals("lobby", choose(player, "bw-1"));
+        arrive(player, "lobby");
+        assertTrue(player.heard().getFirst().contains("bw-1 closes for maintenance in 5 min"));
+
+        close(LOBBIES, "");
+        TestPlayer late = new TestPlayer("Alex");
+        assertEquals("bw-1", choose(late, "bw-1"));
+        assertEquals("bw-1", connect(late, "bw-1", "bw-1"));
+        assertNull(late.disconnected);
+    }
+
+    @Test
+    void theLockCanBeSwitchedOff() {
+        proxy.yaml = "timezone: UTC\njoin-lock: 0\n";
+        proxy.start();
+        plan(SERVER, 1);
+
+        assertEquals("bw-1", connect(proxy.join("Steve", "lobby"), "bw-1", "lobby"));
+    }
+
     @Test
     void aSwitchToAClosedServerIsRefusedWithTheReason() {
         close(SERVER, "");

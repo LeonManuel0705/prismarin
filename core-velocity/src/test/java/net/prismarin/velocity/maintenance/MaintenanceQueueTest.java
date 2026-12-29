@@ -402,6 +402,37 @@ class MaintenanceQueueTest {
         assertEquals(QueueStatus.SENT, sent.status());
     }
 
+    @Test
+    void aServerThatIsAboutToCloseHasNoQueueAnyMore() {
+        TestPlayer player = proxy.join("Steve", "lobby");
+        TestPlayer builder = proxy.join("Bob", "lobby", BYPASS);
+        queue.pause(ONE, "Leon").join();
+        join(player, ONE);
+        join(builder, ONE);
+        proxy.on(SERVER, Duration.ofMinutes(11), null);
+        tick();
+        assertTrue(waits(player));
+        List.of(player, builder).forEach(TestPlayer::heard);
+
+        clock.advance(Duration.ofMinutes(1));
+        tick();
+
+        assertFalse(waits(player));
+        assertFalse(waits(builder));
+        assertEquals(List.of(Reason.MAINTENANCE, Reason.MAINTENANCE), reasons());
+        assertTrue(player.heard().getFirst().contains(
+                "bw-1 closes for maintenance in 10 min, so you left the queue."));
+        assertTrue(builder.heard().getFirst().contains(
+                "bw-1 closes for maintenance in 10 min and has no queue any more. You may join directly."));
+
+        assertEquals(QueueStatus.MAINTENANCE, join(player, ONE));
+        assertTrue(player.heard().getFirst().contains("so you can no longer join."));
+        assertEquals(QueueStatus.SENT, join(builder, ONE));
+        assertEquals("bw-1", builder.on());
+        join(player, BEDWARS);
+        assertTrue(waits(player) || "bw-2".equals(player.on()));
+    }
+
     private void plugin(String server, boolean closed) {
         assertTrue(proxy.module.service().setServer(server, closed, "Plugin").join());
     }

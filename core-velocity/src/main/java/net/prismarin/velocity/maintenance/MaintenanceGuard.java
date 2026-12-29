@@ -70,7 +70,7 @@ final class MaintenanceGuard {
         if (lobby.isPresent()) {
             detour(player, closed.get(), name(initial.get()));
             event.setInitialServer(lobby.get());
-        } else {
+        } else if (closed.get().active()) {
             player.disconnect(texts.kick(player, closed.get()));
             event.setInitialServer(null);
         }
@@ -100,7 +100,7 @@ final class MaintenanceGuard {
         if (lobby.isPresent()) {
             detour(player, closed.get(), server);
             event.setResult(ServerPreConnectEvent.ServerResult.allowed(lobby.get()));
-        } else {
+        } else if (closed.get().active()) {
             event.setResult(ServerPreConnectEvent.ServerResult.denied());
             player.disconnect(texts.kick(player, closed.get()));
         }

@@ -61,6 +61,7 @@ public final class MaintenanceModule {
     private final MaintenanceAuthors authors = new MaintenanceAuthors();
     private final MaintenanceFeed feed;
     private final StopCommands stopCommands;
+    private final MaintenanceArrivals arrivals;
     private final ProxyMaintenance service;
     private volatile MaintenanceSettings settings = MaintenanceSettings.defaults();
     private volatile BiConsumer<UUID, String> expectMove = (player, server) -> { };
@@ -73,7 +74,7 @@ public final class MaintenanceModule {
         this.store = new MaintenanceStore(setup.documents(), setup.bus(), new MaintenanceMigration(setup.documents(),
                 setup.config(), setup.scope(), setup.clock(), setup.logger()), backup, setup.scope(),
                 setup.executor(), setup.clock(), setup.logger());
-        this.access = new MaintenanceAccess(store::current, setup.directory());
+        this.access = new MaintenanceAccess(store::current, setup.directory(), this::locked);
         this.texts = new MaintenanceTexts(setup.messages(), this::settings, setup.clock());
         this.service = new ProxyMaintenance(store, setup.scope(), setup.audit(), setup.executor(),
                 this::settings, authors, setup.clock(), setup.logger());
@@ -82,6 +83,7 @@ public final class MaintenanceModule {
         this.feed = new MaintenanceFeed(setup.proxy(), store, setup.backends(), setup.proxyId(), setup.bus() != null,
                 setup.clock(), setup.logger());
         this.stopCommands = new StopCommands(setup, store, access, this::settings, feed::look);
+        this.arrivals = new MaintenanceArrivals(setup.clock());
         access.steer(setup.lobbies());
     }
 
@@ -147,6 +149,7 @@ public final class MaintenanceModule {
         ProxyServer proxy = setup.proxy();
         proxy.getEventManager().register(plugin, guard);
         proxy.getEventManager().register(plugin, feed);
+        proxy.getEventManager().register(plugin, arrivals);
         MaintenanceRunner runner = run();
         ScheduledTask task = proxy.getScheduler().buildTask(plugin, () -> tick(runner)).delay(1, TimeUnit.SECONDS)
                 .repeat(1, TimeUnit.SECONDS).schedule();
@@ -192,7 +195,7 @@ public final class MaintenanceModule {
                 setup.lobbies(), (player, server) -> expectMove.accept(player, server), this::settings,
                 setup.clock(), setup.logger());
         MaintenanceNotices notices = new MaintenanceNotices(setup.proxy(), store::current, access, texts, evictor,
-                authors, this::settings, setup.clock());
+                authors, arrivals, this::settings, setup.clock());
         if (store.loaded()) {
             evictor.knownAtStart(store.current());
         }
@@ -230,6 +233,10 @@ public final class MaintenanceModule {
 
     MaintenanceGuard guard() {
         return guard;
+    }
+
+    MaintenanceArrivals arrivals() {
+        return arrivals;
     }
 
     MaintenanceFeed feed() {
@@ -287,6 +294,12 @@ public final class MaintenanceModule {
 
     private MaintenanceSettings settings() {
         return settings;
+    }
+
+    // A lobby stays open until the start: players who join the network or lose their server need a place to go.
+    private boolean locked(MaintenanceEntry entry, String server) {
+        long lock = settings.joinLock();
+        return lock > 0L && entry.startAt() - setup.clock().millis() <= lock && !setup.lobbies().isLobby(server);
     }
 
     private void reload() {

@@ -19,7 +19,8 @@ public record MaintenanceEntry(String id, MaintenanceTarget target, boolean acti
     static final Comparator<MaintenanceEntry> BY_END =
             Comparator.comparingLong(entry -> entry.ends() ? entry.endAt() : Long.MAX_VALUE);
     static final Comparator<MaintenanceEntry> BY_WEIGHT =
-            Comparator.comparing(MaintenanceEntry::blockOnly).reversed().thenComparing(BY_END);
+            Comparator.comparing(MaintenanceEntry::blockOnly).reversed().thenComparing(MaintenanceEntry::active)
+                    .thenComparing(BY_END);
 
     public MaintenanceEntry {
         claims = Set.copyOf(claims);

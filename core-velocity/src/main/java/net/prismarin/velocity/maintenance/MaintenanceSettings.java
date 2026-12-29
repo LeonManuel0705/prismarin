@@ -16,6 +16,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
@@ -31,8 +32,9 @@ import org.spongepowered.configurate.serialize.SerializationException;
 import org.spongepowered.configurate.yaml.NodeStyle;
 import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
 
-public record MaintenanceSettings(Set<String> kinds, List<Long> countdown, int bossBarSeconds, int graceSeconds,
-                                  ZoneId zone, Map<String, List<String>> stopCommands, List<String> problems) {
+public record MaintenanceSettings(Set<String> kinds, List<Long> countdown, long joinNotice, long joinLock,
+                                  int bossBarSeconds, int graceSeconds, ZoneId zone,
+                                  Map<String, List<String>> stopCommands, List<String> problems) {
 
     public static final String FILE_NAME = "maintenance.yml";
     public static final Set<String> RESERVED = Set.of("on", "off", "in", "for", "until", "reason", "confirm",
@@ -58,6 +60,13 @@ public record MaintenanceSettings(Set<String> kinds, List<Long> countdown, int b
             "countdown", List.of(
                     "When players are told that a planned maintenance is about to start, for example 10m or 30s.",
                     "[] switches these messages off."),
+            "join-notice", List.of(
+                    "Whoever joins a server that closes within this time is told so on arrival, for the network",
+                    "whoever logs in. 0 switches it off."),
+            "join-lock", List.of(
+                    "From this time before the start nobody without access can join a server or group that is about",
+                    "to close. Players who are already there stay until the start. Lobbies and the login to the",
+                    "network stay open until then. 0 switches it off."),
             "boss-bar-seconds", List.of("A boss bar counts down the last seconds before the start. 0 switches it off."),
             "grace-seconds", List.of(
                     "Time between the start and the moment players without access are moved to a lobby or, for",
@@ -148,11 +157,24 @@ public record MaintenanceSettings(Set<String> kinds, List<Long> countdown, int b
             Durations.parse(value.strip()).map(Duration::toMillis).ifPresentOrElse(steps::add,
                     () -> problems.add("countdown: '" + value + "' is no time such as 10m or 30s"));
         }
-        return new MaintenanceSettings(kinds, List.copyOf(steps),
+        return new MaintenanceSettings(kinds, List.copyOf(steps), time(root, "join-notice", problems),
+                time(root, "join-lock", problems),
                 Math.clamp(root.node("boss-bar-seconds").getInt(60), 0, MAX_BOSS_BAR_SECONDS),
                 Math.clamp(root.node("grace-seconds").getInt(10), 0, MAX_GRACE_SECONDS),
                 zone(root.node("timezone").getString("").strip(), problems),
                 stopCommands(root.node("stop-commands"), problems), problems);
+    }
+
+    private static long time(ConfigurationNode root, String key, List<String> problems) {
+        String value = root.node(key).getString("").strip();
+        if (value.isEmpty() || value.equals("0") || value.equals("false") || value.equalsIgnoreCase("off")) {
+            return 0L;
+        }
+        Optional<Duration> time = Durations.parse(value);
+        if (time.isEmpty()) {
+            problems.add(key + ": '" + value + "' is no time such as 10m or 30s, it is off");
+        }
+        return time.map(Duration::toMillis).orElse(0L);
     }
 
     private static Map<String, List<String>> stopCommands(ConfigurationNode node, List<String> problems) {
@@ -204,6 +226,8 @@ public record MaintenanceSettings(Set<String> kinds, List<Long> countdown, int b
             root.node("countdown").setList(String.class, COUNTDOWN);
             changed = true;
         }
+        changed |= setIfAbsent(root.node("join-notice"), "20m");
+        changed |= setIfAbsent(root.node("join-lock"), "10m");
         changed |= setIfAbsent(root.node("boss-bar-seconds"), 60);
         changed |= setIfAbsent(root.node("grace-seconds"), 10);
         changed |= setIfAbsent(root.node("timezone"), "");

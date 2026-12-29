@@ -24,7 +24,7 @@ class MaintenanceArgumentsTest {
     private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
     private static final long NOW = at(2026, 12, 21, 17, 0);
 
-    private final MaintenanceSettings settings = new MaintenanceSettings(Set.of("build"), List.of(), 60, 10, BERLIN,
+    private final MaintenanceSettings settings = new MaintenanceSettings(Set.of("build"), List.of(), 0L, 0L, 60, 10, BERLIN,
             Map.of(), List.of());
     private final MaintenanceNames names = MaintenanceNames.of(List.of("BW-1", "lobby"), List.of("bedwars"),
             List.of("Steve"));

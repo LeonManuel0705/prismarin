@@ -77,8 +77,7 @@ final class MaintenanceGate implements TravelGate {
     @Override
     public boolean turnedAway(Player player, QueueTarget target) {
         Optional<MaintenanceEntry> entry = reason(target, server -> access.closedFor(player, server));
-        entry.ifPresent(found -> player.sendMessage(texts.detailed(player, "maintenance.server-blocked", found, false,
-                name(player, "server", target))));
+        entry.ifPresent(found -> player.sendMessage(texts.refusal(player, found, name(player, "server", target))));
         return entry.isPresent();
     }
 
@@ -92,9 +91,13 @@ final class MaintenanceGate implements TravelGate {
     public void leftQueue(Player player, QueueTarget target) {
         Optional<MaintenanceEntry> refusing = reason(target, server -> access.closedFor(player, server));
         String key = refusing.isPresent() ? "maintenance.queue-left" : "maintenance.queue-left-access";
+        String soon = refusing.isPresent() ? "maintenance.queue-left-soon" : "maintenance.queue-left-access-soon";
         TagResolver name = name(player, "target", target);
         refusing.or(() -> reason(target, access::closing)).ifPresentOrElse(
-                entry -> player.sendMessage(texts.detailed(player, key, entry, false, name)),
+                entry -> player.sendMessage(entry.planned()
+                        ? texts.detailed(player, soon, entry, false, name,
+                                texts.until(player, "left", entry.startAt()))
+                        : texts.detailed(player, key, entry, false, name)),
                 () -> texts.send(player, key, name, Placeholder.component("details", Component.empty())));
     }
 

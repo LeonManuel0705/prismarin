@@ -4,7 +4,9 @@ package net.prismarin.velocity.maintenance;
 
 import com.velocitypowered.api.proxy.Player;
 import java.util.Optional;
+import java.util.function.BiPredicate;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import net.prismarin.api.admin.MaintenanceTarget;
 import net.prismarin.api.server.NetworkServer;
 import net.prismarin.api.server.ServerDirectory;
@@ -15,10 +17,17 @@ public final class MaintenanceAccess {
 
     private final Supplier<MaintenanceBook> book;
     private final ServerDirectory directory;
+    private final BiPredicate<MaintenanceEntry, String> locked;
 
     MaintenanceAccess(Supplier<MaintenanceBook> book, ServerDirectory directory) {
+        this(book, directory, (entry, server) -> false);
+    }
+
+    MaintenanceAccess(Supplier<MaintenanceBook> book, ServerDirectory directory,
+                      BiPredicate<MaintenanceEntry, String> locked) {
         this.book = book;
         this.directory = directory;
+        this.locked = locked;
     }
 
     void steer(LobbyBalancer lobbies) {
@@ -30,14 +39,11 @@ public final class MaintenanceAccess {
     }
 
     boolean maintained(String server) {
-        return closing(server).filter(MaintenanceEntry::removesPlayers).isPresent();
+        return closing(server).filter(entry -> !entry.blockOnly()).isPresent();
     }
 
     Optional<MaintenanceEntry> closing(String server) {
-        String group = group(server);
-        return book.get().closing().stream()
-                .filter(entry -> !entry.target().isNetwork() && entry.target().includes(server, group))
-                .max(MaintenanceEntry.BY_WEIGHT);
+        return shut(server, group(server)).max(MaintenanceEntry.BY_WEIGHT);
     }
 
     public boolean mayJoin(Player player, String server) {
@@ -46,10 +52,15 @@ public final class MaintenanceAccess {
 
     public Optional<MaintenanceEntry> closedFor(Player player, String server) {
         String group = group(server);
-        return book.get().closing().stream()
-                .filter(entry -> !entry.target().isNetwork() && entry.target().includes(server, group)
-                        && !allowed(player, entry, server))
+        return shut(server, group).filter(entry -> !allowed(player, entry, server, group))
                 .max(MaintenanceEntry.BY_WEIGHT);
+    }
+
+    private Stream<MaintenanceEntry> shut(String server, String group) {
+        MaintenanceBook current = book.get();
+        return Stream.concat(current.closing().stream(), current.entries().values().stream()
+                        .filter(entry -> entry.planned() && locked.test(entry, server)))
+                .filter(entry -> !entry.target().isNetwork() && entry.target().includes(server, group));
     }
 
     public Optional<MaintenanceEntry> networkClosedFor(Player player) {

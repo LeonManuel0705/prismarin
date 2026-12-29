@@ -6,6 +6,7 @@ import com.velocitypowered.api.proxy.ConsoleCommandSource;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -17,6 +18,8 @@ import java.util.function.Supplier;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
+import net.kyori.adventure.title.Title;
 import net.prismarin.velocity.admin.AdminContext;
 import net.prismarin.velocity.maintenance.MaintenanceTransition.Type;
 
@@ -26,6 +29,8 @@ final class MaintenanceNotices {
     private static final long ON_TIME_MILLIS = 1_500L;
     private static final long JUST_PLANNED_MILLIS = 2_000L;
     private static final long STARTED = 0L;
+    private static final Title.Times ARRIVAL_TIMES = Title.Times.times(Duration.ofMillis(300L), Duration.ofSeconds(4L),
+            Duration.ofMillis(500L));
 
     private final ProxyServer proxy;
     private final Supplier<MaintenanceBook> book;
@@ -33,6 +38,7 @@ final class MaintenanceNotices {
     private final MaintenanceTexts texts;
     private final MaintenanceEvictor evictor;
     private final MaintenanceAuthors authors;
+    private final MaintenanceArrivals arrivals;
     private final Supplier<MaintenanceSettings> settings;
     private final Clock clock;
     private final Map<UUID, Map<String, Long>> heard = new ConcurrentHashMap<>();
@@ -41,13 +47,14 @@ final class MaintenanceNotices {
 
     MaintenanceNotices(ProxyServer proxy, Supplier<MaintenanceBook> book, MaintenanceAccess access,
                        MaintenanceTexts texts, MaintenanceEvictor evictor, MaintenanceAuthors authors,
-                       Supplier<MaintenanceSettings> settings, Clock clock) {
+                       MaintenanceArrivals arrivals, Supplier<MaintenanceSettings> settings, Clock clock) {
         this.proxy = proxy;
         this.book = book;
         this.access = access;
         this.texts = texts;
         this.evictor = evictor;
         this.authors = authors;
+        this.arrivals = arrivals;
         this.settings = settings;
         this.clock = clock;
     }
@@ -55,6 +62,7 @@ final class MaintenanceNotices {
     synchronized void tick() {
         List<MaintenanceEntry> entries = List.copyOf(book.get().entries().values());
         if (entries.isEmpty() && heard.isEmpty() && bars.isEmpty()) {
+            arrivals.clear();
             return;
         }
         long now = clock.millis();
@@ -65,10 +73,12 @@ final class MaintenanceNotices {
         }
         heard.keySet().retainAll(online);
         bars.keySet().retainAll(online);
+        arrivals.keep(online);
     }
 
     private void tick(Player player, List<MaintenanceEntry> entries, long now) {
         String server = server(player);
+        MaintenanceArrivals.Stage arrival = arrivals.stage(player.getUniqueId());
         MaintenanceEntry nearest = null;
         long shortest = Long.MAX_VALUE;
         for (MaintenanceEntry entry : entries) {
@@ -84,7 +94,7 @@ final class MaintenanceNotices {
                 graces.put(entry.id(), evictor.deadline(entry));
                 started(player, entry, server);
             } else {
-                countdown(player, entry, left);
+                countdown(player, entry, left, arrival);
             }
             boolean counts = entry.active() ? !access.allowed(player, entry, server)
                     : left <= settings.get().bossBarSeconds() * 1_000L;
@@ -96,19 +106,38 @@ final class MaintenanceNotices {
         bar(player, nearest, shortest);
     }
 
-    private void countdown(Player player, MaintenanceEntry entry, long left) {
+    private void countdown(Player player, MaintenanceEntry entry, long left, MaintenanceArrivals.Stage arrival) {
+        if (arrival == MaintenanceArrivals.Stage.LOADING) {
+            return;
+        }
         long step = Long.MAX_VALUE;
         for (long candidate : settings.get().countdown()) {
             if (candidate >= left) {
                 step = Math.min(step, candidate);
             }
         }
-        if (step == Long.MAX_VALUE || !hears(player, entry, step) || justPlanned(player, entry)) {
+        boolean arrived = left <= settings.get().joinNotice() && (arrival == MaintenanceArrivals.Stage.LOGGED_IN
+                || arrival == MaintenanceArrivals.Stage.SWITCHED && !entry.target().isNetwork());
+        if (step == Long.MAX_VALUE && !arrived || !hears(player, entry, step) && !arrived
+                || justPlanned(player, entry)) {
             return;
         }
         long shown = step - left < ON_TIME_MILLIS ? step : left;
+        if (arrived) {
+            title(player, entry, shown);
+        }
         player.sendMessage(texts.detailed(player, "maintenance.countdown", entry, false,
                 texts.target(player, entry.target()), texts.afterIn(player, "left", shown)));
+    }
+
+    private void title(Player player, MaintenanceEntry entry, long left) {
+        TagResolver target = texts.target(player, entry.target());
+        TagResolver after = texts.afterIn(player, "left", left);
+        Component title = texts.render(player, "maintenance.arrival-title", target, after);
+        Component subtitle = texts.render(player, "maintenance.arrival-subtitle", target, after);
+        if (!title.equals(Component.empty()) || !subtitle.equals(Component.empty())) {
+            player.showTitle(Title.title(title, subtitle, ARRIVAL_TIMES));
+        }
     }
 
     private boolean justPlanned(Player player, MaintenanceEntry entry) {
@@ -214,6 +243,7 @@ final class MaintenanceNotices {
             bar(player, null, 0L);
         }
         heard.clear();
+        arrivals.clear();
     }
 
     static String server(Player player) {
