@@ -183,7 +183,7 @@ repositories {
 }
 
 dependencies {
-    compileOnly("com.github.LeonManuel0705:prismarin:v1.2.0")
+    compileOnly("com.github.LeonManuel0705:prismarin:v1.2.1")
 }
 ```
 
