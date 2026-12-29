@@ -39,6 +39,7 @@ import net.prismarin.core.gui.MenuStyle;
 import net.prismarin.core.locale.PlayerLocales;
 import net.prismarin.core.social.SocialClient;
 import net.prismarin.core.social.SocialView;
+import net.prismarin.shared.text.LoreWrap;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -295,7 +296,7 @@ public final class SettingsMenu {
         ItemStack icon = icon(player, setting, entry.value());
         icon.editMeta(meta -> {
             meta.displayName(ItemText.sanitize(name));
-            meta.lore(lore.stream().map(ItemText::sanitize).toList());
+            meta.lore(LoreWrap.fit(lore).stream().map(ItemText::sanitize).toList());
         });
         return new MenuButton(icon, context -> {
             Player clicker = context.player();

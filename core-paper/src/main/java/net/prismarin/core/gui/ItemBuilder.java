@@ -15,6 +15,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.prismarin.api.locale.LocaleService;
+import net.prismarin.shared.text.LoreWrap;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
@@ -54,6 +55,10 @@ public final class ItemBuilder {
     }
 
     public ItemBuilder lore(List<Component> lines) {
+        return exactLore(LoreWrap.fit(lines));
+    }
+
+    public ItemBuilder exactLore(List<Component> lines) {
         return meta(meta -> meta.lore(lines.stream().map(ItemText::sanitize).toList()));
     }
 

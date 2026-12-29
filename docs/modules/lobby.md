@@ -202,7 +202,7 @@ Subscription shop = lobby.addHotbarItem(new LobbyHotbarItem() {
 ```
 
 - Ids are lower case `[a-z0-9_-]`, at most 48 characters and unique, slots 0 to 8; `addHotbarItem` throws otherwise.
-- The items are handed out with the built in ones whenever a player enters a lobby world, and refreshed for everyone in the lobby when an item is added or removed. `refreshHotbar(player)` rebuilds the hotbar of one player, for example after the icon changed.
+- The items are handed out with the built in ones whenever a player enters a lobby world, and refreshed for everyone in the lobby when an item is added or removed, and for a player whose nick changes, so that his profile head shows the right skin and name. `refreshHotbar(player)` rebuilds the hotbar of one player, for example after the icon changed.
 - They are protected like the built in items (no moving, dropping or swapping). An added item takes its slot over from a built in item; pick a free slot or move the built in item in the lobby config.
 - `click` gets left and right clicks with the sneak state, with the same 200 ms debounce as the built in items.
 

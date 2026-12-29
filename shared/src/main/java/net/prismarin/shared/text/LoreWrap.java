@@ -8,6 +8,7 @@ import java.util.Deque;
 import java.util.List;
 import java.util.Objects;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.ComponentIteratorType;
 import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.flattener.ComponentFlattener;
 import net.kyori.adventure.text.flattener.FlattenerListener;
@@ -16,12 +17,37 @@ import net.kyori.adventure.text.format.Style;
 public final class LoreWrap {
 
     public static final int WIDTH = 34;
+    public static final int LONGEST = 45;
 
     private record Piece(String text, Style style) {
     }
 
     private LoreWrap() {
         throw new AssertionError();
+    }
+
+    public static List<Component> fit(List<Component> lines) {
+        List<Component> fitted = new ArrayList<>();
+        for (Component line : lines) {
+            if (tooLong(line)) {
+                fitted.addAll(wrap(line, WIDTH));
+            } else {
+                fitted.add(line);
+            }
+        }
+        return List.copyOf(fitted);
+    }
+
+    // The server does not know how long a name is that the client translates, so such a line stays as it is.
+    private static boolean tooLong(Component line) {
+        StringBuilder plain = new StringBuilder();
+        for (Component part : line.iterable(ComponentIteratorType.DEPTH_FIRST)) {
+            if (!(part instanceof TextComponent text)) {
+                return false;
+            }
+            plain.append(text.content());
+        }
+        return plain.length() > LONGEST && plain.toString().strip().contains(" ");
     }
 
     public static List<Component> wrapAll(List<Component> lines, int width) {

@@ -53,6 +53,7 @@ import net.prismarin.lobby.parkour.ParkourTracker;
 import net.prismarin.lobby.player.BuildModeService;
 import net.prismarin.lobby.player.LobbyPlayerSetup;
 import net.prismarin.lobby.player.LobbyVisibility;
+import net.prismarin.lobby.player.NickedItems;
 import net.prismarin.lobby.player.PlayerHiderService;
 import net.prismarin.lobby.player.SilentLobbyService;
 import net.prismarin.lobby.joinme.JoinMeEntries;
@@ -88,6 +89,7 @@ public final class LobbyModule extends AbstractModule {
         bind(LobbyVisibility.class);
         bind(SilentLobbyService.class);
         bind(LobbyPlayerSetup.class);
+        bind(NickedItems.class);
         bind(ServerConnector.class);
         bind(MenuKit.class);
         bind(LanguageMenu.class);

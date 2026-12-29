@@ -719,15 +719,13 @@ settings:
       lore: "<gray>The notices the network sends to everyone now and then.</gray>"
     playtime-breaks:
       name: "<color:#FBBF24>◆ Break reminders</color>"
-      lore: "<gray>A note in the chat when you have been playing for a long time without a break.</gray>"
+      lore: "<gray>A note in the chat when you play for a long time without a break.</gray>"
     playtime-kick:
       name: "<color:#FBBF24>◆ Auto-kick</color>"
-      lore: "<gray>Takes you off the network after the chosen</gray>"
-      lore-2: "<gray>time without a break, never in the middle of a round.</gray>"
-      lore-3: "<gray>After a break of %pause% you can play again.</gray>"
-      lore-today: "<gray>Takes you off the network once you have played</gray>"
-      lore-today-2: "<gray>this long today, never in the middle of a round.</gray>"
-      lore-today-3: "<gray>You can play again the next day.</gray>"
+      lore: "<gray>Takes you off the network after the chosen time without a break, never in the middle of a round.</gray>"
+      lore-2: "<gray>After a break of %pause% you can play again.</gray>"
+      lore-today: "<gray>Takes you off the network once you have played this long today, never in the middle of a round.</gray>"
+      lore-today-2: "<gray>You can play again the next day.</gray>"
       value: "<white>after %time%</white>"
 admin:
   info-header: "%brand_prefix%PRISMARIN <white>%version%</white> on <color:#22D3EE>%server%</color></gray>"
@@ -816,6 +814,7 @@ nick:
   auto-off: "%success_prefix%Auto nick is <color:#22D3EE>off</color>.</gray>"
   auto-not-here: "%brand_prefix%This server does not hand out auto nicks, the setting still counts on servers that do.</gray>"
   actionbar: "<brand_accent>▶</brand_accent> <gray>Nicked as</gray> <white>%nick%</white> <brand_accent>◀</brand_accent>"
+  not-here: "%brand_prefix%Your nick does not show on this server, you do not have the permission for nicks here.</gray>"
   revealed: "%brand_prefix%The round is over, you play as <color:#22D3EE>%name%</color> again.</gray>"
   renamed: "%brand_prefix%The player <color:#22D3EE>%old%</color> joined, so your nick is now <color:#22D3EE>%nick%</color><gray>.</gray>"
   login-retry: "%brand%<newline><newline><gray>Your name is still in use as a nick on this server.</gray><newline><gray>It is being freed up, please join again in a moment.</gray>"

@@ -162,7 +162,7 @@ public final class CoreSettings {
                             : texts.render("settings.entry.playtime-kick.value", locale, Placeholder.component("time",
                             PlaytimeDuration.render(texts, minutes.getAsInt() * 60L, locale)));
                 })
-                .description(kickLine(playtime, ""), kickLine(playtime, "-2"), kickLine(playtime, "-3"))
+                .description(kickLine(playtime, ""), kickLine(playtime, "-2"))
                 .visibleWhen(player -> playtime.running() && playtime.settings().kick().offered())
                 .store(SettingStore.of(
                         player -> Optional.of(playtime.kickAfter(player.getUniqueId()).stream()

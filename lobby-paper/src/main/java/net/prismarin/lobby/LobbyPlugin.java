@@ -48,6 +48,7 @@ import net.prismarin.lobby.npc.NpcListener;
 import net.prismarin.lobby.npc.PaperLobbyNpcService;
 import net.prismarin.lobby.parkour.PaperParkour;
 import net.prismarin.lobby.parkour.ParkourCommand;
+import net.prismarin.lobby.player.NickedItems;
 import net.prismarin.lobby.player.PlayerHiderService;
 import net.prismarin.lobby.player.SilentLobbyService;
 import net.prismarin.lobby.cosmetics.CosmeticEntries;
@@ -78,6 +79,7 @@ public final class LobbyPlugin extends JavaPlugin {
     private CosmeticEntries cosmeticEntries;
     private LobbyNpcs npcs;
     private Subscription spawns;
+    private NickedItems nickedItems;
 
     @Override
     public void onEnable() {
@@ -177,6 +179,8 @@ public final class LobbyPlugin extends JavaPlugin {
         } else {
             removeCommand("lobbynpc");
         }
+        nickedItems = injector.getInstance(NickedItems.class);
+        nickedItems.start();
         LobbyService lobby = injector.getInstance(PaperLobbyService.class);
         LobbyApi.register(lobby);
         spawns = CoreApi.get().lobbySpawns().register(injector.getInstance(LobbySpawns.class));
@@ -239,6 +243,10 @@ public final class LobbyPlugin extends JavaPlugin {
         if (spawns != null) {
             spawns.unsubscribe();
             spawns = null;
+        }
+        if (nickedItems != null) {
+            nickedItems.stop();
+            nickedItems = null;
         }
         LobbyApi.unregister();
         getServer().getServicesManager().unregisterAll(this);

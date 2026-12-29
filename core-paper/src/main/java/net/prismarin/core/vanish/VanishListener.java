@@ -26,6 +26,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockReceiveGameEvent;
+import org.bukkit.event.entity.EntityAirChangeEvent;
 import org.bukkit.event.entity.EntityCombustEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityPickupItemEvent;
@@ -145,6 +146,15 @@ public final class VanishListener implements Listener {
     @EventHandler(ignoreCancelled = true)
     public void onCombust(EntityCombustEvent event) {
         if (settings.invincible() && event.getEntity() instanceof Player player && vanish.vanished(player)) {
+            event.setCancelled(true);
+        }
+    }
+
+    // Air that runs out ends in bubbles over and over, also when the damage is off.
+    @EventHandler(ignoreCancelled = true)
+    public void onAir(EntityAirChangeEvent event) {
+        if (settings.invincible() && event.getEntity() instanceof Player player && vanish.vanished(player)
+                && event.getAmount() < player.getRemainingAir()) {
             event.setCancelled(true);
         }
     }

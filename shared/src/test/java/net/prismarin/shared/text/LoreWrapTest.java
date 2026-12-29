@@ -64,6 +64,21 @@ class LoreWrapTest {
     }
 
     @Test
+    void onlyLinesThatAreTooLongAreFitted() {
+        Component fine = Component.text("Left click: accept, right click: turn it down");
+        Component translated = Component.text("Your kit is made of ")
+                .append(Component.translatable("block.minecraft.light_gray_stained_glass_pane"));
+        Component ruler = Component.text(" ".repeat(60));
+        List<Component> kept = List.of(fine, Component.empty(), translated, ruler);
+        assertEquals(LoreWrap.LONGEST, plain(List.of(fine)).getFirst().length());
+        assertEquals(kept, LoreWrap.fit(kept));
+
+        List<String> fitted = plain(LoreWrap.fit(List.of(Component.text("A note in the chat when you play for a")
+                .append(Component.text(" long time without a break.")))));
+        assertEquals(List.of("A note in the chat when you play", "for a long time without a break."), fitted);
+    }
+
+    @Test
     void emptyLinesStayAsSpacersAndLeadingSpacesSurviveOnlyOnTheFirstLine() {
         assertEquals(List.of(""), plain(LoreWrap.wrap(Component.empty(), 20)));
         assertEquals(List.of(" » one two", "three"), plain(LoreWrap.wrap(Component.text(" » one two three"), 10)));

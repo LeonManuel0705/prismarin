@@ -28,7 +28,7 @@ class NickMessagesTest {
     private static final Set<String> USED_KEYS = Set.of(
             "usage", "applied", "stored", "removed", "auto-still-on", "removed-by-staff", "not-nicked", "invalid-name",
             "name-taken", "no-free-name", "failed", "disabled", "busy", "auto-on", "auto-off", "auto-not-here", "actionbar",
-            "revealed", "renamed", "login-retry", "others.removed", "others.not-nicked", "realname.usage", "realname.result",
+            "not-here", "revealed", "renamed", "login-retry", "others.removed", "others.not-nicked", "realname.usage", "realname.result",
             "realname.result-remote", "realname.unknown", "realname.list-header", "realname.list-entry",
             "realname.list-empty");
 

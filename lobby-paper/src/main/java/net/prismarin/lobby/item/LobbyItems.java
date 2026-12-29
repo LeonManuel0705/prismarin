@@ -346,7 +346,7 @@ public final class LobbyItems {
                 .toList();
         ItemBuilder builder = ItemBuilder.of(customMaterials.getOrDefault(item.id(), Material.PAPER))
                 .glow(item.glow())
-                .lore(lore);
+                .exactLore(lore);
         if (!item.name().isEmpty()) {
             builder.name(texts.render(item.name(), playerLocale, player.getUniqueId(), name));
         }

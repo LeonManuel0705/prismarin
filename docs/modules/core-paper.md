@@ -158,7 +158,7 @@ Commands of the core. The modules (essentials, mentions, stats, cosmetics and th
 | `prismarin.vanish.see` | `op` | sees vanished players whose level is not above the own |
 | `prismarin.vanish.level.<n>` | not declared | vanish level, 1 without such a permission |
 | `prismarin.vanish.inspect` | `op` | opens an inventory with a right click while vanished |
-| `prismarin.nick.use`, `.custom`, `.auto` | `op` | `/nick`, `/nick <name>`, `/nick auto` |
+| `prismarin.nick.use`, `.custom`, `.auto` | `op` | `/nick`, `/nick <name>`, `/nick auto`. Every server asks for them itself: where a nicked player has none of them his real name shows, and he reads `nick.not-here` once |
 | `prismarin.nick.others` | `op` | `/unnick <player>` |
 | `prismarin.nick.realname` | `op` | `/realname` and real names behind nicks |
 
@@ -479,7 +479,7 @@ chat:
 | `ClickContext` | `player()`, `slot()`, `clickType()`, `menu()`, `menus()` |
 | `MenuService` | `open(player, menu)` from any thread (opens on the next tick, subclasses build in `prepare(viewer)`), `refresh(player)`, `close(player)`, `openMenu(player)`. A click on a button less than 300 ms after the last click of the same player that ran a button is ignored, and so is every `DOUBLE_CLICK` (Minecraft sends it after the two clicks of a double click), so a fast double click runs a button only once. The pause is measured on a monotonic clock, so a system clock that is set back does not block clicks, and a menu with `clickPause(false)` gets every click; tested in `MenuServiceTest` |
 | `MenuStyle` | the PRISMARIN look: `fill(menu)` black panes, `accent(menu, slots)` cyan panes, `back(locale, action)` and `close(locale)` with the texts `menu.back` and `menu.close` |
-| `ItemBuilder` | `of(material)`, `name`, `lore`, `amount`, `glow`, `skullOwner`, `headTexture`, `build()`; names never turn italic |
+| `ItemBuilder` | `of(material)`, `name`, `lore`, `amount`, `glow`, `skullOwner`, `headTexture`, `build()`; names never turn italic, and `lore` breaks lines of more than 45 characters so that they fit on every screen (`exactLore` keeps them as they are) |
 
 Every click in a PRISMARIN menu is cancelled, items cannot be taken out, clicks play `menu.click-sound`.
 

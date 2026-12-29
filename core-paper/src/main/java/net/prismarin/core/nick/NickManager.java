@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -58,6 +59,7 @@ public final class NickManager implements NickService {
     public static final String PERMISSION_REALNAME = "prismarin.nick.realname";
     public static final List<String> NICK_PERMISSIONS = List.of(PERMISSION_USE, PERMISSION_CUSTOM, PERMISSION_AUTO);
 
+    private static final long DENIED_NOTICE_TICKS = 40L;
     private static final long WATCH_INTERVAL_TICKS = 10L;
     private static final long REMINDER_INTERVAL_TICKS = 20L;
     private static final long ACTION_BAR_VISIBLE_MILLIS = 2_000L;
@@ -85,6 +87,8 @@ public final class NickManager implements NickService {
     private final NickNames names;
     private final Map<UUID, Session> sessions = new ConcurrentHashMap<>();
     private final Map<UUID, LoginState> logins = new ConcurrentHashMap<>();
+    // Whoever lost his rank for good would read it on every join otherwise.
+    private final Set<UUID> toldDenied = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Boolean> roundMarkers = new ConcurrentHashMap<>();
     private volatile boolean running;
     private volatile String group = NetworkServer.GROUP_DEFAULT;
@@ -237,6 +241,14 @@ public final class NickManager implements NickService {
         }
         if (session.denied && session.shown != null) {
             plugin.getServer().getScheduler().runTask(plugin, () -> revealDenied(player, session));
+        }
+        if (session.denied && (session.identity != null || settings.policy().autoNick() && autoNick(uuid))
+                && settings.policy().shows(shownFor(player), session.inRound) && toldDenied.add(uuid)) {
+            plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+                if (sessions.get(uuid) == session && session.denied) {
+                    send(player, "nick.not-here");
+                }
+            }, DENIED_NOTICE_TICKS);
         }
     }
 
