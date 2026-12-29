@@ -22,6 +22,7 @@ import net.prismarin.lobby.util.KeptNumbers;
 import net.prismarin.lobby.util.YamlKeys;
 import net.prismarin.shared.config.YamlComments;
 import net.prismarin.shared.config.YamlFiles;
+import net.prismarin.shared.config.YamlProblem;
 import net.prismarin.shared.skin.SkinTextures;
 import org.spongepowered.configurate.ConfigurateException;
 import org.spongepowered.configurate.ConfigurationNode;
@@ -100,7 +101,7 @@ public final class NpcsFile {
         try {
             root = Files.exists(file) ? loader.load() : loader.createNode();
         } catch (ConfigurateException e) {
-            problem = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage().strip();
+            problem = YamlProblem.describe(e);
             warnings.add(FILE_NAME + " could not be read and stays as it is until it is fixed: " + problem);
             root = loader.createNode();
         }

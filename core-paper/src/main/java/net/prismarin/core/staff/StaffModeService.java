@@ -54,7 +54,7 @@ public final class StaffModeService implements Listener {
         this.vanish = vanish;
         this.nicks = nicks;
         this.modules = modules;
-        this.settings = StaffModeSettings.load(plugin.getDataFolder().toPath().resolve("config.yml"));
+        this.settings = StaffModeSettings.load(plugin.configFile());
     }
 
     public boolean active(Player player) {

@@ -4,8 +4,6 @@ package net.prismarin.velocity.discord;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -210,14 +208,12 @@ class DiscordMigrationTest {
     }
 
     @Test
-    void aBrokenAdminFileIsNamedWithoutQuotingTheAddress() throws IOException {
+    void aBrokenAdminFileStaysAsItIsAndMovesNothing() throws IOException {
         admin("\"" + URL);
         String broken = Files.readString(admin);
 
-        IllegalStateException error = assertThrows(IllegalStateException.class, this::start);
+        start();
 
-        assertTrue(error.getMessage().matches("admin\\.yml could not be read, see line \\d+"), error.getMessage());
-        assertNull(error.getCause());
         assertEquals(broken, Files.readString(admin));
         assertTrue(Files.notExists(discord));
         assertEquals(List.of(), logs.lines());

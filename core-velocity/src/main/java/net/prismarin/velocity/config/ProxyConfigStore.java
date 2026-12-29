@@ -4,14 +4,17 @@ package net.prismarin.velocity.config;
 
 import java.nio.file.Path;
 import java.util.Optional;
+import net.prismarin.shared.config.LastWorking;
 
 public final class ProxyConfigStore {
 
     private final Path file;
     private final ProxyConfig config;
 
-    public ProxyConfigStore(Path file) {
-        this(file, ProxyConfigCodec.load(file));
+    public ProxyConfigStore(Path original) {
+        this.file = LastWorking.chooseOrDefaults(original, LastWorking.YAML);
+        this.config = ProxyConfigCodec.load(file);
+        LastWorking.remember(file);
     }
 
     public ProxyConfigStore(Path file, ProxyConfig config) {

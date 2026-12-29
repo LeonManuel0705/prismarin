@@ -14,8 +14,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import net.prismarin.lobby.util.KeptNumbers;
+import net.prismarin.shared.config.LastWorking;
 import net.prismarin.shared.config.YamlComments;
 import net.prismarin.shared.config.YamlFiles;
+import net.prismarin.shared.platform.StartFailure;
 import org.spongepowered.configurate.ConfigurationNode;
 import org.spongepowered.configurate.serialize.SerializationException;
 import org.spongepowered.configurate.yaml.NodeStyle;
@@ -30,14 +32,16 @@ public final class LocationsFile {
             "Written by /setspawn and /setvoid, you rarely need to edit this file by hand.");
 
     private final Path file;
+    private final boolean readable;
     private final KeptNumbers numbers;
     private final List<String> warnings;
     private volatile Map<String, SpawnPoint> spawns;
     private volatile Map<String, Double> voidHeights;
 
-    private LocationsFile(Path file, Map<String, SpawnPoint> spawns, Map<String, Double> voidHeights,
-                          KeptNumbers numbers, List<String> warnings) {
+    private LocationsFile(Path file, boolean readable, Map<String, SpawnPoint> spawns,
+                          Map<String, Double> voidHeights, KeptNumbers numbers, List<String> warnings) {
         this.file = file;
+        this.readable = readable;
         this.spawns = Collections.unmodifiableMap(new LinkedHashMap<>(spawns));
         this.voidHeights = Collections.unmodifiableMap(new LinkedHashMap<>(voidHeights));
         this.numbers = numbers;
@@ -48,10 +52,18 @@ public final class LocationsFile {
         List<String> warnings = new ArrayList<>();
         KeptNumbers numbers = new KeptNumbers(warnings);
         if (Files.notExists(file)) {
-            return new LocationsFile(file, Map.of(), Map.of(), numbers, warnings);
+            return new LocationsFile(file, true, Map.of(), Map.of(), numbers, warnings);
         }
+        Path source;
         try {
-            ConfigurationNode root = loader(file).load();
+            source = LastWorking.choose(file, LastWorking.YAML);
+        } catch (StartFailure e) {
+            warnings.add(e.getMessage() + " No lobby spawn is known until it is corrected.");
+            return new LocationsFile(file, false, Map.of(), Map.of(), numbers, warnings);
+        }
+        boolean readable = source.equals(file);
+        try {
+            ConfigurationNode root = loader(source).load();
             Map<String, SpawnPoint> spawns = new LinkedHashMap<>();
             for (Map.Entry<Object, ? extends ConfigurationNode> entry : root.node("spawns").childrenMap().entrySet()) {
                 String world = entry.getKey().toString();
@@ -80,11 +92,12 @@ public final class LocationsFile {
                     }
                 }
             }
-            LocationsFile locations = new LocationsFile(file, spawns, voidHeights, numbers, warnings);
-            if (migrate) {
+            LocationsFile locations = new LocationsFile(file, readable, spawns, voidHeights, numbers, warnings);
+            if (readable && migrate) {
                 locations.save();
-            } else {
+            } else if (readable) {
                 YamlComments.apply(file, HEADER, Map.of());
+                LastWorking.remember(file);
             }
             return locations;
         } catch (IOException e) {
@@ -93,6 +106,9 @@ public final class LocationsFile {
     }
 
     public synchronized void save() {
+        if (!readable) {
+            throw new IllegalStateException("the file on the disk is broken, correct it and restart first");
+        }
         try {
             Path parent = file.toAbsolutePath().getParent();
             if (parent != null) {
@@ -115,6 +131,7 @@ public final class LocationsFile {
             numbers.writeBack(root);
             YamlFiles.save(file, root);
             YamlComments.apply(file, HEADER, Map.of());
+            LastWorking.remember(file);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

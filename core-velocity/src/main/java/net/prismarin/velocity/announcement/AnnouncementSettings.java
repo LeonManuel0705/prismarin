@@ -23,6 +23,7 @@ import net.prismarin.api.announcement.AnnouncementDisplay;
 import net.prismarin.api.server.NetworkServer;
 import net.prismarin.shared.config.YamlComments;
 import net.prismarin.shared.config.YamlFiles;
+import net.prismarin.shared.config.YamlProblem;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurateException;
 import org.spongepowered.configurate.ConfigurationNode;
@@ -154,7 +155,7 @@ public record AnnouncementSettings(int intervalSeconds, Order order, int minPlay
                 root = Files.exists(file) ? loader.load() : loader.createNode();
             } catch (ConfigurateException e) {
                 return read(filled(), defaultLanguage, List.of(FILE_NAME + " could not be read, using the defaults: "
-                        + e.getMessage()));
+                        + YamlProblem.describe(e)));
             }
             if (fillDefaults(root)) {
                 YamlFiles.save(file, root);

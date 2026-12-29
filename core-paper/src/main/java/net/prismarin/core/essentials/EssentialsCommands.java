@@ -46,7 +46,7 @@ public final class EssentialsCommands {
 
     public List<EssentialsFeature> install(boolean moduleEnabled) {
         EssentialsSettings settings = moduleEnabled
-                ? EssentialsSettings.load(plugin.getDataFolder().toPath().resolve("config.yml"))
+                ? EssentialsSettings.load(plugin.configFile())
                 : new EssentialsSettings(Map.of());
         List<EssentialsFeature> active = new ArrayList<>();
         for (EssentialsFeature feature : EssentialsFeature.values()) {

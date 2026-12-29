@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Optional;
 import net.prismarin.shared.config.YamlComments;
 import net.prismarin.shared.config.YamlFiles;
+import net.prismarin.shared.config.YamlProblem;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurateException;
 import org.spongepowered.configurate.ConfigurationNode;
@@ -68,7 +69,7 @@ public final class TravelYaml {
                 root = Files.exists(file) ? loader.load() : loader.createNode();
             } catch (ConfigurateException e) {
                 List<String> problems = new ArrayList<>();
-                problems.add(file.getFileName() + " could not be read, using the defaults: " + e.getMessage());
+                problems.add(file.getFileName() + " could not be read, using the defaults: " + YamlProblem.describe(e));
                 return reader.read(filled(filler), problems);
             }
             if (filler.fill(root)) {

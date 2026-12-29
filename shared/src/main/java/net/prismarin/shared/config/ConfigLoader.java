@@ -36,6 +36,11 @@ public final class ConfigLoader {
         throw new AssertionError();
     }
 
+    // The storage is set there, so without a readable file or an earlier copy a start would open the wrong one.
+    public static Path choose(Path file) {
+        return LastWorking.choose(file, candidate -> read(loaderFor(candidate).load()));
+    }
+
     public static CoreConfig load(Path file, Collection<String> modules) {
         try {
             Path parent = file.toAbsolutePath().getParent();
@@ -47,7 +52,9 @@ public final class ConfigLoader {
             if (fillDefaults(root, modules)) {
                 YamlFiles.save(file, root);
             }
-            return read(root);
+            CoreConfig config = read(root);
+            LastWorking.remember(file);
+            return config;
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         } catch (IllegalArgumentException e) {

@@ -4,7 +4,6 @@ package net.prismarin.core.essentials;
 
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -109,8 +108,7 @@ public final class PingTestCommand implements TabExecutor {
 
     private int duration() {
         if (seconds < 0) {
-            Path config = support.plugin().getDataFolder().toPath().resolve("config.yml");
-            seconds = EssentialsSettings.pingTestSeconds(config);
+            seconds = EssentialsSettings.pingTestSeconds(support.plugin().configFile());
         }
         return seconds;
     }

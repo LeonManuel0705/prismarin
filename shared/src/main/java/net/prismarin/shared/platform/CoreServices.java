@@ -59,10 +59,10 @@ public final class CoreServices implements AutoCloseable {
     private final AuditService auditService;
     private final DataStorage dataStorage;
 
-    private CoreServices(CoreConfig config, Path dataDirectory, ExecutorService executor) {
+    private CoreServices(CoreConfig config, Path dataDirectory, ExecutorService executor, ProfileStorage storage,
+                         StartWait wait) {
         this.config = config;
-        StartWait wait = new StartWait(StartWait.LIMIT, StartWait.PAUSE);
-        this.storage = storage(config, dataDirectory, wait);
+        this.storage = storage;
         this.events = new SimpleEventBus();
         this.formatter = BrandingTags.formatter(config.branding());
         this.locale = new YamlLocaleService(dataDirectory, config.defaultLocale(), formatter);
@@ -100,7 +100,14 @@ public final class CoreServices implements AutoCloseable {
     }
 
     public static CoreServices start(CoreConfig config, Path dataDirectory, ExecutorService executor) {
-        return new CoreServices(config, dataDirectory, executor);
+        StartWait wait = new StartWait(StartWait.LIMIT, StartWait.PAUSE);
+        ProfileStorage storage = storage(config, dataDirectory, wait);
+        try {
+            return new CoreServices(config, dataDirectory, executor, storage, wait);
+        } catch (RuntimeException e) {
+            storage.close();
+            throw e;
+        }
     }
 
     public Prismarin prismarin(ServerDirectory servers, ServerStatusService serverStatus, GameStateService gameState,

@@ -18,6 +18,7 @@ import net.prismarin.api.admin.NoticeText;
 import net.prismarin.api.reward.Reward;
 import net.prismarin.shared.config.YamlComments;
 import net.prismarin.shared.config.YamlFiles;
+import net.prismarin.shared.config.YamlProblem;
 import net.prismarin.shared.reward.DailySchedule;
 import net.prismarin.shared.reward.RewardConfig;
 import net.prismarin.shared.time.DayClock;
@@ -83,7 +84,7 @@ public record DailyRewardSettings(DayClock clock, int graceDays, boolean remindO
                 root = Files.exists(file) ? loader.load() : loader.createNode();
             } catch (ConfigurateException e) {
                 return read(filled(), List.of(FILE_NAME + " could not be read, using the defaults: "
-                        + e.getMessage()));
+                        + YamlProblem.describe(e)));
             }
             if (fillDefaults(root)) {
                 YamlFiles.save(file, root);

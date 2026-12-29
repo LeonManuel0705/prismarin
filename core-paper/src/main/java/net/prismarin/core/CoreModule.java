@@ -158,7 +158,7 @@ public final class CoreModule extends AbstractModule {
     @Provides
     @Singleton
     ServerDirectory serverDirectory() {
-        return new YamlServerDirectory(dataDirectory().resolve("servers.yml"));
+        return YamlServerDirectory.orDefaults(dataDirectory().resolve("servers.yml"));
     }
 
     @Provides
@@ -335,6 +335,6 @@ public final class CoreModule extends AbstractModule {
     }
 
     private Path configPath() {
-        return dataDirectory().resolve("config.yml");
+        return plugin.configFile();
     }
 }

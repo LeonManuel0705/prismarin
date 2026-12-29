@@ -24,6 +24,7 @@ import net.prismarin.lobby.api.ParkourGoal;
 import net.prismarin.lobby.util.KeptNumbers;
 import net.prismarin.shared.config.YamlComments;
 import net.prismarin.shared.config.YamlFiles;
+import net.prismarin.shared.config.YamlProblem;
 import net.prismarin.shared.reward.RewardConfig;
 import org.spongepowered.configurate.ConfigurateException;
 import org.spongepowered.configurate.ConfigurationNode;
@@ -117,7 +118,7 @@ public final class ParkourFile {
             root = Files.exists(file) ? loader.load() : loader.createNode();
         } catch (ConfigurateException e) {
             warnings.add(FILE_NAME + " could not be read, no course is loaded and the file is left alone until it"
-                    + " is fixed and reloaded: " + e.getMessage());
+                    + " is fixed and reloaded: " + YamlProblem.describe(e));
             root = loader.createNode();
             readable = false;
         }

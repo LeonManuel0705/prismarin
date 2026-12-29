@@ -4,10 +4,11 @@ package net.prismarin.velocity.maintenance;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Answers.RETURNS_DEEP_STUBS;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.when;
@@ -31,7 +32,9 @@ import java.util.stream.Stream;
 import net.prismarin.api.admin.MaintenanceTarget;
 import net.prismarin.shared.storage.JsonFileDocumentStore;
 import net.prismarin.velocity.PrismarinVelocityPlugin;
+import net.prismarin.velocity.locale.PlayerLocaleRegistry;
 import net.prismarin.velocity.maintenance.MaintenanceCodec.Document;
+import net.prismarin.velocity.listener.LobbyRedirectListener;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,6 +56,7 @@ class MaintenanceStartTest {
     private Logger logger;
     private EventManager listeners;
     private PrismarinVelocityPlugin plugin;
+    private Class<?> faultAt;
 
     @BeforeEach
     void setUp() throws IOException {
@@ -90,6 +94,9 @@ class MaintenanceStartTest {
 
     private void start() {
         listeners = mock(EventManager.class);
+        if (faultAt != null) {
+            doThrow(new IllegalStateException("fault")).when(listeners).register(any(), any(faultAt));
+        }
         logger = mock(Logger.class);
         when(proxy.getEventManager()).thenReturn(listeners);
         plugin = new PrismarinVelocityPlugin(proxy, logger, folder, null);
@@ -97,7 +104,13 @@ class MaintenanceStartTest {
     }
 
     private String startFails() {
-        return assertThrows(RuntimeException.class, this::start).toString();
+        try {
+            start();
+        } catch (RuntimeException e) {
+            return e.toString();
+        }
+        assertTrue(logged("PRISMARIN stays off until this is corrected and the proxy restarts."));
+        return "";
     }
 
     private List<MaintenanceGuard> guards() {
@@ -164,7 +177,7 @@ class MaintenanceStartTest {
 
     @Test
     void aReadableStorageCountsMoreThanTheLocalFile() throws IOException {
-        write("servers.yml", BROKEN);
+        faultAt = PlayerLocaleRegistry.class;
         JsonFileDocumentStore documents = new JsonFileDocumentStore(folder);
         documents.save("maintenance", "state", MaintenanceCodec.encode(closed(MaintenanceTarget.NETWORK),
                 Document.NONE));
@@ -268,7 +281,7 @@ class MaintenanceStartTest {
     }
 
     @Test
-    void brokenFilesDoNotOpenAClosedNetworkAndTheTextIsBuiltIn() throws IOException {
+    void brokenFilesDoNotOpenAClosedNetworkAndTheTextStays() throws IOException {
         write("config.yml", NO_DATABASE);
         for (String file : List.of("servers.yml", "proxy.yml", "messages_en.yml", "config.yml")) {
             known(closed(MaintenanceTarget.NETWORK));
@@ -282,14 +295,14 @@ class MaintenanceStartTest {
             assertFalse(failure.contains("Mockito"), failure);
             assertEquals(BROKEN, Files.readString(folder.resolve(file)));
         }
-        assertEquals("The network is under maintenance. Please check back shortly.",
-                login(new TestPlayer("Steve")).orElseThrow());
+        String text = login(new TestPlayer("Steve")).orElseThrow();
+        assertTrue(text.contains("We are working on the network right now."), text);
     }
 
     @Test
-    void aBrokenFileOfAnotherModuleLeavesTheRunningMaintenance() throws IOException {
+    void anErrorInAnotherModuleLeavesTheRunningMaintenance() throws IOException {
         write("proxy.yml", "maintenance:\n  enabled: true\n");
-        write("admin.yml", BROKEN);
+        faultAt = LobbyRedirectListener.class;
 
         startFails();
 
@@ -309,5 +322,26 @@ class MaintenanceStartTest {
         startFails();
 
         assertTrue(login(new TestPlayer("Steve")).isPresent());
+    }
+
+    @Test
+    void brokenSettingsFilesDoNotStopTheProxy() throws IOException {
+        write("proxy.yml", "maintenance:\n  enabled: true\n");
+        start();
+        plugin.onProxyShutdown(new ProxyShutdownEvent());
+        List<String> files = List.of("config.yml", "servers.yml", "proxy.yml", "messages_en.yml", "messages_de.yml",
+                "admin.yml", "punishments.yml", "alts.yml", "queue.yml", "social.yml", "votes.yml", "joinme.yml",
+                "chat-filter.yml", "announcements.yml", "maintenance.yml", "discord.yml");
+        for (String file : files) {
+            write(file, BROKEN);
+        }
+
+        start();
+
+        assertFalse(logged("PRISMARIN did not start"));
+        assertFalse(logged("PRISMARIN stays off"));
+        for (String file : files) {
+            assertEquals(BROKEN, Files.readString(folder.resolve(file)), file);
+        }
     }
 }

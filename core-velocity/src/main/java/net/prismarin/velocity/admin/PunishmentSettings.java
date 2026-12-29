@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import net.prismarin.api.moderation.PunishmentType;
+import net.prismarin.shared.config.LastWorking;
 import net.prismarin.shared.config.YamlComments;
 import net.prismarin.shared.config.YamlFiles;
 import net.prismarin.shared.moderation.Durations;
@@ -114,7 +115,8 @@ public record PunishmentSettings(String appealUrl, ZoneId zone, boolean showActo
         return templates.stream().filter(template -> template.id().equals(key)).findFirst();
     }
 
-    public static PunishmentSettings load(Path file) {
+    public static PunishmentSettings load(Path original) {
+        Path file = LastWorking.chooseOrDefaults(original, LastWorking.YAML);
         try {
             Path parent = file.toAbsolutePath().getParent();
             if (parent != null) {
@@ -153,6 +155,7 @@ public record PunishmentSettings(String appealUrl, ZoneId zone, boolean showActo
                 YamlFiles.save(file, root);
             }
             YamlComments.apply(file, HEADER, COMMENTS, RETIRED);
+            LastWorking.remember(file);
             return read(root);
         } catch (IOException e) {
             throw new UncheckedIOException(e);

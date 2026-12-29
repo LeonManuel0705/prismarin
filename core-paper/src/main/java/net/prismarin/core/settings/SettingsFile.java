@@ -19,6 +19,7 @@ import net.kyori.adventure.sound.Sound;
 import net.prismarin.core.api.settings.PlayerSettingsService;
 import net.prismarin.shared.config.YamlComments;
 import net.prismarin.shared.config.YamlFiles;
+import net.prismarin.shared.config.YamlProblem;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurateException;
 import org.spongepowered.configurate.ConfigurationNode;
@@ -80,7 +81,8 @@ public record SettingsFile(Optional<Sound> sound, List<String> groupOrder, Set<S
             try {
                 root = Files.exists(file) ? loader.load() : loader.createNode();
             } catch (ConfigurateException e) {
-                return read(filled(), List.of(FILE_NAME + " could not be read, using the defaults: " + e.getMessage()));
+                return read(filled(), List.of(FILE_NAME + " could not be read, using the defaults: "
+                        + YamlProblem.describe(e)));
             }
             if (fillDefaults(root)) {
                 YamlFiles.save(file, root);

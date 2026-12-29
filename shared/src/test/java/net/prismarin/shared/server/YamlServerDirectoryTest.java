@@ -3,6 +3,8 @@
 package net.prismarin.shared.server;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -10,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
 import net.prismarin.api.server.NetworkServer;
+import net.prismarin.shared.platform.StartFailure;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -76,5 +79,27 @@ class YamlServerDirectoryTest {
         assertEquals(1, servers.groups().size());
         assertEquals("&cBedwars", servers.group("BEDWARS").orElseThrow().displayName());
         assertEquals(Optional.of("RED_BED"), servers.groups().getFirst().property("icon"));
+    }
+
+    @Test
+    void aBrokenFileLeavesTheServersOfTheLastStart() throws IOException {
+        Path file = directory.resolve("servers.yml");
+        Files.writeString(file, "servers:\n  bw-1:\n    port: 25570\n");
+        new YamlServerDirectory(file);
+        Files.writeString(file, "servers: [");
+
+        assertEquals(25570, new YamlServerDirectory(file).byName("bw-1").orElseThrow().port());
+        assertEquals(25570, YamlServerDirectory.orDefaults(file).byName("bw-1").orElseThrow().port());
+        assertEquals("servers: [", Files.readString(file));
+    }
+
+    @Test
+    void aBrokenFileWithoutACopyStillAllowsAStart() throws IOException {
+        Path file = directory.resolve("servers.yml");
+        Files.writeString(file, "servers: [");
+
+        assertThrows(StartFailure.class, () -> new YamlServerDirectory(file));
+        assertNotNull(YamlServerDirectory.orDefaults(file).servers());
+        assertEquals("servers: [", Files.readString(file));
     }
 }

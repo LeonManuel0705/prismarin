@@ -18,6 +18,7 @@ import java.util.TreeMap;
 import java.util.function.Function;
 import net.prismarin.lobby.action.ItemAction;
 import net.prismarin.lobby.action.ItemClick;
+import net.prismarin.shared.config.LastWorking;
 import net.prismarin.shared.config.YamlComments;
 import net.prismarin.shared.config.YamlFiles;
 import net.prismarin.shared.status.LobbySelector.Strategy;
@@ -134,7 +135,8 @@ public record LobbySettings(Map<String, Boolean> features, List<String> worlds, 
         return load(file, defaultWorld, command -> Optional.empty());
     }
 
-    public static LobbySettings load(Path file, String defaultWorld, Function<String, Optional<String>> rival) {
+    public static LobbySettings load(Path original, String defaultWorld, Function<String, Optional<String>> rival) {
+        Path file = LastWorking.chooseOrDefaults(original, LastWorking.YAML);
         try {
             Path parent = file.toAbsolutePath().getParent();
             if (parent != null) {
@@ -152,6 +154,7 @@ public record LobbySettings(Map<String, Boolean> features, List<String> worlds, 
                 YamlFiles.save(file, root);
             }
             YamlComments.apply(file, HEADER, COMMENTS, RETIRED);
+            LastWorking.remember(file);
             return read(root, upgrade);
         } catch (IOException e) {
             throw new UncheckedIOException(e);

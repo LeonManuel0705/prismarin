@@ -22,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -46,6 +47,7 @@ import net.prismarin.shared.level.ProfileLevelService;
 import net.prismarin.shared.moderation.AltStore;
 import net.prismarin.shared.moderation.DocumentAltService;
 import net.prismarin.shared.platform.CoreServices;
+import net.prismarin.shared.platform.StartFailure;
 import net.prismarin.shared.server.YamlServerDirectory;
 import net.prismarin.shared.status.NetworkStatusService;
 import net.prismarin.shared.status.QueueingConnector;
@@ -158,7 +160,12 @@ public final class PrismarinVelocityPlugin {
             start();
         } catch (Throwable e) {
             keepMaintenance(e);
-            throw e;
+            Optional<StartFailure> reason = StartFailure.in(e);
+            if (reason.isEmpty()) {
+                throw e;
+            }
+            logger.error("{} PRISMARIN stays off until this is corrected and the proxy restarts.",
+                    reason.get().getMessage());
         }
     }
 
@@ -212,7 +219,8 @@ public final class PrismarinVelocityPlugin {
                 proxy.getPluginManager()::fromInstance, backendCommands, compatibilitySettings, logger);
         ProxyCompatibility compatibility = new ProxyCompatibility(conflicts, commands, backendCommands);
         ServerDirectory directory = new ProxyServerDirectory(proxy,
-                new YamlServerDirectory(dataDirectory.resolve("servers.yml")), configStore.config().lobbyServer());
+                YamlServerDirectory.orDefaults(dataDirectory.resolve("servers.yml")),
+                configStore.config().lobbyServer());
         LobbyBalancer lobbies = new LobbyBalancer(proxy, directory, configStore,
                 coreConfig.moduleEnabled(ProxyModules.LOBBY_BALANCING));
         maintenance = MaintenanceModule.create(proxy, coreConfig, services, directory, lobbies, configStore, messages,
@@ -418,7 +426,7 @@ public final class PrismarinVelocityPlugin {
     }
 
     private CoreConfig loadCoreConfig() {
-        Path file = dataDirectory.resolve("config.yml");
+        Path file = ConfigLoader.choose(dataDirectory.resolve("config.yml"));
         seedResource(file, "config.yml");
         CoreConfig config = ConfigLoader.load(file, ProxyModules.ALL);
         platformSettings = PlatformSettings.load(file);

@@ -21,6 +21,7 @@ import net.prismarin.api.joinme.JoinMeAudience;
 import net.prismarin.api.skin.ChatFace;
 import net.prismarin.shared.config.YamlComments;
 import net.prismarin.shared.config.YamlFiles;
+import net.prismarin.shared.config.YamlProblem;
 import net.prismarin.shared.skin.FaceRows;
 import net.prismarin.shared.skin.SkinFaceService;
 import org.spongepowered.configurate.CommentedConfigurationNode;
@@ -196,7 +197,7 @@ public record JoinMeSettings(Create create, Tiers<Long> cooldowns, Tiers<Cost> c
                 root = Files.exists(file) ? loader.load() : loader.createNode();
             } catch (ConfigurateException e) {
                 return read(filled(), List.of(FILE_NAME + " could not be read, using the defaults: "
-                        + e.getMessage()));
+                        + YamlProblem.describe(e)));
             }
             if (fillDefaults(root)) {
                 YamlFiles.save(file, root);

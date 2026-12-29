@@ -116,6 +116,7 @@ import net.prismarin.core.vanish.VanishListener;
 import net.prismarin.shared.config.ConfigLoader;
 import net.prismarin.shared.config.CoreConfig;
 import net.prismarin.shared.platform.CoreServices;
+import net.prismarin.shared.platform.StartFailure;
 import net.prismarin.shared.status.NetworkStatusService;
 import org.bukkit.command.Command;
 import org.bukkit.command.PluginCommand;
@@ -132,6 +133,7 @@ public final class PrismarinCorePlugin extends JavaPlugin {
     private static final long HEARTBEAT_INTERVAL_TICKS = 100L;
     private static final long STATUS_INTERVAL_TICKS = 200L;
 
+    private Path configFile;
     private Injector injector;
     private EssentialsImport essentialsImport;
     private SidebarManager sidebarManager;
@@ -158,7 +160,12 @@ public final class PrismarinCorePlugin extends JavaPlugin {
 
     @Override
     public void onLoad() {
-        Path configFile = getDataFolder().toPath().resolve("config.yml");
+        try {
+            configFile = ConfigLoader.choose(getDataFolder().toPath().resolve("config.yml"));
+        } catch (StartFailure e) {
+            staysOff(e);
+            return;
+        }
         CoreConfig config = ConfigLoader.load(configFile, CoreModules.ALL);
         CompatibilitySettings compatibility = CompatibilitySettings.load(configFile, this::installed);
         CompatibilityUpgrade upgrade = compatibility.upgrade();
@@ -178,11 +185,40 @@ public final class PrismarinCorePlugin extends JavaPlugin {
         }
     }
 
+    public Path configFile() {
+        return configFile;
+    }
+
     @Override
     public void onEnable() {
-        injector = Guice.createInjector(new CoreModule(this));
-        CoreConfig config = injector.getInstance(CoreConfig.class);
-        CoreServices services = injector.getInstance(CoreServices.class);
+        if (configFile == null) {
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+        try {
+            start();
+        } catch (RuntimeException e) {
+            staysOff(StartFailure.in(e).orElseThrow(() -> e));
+            getServer().getPluginManager().disablePlugin(this);
+        }
+    }
+
+    private void staysOff(StartFailure reason) {
+        getLogger().severe(reason.getMessage()
+                + " PRISMARIN stays off until this is corrected and the server restarts.");
+    }
+
+    private void start() {
+        Injector created = Guice.createInjector(new CoreModule(this));
+        CoreConfig config = created.getInstance(CoreConfig.class);
+        CoreServices services;
+        try {
+            services = created.getInstance(CoreServices.class);
+        } catch (RuntimeException e) {
+            shutdownExecutor(created.getInstance(ExecutorService.class));
+            throw e;
+        }
+        injector = created;
         ModuleState modules = injector.getInstance(ModuleState.class);
         Prismarin prismarin = injector.getInstance(Prismarin.class);
 
@@ -190,7 +226,9 @@ public final class PrismarinCorePlugin extends JavaPlugin {
         if (modules.enabled(CoreModules.CHAT)) {
             pluginManager.registerEvents(injector.getInstance(AsyncChatListener.class), this);
         }
-        pluginManager.registerEvents(injector.getInstance(ConnectionListener.class), this);
+        ConnectionListener connections = injector.getInstance(ConnectionListener.class);
+        pluginManager.registerEvents(connections, this);
+        connections.resume();
         pluginManager.registerEvents(injector.getInstance(CompatibilityListener.class), this);
         pluginManager.registerEvents(injector.getInstance(MenuService.class), this);
         pluginManager.registerEvents(injector.getInstance(ChatPrompt.class), this);
@@ -456,7 +494,7 @@ public final class PrismarinCorePlugin extends JavaPlugin {
             PlatformApi.reloads().ifPresent(reloads -> reloads.register("spawn", spawn::reload));
         }
         PlatformApi.reloads().ifPresent(reloads -> reloads.register("settings", settings::reload));
-        CoreConfigComments.apply(getDataFolder().toPath().resolve("config.yml"));
+        CoreConfigComments.apply(configFile);
         getLogger().info("Enabled as '" + config.serverId() + "' with systems " + prismarin.enabledSystems().stream()
                 .sorted().toList() + " and modules " + modules.enabledModules());
         modules.disabledReasons().forEach((module, reason) -> {

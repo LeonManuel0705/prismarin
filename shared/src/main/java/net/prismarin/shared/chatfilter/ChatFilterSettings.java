@@ -21,6 +21,7 @@ import net.prismarin.api.moderation.ChatFilterMatch;
 import net.prismarin.api.moderation.ChatFilterRule;
 import net.prismarin.shared.config.YamlComments;
 import net.prismarin.shared.config.YamlFiles;
+import net.prismarin.shared.config.YamlProblem;
 import net.prismarin.shared.moderation.Durations;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurateException;
@@ -195,7 +196,7 @@ public record ChatFilterSettings(String replacement, Words words, Caps caps, Lin
                 root = Files.exists(file) ? loader.load() : loader.createNode();
             } catch (ConfigurateException e) {
                 List<String> problems = new ArrayList<>();
-                problems.add(FILE_NAME + " could not be read, using the defaults: " + e.getMessage());
+                problems.add(FILE_NAME + " could not be read, using the defaults: " + YamlProblem.describe(e));
                 return read(filled(proxy), proxy, problems);
             }
             if (fillDefaults(root, proxy)) {

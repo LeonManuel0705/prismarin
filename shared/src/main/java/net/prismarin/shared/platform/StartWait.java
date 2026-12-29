@@ -6,7 +6,10 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
 import java.time.Duration;
+import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -22,6 +25,7 @@ final class StartWait {
     private static final int PROBE_TIMEOUT_MILLIS = 2000;
     private static final int MAX_CAUSES = 16;
     private static final int MAX_ATTEMPTS = 5;
+    private static final Set<Integer> REFUSALS = Set.of(1044, 1045, 1049);
     private static final byte[] NOTHING = new byte[0];
     private static final byte[] PING = "PING\r\n".getBytes(StandardCharsets.US_ASCII);
 
@@ -53,8 +57,12 @@ final class StartWait {
                 return opened;
             } catch (RuntimeException e) {
                 IOException cause = connectionFailure(e);
-                if (cause == null || attempt == MAX_ATTEMPTS || elapsed(begin).compareTo(limit) >= 0) {
-                    throw e;
+                if (cause == null) {
+                    throw refusal(e).<RuntimeException>map(reason -> new StartFailure(name + " at "
+                            + address(host, port) + " refuses the login: " + reason + ".", e)).orElse(e);
+                }
+                if (attempt == MAX_ATTEMPTS || elapsed(begin).compareTo(limit) >= 0) {
+                    throw silence(name, host, port, cause, e);
                 }
                 if (attempt == 1) {
                     LOGGER.log(Level.WARNING, "{0} at {1} cannot be reached yet ({2}). PRISMARIN waits up to {3} s for it.",
@@ -62,11 +70,28 @@ final class StartWait {
                 }
                 do {
                     if (elapsed(begin).compareTo(limit) >= 0 || !sleep()) {
-                        throw e;
+                        throw silence(name, host, port, cause, e);
                     }
                 } while (!answers(host, port, greeting));
             }
         }
+    }
+
+    private static StartFailure silence(String name, String host, int port, IOException cause, RuntimeException e) {
+        return new StartFailure(name + " at " + address(host, port) + " cannot be reached (" + describe(cause)
+                + "). Check that it runs and that host and port in config.yml are right.", e);
+    }
+
+    // A wrong user, password or database name. The driver names the user, never the password.
+    static Optional<String> refusal(Throwable failure) {
+        Throwable cause = failure;
+        for (int depth = 0; cause != null && depth < MAX_CAUSES; depth++) {
+            if (cause instanceof SQLException e && e.getMessage() != null && REFUSALS.contains(e.getErrorCode())) {
+                return Optional.of(e.getMessage().strip());
+            }
+            cause = cause.getCause();
+        }
+        return Optional.empty();
     }
 
     // MySQL and MariaDB speak first, Redis answers a ping. A forwarded port, of Docker for example, takes the

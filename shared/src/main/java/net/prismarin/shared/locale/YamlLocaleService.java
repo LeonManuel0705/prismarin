@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HexFormat;
@@ -25,7 +26,6 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.UnaryOperator;
-import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -33,6 +33,9 @@ import java.util.stream.Stream;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.prismarin.api.locale.LocaleService;
+import net.prismarin.shared.config.LastWorking;
+import net.prismarin.shared.config.YamlProblem;
+import net.prismarin.shared.platform.StartFailure;
 import net.prismarin.shared.text.TextFormatter;
 import org.spongepowered.configurate.ConfigurationNode;
 import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
@@ -65,7 +68,7 @@ public final class YamlLocaleService implements LocaleService {
         this.formatter = formatter;
         this.fallbackLanguage = defaultLanguage.toLowerCase(Locale.ROOT);
         this.dataDirectory = dataDirectory;
-        Map<String, Map<String, String>> loaded = load(dataDirectory);
+        Map<String, Map<String, String>> loaded = load(dataDirectory, true);
         messages.putAll(loaded);
         this.languages = Collections.unmodifiableSet(new LinkedHashSet<>(loaded.keySet()));
     }
@@ -76,7 +79,7 @@ public final class YamlLocaleService implements LocaleService {
     }
 
     public synchronized int reload() {
-        Map<String, Map<String, String>> loaded = load(dataDirectory);
+        Map<String, Map<String, String>> loaded = load(dataDirectory, false);
         messages.keySet().retainAll(loaded.keySet());
         messages.putAll(loaded);
         componentCache.clear();
@@ -84,7 +87,7 @@ public final class YamlLocaleService implements LocaleService {
         return loaded.size();
     }
 
-    private static Map<String, Map<String, String>> load(Path dataDirectory) {
+    private static Map<String, Map<String, String>> load(Path dataDirectory, boolean start) {
         Map<String, Map<String, String>> result = new LinkedHashMap<>();
         try {
             Files.createDirectories(dataDirectory);
@@ -100,14 +103,18 @@ public final class YamlLocaleService implements LocaleService {
                 String language = entry.getKey();
                 Map<String, String> merged = new HashMap<>(bundled(fileName(language)));
                 if (Files.exists(entry.getValue())) {
+                    boolean ours = BUNDLED_LANGUAGES.contains(language);
                     try {
-                        merged.putAll(flatten(loadYaml(entry.getValue())));
-                    } catch (IOException e) {
-                        if (BUNDLED_LANGUAGES.contains(language)) {
+                        merged.putAll(texts(entry.getValue(), ours && !start));
+                    } catch (StartFailure e) {
+                        if (ours && !start) {
                             throw e;
                         }
-                        LOGGER.log(Level.WARNING, "Skipping broken language file " + entry.getValue().getFileName(), e);
-                        continue;
+                        LOGGER.warning(e.getMessage() + (ours ? " PRISMARIN uses its own texts until it is corrected."
+                                : " The language is left out until it is corrected."));
+                        if (!ours) {
+                            continue;
+                        }
                     }
                 }
                 if (!merged.isEmpty()) {
@@ -120,6 +127,33 @@ public final class YamlLocaleService implements LocaleService {
             throw new UncheckedIOException(e);
         }
         return result;
+    }
+
+    // While the server runs a broken file changes nothing, the texts in use are newer than the copy.
+    private static Map<String, String> texts(Path file, boolean running) throws IOException {
+        if (running) {
+            try {
+                Map<String, String> texts = flatten(loadYaml(file));
+                remember(file);
+                return texts;
+            } catch (IOException e) {
+                throw new StartFailure(file.getFileName() + " cannot be used: " + YamlProblem.describe(e) + ".", e);
+            }
+        }
+        Path source = LastWorking.choose(file, LastWorking.YAML);
+        Map<String, String> texts = flatten(loadYaml(source));
+        remember(source);
+        return texts;
+    }
+
+    // A file nobody changed is in the jar as well and needs no copy.
+    private static void remember(Path file) throws IOException {
+        try (InputStream resource = YamlLocaleService.class.getClassLoader()
+                .getResourceAsStream(file.getFileName().toString())) {
+            if (resource == null || !Arrays.equals(resource.readAllBytes(), Files.readAllBytes(file))) {
+                LastWorking.remember(file);
+            }
+        }
     }
 
     @Override

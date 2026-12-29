@@ -68,6 +68,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 public final class LobbyPlugin extends JavaPlugin {
 
+    private static final String CORE = "PrismarinCore";
+
     private Injector injector;
     private Subscription sidebar;
     private LeaderboardDisplays leaderboards;
@@ -83,6 +85,13 @@ public final class LobbyPlugin extends JavaPlugin {
 
     @Override
     public void onEnable() {
+        if (!getServer().getPluginManager().isPluginEnabled(CORE)) {
+            getLogger().severe("PrismarinCore is not running, so the lobby stays off too. The reason stands further up"
+                    + " in this log. If it says that libraries could not be resolved: the first start needs a"
+                    + " connection to the internet (Maven Central) to download them once.");
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
         injector = CoreApi.get().injector().createChildInjector(new LobbyModule(this));
         getServer().getMessenger().registerOutgoingPluginChannel(this, ServerConnector.CHANNEL);
         LobbySettings settings = injector.getInstance(LobbySettings.class);
@@ -212,6 +221,9 @@ public final class LobbyPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (injector == null) {
+            return;
+        }
         if (profileEntries != null) {
             profileEntries.unregister();
             profileEntries = null;

@@ -331,4 +331,18 @@ class LobbySettingsTest {
         assertTrue(settings.warnings().isEmpty(), settings.warnings().toString());
         assertTrue(Files.readString(directory.resolve("config.yml")).contains("# Opens the cosmetics menu"));
     }
+
+    @Test
+    void aBrokenFileKeepsTheLobbyRunning() throws IOException {
+        Path file = directory.resolve("config.yml");
+        Files.writeString(file, "worlds: [");
+        assertTrue(LobbySettings.load(file).enabled(LobbySettings.PROTECTION));
+
+        Files.writeString(file, "worlds: [hub]\nfeatures:\n  protection: false\n");
+        LobbySettings.load(file);
+        Files.writeString(file, "worlds: [");
+
+        assertFalse(LobbySettings.load(file).enabled(LobbySettings.PROTECTION));
+        assertEquals("worlds: [", Files.readString(file));
+    }
 }

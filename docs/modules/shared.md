@@ -21,6 +21,8 @@ net.prismarin.shared
 │   ├── CoreConfig               record + enum StorageMode LOCAL/MONGO/MYSQL/SQLITE
 │   ├── SqlSettings              record for storage.mysql.* and storage.sqlite.file
 │   ├── PlatformSettings         metrics.enabled and update-check.* from config.yml
+│   ├── LastWorking              the copy of a settings file from the last start, used while the file is broken
+│   ├── YamlProblem              says what is wrong with a YAML file: the line and the usual mistakes
 │   ├── YamlFiles                writes every YAML file: keeps the comments of the owner, atomic move
 │   ├── YamlNotes                carries comments and blank lines from the old text over to the new one
 │   ├── YamlOutline, YamlNode    the tree of keys and list items with the comments above them and at the end of a section
@@ -76,6 +78,7 @@ net.prismarin.shared
 ├── platform
 │   ├── StartWait                waits up to 60 s for MySQL/MariaDB and Redis when the first connection of a start
 │   │                            fails, a wrong password or an unknown database still ends the start at once
+│   ├── StartFailure             a reason not to start that the owner can remove, logged as one line
 │   ├── CoreServices             builds storage, event bus, locale, profiles, economy, message bus, punishments,
 │   │                            reports, audit and DataStorage for Paper and the proxy
 │   └── SimplePrismarin          record behind PrismarinProvider
@@ -115,7 +118,7 @@ net.prismarin.shared
     ├── ProfileStorage           picks repository + DocumentStore by storage.mode, closes client/pool
     ├── ProfileRepository        find / ids / save / incrementCurrency(uuid, currency, delta, allowNegative) /
     │                            setCurrency
-    ├── JsonFileProfileRepository  profiles/<uuid>.json, 64 lock stripes, atomic move of a temp file
+    ├── JsonFileProfileRepository  profiles/<uuid>.json, 64 lock stripes, atomic move of a temp file, a broken file is set aside
     ├── MongoProfileRepository     collection "profiles", findOneAndUpdate with a $gte filter against negative balances
     ├── SqlProfileRepository       tables prismarin_profiles + prismarin_balances, row lock per player
     ├── DocumentStore            save / find / findAll / entries / findBy(field, value) / delete / deleteIf /
@@ -280,10 +283,11 @@ Unit (the default `test` task):
 
 - `ProfileLevelServiceTest`: XP, setting and moving levels, limits, offline profiles, order of `XpGainedEvent` and `LevelChangedEvent`.
 - `EconomyServiceImplTest`: reading balances, deposit and withdraw delegation, `INSUFFICIENT_FUNDS`, refusing amounts that are not positive.
+- `LastWorkingTest` (6) and `YamlProblemTest` (3): a broken file with and without a copy, a wrong storage mode, a file that comes back; the messages, which never quote the file.
 - `YamlLocaleServiceTest`: seeding, flattening to dotted keys, fallback language → `locale.default` → key, placeholder resolvers, the text filter (PrismarinCore uses it to name the label that still reaches its commands; a missing key comes back unchanged).
 - `LocalMessageBusTest`: publish/subscribe, envelope fields, channel isolation, close.
 - `RedisMessageBusTest` (4, against `FakeRedisServer`, a small server on 127.0.0.1): whether the bus is connected, a sent message is answered by Redis, one the caller gave up is not sent after a reconnect, an outage is logged once.
-- `JsonFileProfileRepositoryTest`: round trip, upsert, atomic increments, protection against negative balances, missing profile.
+- `JsonFileProfileRepositoryTest`: round trip, upsert, atomic increments, protection against negative balances, missing profile, broken files that are set aside.
 - `SqliteProfileRepositoryTest`: `ProfileRepositoryContract` against SQLite plus reopening the file and an idempotent schema.
 - `JsonFileDocumentStoreTest` and `SqliteDocumentStoreTest`: `DocumentStoreContract` (round trip, replacing, sorting, `findBy` rules, special characters, exact ids, validation, `update` and `deleteIf`) plus cases of each store (for JSON also long ids in `entries`).
 - `ProfileStorageTest`: choice of the implementations and one shared SQLite file for profiles and documents.
@@ -316,6 +320,20 @@ Integration (`@Tag("integration")`, separate `integrationTest` task, CI only bec
 - New cross server features use `MessageBus` with their own channel name and a Gson payload, the bus itself stays unchanged.
 - More bundled languages: extend `BUNDLED_LANGUAGES` in `YamlLocaleService` and add `messages_<lang>.yml`.
 - `ProfileServiceImpl` and `EconomyServiceImpl` take an executor from outside, for tests and shared pools.
+
+## Broken settings files
+
+A typo never stops a server that has started before, and PRISMARIN never writes over a file it cannot read. The log names the file, the line and the usual mistakes (a tab, a text that begins with `%` or `@`, a quote that is not closed), never the line itself, because it may hold a password.
+
+| File | A start with a broken file uses |
+| --- | --- |
+| `config.yml` of the core and the proxy | the settings of the last start. Without a copy PRISMARIN stays off, because the storage is set there |
+| `servers.yml`, `messages_<language>.yml`, `proxy.yml`, `admin.yml`, `punishments.yml`, `config.yml` and `locations.yml` of the lobby | the settings of the last start, otherwise the defaults. `locations.yml` has none, there no spawn is known |
+| every other file | the defaults |
+
+`LastWorking` keeps the copies in `.last-working/` next to the files and renews them with every start that can read the file. A `config.yml` counts as broken as well when `storage.mode` is no known mode. The folder can be deleted at any time; it may hold the same passwords as `config.yml`, so treat it like that file.
+
+A profile of the storage `LOCAL` that cannot be read is renamed to `profiles/<uuid>.json.broken`, and the player starts with a new one instead of being turned away. To use the old one again, repair it and rename it back while the player is offline.
 
 ## Saving YAML files
 

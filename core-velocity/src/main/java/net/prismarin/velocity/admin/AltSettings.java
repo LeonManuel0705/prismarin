@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import net.prismarin.shared.config.YamlComments;
 import net.prismarin.shared.config.YamlFiles;
+import net.prismarin.shared.config.YamlProblem;
 import net.prismarin.shared.moderation.Durations;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurateException;
@@ -77,7 +78,7 @@ public record AltSettings(int maxAddresses, int sharedLimit, long retentionMilli
                 AltSettings defaults = defaults();
                 return new AltSettings(defaults.maxAddresses(), defaults.sharedLimit(), defaults.retentionMillis(),
                         defaults.alertStaff(), defaults.enforceBans(),
-                        List.of(FILE_NAME + " could not be read, using the defaults: " + e.getMessage()));
+                        List.of(FILE_NAME + " could not be read, using the defaults: " + YamlProblem.describe(e)));
             }
             if (fillDefaults(root)) {
                 YamlFiles.save(file, root);

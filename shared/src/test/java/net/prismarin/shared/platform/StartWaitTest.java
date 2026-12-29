@@ -17,9 +17,11 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.file.Path;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import javax.net.ssl.SSLHandshakeException;
@@ -134,7 +136,10 @@ class StartWaitTest {
                     throw reason;
                 })));
 
-        assertSame(reason, thrown);
+        assertSame(reason, thrown.getCause());
+        assertTrue(thrown instanceof StartFailure);
+        assertTrue(thrown.getMessage().startsWith("The database at " + HOST + ":" + port + " cannot be reached ("),
+                thrown.getMessage());
     }
 
     @Test
@@ -200,5 +205,20 @@ class StartWaitTest {
 
         assertNotNull(StartWait.connectionFailure(database), () -> "database: " + database);
         assertNotNull(StartWait.connectionFailure(redis), () -> "redis: " + redis);
+    }
+
+    @Test
+    void aRefusedLoginIsNamed() {
+        RuntimeException refused = new IllegalStateException(new SQLException(
+                "Access denied for user 'prismarin'@'localhost' (using password: YES)", "28000", 1045));
+
+        StartFailure failure = assertThrows(StartFailure.class, () -> WAIT.database(HOST, 3306, () -> {
+            throw refused;
+        }));
+
+        assertEquals("The database at " + HOST + ":3306 refuses the login: Access denied for user"
+                + " 'prismarin'@'localhost' (using password: YES).", failure.getMessage());
+        assertSame(failure, StartFailure.in(new RuntimeException(failure)).orElseThrow());
+        assertEquals(Optional.empty(), StartFailure.in(refused));
     }
 }

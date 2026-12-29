@@ -24,6 +24,7 @@ import net.prismarin.api.admin.MaintenanceState;
 import net.prismarin.api.admin.MaintenanceTarget;
 import net.prismarin.shared.config.YamlComments;
 import net.prismarin.shared.config.YamlFiles;
+import net.prismarin.shared.config.YamlProblem;
 import net.prismarin.shared.moderation.Durations;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurateException;
@@ -116,7 +117,7 @@ public record MaintenanceSettings(Set<String> kinds, List<Long> countdown, long 
             try {
                 root = Files.exists(file) ? loader.load() : loader.createNode();
             } catch (ConfigurateException e) {
-                throw new IllegalStateException(FILE_NAME + " could not be read: " + e.getMessage(), e);
+                throw new IllegalStateException(FILE_NAME + " could not be read: " + YamlProblem.describe(e), e);
             }
             if (fillDefaults(root)) {
                 YamlFiles.save(file, root);

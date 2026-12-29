@@ -21,6 +21,7 @@ import net.prismarin.api.queue.QueueApi;
 import net.prismarin.api.queue.QueueTarget;
 import net.prismarin.shared.config.YamlComments;
 import net.prismarin.shared.config.YamlFiles;
+import net.prismarin.shared.config.YamlProblem;
 import net.prismarin.velocity.social.SubCommands;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurateException;
@@ -209,7 +210,7 @@ public record QueueSettings(QueueRules defaults, Map<String, QueueRules.Override
                 root = Files.exists(file) ? loader.load() : loader.createNode();
             } catch (ConfigurateException e) {
                 List<String> warnings = new ArrayList<>();
-                warnings.add(FILE_NAME + " could not be read, using the defaults: " + e.getMessage());
+                warnings.add(FILE_NAME + " could not be read, using the defaults: " + YamlProblem.describe(e));
                 return read(filled(), warnings);
             }
             if (fillDefaults(root)) {

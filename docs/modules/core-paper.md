@@ -62,7 +62,7 @@ net.prismarin.core
 ├── level
 │   └── PaperLevels            LevelService while systems.levels is on
 ├── profile
-│   ├── ConnectionListener     loads the profile in the pre-login (10 s), join and quit messages, unload
+│   ├── ConnectionListener     loads the profile in the pre-login (10 s) and after a reload, join and quit messages
 │   └── FirstJoins             whether a join gets join.first-message, through the profile setting first-join
 ├── rank
 │   ├── RankFormatProvider     prefix/weight/nameColor

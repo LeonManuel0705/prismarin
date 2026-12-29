@@ -17,6 +17,7 @@ import net.prismarin.lobby.action.SoundSpec;
 import net.prismarin.lobby.util.KeptNumbers;
 import net.prismarin.shared.config.YamlComments;
 import net.prismarin.shared.config.YamlFiles;
+import net.prismarin.shared.config.YamlProblem;
 import org.spongepowered.configurate.ConfigurateException;
 import org.spongepowered.configurate.ConfigurationNode;
 import org.spongepowered.configurate.serialize.SerializationException;
@@ -101,7 +102,7 @@ public final class JumpPadsFile {
             root = fresh ? loader.createNode() : loader.load();
         } catch (ConfigurateException e) {
             warnings.add(FILE_NAME + " could not be read, no pad works and the file is left alone until it is"
-                    + " fixed and reloaded: " + e.getMessage());
+                    + " fixed and reloaded: " + YamlProblem.describe(e));
             root = loader.createNode();
             readable = false;
         }

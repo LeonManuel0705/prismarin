@@ -13,6 +13,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import net.prismarin.shared.config.LastWorking;
 import net.prismarin.shared.config.YamlComments;
 import net.prismarin.shared.config.YamlFiles;
 import net.prismarin.velocity.discord.DiscordFile;
@@ -162,7 +163,8 @@ public record AdminSettings(int reportCooldownSeconds, int alertIntervalSeconds,
         return reportReasons.stream().filter(reason -> reason.id().equals(key)).findFirst();
     }
 
-    public static AdminSettings load(Path file) {
+    public static AdminSettings load(Path original) {
+        Path file = LastWorking.chooseOrDefaults(original, LastWorking.YAML);
         try {
             YamlConfigurationLoader loader = YamlConfigurationLoader.builder()
                     .path(file)
@@ -221,6 +223,7 @@ public record AdminSettings(int reportCooldownSeconds, int alertIntervalSeconds,
                 YamlFiles.save(file, root);
             }
             comment(file);
+            LastWorking.remember(file);
             return new AdminSettings(
                     root.node("reports", "cooldown-seconds").getInt(60),
                     Math.max(5, root.node("alerts", "interval-seconds").getInt(15)),

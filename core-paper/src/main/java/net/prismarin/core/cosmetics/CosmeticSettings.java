@@ -29,6 +29,7 @@ import net.prismarin.api.cosmetics.CosmeticSlot;
 import net.prismarin.api.cosmetics.CosmeticTag;
 import net.prismarin.shared.config.YamlComments;
 import net.prismarin.shared.config.YamlFiles;
+import net.prismarin.shared.config.YamlProblem;
 import net.prismarin.shared.cosmetics.CosmeticCategory;
 import net.prismarin.shared.cosmetics.CosmeticShapes;
 import net.prismarin.shared.cosmetics.HatSafety;
@@ -262,7 +263,7 @@ public record CosmeticSettings(List<String> activeGroups, boolean equipAfterPurc
                 root = Files.exists(file) ? loader.load() : loader.createNode();
             } catch (ConfigurateException e) {
                 return read(filled(), List.of(FILE_NAME + " could not be read, using the defaults: "
-                        + e.getMessage()), currencies, economy);
+                        + YamlProblem.describe(e)), currencies, economy);
             }
             if (fillDefaults(root)) {
                 YamlFiles.save(file, root);

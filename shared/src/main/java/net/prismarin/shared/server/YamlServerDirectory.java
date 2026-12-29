@@ -17,6 +17,7 @@ import java.util.Set;
 import net.prismarin.api.server.NetworkServer;
 import net.prismarin.api.server.ServerDirectory;
 import net.prismarin.api.server.ServerGroup;
+import net.prismarin.shared.config.LastWorking;
 import org.spongepowered.configurate.ConfigurationNode;
 import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
 
@@ -29,12 +30,18 @@ public final class YamlServerDirectory implements ServerDirectory {
 
     public YamlServerDirectory(Path file) {
         try {
-            seedIfAbsent(file);
-            this.servers = load(file);
-            this.groups = loadGroups(file);
+            Path source = LastWorking.choose(file, LastWorking.YAML);
+            seedIfAbsent(source);
+            this.servers = load(source);
+            this.groups = loadGroups(source);
+            LastWorking.remember(source);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    public static YamlServerDirectory orDefaults(Path file) {
+        return new YamlServerDirectory(LastWorking.chooseOrDefaults(file, LastWorking.YAML));
     }
 
     @Override

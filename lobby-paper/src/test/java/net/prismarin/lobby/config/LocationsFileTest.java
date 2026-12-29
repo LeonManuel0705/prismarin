@@ -4,6 +4,7 @@ package net.prismarin.lobby.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -185,5 +186,20 @@ class LocationsFileTest {
         LocationsFile reloaded = LocationsFile.load(file);
         assertTrue(reloaded.spawns().isEmpty());
         assertTrue(reloaded.voidHeights().isEmpty());
+    }
+
+    @Test
+    void aBrokenFileKeepsTheSpawnOfTheLastStartAndIsNotOverwritten() throws IOException {
+        Path file = tempDir.resolve("locations.yml");
+        LocationsFile locations = LocationsFile.load(file);
+        locations.spawn(new SpawnPoint("hub", 1, 64, 2, 0f, 0f));
+        locations.save();
+        Files.writeString(file, "spawns: [");
+
+        LocationsFile broken = LocationsFile.load(file);
+
+        assertEquals("hub", broken.firstSpawnWorld().orElseThrow());
+        assertThrows(IllegalStateException.class, broken::save);
+        assertEquals("spawns: [", Files.readString(file));
     }
 }

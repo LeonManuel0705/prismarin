@@ -25,6 +25,7 @@ import net.prismarin.api.social.PartyRole;
 import net.prismarin.api.social.PartySettings;
 import net.prismarin.shared.config.YamlComments;
 import net.prismarin.shared.config.YamlFiles;
+import net.prismarin.shared.config.YamlProblem;
 import net.prismarin.shared.social.ClanTagFormat;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurateException;
@@ -175,7 +176,7 @@ public record SocialSettings(Friends friends, Party party, Messages messages, Cl
                 root = Files.exists(file) ? loader.load() : loader.createNode();
             } catch (ConfigurateException e) {
                 List<String> warnings = new ArrayList<>();
-                warnings.add(FILE_NAME + " could not be read, using the defaults: " + e.getMessage());
+                warnings.add(FILE_NAME + " could not be read, using the defaults: " + YamlProblem.describe(e));
                 return read(filled(), warnings);
             }
             if (fillDefaults(root)) {

@@ -1,0 +1,117 @@
+// PRISMARIN, Copyright (C) 2026 Leon Manuel Töpper. Additional terms: NOTICE in https://github.com/LeonManuel0705/prismarin
+// SPDX-License-Identifier: GPL-3.0-only
+package net.prismarin.shared.config;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import net.prismarin.shared.platform.StartFailure;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class LastWorkingTest {
+
+    private static final String BROKEN = "server-id: lobby\n\tstorage: [\n";
+
+    @TempDir
+    Path folder;
+
+    private Path file;
+    private Path copy;
+
+    @BeforeEach
+    void setUp() {
+        file = folder.resolve("config.yml");
+        copy = folder.resolve(LastWorking.FOLDER).resolve("config.yml");
+    }
+
+    private void write(String text) throws IOException {
+        Files.writeString(file, text);
+    }
+
+    private String serverId() {
+        return ConfigLoader.load(ConfigLoader.choose(file), List.of()).serverId();
+    }
+
+    @Test
+    void aBrokenConfigStartsWithTheSettingsOfTheLastStart() throws IOException {
+        write("server-id: bw-1\n");
+        assertEquals("bw-1", serverId());
+        write(BROKEN);
+
+        assertEquals("bw-1", serverId());
+        assertEquals("bw-1", serverId());
+        assertEquals(BROKEN, Files.readString(file));
+
+        write("server-id: bw-2\n");
+        assertEquals("bw-2", serverId());
+        write(BROKEN);
+        assertEquals("bw-2", serverId());
+    }
+
+    @Test
+    void aWrongStorageModeCountsAsBroken() throws IOException {
+        write("server-id: bw-1\nstorage:\n  mode: SQLITE\n");
+        serverId();
+        write("server-id: bw-2\nstorage:\n  mode: MARIO\n");
+
+        assertEquals(copy.toAbsolutePath(), ConfigLoader.choose(file));
+        assertEquals("bw-1", serverId());
+    }
+
+    @Test
+    void withoutACopyTheReasonIsNamed() throws IOException {
+        write(BROKEN);
+        StartFailure broken = assertThrows(StartFailure.class, () -> ConfigLoader.choose(file));
+        assertEquals("config.yml cannot be used: line 2 is not valid YAML, use spaces instead of a tab.",
+                broken.getMessage());
+
+        write("storage:\n  mode: MARIO\n");
+        StartFailure wrong = assertThrows(StartFailure.class, () -> ConfigLoader.choose(file));
+        assertEquals("config.yml cannot be used: storage.mode must be LOCAL, MONGO, MYSQL, MARIADB or SQLITE, not"
+                + " 'MARIO'.", wrong.getMessage());
+        assertFalse(Files.exists(copy));
+    }
+
+    @Test
+    void aBrokenCopyIsNotUsed() throws IOException {
+        write(BROKEN);
+        Files.createDirectories(copy.getParent());
+        Files.writeString(copy, BROKEN);
+
+        assertThrows(StartFailure.class, () -> LastWorking.choose(file, LastWorking.YAML));
+        assertEquals(copy.toAbsolutePath(), LastWorking.chooseOrDefaults(file, LastWorking.YAML));
+        assertFalse(Files.exists(copy));
+        assertEquals(BROKEN, Files.readString(file));
+    }
+
+    @Test
+    void aDeletedFileComesBackWithTheDefaults() throws IOException {
+        write("server-id: bw-1\n");
+        serverId();
+        Files.delete(file);
+
+        assertEquals("unknown", serverId());
+        assertTrue(Files.exists(file));
+    }
+
+    @Test
+    void theCopyOfACopyIsTheCopy() throws IOException {
+        write("server-id: bw-1\n");
+        serverId();
+        write(BROKEN);
+        serverId();
+
+        try (var files = Files.walk(folder)) {
+            assertEquals(List.of("config.yml", "config.yml"), files.filter(Files::isRegularFile)
+                    .map(path -> path.getFileName().toString()).toList());
+        }
+    }
+}

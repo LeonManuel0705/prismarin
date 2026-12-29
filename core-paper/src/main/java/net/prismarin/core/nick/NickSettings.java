@@ -19,6 +19,7 @@ import net.prismarin.api.server.GameState;
 import net.prismarin.api.server.NetworkServer;
 import net.prismarin.shared.config.YamlComments;
 import net.prismarin.shared.config.YamlFiles;
+import net.prismarin.shared.config.YamlProblem;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurateException;
 import org.spongepowered.configurate.ConfigurationNode;
@@ -84,7 +85,8 @@ public record NickSettings(NickPolicy policy, Set<GameState> roundStates, int ac
             try {
                 root = Files.exists(file) ? loader.load() : loader.createNode();
             } catch (ConfigurateException e) {
-                return read(filled(), List.of(FILE_NAME + " could not be read, using the defaults: " + e.getMessage()));
+                return read(filled(), List.of(FILE_NAME + " could not be read, using the defaults: "
+                        + YamlProblem.describe(e)));
             }
             if (fillDefaults(root)) {
                 YamlFiles.save(file, root);

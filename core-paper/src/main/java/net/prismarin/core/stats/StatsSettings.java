@@ -23,6 +23,7 @@ import net.prismarin.api.stats.StatKeys;
 import net.prismarin.api.stats.StatOrder;
 import net.prismarin.shared.config.YamlComments;
 import net.prismarin.shared.config.YamlFiles;
+import net.prismarin.shared.config.YamlProblem;
 import net.prismarin.shared.reward.RewardConfig;
 import net.prismarin.shared.stats.DocumentStatsService;
 import net.prismarin.shared.stats.GameConfig;
@@ -217,7 +218,7 @@ public record StatsSettings(StatPeriods periods, int refreshSeconds, int cacheSi
                 root = Files.exists(file) ? loader.load() : loader.createNode();
             } catch (ConfigurateException e) {
                 return read(filled(), List.of(FILE_NAME + " could not be read, using the defaults: "
-                        + e.getMessage()));
+                        + YamlProblem.describe(e)));
             }
             if (fillDefaults(root)) {
                 YamlFiles.save(file, root);

@@ -9,14 +9,20 @@ import java.util.List;
 import java.util.Locale;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
+import net.prismarin.shared.config.LastWorking;
+import net.prismarin.shared.platform.StartFailure;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class YamlLocaleServiceTest {
+
+    private static final String LANGUAGE_KEY = "language.name";
 
     @TempDir
     Path dataDirectory;
@@ -173,5 +179,39 @@ class YamlLocaleServiceTest {
         YamlLocaleService service = new YamlLocaleService(dataDirectory, "de");
         assertEquals("Deutsch", service.raw(YamlLocaleService.LANGUAGE_NAME, Locale.GERMAN));
         assertEquals("English", service.raw(YamlLocaleService.LANGUAGE_NAME, Locale.ENGLISH));
+    }
+
+    @Test
+    void aBrokenBundledFileStartsWithTheTextsOfTheLastStart() throws IOException {
+        serviceWithCustomFiles();
+        Files.writeString(dataDirectory.resolve("messages_en.yml"), "test: [");
+
+        YamlLocaleService service = new YamlLocaleService(dataDirectory, "de");
+
+        assertEquals("both english", service.raw("test.both", Locale.ENGLISH));
+        assertEquals("test: [", Files.readString(dataDirectory.resolve("messages_en.yml")));
+    }
+
+    @Test
+    void aBrokenBundledFileWithoutACopyStartsWithTheTextsOfTheJar() throws IOException {
+        new YamlLocaleService(dataDirectory, "en");
+        assertFalse(Files.exists(dataDirectory.resolve(LastWorking.FOLDER)));
+        Files.writeString(dataDirectory.resolve("messages_en.yml"), "test: [");
+
+        YamlLocaleService service = new YamlLocaleService(dataDirectory, "en");
+
+        assertNotEquals(LANGUAGE_KEY, service.raw(LANGUAGE_KEY, Locale.ENGLISH));
+    }
+
+    @Test
+    void aReloadWithABrokenFileKeepsTheTextsInUse() throws IOException {
+        YamlLocaleService service = serviceWithCustomFiles();
+        Files.writeString(dataDirectory.resolve("messages_de.yml"), "test:\n  both: neu\n\tonly-de: neu\n");
+
+        StartFailure failure = assertThrows(StartFailure.class, service::reload);
+
+        assertEquals("messages_de.yml cannot be used: line 3 is not valid YAML, use spaces instead of a tab.",
+                failure.getMessage());
+        assertEquals("beide deutsch", service.raw("test.both", Locale.GERMAN));
     }
 }
