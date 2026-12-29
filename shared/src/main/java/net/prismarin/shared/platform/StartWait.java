@@ -14,7 +14,8 @@ import javax.net.ssl.SSLException;
 
 final class StartWait {
 
-    static final Duration LIMIT = Duration.ofSeconds(60);
+    // The tests set the property, a real minute for every failed start would add up to a quarter of an hour.
+    static final Duration LIMIT = Duration.ofSeconds(Long.getLong("prismarin.start-wait", 60L));
     static final Duration PAUSE = Duration.ofSeconds(1);
 
     private static final Logger LOGGER = Logger.getLogger(StartWait.class.getName());
