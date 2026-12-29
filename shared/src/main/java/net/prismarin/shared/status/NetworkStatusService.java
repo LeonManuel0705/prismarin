@@ -14,6 +14,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import net.prismarin.api.messaging.MessageBus;
@@ -93,9 +94,15 @@ public final class NetworkStatusService implements ServerStatusService {
 
     @Override
     public CompletableFuture<List<ServerStatus>> refresh() {
-        List<CompletableFuture<Void>> pings = directory.servers().stream()
-                .map(server -> CompletableFuture.runAsync(() -> statuses.put(key(server), probe(server)), executor))
-                .toList();
+        List<CompletableFuture<Void>> pings;
+        try {
+            pings = directory.servers().stream()
+                    .map(server -> CompletableFuture.runAsync(() -> statuses.put(key(server), probe(server)), executor))
+                    .toList();
+        } catch (RejectedExecutionException e) {
+            // The timer of a refresh can fire once more while the server stops.
+            return CompletableFuture.completedFuture(statuses());
+        }
         return CompletableFuture.allOf(pings.toArray(CompletableFuture[]::new)).thenApply(unused -> statuses());
     }
 

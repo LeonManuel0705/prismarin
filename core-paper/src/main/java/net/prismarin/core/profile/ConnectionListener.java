@@ -6,6 +6,8 @@ import com.destroystokyo.paper.event.player.PlayerClientOptionsChangeEvent;
 import com.destroystokyo.paper.event.player.PlayerConnectionCloseEvent;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
@@ -74,6 +76,28 @@ public final class ConnectionListener implements Listener {
         this.modules = modules;
         this.vanish = vanish;
         this.firstJoins = firstJoins;
+    }
+
+    // After a /reload the players are online already, no login loads their profiles.
+    public void resume() {
+        List<CompletableFuture<?>> loading = new ArrayList<>();
+        for (Player player : plugin.getServer().getOnlinePlayers()) {
+            sessions.joined(player.getUniqueId());
+            snapshots.refresh(player);
+            loading.add(profiles.load(player.getUniqueId(), player.getName()));
+        }
+        if (loading.isEmpty()) {
+            return;
+        }
+        try {
+            CompletableFuture.allOf(loading.toArray(CompletableFuture[]::new))
+                    .get(LOAD_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException | TimeoutException e) {
+            plugin.getLogger().log(Level.WARNING, "Could not load the profile of every player who is online",
+                    e instanceof ExecutionException ? e.getCause() : e);
+        }
     }
 
     @EventHandler

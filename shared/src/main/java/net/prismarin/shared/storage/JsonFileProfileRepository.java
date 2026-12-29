@@ -3,12 +3,17 @@
 package net.prismarin.shared.storage;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonParseException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -16,6 +21,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.logging.Logger;
 import java.util.stream.Stream;
 import net.prismarin.api.economy.Currency;
 import net.prismarin.api.economy.EconomyResult;
@@ -23,6 +29,7 @@ import net.prismarin.api.profile.PlayerProfile;
 
 public final class JsonFileProfileRepository implements ProfileRepository {
 
+    private static final Logger LOGGER = Logger.getLogger(JsonFileProfileRepository.class.getName());
     private static final int STRIPES = 64;
 
     private final Path directory;
@@ -143,20 +150,55 @@ public final class JsonFileProfileRepository implements ProfileRepository {
         }
         try {
             String json = Files.readString(file, StandardCharsets.UTF_8);
-            return Optional.of(toProfile(gson.fromJson(json, StoredProfile.class)));
+            StoredProfile stored = gson.fromJson(json, StoredProfile.class);
+            if (stored == null || stored.uuid == null || stored.name == null || stored.locale == null) {
+                throw new JsonParseException("no profile");
+            }
+            return Optional.of(toProfile(stored));
+        } catch (CharacterCodingException | JsonParseException | IllegalArgumentException e) {
+            setAside(uuid, file);
+            return Optional.empty();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    // Without this the player could never join again. The file is kept, so what is in it can still be saved.
+    private void setAside(UUID uuid, Path file) {
+        Path kept = directory.resolve(uuid + ".json.broken");
+        for (int number = 2; Files.exists(kept); number++) {
+            kept = directory.resolve(uuid + ".json.broken-" + number);
+        }
+        try {
+            Files.move(file, kept);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        LOGGER.warning("The profile of " + uuid + " cannot be read, the player starts with a new one. The old file is"
+                + " kept as profiles/" + kept.getFileName() + ", to use it again repair it and rename it to " + uuid
+                + ".json while the player is offline.");
     }
 
     private void writeUnlocked(UUID uuid, StoredProfile stored) {
         Path file = fileFor(uuid);
         Path temp = directory.resolve(uuid + ".json.tmp");
         try {
-            Files.writeString(temp, gson.toJson(stored), StandardCharsets.UTF_8);
+            writeThrough(temp, gson.toJson(stored));
             Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
+        }
+    }
+
+    // Renamed before its content is on the disk, a file can be empty after a power cut.
+    private static void writeThrough(Path file, String text) throws IOException {
+        try (FileChannel channel = FileChannel.open(file, StandardOpenOption.CREATE, StandardOpenOption.WRITE,
+                StandardOpenOption.TRUNCATE_EXISTING)) {
+            ByteBuffer content = StandardCharsets.UTF_8.encode(text);
+            while (content.hasRemaining()) {
+                channel.write(content);
+            }
+            channel.force(false);
         }
     }
 

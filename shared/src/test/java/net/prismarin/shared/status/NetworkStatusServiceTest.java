@@ -13,6 +13,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.RejectedExecutionException;
 import net.prismarin.api.server.GameState;
 import net.prismarin.api.server.NetworkServer;
 import net.prismarin.api.server.ServerDirectory;
@@ -102,5 +103,14 @@ class NetworkStatusServiceTest {
 
         service.publish(new Heartbeat("bw", 2, 8, 20, 1, 1, 1, 1, "1.21.11", 0L, "STARTING", "10s"));
         assertEquals(GameState.STARTING, service.refresh().join().get(1).state());
+    }
+
+    @Test
+    void aRefreshAfterTheStopChangesNothing() {
+        NetworkStatusService service = new NetworkStatusService(directory, new LocalMessageBus("lobby"), task -> {
+            throw new RejectedExecutionException();
+        }, clock, (host, port, timeout) -> null);
+
+        assertEquals(2, service.refresh().join().size());
     }
 }

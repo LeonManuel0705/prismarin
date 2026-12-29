@@ -4,13 +4,16 @@ package net.prismarin.shared.storage;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -213,5 +216,35 @@ class JsonFileProfileRepositoryTest {
         repository.incrementCurrency(uuid, tokens, 12L, true);
         assertEquals(12L, repository.find(uuid).orElseThrow().balance(tokens));
         assertEquals(100L, repository.find(uuid).orElseThrow().balance(Currency.COINS));
+    }
+
+    @Test
+    void aBrokenFileIsKeptAndThePlayerStartsAnew() throws IOException {
+        UUID uuid = UUID.randomUUID();
+        Path profiles = dataDirectory.resolve("profiles");
+        Path file = profiles.resolve(uuid + ".json");
+        int number = 0;
+        for (String broken : List.of("", "{\"uuid\":\"" + uuid + "\",\"na", "null", "{}", "[]", "\0\0\0\0",
+                "{\"uuid\":\"x\",\"name\":\"Leon\",\"locale\":\"de\"}")) {
+            Files.writeString(file, broken);
+
+            assertTrue(repository.find(uuid).isEmpty(), broken);
+
+            number++;
+            Path kept = profiles.resolve(uuid + ".json.broken" + (number == 1 ? "" : "-" + number));
+            assertEquals(broken, Files.readString(kept));
+            repository.save(sampleProfile(uuid));
+            assertEquals(100L, repository.find(uuid).orElseThrow().balance(Currency.COINS));
+            assertEquals(List.of(uuid), repository.ids());
+        }
+    }
+
+    @Test
+    void aFileThatCannotBeOpenedIsNotTakenForBroken() throws IOException {
+        UUID uuid = UUID.randomUUID();
+        Path file = Files.createDirectory(dataDirectory.resolve("profiles").resolve(uuid + ".json"));
+
+        assertThrows(UncheckedIOException.class, () -> repository.find(uuid));
+        assertTrue(Files.isDirectory(file));
     }
 }
