@@ -11,7 +11,9 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.SQLIntegrityConstraintViolationException;
+import java.sql.SQLNonTransientConnectionException;
 import java.sql.SQLTransactionRollbackException;
+import java.sql.SQLTransientConnectionException;
 import net.prismarin.shared.config.SqlSettings;
 import org.mariadb.jdbc.Driver;
 
@@ -91,7 +93,8 @@ public final class SqlDatabase implements AutoCloseable {
                 return transactional ? inTransaction(connection, work) : work.run(connection);
             } catch (SQLException e) {
                 if (attempt >= MAX_ATTEMPTS || !retryable(e)) {
-                    throw new StorageException("SQL storage operation failed: " + e.getMessage(), e);
+                    String message = "SQL storage operation failed: " + e.getMessage();
+                    throw unreachable(e) ? StorageException.outage(message, e) : new StorageException(message, e);
                 }
             }
         }
@@ -111,6 +114,11 @@ public final class SqlDatabase implements AutoCloseable {
             }
             throw e;
         }
+    }
+
+    private static boolean unreachable(SQLException e) {
+        return e instanceof SQLTransientConnectionException || e instanceof SQLNonTransientConnectionException
+                || e.getSQLState() != null && e.getSQLState().startsWith("08");
     }
 
     private static boolean retryable(SQLException e) {

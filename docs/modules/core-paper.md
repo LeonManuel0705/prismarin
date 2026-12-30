@@ -479,7 +479,7 @@ chat:
 | `ClickContext` | `player()`, `slot()`, `clickType()`, `menu()`, `menus()` |
 | `MenuService` | `open(player, menu)` from any thread (opens on the next tick, subclasses build in `prepare(viewer)`), `refresh(player)`, `close(player)`, `openMenu(player)`. A click on a button less than 300 ms after the last click of the same player that ran a button is ignored, and so is every `DOUBLE_CLICK` (Minecraft sends it after the two clicks of a double click), so a fast double click runs a button only once. The pause is measured on a monotonic clock, so a system clock that is set back does not block clicks, and a menu with `clickPause(false)` gets every click; tested in `MenuServiceTest` |
 | `MenuStyle` | the PRISMARIN look: `fill(menu)` black panes, `accent(menu, slots)` cyan panes, `back(locale, action)` and `close(locale)` with the texts `menu.back` and `menu.close` |
-| `ItemBuilder` | `of(material)`, `name`, `lore`, `amount`, `glow`, `skullOwner`, `headTexture`, `build()`; names never turn italic, and `lore` breaks lines of more than 45 characters so that they fit on every screen (`exactLore` keeps them as they are) |
+| `ItemBuilder` | `of(material)`, `name`, `lore`, `amount`, `glow`, `skullOwner`, `headTexture`, `build()`; names never turn italic, and `lore` breaks lines of more than 45 characters so that they fit on every screen (`exactLore` keeps them as they are); `skullOwner` leaves the head plain for accounts without a skin on a server in offline mode, because Paper would ask Mojang for them again and again (`ItemBuilderTest`) |
 
 Every click in a PRISMARIN menu is cancelled, items cannot be taken out, clicks play `menu.click-sound`.
 

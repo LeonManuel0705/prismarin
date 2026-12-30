@@ -19,6 +19,7 @@ import net.prismarin.shared.text.LoreWrap;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
+import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.SkullMeta;
@@ -26,6 +27,8 @@ import org.bukkit.profile.PlayerProfile;
 import org.bukkit.profile.PlayerTextures;
 
 public final class ItemBuilder {
+
+    private static final int MOJANG_UUID_VERSION = 4;
 
     private final ItemStack item;
 
@@ -78,7 +81,12 @@ public final class ItemBuilder {
         return meta(meta -> meta.setEnchantmentGlintOverride(glow ? Boolean.TRUE : null));
     }
 
+    // Paper asks Mojang for the skin of a head without one, again for every change of the item. Accounts of an offline
+    // mode server do not exist there, so the answer is always empty and many joins at once end in "429" errors.
     public ItemBuilder skullOwner(OfflinePlayer owner) {
+        if (!skinnable(owner)) {
+            return this;
+        }
         return meta(meta -> {
             if (meta instanceof SkullMeta skull) {
                 skull.setOwningPlayer(owner);
@@ -115,6 +123,11 @@ public final class ItemBuilder {
 
     public ItemStack build() {
         return item.clone();
+    }
+
+    static boolean skinnable(OfflinePlayer owner) {
+        return owner.getUniqueId().version() == MOJANG_UUID_VERSION
+                || owner instanceof Player player && !player.getPlayerProfile().getTextures().isEmpty();
     }
 
     private ItemBuilder meta(Consumer<ItemMeta> action) {

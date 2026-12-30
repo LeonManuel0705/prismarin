@@ -95,8 +95,16 @@ public final class ConnectionListener implements Listener {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (ExecutionException | TimeoutException e) {
-            plugin.getLogger().log(Level.WARNING, "Could not load the profile of every player who is online",
-                    e instanceof ExecutionException ? e.getCause() : e);
+            unloaded("every player who is online", e);
+        }
+    }
+
+    private void unloaded(String whose, Exception e) {
+        if (e instanceof TimeoutException) {
+            plugin.getLogger().warning("Could not load the profile of " + whose + ", the storage did not answer within "
+                    + LOAD_TIMEOUT_SECONDS + " s");
+        } else {
+            plugin.getLogger().log(Level.WARNING, "Could not load the profile of " + whose, e.getCause());
         }
     }
 
@@ -113,8 +121,7 @@ public final class ConnectionListener implements Listener {
             Thread.currentThread().interrupt();
             disallow(event);
         } catch (ExecutionException | TimeoutException e) {
-            plugin.getLogger().log(Level.WARNING, "Could not load the profile of " + event.getName(),
-                    e instanceof ExecutionException ? e.getCause() : e);
+            unloaded(event.getName(), e);
             disallow(event);
         }
     }
