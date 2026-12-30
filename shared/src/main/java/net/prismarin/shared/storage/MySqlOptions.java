@@ -15,6 +15,9 @@ final class MySqlOptions {
     private static final String PUBLIC_KEY = "allowPublicKeyRetrieval";
     private static final Set<String> TLS_OPTIONS = Set.of("sslmode", "usessl", "trustservercertificate",
             "disablesslhostnameverification", "serversslcert", "truststore", "keystore");
+    // The driver waits forever for an answer by default. A database that vanishes without a word would hold every
+    // connection of the pool, and nothing could be saved until the next restart.
+    private static final Map<String, String> TIMEOUTS = Map.of("connectTimeout", "10000", "socketTimeout", "60000");
     private static final Pattern LOOPBACK = Pattern.compile("localhost|127(\\.\\d{1,3}){3}|\\[?::1]?",
             Pattern.CASE_INSENSITIVE);
     private static final int MAX_CAUSES = 16;
@@ -27,6 +30,11 @@ final class MySqlOptions {
     // with none, so a database on the same machine would refuse the default config. Its traffic never leaves the host.
     static Map<String, String> of(SqlSettings settings) {
         Map<String, String> options = new LinkedHashMap<>(settings.properties());
+        TIMEOUTS.forEach((option, millis) -> {
+            if (options.keySet().stream().noneMatch(option::equalsIgnoreCase)) {
+                options.put(option, millis);
+            }
+        });
         if (loopback(settings.host()) && options.keySet().stream()
                 .noneMatch(option -> TLS_OPTIONS.contains(option.toLowerCase(Locale.ROOT)))) {
             options.put(SSL_MODE, "disable");

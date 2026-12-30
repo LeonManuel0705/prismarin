@@ -4,9 +4,11 @@ package net.prismarin.shared.storage;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.HashMap;
 import java.util.Map;
 import net.prismarin.shared.config.SqlSettings;
 import org.junit.jupiter.api.Test;
@@ -24,24 +26,40 @@ class MySqlOptionsTest {
     @ValueSource(strings = {"localhost", "LocalHost", "127.0.0.1", "127.1.2.3", "::1", "[::1]"})
     void aDatabaseOnThisMachineNeedsNoTls(String host) {
         assertEquals(Map.of("sslMode", "disable", "allowPublicKeyRetrieval", "true"),
-                MySqlOptions.of(settings(host, Map.of())));
+                withoutTimeouts(settings(host, Map.of())));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"db.example.com", "10.0.0.5", "localhost.example.com", "1270.0.0.1", "mysql"})
     void aDatabaseElsewhereKeepsTheCertificateCheck(String host) {
-        assertEquals(Map.of(), MySqlOptions.of(settings(host, Map.of())));
+        assertEquals(Map.of(), withoutTimeouts(settings(host, Map.of())));
     }
 
     @Test
     void optionsFromTheConfigWin() {
         assertEquals(Map.of("sslmode", "verify-full"),
-                MySqlOptions.of(settings("localhost", Map.of("sslmode", "verify-full"))));
-        assertEquals(Map.of("useSsl", "true"), MySqlOptions.of(settings("localhost", Map.of("useSsl", "true"))));
+                withoutTimeouts(settings("localhost", Map.of("sslmode", "verify-full"))));
+        assertEquals(Map.of("useSsl", "true"), withoutTimeouts(settings("localhost", Map.of("useSsl", "true"))));
         assertEquals(Map.of("sslMode", "disable", "AllowPublicKeyRetrieval", "false"),
-                MySqlOptions.of(settings("localhost", Map.of("AllowPublicKeyRetrieval", "false"))));
+                withoutTimeouts(settings("localhost", Map.of("AllowPublicKeyRetrieval", "false"))));
         assertEquals("100", MySqlOptions.of(settings("localhost", Map.of("connectTimeout", "100")))
                 .get("connectTimeout"));
+        assertFalse(MySqlOptions.of(settings("localhost", Map.of("sockettimeout", "0"))).containsKey("socketTimeout"));
+    }
+
+    @Test
+    void aDatabaseThatStopsAnsweringIsGivenUp() {
+        Map<String, String> options = MySqlOptions.of(settings("db.example.com", Map.of()));
+
+        assertEquals("10000", options.get("connectTimeout"));
+        assertEquals("60000", options.get("socketTimeout"));
+    }
+
+    private static Map<String, String> withoutTimeouts(SqlSettings settings) {
+        Map<String, String> options = new HashMap<>(MySqlOptions.of(settings));
+        assertNotNull(options.remove("connectTimeout"));
+        assertNotNull(options.remove("socketTimeout"));
+        return options;
     }
 
     @ParameterizedTest

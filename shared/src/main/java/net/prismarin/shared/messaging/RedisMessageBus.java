@@ -9,6 +9,7 @@ import io.lettuce.core.SetArgs;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.lettuce.core.pubsub.RedisPubSubAdapter;
 import io.lettuce.core.pubsub.StatefulRedisPubSubConnection;
+import io.lettuce.core.resource.ClientResources;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +18,8 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.logging.Level;
@@ -28,22 +31,32 @@ public final class RedisMessageBus implements MessageBus {
 
     private static final Logger LOGGER = Logger.getLogger(RedisMessageBus.class.getName());
 
+    private static final Duration PING_INTERVAL = Duration.ofSeconds(10);
+    private static final Duration SILENCE = Duration.ofSeconds(35);
+
     private final String serverId;
     private final Gson gson = new Gson();
+    private final ClientResources resources;
     private final RedisClient client;
     private final StatefulRedisConnection<String, String> pubConnection;
     private final StatefulRedisPubSubConnection<String, String> subConnection;
     private final Map<String, CopyOnWriteArrayList<Consumer<NetworkMessage>>> subscribers = new ConcurrentHashMap<>();
     private final Set<String> subscribedChannels = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean failing = new AtomicBoolean();
+    private final ScheduledFuture<?> pings;
 
     public RedisMessageBus(String serverId, String host, int port, String password) {
+        this(serverId, host, port, password, PING_INTERVAL, SILENCE);
+    }
+
+    RedisMessageBus(String serverId, String host, int port, String password, Duration ping, Duration silence) {
         this.serverId = serverId;
         RedisURI.Builder uri = RedisURI.builder().withHost(host).withPort(port);
         if (password != null && !password.isEmpty()) {
             uri.withPassword(password.toCharArray());
         }
-        RedisClient createdClient = RedisClient.create(uri.build());
+        ClientResources createdResources = ClientResources.builder().nettyCustomizer(new RedisSilence(silence)).build();
+        RedisClient createdClient = RedisClient.create(createdResources, uri.build());
         StatefulRedisConnection<String, String> createdPub = null;
         StatefulRedisPubSubConnection<String, String> createdSub = null;
         try {
@@ -54,8 +67,10 @@ public final class RedisMessageBus implements MessageBus {
                 createdPub.close();
             }
             createdClient.shutdown();
+            createdResources.shutdown();
             throw e;
         }
+        this.resources = createdResources;
         this.client = createdClient;
         this.pubConnection = createdPub;
         this.subConnection = createdSub;
@@ -65,6 +80,18 @@ public final class RedisMessageBus implements MessageBus {
                 dispatch(channel, message);
             }
         });
+        this.pings = createdResources.eventExecutorGroup()
+                .scheduleAtFixedRate(this::ping, ping.toMillis(), ping.toMillis(), TimeUnit.MILLISECONDS);
+    }
+
+    // Without a connection Lettuce keeps commands for later, pings would pile up there.
+    private void ping() {
+        if (pubConnection.isOpen()) {
+            pubConnection.async().ping();
+        }
+        if (subConnection.isOpen()) {
+            subConnection.async().ping();
+        }
     }
 
     private void dispatch(String channel, String json) {
@@ -72,13 +99,26 @@ public final class RedisMessageBus implements MessageBus {
         if (handlers == null) {
             return;
         }
-        NetworkMessage message = gson.fromJson(json, NetworkMessage.class);
+        NetworkMessage message = parse(channel, json);
+        if (message == null) {
+            return;
+        }
         for (Consumer<NetworkMessage> handler : handlers) {
             try {
                 handler.accept(message);
             } catch (Throwable throwable) {
                 LOGGER.log(Level.WARNING, "Message handler on channel " + channel + " failed", throwable);
             }
+        }
+    }
+
+    private NetworkMessage parse(String channel, String json) {
+        try {
+            return gson.fromJson(json, NetworkMessage.class);
+        } catch (RuntimeException e) {
+            LOGGER.log(Level.WARNING, "Ignoring a message on channel {0} that is not from PRISMARIN ({1})",
+                    new Object[] {channel, e.getMessage()});
+            return null;
         }
     }
 
@@ -131,9 +171,11 @@ public final class RedisMessageBus implements MessageBus {
 
     @Override
     public void close() {
+        pings.cancel(false);
         subConnection.close();
         pubConnection.close();
         client.shutdown();
+        resources.shutdown();
     }
 
     @Override

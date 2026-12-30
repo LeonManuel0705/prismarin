@@ -7,7 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.google.gson.Gson;
+import java.io.IOException;
+import java.net.Socket;
+import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -17,6 +22,7 @@ import java.util.logging.Handler;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import java.util.logging.SimpleFormatter;
+import net.prismarin.api.messaging.NetworkMessage;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -77,6 +83,52 @@ class RedisMessageBusTest {
         assertEquals(2, redis.published.size());
         assertTrue(redis.published.getFirst().contains("waiting"));
         assertTrue(redis.published.getLast().contains("new"));
+    }
+
+    @Test
+    void aHostThatVanishedWithoutAWordIsNoticed() throws IOException {
+        List<String> received = new CopyOnWriteArrayList<>();
+        watchClosely();
+        bus.subscribe("parties", message -> received.add(message.payloadJson()));
+        redis.push("parties", message("before"));
+        await(() -> received.contains("before"));
+        Set<Socket> lost = Set.copyOf(redis.subscribed);
+
+        redis.forgetConnections();
+        await(() -> redis.subscribed.stream().anyMatch(client -> !lost.contains(client)));
+        redis.push("parties", message("after"));
+        await(() -> received.contains("after"));
+        assertEquals(1L, bus.send("parties", "own").orTimeout(10, TimeUnit.SECONDS).join());
+    }
+
+    @Test
+    void aQuietNetworkKeepsItsConnections() throws InterruptedException {
+        watchClosely();
+        bus.subscribe("parties", message -> { });
+        Set<Socket> before = Set.copyOf(redis.subscribed);
+        Thread.sleep(2500L);
+        assertEquals(before, Set.copyOf(redis.subscribed));
+    }
+
+    private void watchClosely() {
+        bus.close();
+        bus = new RedisMessageBus("lobby", FakeRedisServer.HOST, redis.port(), "", Duration.ofMillis(100),
+                Duration.ofSeconds(1));
+    }
+
+    @Test
+    void messagesOfOtherProgramsAreIgnored() throws IOException {
+        List<String> received = new CopyOnWriteArrayList<>();
+        bus.subscribe("parties", message -> received.add(message.payloadJson()));
+        redis.push("parties", "not json");
+        redis.push("parties", "null");
+        redis.push("parties", message("hi"));
+        await(() -> !received.isEmpty());
+        assertEquals(List.of("hi"), received);
+    }
+
+    private static String message(String payload) {
+        return new Gson().toJson(new NetworkMessage("1", "parties", "game", 1L, payload));
     }
 
     @Test

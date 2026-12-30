@@ -26,7 +26,10 @@ final class FakeRedisServer implements AutoCloseable {
     volatile boolean silent;
     volatile boolean refusing;
 
+    final Set<Socket> subscribed = ConcurrentHashMap.newKeySet();
+
     private final Set<Socket> clients = ConcurrentHashMap.newKeySet();
+    private final Set<Socket> forgotten = ConcurrentHashMap.newKeySet();
     private final int port;
     private volatile ServerSocket server;
 
@@ -48,6 +51,19 @@ final class FakeRedisServer implements AutoCloseable {
             }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
+        }
+    }
+
+    // Like a host that lost power: its connections stay open for the other side, but nothing answers on them again.
+    void forgetConnections() {
+        forgotten.addAll(clients);
+    }
+
+    void push(String channel, String message) throws IOException {
+        for (Socket client : subscribed) {
+            if (!forgotten.contains(client)) {
+                write(client, "*3\r\n" + bulk("message") + bulk(channel) + bulk(message));
+            }
         }
     }
 
@@ -112,7 +128,7 @@ final class FakeRedisServer implements AutoCloseable {
         try (client) {
             InputStream in = new BufferedInputStream(client.getInputStream());
             for (List<String> command = read(in); command != null; command = read(in)) {
-                if (!silent) {
+                if (!silent && !forgotten.contains(client)) {
                     answer(client, command);
                 }
             }
@@ -120,6 +136,7 @@ final class FakeRedisServer implements AutoCloseable {
             return;
         } finally {
             clients.remove(client);
+            subscribed.remove(client);
         }
     }
 
@@ -129,13 +146,22 @@ final class FakeRedisServer implements AutoCloseable {
             return;
         }
         switch (command.getFirst().toUpperCase(Locale.ROOT)) {
-            case "PING" -> write(client, "+PONG\r\n");
+            case "PING" -> write(client, subscribed.contains(client)
+                    ? "*2\r\n" + bulk("pong") + bulk("") : "+PONG\r\n");
+            case "SUBSCRIBE" -> {
+                write(client, "*3\r\n" + bulk("subscribe") + bulk(command.get(1)) + ":1\r\n");
+                subscribed.add(client);
+            }
             case "PUBLISH" -> {
                 published.add(command.get(2));
                 write(client, ":1\r\n");
             }
             default -> write(client, "-ERR unknown command\r\n");
         }
+    }
+
+    private static String bulk(String text) {
+        return "$" + text.getBytes(StandardCharsets.UTF_8).length + "\r\n" + text + "\r\n";
     }
 
     private static void write(Socket client, String answer) throws IOException {
