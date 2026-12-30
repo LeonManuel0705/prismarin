@@ -26,6 +26,14 @@ The notes of every version are on the [releases page](https://github.com/LeonMan
 
 ## Next: 1.3.0
 
+One chat for several servers: what a player writes on one of them shows on the others, with rank, nick and clan tag. Off until you switch it on, with or without Redis, and every player can turn it off for themselves.
+
+## Then: 1.4.0
+
+PRISMARIN on a single Paper server, without a proxy and without a database: a lobby world next to the survival world, a compass between them, homes, warps, `/tpa`, `/pay`, coins, levels and daily rewards. Setting up a proxy later keeps everything.
+
+## After that
+
 The first evening with a network of your own, from the download to playing with friends:
 
 - One profile on all servers of a machine without a database: coins, friends, homes and stats in one shared file, set up by the starter scripts.
@@ -37,6 +45,7 @@ The first evening with a network of your own, from the download to playing with 
 ## Later
 
 - `/tpa` and `/ignore` across servers, and a starter network that comes with a game to play.
+- Bans, mutes and reports on a single server without a proxy.
 - Bedrock forms, and working together with DiscordSRV.
 - A toolkit for game modes: arena states, countdowns, map templates with reset, spectators and kits. Optional, a network can just as well keep its own game plugins.
 
