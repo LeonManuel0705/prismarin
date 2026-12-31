@@ -31,6 +31,7 @@ final class VaultCalls {
     private final Duration pause;
     private final LongSupplier nanos;
     private final Logger logger;
+    private final ThreadLocal<Long> sharedStart = new ThreadLocal<>();
     private boolean paused;
     private boolean probing;
     private long pausedAt;
@@ -44,6 +45,24 @@ final class VaultCalls {
         this.pause = pause;
         this.nanos = nanos;
         this.logger = logger;
+    }
+
+    // A name takes two answers of the storage, together they may not hold the thread longer than one.
+    <T> T together(Supplier<T> calls) {
+        if (sharedStart.get() != null) {
+            return calls.get();
+        }
+        sharedStart.set(nanos.getAsLong());
+        try {
+            return calls.get();
+        } finally {
+            sharedStart.remove();
+        }
+    }
+
+    private long left() {
+        Long start = sharedStart.get();
+        return start == null ? limit.toNanos() : Math.max(0L, limit.toNanos() - (nanos.getAsLong() - start));
     }
 
     <T> Optional<T> ask(Supplier<CompletableFuture<T>> call) {
@@ -86,7 +105,7 @@ final class VaultCalls {
 
     private <T> Optional<T> await(CompletableFuture<T> future, Turn turn) {
         try {
-            Optional<T> answer = Optional.ofNullable(future.get(limit.toNanos(), TimeUnit.NANOSECONDS));
+            Optional<T> answer = Optional.ofNullable(future.get(left(), TimeUnit.NANOSECONDS));
             answered(turn);
             return answer;
         } catch (ExecutionException e) {

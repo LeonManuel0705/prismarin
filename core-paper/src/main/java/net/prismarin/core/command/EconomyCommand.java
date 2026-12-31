@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
@@ -20,6 +21,7 @@ import net.prismarin.api.profile.ProfileService;
 import net.prismarin.core.PrismarinCorePlugin;
 import net.prismarin.core.locale.PlayerLocales;
 import net.prismarin.core.permission.CorePermissions;
+import net.prismarin.core.player.PlayerNames;
 import net.prismarin.shared.config.CoreConfig;
 import net.prismarin.shared.text.Numbers;
 import org.bukkit.Bukkit;
@@ -87,17 +89,23 @@ public final class EconomyCommand implements TabExecutor {
     }
 
     private void resolveOffline(CommandSender sender, EconomyCommandParser.Parsed parsed) {
-        Optional<UUID> known = profiles.lookup(parsed.targetName()).exceptionally(error -> Optional.empty()).join();
-        if (known.isPresent()) {
-            apply(sender, parsed, known.get(), parsed.targetName());
+        Optional<UUID> target;
+        try {
+            target = PlayerNames.find(profiles, parsed.targetName(), () -> playedHere(parsed.targetName())).join();
+        } catch (CompletionException e) {
+            send(sender, "economy.transaction-failed");
             return;
         }
-        OfflinePlayer target = Bukkit.getOfflinePlayer(parsed.targetName());
-        if (!target.hasPlayedBefore() && !target.isOnline()) {
+        if (target.isEmpty()) {
             send(sender, "general.player-not-found", Placeholder.unparsed("player", parsed.targetName()));
             return;
         }
-        apply(sender, parsed, target.getUniqueId(), parsed.targetName());
+        apply(sender, parsed, target.get(), parsed.targetName());
+    }
+
+    private static OfflinePlayer playedHere(String name) {
+        OfflinePlayer player = Bukkit.getOfflinePlayer(name);
+        return player.hasPlayedBefore() || player.isOnline() ? player : null;
     }
 
     private void apply(CommandSender sender, EconomyCommandParser.Parsed parsed, UUID targetId, String targetName) {

@@ -3,6 +3,7 @@
 package net.prismarin.core.bridge;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
@@ -152,6 +153,21 @@ class VaultCallsTest {
         booking.complete(EconomyResult.success(5L));
 
         assertEquals(List.of("undo"), undone);
+        assertEquals(1, logged.size());
+    }
+
+    @Test
+    void twoCallsForOneNameWaitNoLongerThanOne() {
+        VaultCalls slow = new VaultCalls(Duration.ofHours(1), PAUSE, () -> now, logger);
+
+        assertTimeoutPreemptively(Duration.ofSeconds(20), () -> slow.together(() -> {
+            slow.ask(() -> {
+                pass(Duration.ofHours(1));
+                return CompletableFuture.completedFuture("name");
+            });
+            return slow.ask(call(new CompletableFuture<>()));
+        }));
+
         assertEquals(1, logged.size());
     }
 

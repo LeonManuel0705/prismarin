@@ -5,7 +5,9 @@ package net.prismarin.core.permission;
 import java.util.Optional;
 import java.util.UUID;
 import net.luckperms.api.LuckPermsProvider;
+import net.luckperms.api.cacheddata.Result;
 import net.luckperms.api.model.user.User;
+import net.luckperms.api.node.Node;
 import net.luckperms.api.util.Tristate;
 
 final class LuckPermsLoginHook {
@@ -15,7 +17,8 @@ final class LuckPermsLoginHook {
         if (user == null) {
             return Optional.empty();
         }
-        Tristate value = user.getCachedData().getPermissionData().checkPermission(permission);
-        return value == Tristate.UNDEFINED ? Optional.empty() : Optional.of(value.asBoolean());
+        // Without a node of its own LuckPerms answers with the default for players who are no operators.
+        Result<Tristate, Node> found = user.getCachedData().getPermissionData().queryPermission(permission);
+        return found.node() == null ? Optional.empty() : Optional.of(found.result().asBoolean());
     }
 }

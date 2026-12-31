@@ -7,6 +7,8 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.logging.Logger;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.prismarin.api.Prismarin;
@@ -16,8 +18,10 @@ import net.prismarin.api.economy.EconomyResult;
 import net.prismarin.api.economy.EconomyService;
 import net.prismarin.api.profile.PlayerProfile;
 import net.prismarin.core.command.CurrencyNames;
+import net.prismarin.core.player.PlayerNames;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
+import org.bukkit.entity.Player;
 
 final class VaultSupport {
 
@@ -46,6 +50,19 @@ final class VaultSupport {
     String currencyName(Currency currency) {
         return PlainTextComponentSerializer.plainText().serialize(
                 CurrencyNames.render(PrismarinProvider.get().locale(), currency, Locale.ROOT));
+    }
+
+    <T> T byName(String name, Function<OfflinePlayer, T> action, Supplier<T> unknown) {
+        return name == null ? unknown.get() : calls.together(() -> player(name).map(action).orElseGet(unknown));
+    }
+
+    private Optional<OfflinePlayer> player(String name) {
+        Player online = Bukkit.getPlayerExact(name);
+        if (online != null || !PrismarinProvider.isAvailable()) {
+            return Optional.ofNullable(online);
+        }
+        return calls.ask(() -> PlayerNames.find(PrismarinProvider.get().profiles(), name,
+                () -> Bukkit.getOfflinePlayerIfCached(name))).flatMap(found -> found.map(Bukkit::getOfflinePlayer));
     }
 
     boolean hasAccount(UUID uuid) {
@@ -105,11 +122,17 @@ final class VaultSupport {
             return true;
         }
         boolean online = Bukkit.getPlayer(uuid) != null;
-        return calls.ask(() -> prismarin.profiles().load(uuid, name)
+        return calls.ask(() -> prismarin.profiles().find(uuid).thenCompose(known -> known.isPresent()
+                ? CompletableFuture.completedFuture(Boolean.TRUE) : created(prismarin, uuid, name, online)))
+                .orElse(false);
+    }
+
+    private static CompletableFuture<Boolean> created(Prismarin prismarin, UUID uuid, String name, boolean online) {
+        return prismarin.profiles().load(uuid, name)
                 .thenCompose(profile -> online
                         ? CompletableFuture.completedFuture(null)
                         : prismarin.profiles().unload(uuid))
-                .thenApply(unused -> Boolean.TRUE)).orElse(false);
+                .thenApply(unused -> Boolean.TRUE);
     }
 
     static String failureMessage(EconomyResult result) {

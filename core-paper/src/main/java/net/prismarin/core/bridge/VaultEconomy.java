@@ -9,7 +9,6 @@ import net.milkbowl.vault.economy.Economy;
 import net.milkbowl.vault.economy.EconomyResponse;
 import net.prismarin.api.economy.Currency;
 import net.prismarin.api.economy.EconomyResult;
-import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 
 public final class VaultEconomy implements Economy {
@@ -58,7 +57,7 @@ public final class VaultEconomy implements Economy {
 
     @Override
     public boolean hasAccount(String playerName) {
-        return player(playerName).map(this::hasAccount).orElse(false);
+        return support.byName(playerName, this::hasAccount, () -> false);
     }
 
     @Override
@@ -78,7 +77,7 @@ public final class VaultEconomy implements Economy {
 
     @Override
     public double getBalance(String playerName) {
-        return player(playerName).map(this::getBalance).orElse(0D);
+        return support.byName(playerName, this::getBalance, () -> 0D);
     }
 
     @Override
@@ -119,7 +118,7 @@ public final class VaultEconomy implements Economy {
 
     @Override
     public EconomyResponse withdrawPlayer(String playerName, double amount) {
-        return player(playerName).map(player -> withdrawPlayer(player, amount)).orElseGet(() -> unknownPlayer(amount));
+        return support.byName(playerName, player -> withdrawPlayer(player, amount), () -> unknownPlayer(amount));
     }
 
     @Override
@@ -139,7 +138,7 @@ public final class VaultEconomy implements Economy {
 
     @Override
     public EconomyResponse depositPlayer(String playerName, double amount) {
-        return player(playerName).map(player -> depositPlayer(player, amount)).orElseGet(() -> unknownPlayer(amount));
+        return support.byName(playerName, player -> depositPlayer(player, amount), () -> unknownPlayer(amount));
     }
 
     @Override
@@ -219,7 +218,7 @@ public final class VaultEconomy implements Economy {
 
     @Override
     public boolean createPlayerAccount(String playerName) {
-        return player(playerName).map(this::createPlayerAccount).orElse(false);
+        return support.byName(playerName, this::createPlayerAccount, () -> false);
     }
 
     @Override
@@ -261,10 +260,6 @@ public final class VaultEconomy implements Economy {
 
     private String currencyName() {
         return support.currency(null).map(support::currencyName).orElse("");
-    }
-
-    private Optional<OfflinePlayer> player(String name) {
-        return Optional.ofNullable(name).map(Bukkit::getOfflinePlayerIfCached);
     }
 
     private static EconomyResponse unknownPlayer(double amount) {

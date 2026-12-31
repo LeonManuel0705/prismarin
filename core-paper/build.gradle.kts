@@ -30,6 +30,7 @@ dependencies {
     testImplementation(testFixtures(project(":shared")))
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.paper.api)
+    testImplementation(libs.luckperms.api)
     testImplementation(libs.vaultunlocked.api) {
         isTransitive = false
     }
