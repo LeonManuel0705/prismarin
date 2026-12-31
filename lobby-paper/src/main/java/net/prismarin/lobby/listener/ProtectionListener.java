@@ -4,6 +4,7 @@ package net.prismarin.lobby.listener;
 
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
+import io.papermc.paper.event.player.PlayerItemFrameChangeEvent;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
@@ -29,6 +30,8 @@ import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.entity.FoodLevelChangeEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.hanging.HangingBreakByEntityEvent;
+import org.bukkit.event.player.PlayerArmorStandManipulateEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.weather.ThunderChangeEvent;
@@ -120,6 +123,28 @@ public final class ProtectionListener implements Listener {
     @EventHandler
     public void onPickup(EntityPickupItemEvent event) {
         if (event.getEntity() instanceof Player player && protectedFor(player, player.getWorld())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onArmorStand(PlayerArmorStandManipulateEvent event) {
+        if (protectedFor(event.getPlayer(), event.getRightClicked().getWorld())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onItemFrame(PlayerItemFrameChangeEvent event) {
+        if (protectedFor(event.getPlayer(), event.getItemFrame().getWorld())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onHangingBreak(HangingBreakByEntityEvent event) {
+        World world = event.getEntity().getWorld();
+        if (event.getRemover() instanceof Player player ? protectedFor(player, world) : worlds.isLobbyWorld(world)) {
             event.setCancelled(true);
         }
     }

@@ -11,6 +11,7 @@ dependencies {
     compileOnly(libs.guice)
     compileOnly(libs.configurate.yaml)
 
+    testImplementation(libs.paper.api)
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
     testImplementation(libs.mockito.core)
