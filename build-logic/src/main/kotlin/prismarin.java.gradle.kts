@@ -38,6 +38,7 @@ tasks.named<Test>("test") {
     jvmArgs("-XX:+EnableDynamicAgentLoading")
     systemProperty("net.bytebuddy.experimental", "true")
     systemProperty("prismarin.start-wait", "1")
+    systemProperty("prismarin.copy-delay", "3600")
 }
 
 tasks.register<Test>("integrationTest") {

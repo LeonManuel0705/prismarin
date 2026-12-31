@@ -4,13 +4,16 @@ package net.prismarin.shared.storage;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import com.google.gson.stream.JsonReader;
+import com.google.gson.stream.JsonToken;
 import java.io.IOException;
+import java.io.StringReader;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
@@ -35,10 +38,19 @@ public final class JsonFileDocumentStore implements DocumentStore {
     private static final Logger LOGGER = Logger.getLogger(JsonFileDocumentStore.class.getName());
     private static final int MAX_HEX_NAME = 200;
 
+    private record Found(String text, boolean damaged) {
+    }
+
     private final Path directory;
+    private final SafeFiles files;
 
     public JsonFileDocumentStore(Path dataDirectory) {
+        this(dataDirectory, new SafeFiles(JsonFileDocumentStore::readable));
+    }
+
+    JsonFileDocumentStore(Path dataDirectory, SafeFiles files) {
         this.directory = dataDirectory.resolve("documents");
+        this.files = files;
     }
 
     @Override
@@ -46,10 +58,13 @@ public final class JsonFileDocumentStore implements DocumentStore {
         Path file = fileFor(collection, id);
         try {
             Files.createDirectories(file.getParent());
-            if (hashed(file) && Files.notExists(idFile(file))) {
-                write(idFile(file), id);
+            if (hashed(file) && idOf(file).isEmpty()) {
+                SafeFiles.replaceForced(idFile(file), id);
             }
-            write(file, json);
+            if (!files.guarded(file) && Files.exists(file)) {
+                read(file);
+            }
+            files.write(file, json);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -61,7 +76,7 @@ public final class JsonFileDocumentStore implements DocumentStore {
         if (Files.notExists(file)) {
             return Optional.empty();
         }
-        return Optional.of(read(file));
+        return Optional.of(read(file).text());
     }
 
     @Override
@@ -74,7 +89,9 @@ public final class JsonFileDocumentStore implements DocumentStore {
             List<String> documents = new ArrayList<>();
             files.filter(file -> file.getFileName().toString().endsWith(SUFFIX))
                     .sorted()
-                    .forEach(file -> documents.add(read(file)));
+                    .map(this::read)
+                    .filter(found -> !found.damaged())
+                    .forEach(found -> documents.add(found.text()));
             return documents;
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -98,7 +115,7 @@ public final class JsonFileDocumentStore implements DocumentStore {
         for (Path file : found) {
             Optional<String> id = idOf(file);
             if (id.isPresent()) {
-                entries.put(id.get(), read(file));
+                entries.put(id.get(), read(file).text());
             } else {
                 unlisted++;
             }
@@ -120,7 +137,7 @@ public final class JsonFileDocumentStore implements DocumentStore {
     public synchronized boolean delete(String collection, String id) {
         Path file = fileFor(collection, id);
         try {
-            boolean deleted = Files.deleteIfExists(file);
+            boolean deleted = files.delete(file);
             if (hashed(file)) {
                 Files.deleteIfExists(idFile(file));
             }
@@ -134,7 +151,7 @@ public final class JsonFileDocumentStore implements DocumentStore {
     public synchronized boolean deleteIf(String collection, String id, Predicate<String> condition) {
         Objects.requireNonNull(condition, "condition");
         Path file = fileFor(collection, id);
-        if (Files.notExists(file) || !condition.test(read(file))) {
+        if (Files.notExists(file) || !condition.test(read(file).text())) {
             return false;
         }
         return delete(collection, id);
@@ -143,7 +160,7 @@ public final class JsonFileDocumentStore implements DocumentStore {
     @Override
     public synchronized Optional<String> update(String collection, String id, UnaryOperator<String> change) {
         Path file = fileFor(collection, id);
-        String current = Files.notExists(file) ? null : read(file);
+        String current = Files.notExists(file) ? null : read(file).text();
         String updated = change.apply(current);
         if (updated == null || updated.equals(current)) {
             return Optional.ofNullable(current);
@@ -170,10 +187,16 @@ public final class JsonFileDocumentStore implements DocumentStore {
 
     @Override
     public void close() {
+        files.close();
     }
 
     static boolean matches(String json, String field, String value) {
-        JsonElement root = JsonParser.parseString(json);
+        JsonElement root;
+        try {
+            root = JsonParser.parseString(json);
+        } catch (JsonParseException e) {
+            return false;
+        }
         if (!root.isJsonObject()) {
             return false;
         }
@@ -201,7 +224,12 @@ public final class JsonFileDocumentStore implements DocumentStore {
         String name = file.getFileName().toString();
         String stem = name.substring(0, name.length() - SUFFIX.length());
         if (hashed(file)) {
-            return Files.exists(idFile(file)) ? Optional.of(read(idFile(file))) : Optional.empty();
+            try {
+                return Files.notExists(idFile(file)) ? Optional.empty()
+                        : SafeFiles.text(idFile(file)).filter(id -> stem.equals(HASHED + sha256(id)));
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
         }
         try {
             return Optional.of(new String(HexFormat.of().parseHex(stem), StandardCharsets.UTF_8));
@@ -219,12 +247,6 @@ public final class JsonFileDocumentStore implements DocumentStore {
         return file.resolveSibling(name.substring(0, name.length() - SUFFIX.length()) + ID_SUFFIX);
     }
 
-    private static void write(Path file, String content) throws IOException {
-        Path temp = file.resolveSibling(file.getFileName() + ".tmp");
-        Files.writeString(temp, content, StandardCharsets.UTF_8);
-        Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-    }
-
     private static String sha256(String id) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
@@ -234,11 +256,62 @@ public final class JsonFileDocumentStore implements DocumentStore {
         }
     }
 
-    private static String read(Path file) {
+    // The text of a broken file without a copy is passed on: a warp of that name is still taken, and a maintenance
+    // state that cannot be read must not look like an open network.
+    private Found read(Path file) {
         try {
-            return Files.readString(file, StandardCharsets.UTF_8);
+            Optional<String> text = SafeFiles.text(file);
+            if (text.filter(JsonFileDocumentStore::readable).isPresent()) {
+                return new Found(text.get(), false);
+            }
+            Optional<String> copy = files.copy(file);
+            if (text.isPresent() && text.equals(copy)) {
+                return new Found(text.get(), false);
+            }
+            SafeFiles.Kept kept = files.keep(file);
+            if (copy.filter(JsonFileDocumentStore::readable).isPresent()) {
+                SafeFiles.replace(file, copy.get());
+                LOGGER.warning(place(file) + " could not be read, probably after a power cut or a crash. PRISMARIN goes"
+                        + " on with its copy from " + files.copiedAt(file) + ". The broken file is kept as "
+                        + kept.path().getFileName() + ".");
+                return new Found(copy.get(), false);
+            }
+            if (kept.first()) {
+                LOGGER.warning(place(file) + " cannot be read and has no copy, PRISMARIN goes on without it. The broken"
+                        + " file is kept as " + kept.path().getFileName() + ". To use it again stop the server, repair"
+                        + " it and rename it to " + file.getFileName() + ".");
+            }
+            return new Found(text.orElseGet(() -> lossy(file)), true);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
+        }
+    }
+
+    private static String lossy(Path file) {
+        try {
+            return new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static String place(Path file) {
+        String collection = file.getParent().getFileName().toString();
+        return "The document " + idOf(file).map(id -> "\"" + id + "\" ").orElse("") + "of the collection " + collection
+                + " (documents/" + collection + "/" + file.getFileName() + ")";
+    }
+
+    private static boolean readable(String text) {
+        if (text.isBlank() || text.indexOf('\0') >= 0) {
+            return false;
+        }
+        JsonReader reader = new JsonReader(new StringReader(text));
+        reader.setLenient(true);
+        try {
+            reader.skipValue();
+            return reader.peek() == JsonToken.END_DOCUMENT;
+        } catch (IOException | IllegalStateException e) {
+            return false;
         }
     }
 }

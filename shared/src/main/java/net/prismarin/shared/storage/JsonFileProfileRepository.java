@@ -6,14 +6,8 @@ import com.google.gson.Gson;
 import com.google.gson.JsonParseException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.ByteBuffer;
-import java.nio.channels.FileChannel;
-import java.nio.charset.CharacterCodingException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -21,23 +15,31 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.logging.Logger;
 import java.util.stream.Stream;
 import net.prismarin.api.economy.Currency;
 import net.prismarin.api.economy.EconomyResult;
 import net.prismarin.api.profile.PlayerProfile;
 
-public final class JsonFileProfileRepository implements ProfileRepository {
+public final class JsonFileProfileRepository implements ProfileRepository, AutoCloseable {
 
     private static final Logger LOGGER = Logger.getLogger(JsonFileProfileRepository.class.getName());
     private static final int STRIPES = 64;
 
     private final Path directory;
+    private final SafeFiles files;
     private final Gson gson = new Gson();
     private final ReentrantLock[] locks = new ReentrantLock[STRIPES];
 
     public JsonFileProfileRepository(Path dataDirectory) {
+        this(dataDirectory, SafeFiles::new);
+    }
+
+    JsonFileProfileRepository(Path dataDirectory, Function<Predicate<String>, SafeFiles> files) {
         this.directory = dataDirectory.resolve("profiles");
+        this.files = files.apply(text -> parsed(text).isPresent());
         try {
             Files.createDirectories(directory);
         } catch (IOException e) {
@@ -88,7 +90,9 @@ public final class JsonFileProfileRepository implements ProfileRepository {
             if (existing.isPresent()) {
                 stored.balances = balancesOf(existing.get());
             }
-            writeUnlocked(profile.getUuid(), stored);
+            files.writeThrough(fileFor(profile.getUuid()), gson.toJson(stored));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         } finally {
             lock.unlock();
         }
@@ -149,18 +153,39 @@ public final class JsonFileProfileRepository implements ProfileRepository {
             return Optional.empty();
         }
         try {
-            String json = Files.readString(file, StandardCharsets.UTF_8);
-            StoredProfile stored = gson.fromJson(json, StoredProfile.class);
-            if (stored == null || stored.uuid == null || stored.name == null || stored.locale == null) {
-                throw new JsonParseException("no profile");
-            }
-            return Optional.of(toProfile(stored));
-        } catch (CharacterCodingException | JsonParseException | IllegalArgumentException e) {
-            setAside(uuid, file);
-            return Optional.empty();
+            Optional<PlayerProfile> profile = SafeFiles.text(file).flatMap(this::parsed);
+            return profile.isPresent() ? profile : lastGood(uuid, file);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    private Optional<PlayerProfile> parsed(String json) {
+        if (json.indexOf('\0') >= 0) {
+            return Optional.empty();
+        }
+        try {
+            StoredProfile stored = gson.fromJson(json, StoredProfile.class);
+            return stored == null || stored.uuid == null || stored.name == null || stored.locale == null
+                    ? Optional.empty() : Optional.of(toProfile(stored));
+        } catch (JsonParseException | IllegalArgumentException e) {
+            return Optional.empty();
+        }
+    }
+
+    private Optional<PlayerProfile> lastGood(UUID uuid, Path file) throws IOException {
+        Optional<String> copy = files.copy(file);
+        Optional<PlayerProfile> profile = copy.flatMap(this::parsed);
+        if (profile.isEmpty()) {
+            setAside(uuid, file);
+            return profile;
+        }
+        Path kept = files.keep(file).path();
+        SafeFiles.replace(file, copy.get());
+        LOGGER.warning("The profile of " + uuid + " could not be read, probably after a power cut or a crash. PRISMARIN"
+                + " goes on with its copy from " + files.copiedAt(file) + ". The broken file is kept as profiles/"
+                + kept.getFileName() + ".");
+        return profile;
     }
 
     // Without this the player could never join again. The file is kept, so what is in it can still be saved.
@@ -179,27 +204,18 @@ public final class JsonFileProfileRepository implements ProfileRepository {
                 + ".json while the player is offline.");
     }
 
+    // A booking may come from the main thread, so it does not wait for the disk.
     private void writeUnlocked(UUID uuid, StoredProfile stored) {
-        Path file = fileFor(uuid);
-        Path temp = directory.resolve(uuid + ".json.tmp");
         try {
-            writeThrough(temp, gson.toJson(stored));
-            Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            files.write(fileFor(uuid), gson.toJson(stored));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
     }
 
-    // Renamed before its content is on the disk, a file can be empty after a power cut.
-    private static void writeThrough(Path file, String text) throws IOException {
-        try (FileChannel channel = FileChannel.open(file, StandardOpenOption.CREATE, StandardOpenOption.WRITE,
-                StandardOpenOption.TRUNCATE_EXISTING)) {
-            ByteBuffer content = StandardCharsets.UTF_8.encode(text);
-            while (content.hasRemaining()) {
-                channel.write(content);
-            }
-            channel.force(false);
-        }
+    @Override
+    public void close() {
+        files.close();
     }
 
     private Path fileFor(UUID uuid) {

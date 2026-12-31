@@ -199,6 +199,29 @@ class MaintenanceStartTest {
     }
 
     @Test
+    void aStateThatAPowerCutBrokeNeverOpensTheNetwork() throws IOException {
+        faultAt = PlayerLocaleRegistry.class;
+        Path state = folder.resolve("documents").resolve("maintenance").resolve("7374617465.json");
+        Files.createDirectories(state.getParent());
+        Files.write(state, new byte[200]);
+        known(closed(MaintenanceTarget.NETWORK));
+
+        startFails();
+        assertTrue(login(new TestPlayer("Steve")).isPresent());
+
+        Files.delete(state);
+        JsonFileDocumentStore documents = new JsonFileDocumentStore(folder);
+        documents.save("maintenance", "state", MaintenanceCodec.encode(closed(MaintenanceTarget.NETWORK),
+                Document.NONE));
+        documents.close();
+        Files.write(state, new byte[0]);
+        known(MaintenanceBook.EMPTY);
+
+        startFails();
+        assertTrue(login(new TestPlayer("Steve")).isPresent());
+    }
+
+    @Test
     void closedGroupsAreNamedAsOpenWithoutTheServerList() throws IOException {
         MaintenanceTarget group = MaintenanceTarget.group("bedwars");
         write("config.yml", NO_DATABASE);

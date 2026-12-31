@@ -19,8 +19,7 @@ public final class ProfileStorage implements AutoCloseable {
 
     public static ProfileStorage create(CoreConfig config, Path dataDirectory) {
         return switch (config.storageMode()) {
-            case LOCAL -> new ProfileStorage(new JsonFileProfileRepository(dataDirectory),
-                    new JsonFileDocumentStore(dataDirectory), () -> { });
+            case LOCAL -> local(dataDirectory);
             case MONGO -> mongo(config);
             case MYSQL -> sql(SqlDatabase.mysql(config.sql()));
             case SQLITE -> sql(SqlDatabase.sqlite(dataDirectory.resolve(config.sql().sqliteFile())));
@@ -42,6 +41,11 @@ public final class ProfileStorage implements AutoCloseable {
         } finally {
             closer.run();
         }
+    }
+
+    private static ProfileStorage local(Path dataDirectory) {
+        JsonFileProfileRepository profiles = new JsonFileProfileRepository(dataDirectory);
+        return new ProfileStorage(profiles, new JsonFileDocumentStore(dataDirectory), profiles::close);
     }
 
     private static ProfileStorage mongo(CoreConfig config) {

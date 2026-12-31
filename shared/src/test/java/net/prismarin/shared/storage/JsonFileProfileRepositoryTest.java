@@ -4,6 +4,7 @@ package net.prismarin.shared.storage;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -11,12 +12,14 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.io.IOException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -29,6 +32,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class JsonFileProfileRepositoryTest {
+
+    private static final List<String> BROKEN = List.of("", "{\"uuid\":\"", "null", "{}", "[]", "\0\0\0\0",
+            "{\"uuid\":\"x\",\"name\":\"Leon\",\"locale\":\"de\"}");
 
     @TempDir
     Path dataDirectory;
@@ -224,9 +230,9 @@ class JsonFileProfileRepositoryTest {
         Path profiles = dataDirectory.resolve("profiles");
         Path file = profiles.resolve(uuid + ".json");
         int number = 0;
-        for (String broken : List.of("", "{\"uuid\":\"" + uuid + "\",\"na", "null", "{}", "[]", "\0\0\0\0",
-                "{\"uuid\":\"x\",\"name\":\"Leon\",\"locale\":\"de\"}")) {
+        for (String broken : BROKEN) {
             Files.writeString(file, broken);
+            Files.deleteIfExists(profiles.resolve(uuid + ".json.bak"));
 
             assertTrue(repository.find(uuid).isEmpty(), broken);
 
@@ -237,6 +243,62 @@ class JsonFileProfileRepositoryTest {
             assertEquals(100L, repository.find(uuid).orElseThrow().balance(Currency.COINS));
             assertEquals(List.of(uuid), repository.ids());
         }
+    }
+
+    @Test
+    void afterAPowerCutTheCopyCounts() throws IOException {
+        for (String broken : BROKEN) {
+            UUID uuid = UUID.randomUUID();
+            Path file = dataDirectory.resolve("profiles").resolve(uuid + ".json");
+            repository.save(sampleProfile(uuid));
+            repository.incrementCurrency(uuid, Currency.COINS, 7L, true);
+            repository.close();
+            Files.writeString(file, broken);
+
+            try (LogLines log = new LogLines(JsonFileProfileRepository.class)) {
+                assertEquals(108L, repository.incrementCurrency(uuid, Currency.COINS, 1L, false).newBalance(), broken);
+                assertEquals(108L, repository.find(uuid).orElseThrow().balance(Currency.COINS));
+                assertEquals(1, log.lines().size());
+                String line = log.lines().getFirst();
+                assertTrue(line.contains("profiles/" + uuid + ".json.broken"), line);
+            }
+            assertEquals(broken, Files.readString(file.resolveSibling(uuid + ".json.broken")));
+            assertTrue(repository.ids().contains(uuid));
+        }
+        assertEquals(BROKEN.size(), repository.ids().size());
+    }
+
+    @Test
+    void aBookingNeverWaitsForTheDiskButASaveDoes() {
+        List<Thread> forced = new CopyOnWriteArrayList<>();
+        repository = new JsonFileProfileRepository(dataDirectory, readable -> new SafeFiles(readable, (file, text) -> {
+            forced.add(Thread.currentThread());
+            Files.writeString(file, text);
+        }, Duration.ofHours(1)));
+        UUID uuid = UUID.randomUUID();
+
+        repository.save(sampleProfile(uuid));
+        assertEquals(List.of(Thread.currentThread()), forced);
+
+        for (int i = 0; i < 20; i++) {
+            repository.incrementCurrency(uuid, Currency.COINS, 1L, true);
+            repository.setCurrency(uuid, Currency.GEMS, i);
+        }
+        assertEquals(1, forced.size());
+
+        repository.close();
+        assertEquals(2, forced.size());
+        assertNotEquals(Thread.currentThread(), forced.get(1));
+    }
+
+    @Test
+    void aProfileDeletedByHandStaysDeleted() throws IOException {
+        UUID uuid = UUID.randomUUID();
+        repository.save(sampleProfile(uuid));
+        Files.delete(dataDirectory.resolve("profiles").resolve(uuid + ".json"));
+
+        assertTrue(repository.find(uuid).isEmpty());
+        assertEquals(List.of(), repository.ids());
     }
 
     @Test

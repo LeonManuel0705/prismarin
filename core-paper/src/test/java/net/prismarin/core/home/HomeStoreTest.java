@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -13,6 +15,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 import net.prismarin.api.home.Home;
 import net.prismarin.api.home.HomeSetResult;
 import net.prismarin.api.teleport.NetworkLocation;
@@ -207,6 +210,27 @@ class HomeStoreTest {
         String now = documents.find(HomeStore.COLLECTION, owner.toString()).orElseThrow();
         assertTrue(now.contains("\"note\":\"kept\""), now);
         assertTrue(now.contains("\"later\":true"), now);
+    }
+
+    @Test
+    void homesInAFileAPowerCutEmptiedSurviveTheNextSethome() throws IOException {
+        for (String name : List.of("base", "farm", "mine")) {
+            store.set(owner, home(name, "survival-1", 1, ""), NETWORK, 10);
+        }
+        documents.close();
+        Path file;
+        try (Stream<Path> files = Files.list(directory.resolve("documents").resolve(HomeStore.COLLECTION))) {
+            file = files.filter(path -> path.toString().endsWith(".json")).findFirst().orElseThrow();
+        }
+        for (byte[] damage : List.of(new byte[0], new byte[300])) {
+            Files.write(file, damage);
+
+            store.set(owner, home("new", "survival-1", 1, ""), NETWORK, 10);
+
+            assertEquals(List.of("base", "farm", "mine", "new"), store.all(owner).stream().map(Home::name).toList());
+            store.delete(owner, "new", NETWORK);
+            documents.close();
+        }
     }
 
     @Test

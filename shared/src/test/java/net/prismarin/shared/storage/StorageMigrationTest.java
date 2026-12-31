@@ -4,6 +4,8 @@ package net.prismarin.shared.storage;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -70,6 +72,27 @@ class StorageMigrationTest {
             assertEquals(Optional.of("{\"owned\":[\"halo\"]}"), sqlite.documents().find("cosmetics", "p1"));
             assertEquals(Optional.of("{\"name\":\"Castle\"}"),
                     sqlite.documents().find(PluginCollections.physical("bedwars", "maps"), "m1"));
+        }
+    }
+
+    @Test
+    void copiesAndBrokenFilesAreNotTakenForDataAndABrokenOneMovesFromItsCopy() throws IOException {
+        UUID player = UUID.randomUUID();
+        try (ProfileStorage json = ProfileStorage.create(config(CoreConfig.StorageMode.LOCAL), directory);
+             ProfileStorage sqlite = ProfileStorage.create(config(CoreConfig.StorageMode.SQLITE), directory)) {
+            json.repository().save(PlayerProfile.create(player, "Leon", "de"));
+            json.repository().incrementCurrency(player, Currency.COINS, 120L, true);
+            json.documents().save("clans", "c1", "{\"name\":\"Hero\"}");
+            json.close();
+            Files.write(directory.resolve("profiles").resolve(player + ".json"), new byte[300]);
+            Files.write(directory.resolve("documents").resolve("clans").resolve("6331.json"), new byte[0]);
+
+            StorageMigration.Result result = StorageMigration.run(json, sqlite);
+
+            assertEquals(1, result.profiles());
+            assertEquals(1, result.documents());
+            assertEquals(120L, sqlite.repository().find(player).orElseThrow().balance(Currency.COINS));
+            assertEquals(Optional.of("{\"name\":\"Hero\"}"), sqlite.documents().find("clans", "c1"));
         }
     }
 

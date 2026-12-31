@@ -31,6 +31,7 @@ net.prismarin.shared
 │   └── ConfigComments           comments of config.yml that Paper and the proxy share
 ├── economy
 │   ├── EconomyServiceImpl       delegates atomically to ProfileRepository.incrementCurrency
+│   ├── UnclearBookingEvent      the storage failed during a booking, it may have booked or not
 │   └── DisabledEconomyService   stand-in while systems.economy is false
 ├── event
 │   └── SimpleEventBus           EventBus, handlers run on the publishing thread, failures are logged
@@ -88,6 +89,7 @@ net.prismarin.shared
 │   └── PlayerWire               player-query, player-answer and player-state between proxy and game servers
 ├── profile
 │   ├── ProfileServiceImpl       ConcurrentHashMap cache, load/save/unload/modify on virtual threads
+│   ├── BalanceRefresh           reads the balance again 1, 5 and 20 seconds after an unclear booking
 │   └── PlayerNames              collection "names": lowercase name -> UUID for lookup(name)
 ├── queue
 │   ├── QueueCodec, QueueEvents  JSON of the queue and its network events (see below)
@@ -120,6 +122,7 @@ net.prismarin.shared
     ├── ProfileRepository        find / ids / save / incrementCurrency(uuid, currency, delta, allowNegative) /
     │                            setCurrency
     ├── JsonFileProfileRepository  profiles/<uuid>.json, 64 lock stripes, atomic move of a temp file, a broken file is set aside
+    ├── SafeFiles                a copy of every JSON file that survives a power cut, written in the background
     ├── MongoProfileRepository     collection "profiles", findOneAndUpdate with a $gte filter against negative balances
     ├── SqlProfileRepository       tables prismarin_profiles + prismarin_balances, row lock per player
     ├── DocumentStore            save / find / findAll / entries / findBy(field, value) / delete / deleteIf /
@@ -283,17 +286,18 @@ Resources: `:shared` ships no language files of its own. `YamlLocaleService` see
 Unit (the default `test` task):
 
 - `ProfileLevelServiceTest`: XP, setting and moving levels, limits, offline profiles, order of `XpGainedEvent` and `LevelChangedEvent`.
-- `EconomyServiceImplTest`: reading balances, deposit and withdraw delegation, `INSUFFICIENT_FUNDS`, refusing amounts that are not positive.
-- `LastWorkingTest` (6) and `YamlProblemTest` (3): a broken file with and without a copy, a wrong storage mode, a file that comes back; the messages, which never quote the file.
+- `EconomyServiceImplTest`: reading balances, deposit and withdraw delegation, `INSUFFICIENT_FUNDS`, refusing amounts that are not positive, an answer that was lost.
+- `LastWorkingTest` (9) and `YamlProblemTest` (3): a broken or emptied file with and without a copy, a wrong storage mode, a file that comes back; the messages, which never quote the file.
 - `YamlLocaleServiceTest`: seeding, flattening to dotted keys, fallback language → `locale.default` → key, placeholder resolvers, the text filter (PrismarinCore uses it to name the label that still reaches its commands; a missing key comes back unchanged).
 - `LocalMessageBusTest`: publish/subscribe, envelope fields, channel isolation, close.
 - `RedisMessageBusTest` (8, against `FakeRedisServer`, a small server on 127.0.0.1): whether the bus is connected, a sent message is answered by Redis, one the caller gave up is not sent after a reconnect, an outage is logged once, a host that vanished without closing its connections is noticed and the subscriptions come back, a subscription that is back after a gap says so (`onResubscribe`), a quiet network keeps its connections, messages of other programs are ignored.
 - `StorageExceptionTest` (2) and `MongoStorageTest` (2): what an outage writes to the log, and the time limit for MongoDB.
-- `JsonFileProfileRepositoryTest`: round trip, upsert, atomic increments, protection against negative balances, missing profile, broken files that are set aside.
+- `JsonFileProfileRepositoryTest`: round trip, upsert, atomic increments, protection against negative balances, missing profile, broken files that come back from their copy or are set aside, bookings that do not wait for the disk.
+- `SafeFilesTest`: who waits for the disk and who does not, merged writes, a save during a background write, deleted files, a full disk.
 - `SqliteProfileRepositoryTest`: `ProfileRepositoryContract` against SQLite plus reopening the file and an idempotent schema.
-- `JsonFileDocumentStoreTest` and `SqliteDocumentStoreTest`: `DocumentStoreContract` (round trip, replacing, sorting, `findBy` rules, special characters, exact ids, validation, `update` and `deleteIf`) plus cases of each store (for JSON also long ids in `entries`).
+- `JsonFileDocumentStoreTest` and `SqliteDocumentStoreTest`: `DocumentStoreContract` (round trip, replacing, sorting, `findBy` rules, special characters, exact ids, validation, `update` and `deleteIf`) plus cases of each store (for JSON also long ids in `entries` and broken files with and without a copy).
 - `ProfileStorageTest`: choice of the implementations and one shared SQLite file for profiles and documents.
-- `StorageMigrationTest`: profiles, balances and every collection from JSON to SQLite, also documents with long ids.
+- `StorageMigrationTest`: profiles, balances and every collection from JSON to SQLite, also documents with long ids and broken files that have a copy.
 - `PluginDataStorageTest`: physical names fit every store and never hit core collections, namespaces are separate, lists and `findBy` raw and typed, validation before every access, migration takes `ext_` collections along.
 - `NetworkCallsTest`, `PendingCallsTest`, `RouteTest`, `NetworkEventsTest`: wire format and refusal of broken messages, size limit, routes, time limit, event relay.
 - `RemoteRoundTripTest` (17): every service once over JSON from the game server to the `RemoteDispatcher` and back, with the fallback without a route, switched off modules, refused registrations, recovery after a proxy restart and cut lists.
@@ -335,7 +339,20 @@ A typo never stops a server that has started before, and PRISMARIN never writes 
 
 `LastWorking` keeps the copies in `.last-working/` next to the files and renews them with every start that can read the file. A `config.yml` counts as broken as well when `storage.mode` is no known mode. The folder can be deleted at any time; it may hold the same passwords as `config.yml`, so treat it like that file.
 
-A profile of the storage `LOCAL` that cannot be read is renamed to `profiles/<uuid>.json.broken`, and the player starts with a new one instead of being turned away. To use the old one again, repair it and rename it back while the player is offline.
+A file that is empty while its copy is not counts as broken too, because that is what a web panel leaves behind on a full disk. To get the defaults back, delete the file instead of emptying it. An empty file without a copy is a new installation.
+
+## Files of the storage LOCAL
+
+Profiles and documents are replaced in one step (temp file, then rename), so a crash of the server never leaves half a file. A power cut can still leave an empty one, because the disk writes the content later. `SafeFiles` keeps a copy next to every file for that case, `<file>.bak`, which is always complete on the disk.
+
+- Saving a profile waits until its copy is on the disk.
+- Bookings and documents do not wait, because a booking can come from the main thread. One background thread writes their copies within about a second and merges repeated writes of one file. The stop of the server writes what is left.
+- The first change of a file after a start checks its copy first and waits for the disk when it is missing or old, for example after an update.
+- A file that cannot be read (empty, zero bytes, no valid JSON) is replaced by its copy. It is kept as `<file>.broken`, and one warning names it.
+- A profile without a usable copy is renamed to `profiles/<uuid>.json.broken`, and the player starts with a new one instead of being turned away. To use the old one again, repair it and rename it back while the player is offline.
+- A document without a usable copy is kept as `<file>.broken` as well, before anything replaces it. `findAll` and `findBy` leave it out. `find`, `entries` and `update` pass its text on, so a warp with that name stays taken and a maintenance state that cannot be read does not open the network. To use it again, stop the server, repair it and rename it back.
+
+Files ending in `.bak` or `.broken` are no profiles and no documents, `/prismarin migrate` leaves them out. A file deleted by hand does not come back from its copy.
 
 ## Saving YAML files
 
