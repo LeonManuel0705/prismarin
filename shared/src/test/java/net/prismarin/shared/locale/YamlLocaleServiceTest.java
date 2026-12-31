@@ -168,6 +168,14 @@ class YamlLocaleServiceTest {
     }
 
     @Test
+    void theDefaultLanguageMayBeWrittenLikeItsFile() throws IOException {
+        writeCustomFiles();
+        Files.writeString(dataDirectory.resolve("messages_pt_BR.yml"), "test:\n  both: \"ambos\"\n");
+        YamlLocaleService service = new YamlLocaleService(dataDirectory, "pt_BR");
+        assertEquals("ambos", service.raw("test.both", Locale.forLanguageTag("sv")));
+    }
+
+    @Test
     void ignoresFilesThatAreNoLanguageFiles() throws IOException {
         writeCustomFiles();
         Files.writeString(dataDirectory.resolve("messages_fr.yml.bak"), "test:\n  both: \"x\"\n");

@@ -353,7 +353,8 @@ public final class PrismarinVelocityPlugin {
             if (Competitors.installed(Competitors.CHAT, proxy.getPluginManager()::isLoaded).isPresent()) {
                 proxy.getEventManager().register(this, new MutedChat(punishments,
                         label -> proxy.getCommandManager().hasCommand(label) && !commands.ours(label),
-                        MutedChat.huskChatReadsPackets(dataDirectory.getParent())));
+                        MutedChat.huskChatReadsPackets(dataDirectory.getParent()),
+                        proxy.getPluginManager().isLoaded("carbonchat")));
             }
             PunishmentCommands.all(context, punishments)
                     .forEach((names, command) -> commands.register(ProxyModules.PUNISHMENTS, names, command));

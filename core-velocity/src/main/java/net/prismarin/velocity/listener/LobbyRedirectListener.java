@@ -47,7 +47,8 @@ public final class LobbyRedirectListener {
         if (event.kickedDuringServerConnect() && player.getCurrentServer().isPresent()) {
             return;
         }
-        Set<String> refused = refusals.add(player.getUniqueId(), event.getServer().getServerInfo().getName());
+        Set<String> refused = refusals.add(player.getUniqueId(), event.getServer().getServerInfo().getName(),
+                event.kickedDuringServerConnect());
         Optional<RegisteredServer> lobby = lobbies.apply(player, refused);
         if (lobby.isEmpty()) {
             withoutLobby(event, refused);

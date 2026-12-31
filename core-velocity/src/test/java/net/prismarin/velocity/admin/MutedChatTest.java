@@ -47,7 +47,7 @@ class MutedChatTest {
     }
 
     private MutedChat chat(boolean packetListener) {
-        return new MutedChat(proxy.flow, Set.of("msg", "g", "hub")::contains, packetListener);
+        return new MutedChat(proxy.flow, Set.of("msg", "g", "hub", "c", "continue")::contains, packetListener, false);
     }
 
     private void mute() {
@@ -145,6 +145,16 @@ class MutedChatTest {
         assertTrue(passes("msg"));
         assertTrue(passes("tell Alex hi"));
         assertTrue(passes("hub now"));
+    }
+
+    @Test
+    void onlyInCarbonChatTheShortCommandGoesOnWithAWhisper() {
+        mute();
+
+        assertFalse(passes("continue still here"));
+        assertTrue(passes("c staff"));
+        chat = new MutedChat(proxy.flow, Set.of("c")::contains, false, true);
+        assertFalse(passes("c still here"));
     }
 
     @Test

@@ -19,17 +19,21 @@ import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
 public final class MutedChat {
 
     static final Set<String> COMMANDS = Set.of("msg", "m", "message", "tell", "whisper", "w", "pm", "dm", "t", "r",
-            "reply", "mail", "global", "g", "local", "l", "pc", "partychat");
+            "reply", "continue", "mail", "global", "g", "local", "l", "pc", "partychat");
+    // In CarbonChat it goes on writing to the last player, in HuskChat it only chooses a channel.
+    private static final String CONTINUE = "c";
 
     private final PunishmentEnforcer enforcer;
     private final Predicate<String> foreignCommand;
     private final boolean packetListener;
+    private final boolean carbon;
     private final Set<PlayerChatEvent> held = ConcurrentHashMap.newKeySet();
 
-    public MutedChat(PunishmentFlow flow, Predicate<String> foreignCommand, boolean packetListener) {
+    public MutedChat(PunishmentFlow flow, Predicate<String> foreignCommand, boolean packetListener, boolean carbon) {
         this.enforcer = flow.enforcer();
         this.foreignCommand = foreignCommand;
         this.packetListener = packetListener;
+        this.carbon = carbon;
     }
 
     public static boolean huskChatReadsPackets(Path plugins) {
@@ -80,7 +84,8 @@ public final class MutedChat {
         }
         String[] words = event.getCommand().strip().split("\\s+", 2);
         String label = words[0].toLowerCase(Locale.ROOT);
-        if (words.length < 2 || !COMMANDS.contains(label) || !foreignCommand.test(label)) {
+        boolean speaks = COMMANDS.contains(label) || carbon && label.equals(CONTINUE);
+        if (words.length < 2 || !speaks || !foreignCommand.test(label)) {
             return;
         }
         enforcer.muted(player).ifPresent(mute -> {

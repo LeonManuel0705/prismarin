@@ -23,7 +23,7 @@ Names and small methods should carry the meaning, so there are few comments in t
 - Texts are MiniMessage plus `&` colour codes (`&a`, `&l`, `&r`), hex as `&#RRGGBB` or `&x&R&R&G&G&B&B`, and `§` instead of `&`. `TextFormatter` in `:shared` converts them, and everything rendered goes through it (`LocaleService.render` and `LocaleService.format`).
 - Placeholders are written as `%name%` (`<name>` still works, but bundled texts always use `%name%`). Unknown `%x%` stay as they are, so PlaceholderAPI can resolve them later. Values go in as `Placeholder.unparsed` (raw text) or `Placeholder.component`; text a player typed is never parsed as MiniMessage.
 - The bundled language files are the fallback: a key missing in the operator's file comes from the jar.
-- At runtime `YamlLocaleService` tries the player's language, then `locale.default` from the config (`en` unless changed), then shows the key itself. The player's language is the one chosen in the profile, otherwise the client's.
+- At runtime `YamlLocaleService` tries the player's language, then `locale.default` from the config (`en` unless changed), then the bundled English, then shows the key itself. The player's language is the one chosen in the profile, otherwise the client's.
 - Paper modules without their own `LocaleService` (like `lobby-paper`) keep their keys in the locale files of `core-paper` under a module prefix (`lobby.*`).
 - Player texts use simple glyphs like `◆ ● »`, no emojis and no em dashes inside sentences.
 

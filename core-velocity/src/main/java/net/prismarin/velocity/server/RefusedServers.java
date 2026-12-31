@@ -11,8 +11,9 @@ import java.util.function.LongSupplier;
 
 public final class RefusedServers {
 
-    // Lobbies that all refuse do so within seconds. One that restarts is back later than that.
-    static final long MEMORY_MILLIS = 15_000L;
+    // Lobbies that all refuse do so within seconds. One that restarts is back later than that, a fast one after a few.
+    static final long REFUSED_MILLIS = 15_000L;
+    static final long LEFT_MILLIS = 5_000L;
 
     private final Map<UUID, Map<String, Long>> refusals = new ConcurrentHashMap<>();
     private final LongSupplier clock;
@@ -22,13 +23,13 @@ public final class RefusedServers {
     }
 
     // A server can also take a player in and send him away right after, so an arrival does not end the memory.
-    public Set<String> add(UUID player, String server) {
+    public Set<String> add(UUID player, String server, boolean whileConnecting) {
         long now = clock.getAsLong();
         refusals.values().removeIf(known -> known.values().stream().allMatch(until -> until <= now));
         return refusals.compute(player, (key, known) -> {
             Map<String, Long> current = new HashMap<>(known == null ? Map.of() : known);
             current.values().removeIf(until -> until <= now);
-            current.put(server, now + MEMORY_MILLIS);
+            current.put(server, now + (whileConnecting ? REFUSED_MILLIS : LEFT_MILLIS));
             return Map.copyOf(current);
         }).keySet();
     }

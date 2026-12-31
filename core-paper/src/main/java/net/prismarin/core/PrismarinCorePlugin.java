@@ -67,6 +67,7 @@ import net.prismarin.core.moderation.ModerationChannel;
 import net.prismarin.core.moderation.MuteListener;
 import net.prismarin.core.moderation.NetExecListener;
 import net.prismarin.core.moderation.OperatorReporter;
+import net.prismarin.core.permission.PermissionSnapshots;
 import net.prismarin.core.network.ArrivalTracker;
 import net.prismarin.core.network.GameStateMotdListener;
 import net.prismarin.core.network.HeartbeatTask;
@@ -129,6 +130,7 @@ import org.bukkit.scheduler.BukkitTask;
 
 public final class PrismarinCorePlugin extends JavaPlugin {
 
+    private static final long PERMISSION_INTERVAL_TICKS = 100L;
     private static final long SAVE_INTERVAL_TICKS = 20L * 60L * 5L;
     private static final long SHUTDOWN_SAVE_TIMEOUT_SECONDS = 15L;
     private static final long HEARTBEAT_INTERVAL_TICKS = 100L;
@@ -431,6 +433,9 @@ public final class PrismarinCorePlugin extends JavaPlugin {
             pluginManager.registerEvents(proxyTablist, this);
             proxyTablist.start();
         }
+        PermissionSnapshots permissions = injector.getInstance(PermissionSnapshots.class);
+        getServer().getScheduler().runTaskTimer(this, () -> getServer().getOnlinePlayers().forEach(permissions::refresh),
+                PERMISSION_INTERVAL_TICKS, PERMISSION_INTERVAL_TICKS);
         saveTask = getServer().getScheduler()
                 .runTaskTimer(this, injector.getInstance(PeriodicSaveTask.class), SAVE_INTERVAL_TICKS, SAVE_INTERVAL_TICKS);
 

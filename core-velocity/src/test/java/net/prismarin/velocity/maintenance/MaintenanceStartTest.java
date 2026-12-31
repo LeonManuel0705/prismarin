@@ -355,8 +355,9 @@ class MaintenanceStartTest {
         List<String> files = List.of("config.yml", "servers.yml", "proxy.yml", "messages_en.yml", "messages_de.yml",
                 "admin.yml", "punishments.yml", "alts.yml", "queue.yml", "social.yml", "votes.yml", "joinme.yml",
                 "chat-filter.yml", "announcements.yml", "maintenance.yml", "discord.yml");
+        String config = Files.readString(folder.resolve("config.yml"));
         for (String file : files) {
-            write(file, BROKEN);
+            write(file, file.equals("config.yml") ? config + BROKEN : BROKEN);
         }
 
         start();
@@ -364,7 +365,18 @@ class MaintenanceStartTest {
         assertFalse(logged("PRISMARIN did not start"));
         assertFalse(logged("PRISMARIN stays off"));
         for (String file : files) {
-            assertEquals(BROKEN, Files.readString(folder.resolve(file)), file);
+            assertTrue(Files.readString(folder.resolve(file)).endsWith(BROKEN), file);
         }
+    }
+
+    @Test
+    void withoutThePartForTheStorageItStaysOffInsteadOfOpeningAnotherOne() throws IOException {
+        start();
+        plugin.onProxyShutdown(new ProxyShutdownEvent());
+        write("config.yml", BROKEN);
+
+        start();
+
+        assertTrue(logged("PRISMARIN stays off"));
     }
 }

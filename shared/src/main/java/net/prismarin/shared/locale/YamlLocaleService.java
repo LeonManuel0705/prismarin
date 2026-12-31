@@ -67,7 +67,7 @@ public final class YamlLocaleService implements LocaleService {
 
     public YamlLocaleService(Path dataDirectory, String defaultLanguage, TextFormatter formatter) {
         this.formatter = formatter;
-        this.fallbackLanguage = defaultLanguage.toLowerCase(Locale.ROOT);
+        this.fallbackLanguage = normalizeTag(defaultLanguage);
         this.dataDirectory = dataDirectory;
         Map<String, Map<String, String>> loaded = load(dataDirectory, true);
         messages.putAll(loaded);
