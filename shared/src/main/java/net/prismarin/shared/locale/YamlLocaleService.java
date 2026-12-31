@@ -47,6 +47,7 @@ public final class YamlLocaleService implements LocaleService {
     public static final String LANGUAGE_HEAD = "language.head";
 
     private static final List<String> BUNDLED_LANGUAGES = List.of("de", "en");
+    private static final String BUNDLED_FALLBACK = "en";
     private static final String DEFAULT_ICON = "PAPER";
     private static final Pattern LANGUAGE_FILE =
             Pattern.compile("messages_([A-Za-z]{2,3}(?:[_-](?:[A-Za-z]{2}|[0-9]{3}))?)\\.yml");
@@ -192,16 +193,10 @@ public final class YamlLocaleService implements LocaleService {
 
     @Override
     public String raw(String key, Locale locale) {
-        Map<String, String> primary = messages.get(languageOf(locale));
-        if (primary != null) {
-            String value = primary.get(key);
-            if (value != null) {
-                return textFilter.apply(value);
-            }
-        }
-        Map<String, String> fallback = messages.get(fallbackLanguage);
-        if (fallback != null) {
-            String value = fallback.get(key);
+        // A language file of the owner's own lacks the texts an update brings, the bundled one never does.
+        for (String language : List.of(languageOf(locale), fallbackLanguage, BUNDLED_FALLBACK)) {
+            Map<String, String> texts = messages.get(language);
+            String value = texts == null ? null : texts.get(key);
             if (value != null) {
                 return textFilter.apply(value);
             }

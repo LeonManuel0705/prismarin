@@ -82,6 +82,18 @@ class YamlLocaleServiceTest {
     }
 
     @Test
+    void anOwnDefaultLanguageTakesTextsItLacksFromTheBundledEnglish() throws IOException {
+        writeCustomFiles();
+        Files.writeString(dataDirectory.resolve("messages_fr.yml"), "test:\n  both: \"les deux\"\n");
+        YamlLocaleService service = new YamlLocaleService(dataDirectory, "fr");
+
+        assertEquals("les deux", service.raw("test.both", Locale.FRENCH));
+        assertEquals("english only", service.raw("test.only-en", Locale.FRENCH));
+        assertNotEquals("economy.insufficient-funds", service.raw("economy.insufficient-funds", Locale.FRENCH));
+        assertEquals("test.missing", service.raw("test.missing", Locale.FRENCH));
+    }
+
+    @Test
     void nullLocaleUsesDefaultLanguage() throws IOException {
         YamlLocaleService service = serviceWithCustomFiles();
         assertEquals("beide deutsch", service.raw("test.both", null));

@@ -39,7 +39,7 @@ net.prismarin.shared
 │   └── ProfileLevelService      LevelService on top of ProfileService.modify, levels between 0 and MAX_LEVEL
 ├── locale
 │   ├── YamlLocaleService        seeds messages_de/en.yml, flattens YAML to dotted keys,
-│   │                            fallback chain language -> locale.default -> key, component cache,
+│   │                            fallback chain language -> locale.default -> en -> key, component cache,
 │   │                            an optional text filter over every text found
 │   └── BrandingTags             %brand%, %brand_prefix%, %success_prefix%, %error_prefix%, <brand_primary>,
 │                                <brand_accent> as TagResolver and TextFormatter
@@ -277,7 +277,7 @@ None.
 | `redis.host` | `localhost` | Redis host |
 | `redis.port` | `6379` | Redis port |
 | `redis.password` | `""` | optional password |
-| `locale.default` | `en` | locale of new profiles and console senders, and the fallback for missing keys |
+| `locale.default` | `en` | locale of new profiles and console senders, and the fallback for missing keys, after it comes the bundled English |
 
 Resources: `:shared` ships no language files of its own. `YamlLocaleService` seeds `messages_de.yml` and `messages_en.yml` from the jar of the platform (`core-paper`, `core-velocity`); the two files under `src/test/resources` only belong to `YamlLocaleServiceTest`.
 
@@ -288,7 +288,7 @@ Unit (the default `test` task):
 - `ProfileLevelServiceTest`: XP, setting and moving levels, limits, offline profiles, order of `XpGainedEvent` and `LevelChangedEvent`.
 - `EconomyServiceImplTest`: reading balances, deposit and withdraw delegation, `INSUFFICIENT_FUNDS`, refusing amounts that are not positive, an answer that was lost.
 - `LastWorkingTest` (9) and `YamlProblemTest` (3): a broken or emptied file with and without a copy, a wrong storage mode, a file that comes back; the messages, which never quote the file.
-- `YamlLocaleServiceTest`: seeding, flattening to dotted keys, fallback language → `locale.default` → key, placeholder resolvers, the text filter (PrismarinCore uses it to name the label that still reaches its commands; a missing key comes back unchanged).
+- `YamlLocaleServiceTest`: seeding, flattening to dotted keys, fallback language → `locale.default` → English → key, placeholder resolvers, the text filter (PrismarinCore uses it to name the label that still reaches its commands; a missing key comes back unchanged).
 - `LocalMessageBusTest`: publish/subscribe, envelope fields, channel isolation, close.
 - `RedisMessageBusTest` (8, against `FakeRedisServer`, a small server on 127.0.0.1): whether the bus is connected, a sent message is answered by Redis, one the caller gave up is not sent after a reconnect, an outage is logged once, a host that vanished without closing its connections is noticed and the subscriptions come back, a subscription that is back after a gap says so (`onResubscribe`), a quiet network keeps its connections, messages of other programs are ignored.
 - `StorageExceptionTest` (2) and `MongoStorageTest` (2): what an outage writes to the log, and the time limit for MongoDB.
