@@ -257,6 +257,28 @@ class TablistManagerTest {
     }
 
     @Test
+    void aTabListThatStepsBackTakesItsTeamsAlongAndComesBackWhole() {
+        Player alex = join("Alex");
+        join("Mia");
+        runLater();
+
+        tablist.leave();
+        everyoneSees();
+        clearInvocations(alex);
+        join("Zoe");
+        tablist.handleRename(alex, "Alex");
+        quit(alex);
+        runLater();
+        everyoneSees();
+        verify(alex, never()).sendPlayerListHeaderAndFooter(any(Component.class), any(Component.class));
+
+        tablist.start();
+        tablist.refresh();
+        runLater();
+        everyoneSees("psm1000Mia: Player Mia", "psm1000Zoe: Player Zoe");
+    }
+
+    @Test
     void whoLeavesAndComesBackHasOneTeamWithHisNewRank() {
         join("Alex");
         quit(join("Mia"));

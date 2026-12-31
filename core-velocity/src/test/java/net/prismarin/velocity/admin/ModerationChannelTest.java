@@ -13,11 +13,15 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.velocitypowered.api.event.connection.DisconnectEvent;
 import com.velocitypowered.api.event.connection.PluginMessageEvent;
+import com.velocitypowered.api.event.player.ServerPostConnectEvent;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ServerConnection;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
@@ -114,6 +118,21 @@ class ModerationChannelTest {
         message.addProperty("uuid", subject.toString());
         channel.onPluginMessage(new PluginMessageEvent(connection, mock(Player.class), ModerationChannel.ID,
                 message.toString().getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    void anArrivalNamesTheTabListPluginOfTheProxy() {
+        List<String> told = new ArrayList<>();
+        when(carrier.getCurrentServer()).thenReturn(Optional.of(connection));
+        when(connection.sendPluginMessage(any(), any(byte[].class))).thenAnswer(call -> told.add(JsonParser
+                .parseString(new String(call.<byte[]>getArgument(1), StandardCharsets.UTF_8)).getAsJsonObject()
+                .get("tablist-rival").getAsString()));
+
+        channel.onServerPostConnect(new ServerPostConnectEvent(carrier, null));
+        channel.tablistRival("TAB");
+        channel.onServerPostConnect(new ServerPostConnectEvent(carrier, null));
+
+        assertEquals(List.of("", "TAB"), told);
     }
 
     @Test

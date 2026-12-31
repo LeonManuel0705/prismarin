@@ -98,6 +98,15 @@ public final class TablistManager implements TablistService {
         }
     }
 
+    void leave() {
+        stop();
+        Collection<? extends Player> online = plugin.getServer().getOnlinePlayers();
+        for (Player viewer : online) {
+            Scoreboard board = boards.board(viewer);
+            online.forEach(target -> NameTeams.remove(board, target.getName()));
+        }
+    }
+
     @Override
     public Subscription register(TablistContributor contributor, int priority) {
         return contributors.register(contributor, priority);
@@ -122,6 +131,9 @@ public final class TablistManager implements TablistService {
     }
 
     public void handleJoin(Player player) {
+        if (task == null) {
+            return;
+        }
         showHeaders(List.of(player));
         syncAround(player, looks());
         if (!headersPending && !vanish.hidden(player)) {
@@ -135,6 +147,9 @@ public final class TablistManager implements TablistService {
     }
 
     public void handleQuit(Player player) {
+        if (task == null) {
+            return;
+        }
         for (Player viewer : plugin.getServer().getOnlinePlayers()) {
             if (viewer.getUniqueId().equals(player.getUniqueId())) {
                 continue;
@@ -144,6 +159,9 @@ public final class TablistManager implements TablistService {
     }
 
     public void handleRename(Player player, String previousName) {
+        if (task == null) {
+            return;
+        }
         TeamLooks looks = looks();
         if (!previousName.equals(player.getName())) {
             for (Player viewer : plugin.getServer().getOnlinePlayers()) {

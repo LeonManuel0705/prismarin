@@ -20,6 +20,7 @@ import java.util.function.Consumer;
 import net.prismarin.core.PrismarinCorePlugin;
 import net.prismarin.core.network.ArrivalTracker;
 import net.prismarin.core.social.SocialClient;
+import net.prismarin.shared.network.ArrivalWire;
 import net.prismarin.shared.network.NetworkCalls;
 import org.bukkit.Server;
 import org.bukkit.entity.Player;
@@ -49,6 +50,7 @@ public final class ModerationChannel implements PluginMessageListener {
     private volatile BiConsumer<Player, JsonObject> remoteAnswers;
     private volatile Consumer<JsonObject> remoteEvents;
     private volatile BiConsumer<Player, JsonObject> joinMeArrivals;
+    private volatile Consumer<String> tablistRivals;
 
     @Inject
     public ModerationChannel(PrismarinCorePlugin plugin, Provider<ReportMenu> reportMenu, ArrivalTracker arrivals,
@@ -82,6 +84,10 @@ public final class ModerationChannel implements PluginMessageListener {
                 case "arrival" -> {
                     if (carrier.getUniqueId().equals(uuid)) {
                         arrivals.arrived(uuid, message.has("from") ? message.get("from").getAsString() : "");
+                        Consumer<String> handler = tablistRivals;
+                        if (handler != null) {
+                            handler.accept(tablistRival(message));
+                        }
                     }
                 }
                 case "report-menu" -> {
@@ -150,6 +156,10 @@ public final class ModerationChannel implements PluginMessageListener {
         }
     }
 
+    static String tablistRival(JsonObject arrival) {
+        return arrival.has(ArrivalWire.TABLIST_RIVAL) ? text(arrival, ArrivalWire.TABLIST_RIVAL) : null;
+    }
+
     private void openPunishMenu(Player staff, JsonObject message) {
         List<PunishMenu.Entry> entries = new ArrayList<>();
         for (JsonElement element : message.getAsJsonArray("templates")) {
@@ -206,6 +216,10 @@ public final class ModerationChannel implements PluginMessageListener {
 
     public void handleJoinMe(BiConsumer<Player, JsonObject> arrivals) {
         this.joinMeArrivals = arrivals;
+    }
+
+    public void handleTablist(Consumer<String> rivals) {
+        this.tablistRivals = rivals;
     }
 
     public void onLocaleReport(BiConsumer<Player, Locale> listener) {

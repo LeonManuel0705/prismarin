@@ -78,6 +78,7 @@ net.prismarin.core
 ├── tablist
 │   ├── TablistManager         header, footer and teams of every player once in 100 ticks, sorted by rank weight, a team
 │   │                          at once when he joins, changes his nick, vanishes or reappears
+│   ├── ProxyTablist           waits for the word of the proxy and steps back for TAB or Velocitab there
 │   ├── TeamLooks              prefix, suffix, color and team name of every player, worked out once per run
 │   ├── NameTeams              changes a team only when something is different
 │   └── TeamSortKeys           "psm" + order from the weight (4 digits) + name
@@ -203,7 +204,7 @@ The plugin names are the names in their `plugin.yml`, so `/plugins` shows them t
 
 | Module | Steps back for |
 | --- | --- |
-| `tablist` | TAB, TAB-Bridge |
+| `tablist` | TAB, TAB-Bridge, and TAB or Velocitab on the proxy, see [Tab list plugins on the proxy](#tab-list-plugins-on-the-proxy) |
 | `sidebar` | FeatherBoard, AnimatedScoreboard, SimpleScore |
 | `chat` | EssentialsChat, ChatControl, ChatControlRed, VentureChat, LPC, DeluxeChat, CarbonChat, ChatManager |
 | `join-messages` | CMI, CustomJoinMessages, RocketJoin |
@@ -221,6 +222,19 @@ The plugin names are the names in their `plugin.yml`, so `/plugins` shows them t
 | `spawn` | EssentialsSpawn, CMI, HuskHomes, zEssentials, AdvancedTeleport |
 
 The other modules (`network-menu`, `play-command`, `level-commands`, `rank-commands`, `staff-mode`, `mentions`, `stats`, `joinme`, `settings`) have no known rival, their switch only matters for command names and for `off`. `mute-enforcement`, `netexec`, `placeholderapi` and `queue` have no switch.
+
+### Tab list plugins on the proxy
+
+TAB and Velocitab usually run on the proxy, where no server sees them. From 1.2.1 on the PRISMARIN proxy names the installed one to a server with every player who arrives there (`tablist-rival` in the message `arrival`). With `compatibility.tablist: auto` the server then switches its module `tablist` off completely: no header, no footer and no name teams, as if the plugin was installed on the server itself. The console says so once, and `/prismarin compat` lists `tablist` under `TAB on the proxy`. With `keep` both plugins send their texts and the player sees them in turn, so only use it when the tab list features of the other plugin are off.
+
+PRISMARIN also steps back completely when only some features of TAB are on, for example only its boss bar. It cannot see which ones. Set `compatibility.tablist: keep` on every server in that case.
+
+- When the plugin is gone after a restart of the proxy, the next player who arrives brings the tab list of PRISMARIN back on his server.
+- Until the first player after a start has arrived through the proxy, the server does not know what the proxy runs. The tab list waits for that message, at most two seconds after the first join. A server that players join directly does not wait.
+- A proxy with 1.2.0 or older names no plugin. Its servers keep the tab list as before, and a server with 1.2.0 ignores the new field.
+- `CoreApi.tablist()` stays available while the plugin on the proxy has the tab list. Contributors stay registered and show up again when the tab list comes back.
+
+`tablist/ProxyTablist` holds this, tested in `ProxyTablistTest` (7).
 
 ### Command names
 
@@ -277,7 +291,7 @@ Compatibility: PRISMARIN steps back where another plugin already does the same
 - Nicks: `NickStoreTest` (17, also two servers claiming the same nick at once and a login that must not take back a nick another server claimed after its check), `NickSettingsTest`, `NickPolicyTest`, `NickNamesTest`, `NickWorldsTest`, `NickPlaceholdersTest`, `FakeRankResolverTest`, `NickMessagesTest`.
 - `LoginPermissionsTest` (6) and `QueueBypassListenerTest` (5): permissions before a `Player` exists, an explicit denial beating operator status, the bypass nodes for server and group, a full server opened only for them.
 - `NetExecListenerTest` (6): a command runs with clocks that differ, one older than 60 seconds is ignored with one warning, also after a hang of the server.
-- `ModerationChannelTest` (4): a server that players join directly (online mode, no proxy in `paper-global.yml` or `spigot.yml`) ignores `prismarin:moderation`, because there only a client can send it.
+- `ModerationChannelTest` (5): a server that players join directly (online mode, no proxy in `paper-global.yml` or `spigot.yml`) ignores `prismarin:moderation`, because there only a client can send it; an `arrival` hands on the tab list plugin of the proxy, an older proxy names none.
 - `LoginSessionsTest` (5): when a second login of the same account keeps or unloads the profile.
 - `PaperProxyLinkTest` (5): a player who listens on `prismarin:moderation` carries his own call, a joining player the proxy has not registered yet and a quitting player leave it to another player, without anyone else the call takes the bus or has no route, and it fails at once while Redis is not connected.
 - `ReleasedFilesTest` (18): a file of 1.1.2 gets no outdated comment and keeps every note of its owner (see [`shared.md`](shared.md#saving-yaml-files)), also `config.yml`, which nine settings classes write one after another.

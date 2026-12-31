@@ -19,6 +19,7 @@ import java.util.UUID;
 import java.util.function.BiConsumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
+import net.prismarin.shared.network.ArrivalWire;
 import net.prismarin.shared.network.CommandReports;
 import net.prismarin.shared.network.NetworkCalls;
 import net.prismarin.shared.player.PlayerWire;
@@ -88,6 +89,7 @@ public final class ModerationChannel {
     private volatile RemoteHandler remote;
     private volatile ViolationHandler violations;
     private volatile BiConsumer<String, JsonObject> commandReports;
+    private volatile String tablistRival = "";
 
     public ModerationChannel(VanishRegistry vanish, PlayerLocaleRegistry locales) {
         this(vanish, locales, new ServerVisits(uuid -> Optional.empty()));
@@ -204,6 +206,10 @@ public final class ModerationChannel {
     public record ReportMenuEntry(String id, String name, String icon) {
     }
 
+    public void tablistRival(String plugin) {
+        this.tablistRival = plugin;
+    }
+
     public void trustOperators(OperatorRegistry operators) {
         this.operators = operators;
     }
@@ -237,6 +243,7 @@ public final class ModerationChannel {
         message.addProperty("type", "arrival");
         message.addProperty("uuid", event.getPlayer().getUniqueId().toString());
         message.addProperty("from", visits.from(event));
+        message.addProperty(ArrivalWire.TABLIST_RIVAL, tablistRival);
         send(event.getPlayer(), message);
     }
 

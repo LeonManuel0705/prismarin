@@ -7,7 +7,9 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import net.prismarin.velocity.ProxyModules;
 
 public final class Competitors {
@@ -23,7 +25,18 @@ public final class Competitors {
     public static final Competitor SERVERLISTPLUS = new Competitor("serverlistplus", "ServerListPlus");
     public static final Competitor VOTINGPLUGIN = new Competitor("votingplugin", "VotingPlugin");
     public static final Competitor HUSKCHAT = new Competitor("huskchat", "HuskChat");
+    public static final Competitor VELOCITY_CHAT = new Competitor("velocity_chat", "VelocityChat");
+    public static final Competitor VELOCITY_CHAT_PLUS = new Competitor("velocity-chat-plus", "VelocityChatPlus");
+    public static final Competitor GLOBAL_CHAT = new Competitor("chat", "velocity-chat");
+    public static final Competitor CARBON = new Competitor("carbonchat", "CarbonChat");
+    public static final Competitor VENTURECHAT = new Competitor("venturechat", "VentureChat");
+    public static final Competitor TAB = new Competitor("tab", "TAB");
+    public static final Competitor VELOCITAB = new Competitor("velocitab", "Velocitab");
     public static final Competitor PARTY_AND_FRIENDS = new Competitor("partyandfriends", "Party and Friends");
+
+    public static final List<Competitor> CHAT = List.of(HUSKCHAT, VELOCITY_CHAT, VELOCITY_CHAT_PLUS, GLOBAL_CHAT, CARBON,
+            VENTURECHAT);
+    public static final List<Competitor> TAB_LISTS = List.of(TAB, VELOCITAB);
 
     private static final Map<String, List<Competitor>> BY_MODULE = byModule();
 
@@ -33,6 +46,10 @@ public final class Competitors {
 
     public static List<Competitor> of(String module) {
         return BY_MODULE.getOrDefault(module, List.of());
+    }
+
+    public static Optional<String> installed(List<Competitor> competitors, Predicate<String> loaded) {
+        return competitors.stream().filter(competitor -> loaded.test(competitor.id())).map(Competitor::name).findFirst();
     }
 
     public static Set<String> modules() {

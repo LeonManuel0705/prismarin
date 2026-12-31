@@ -101,6 +101,7 @@ import net.prismarin.core.social.SocialClient;
 import net.prismarin.core.spawn.PaperSpawns;
 import net.prismarin.core.spawn.SpawnCommand;
 import net.prismarin.core.spawn.SpawnSettings;
+import net.prismarin.core.tablist.ProxyTablist;
 import net.prismarin.core.tablist.TablistManager;
 import net.prismarin.core.task.PeriodicSaveTask;
 import net.prismarin.core.travel.TravelArrivals;
@@ -425,7 +426,10 @@ public final class PrismarinCorePlugin extends JavaPlugin {
         }
         if (modules.enabled(CoreModules.TABLIST)) {
             tablistManager = injector.getInstance(TablistManager.class);
-            tablistManager.start();
+            ProxyTablist proxyTablist = injector.getInstance(ProxyTablist.class);
+            injector.getInstance(ModerationChannel.class).handleTablist(proxyTablist::proxySays);
+            pluginManager.registerEvents(proxyTablist, this);
+            proxyTablist.start();
         }
         saveTask = getServer().getScheduler()
                 .runTaskTimer(this, injector.getInstance(PeriodicSaveTask.class), SAVE_INTERVAL_TICKS, SAVE_INTERVAL_TICKS);

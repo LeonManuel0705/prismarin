@@ -80,6 +80,11 @@ public final class Compatibility {
         keptLater.put(module, plugin);
     }
 
+    public void returned(String module) {
+        leftLater.remove(module);
+        keptLater.remove(module);
+    }
+
     public void labels(List<LabelClaim> claims) {
         claims.forEach(claim -> labels.put(claim.label(), claim));
     }

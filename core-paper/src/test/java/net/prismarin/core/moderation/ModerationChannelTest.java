@@ -3,11 +3,15 @@
 package net.prismarin.core.moderation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import io.papermc.paper.configuration.ServerConfiguration;
 import org.bukkit.Server;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -23,5 +27,16 @@ class ModerationChannelTest {
         when(configuration.isProxyEnabled()).thenReturn(proxy);
 
         assertEquals(expected, ModerationChannel.comesFromProxy(server));
+    }
+
+    @Test
+    void anArrivalNamesTheTabListPluginAndAnOlderProxyNamesNone() {
+        assertNull(ModerationChannel.tablistRival(arrival("{}")));
+        assertEquals("", ModerationChannel.tablistRival(arrival("{\"tablist-rival\":\"\"}")));
+        assertEquals("TAB", ModerationChannel.tablistRival(arrival("{\"tablist-rival\":\"TAB\"}")));
+    }
+
+    private static JsonObject arrival(String json) {
+        return JsonParser.parseString(json).getAsJsonObject();
     }
 }

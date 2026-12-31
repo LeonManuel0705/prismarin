@@ -84,6 +84,7 @@ import net.prismarin.velocity.command.HubCommand;
 import net.prismarin.velocity.command.SendAllCommand;
 import net.prismarin.velocity.compat.BackendCommands;
 import net.prismarin.velocity.compat.CompatibilitySettings;
+import net.prismarin.velocity.compat.Competitors;
 import net.prismarin.velocity.compat.ModuleConflicts;
 import net.prismarin.velocity.compat.ProxyCommands;
 import net.prismarin.velocity.compat.ProxyCompatibility;
@@ -213,6 +214,11 @@ public final class PrismarinVelocityPlugin {
         VanishRegistry vanish = new VanishRegistry();
         ServerVisits visits = new ServerVisits(proxy::getPlayer);
         ModerationChannel moderationChannel = new ModerationChannel(vanish, playerLocales, visits);
+        Competitors.installed(Competitors.TAB_LISTS, proxy.getPluginManager()::isLoaded).ifPresent(tablist -> {
+            moderationChannel.tablistRival(tablist);
+            logger.info("{} is installed, so the servers leave the tab list to it (compatibility.tablist: keep in the"
+                    + " config.yml of a server keeps it there)", tablist);
+        });
         proxy.getEventManager().register(this, visits);
         proxy.getEventManager().register(this, vanish);
         proxy.getEventManager().register(this, moderationChannel);
