@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package net.prismarin.velocity.server;
 
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -11,18 +11,10 @@ import java.util.function.LongSupplier;
 
 public final class RefusedServers {
 
-    static final long MEMORY_MILLIS = 30_000L;
+    // Lobbies that all refuse do so within seconds. One that restarts is back later than that.
+    static final long MEMORY_MILLIS = 15_000L;
 
-    private record Refusals(Set<String> servers, long until) {
-
-        private Refusals and(Refusals next) {
-            Set<String> all = new HashSet<>(servers);
-            all.addAll(next.servers());
-            return new Refusals(Set.copyOf(all), next.until());
-        }
-    }
-
-    private final Map<UUID, Refusals> refusals = new ConcurrentHashMap<>();
+    private final Map<UUID, Map<String, Long>> refusals = new ConcurrentHashMap<>();
     private final LongSupplier clock;
 
     public RefusedServers(LongSupplier clock) {
@@ -32,8 +24,13 @@ public final class RefusedServers {
     // A server can also take a player in and send him away right after, so an arrival does not end the memory.
     public Set<String> add(UUID player, String server) {
         long now = clock.getAsLong();
-        refusals.values().removeIf(known -> known.until() <= now);
-        return refusals.merge(player, new Refusals(Set.of(server), now + MEMORY_MILLIS), Refusals::and).servers();
+        refusals.values().removeIf(known -> known.values().stream().allMatch(until -> until <= now));
+        return refusals.compute(player, (key, known) -> {
+            Map<String, Long> current = new HashMap<>(known == null ? Map.of() : known);
+            current.values().removeIf(until -> until <= now);
+            current.put(server, now + MEMORY_MILLIS);
+            return Map.copyOf(current);
+        }).keySet();
     }
 
     public void forget(UUID player) {

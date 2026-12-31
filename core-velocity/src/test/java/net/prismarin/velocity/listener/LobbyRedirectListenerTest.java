@@ -75,14 +75,26 @@ class LobbyRedirectListenerTest {
     }
 
     @Test
-    void aLobbyThatRefusedIsTriedAgainAfterHalfAMinuteOrANewLogin() {
+    void aLobbyThatRefusedIsTriedAgainAfterFifteenSecondsOrANewLogin() {
         refusedBy(lobby, "restart", null);
-        time.addAndGet(30_000L);
+        time.addAndGet(15_000L);
         assertSame(lobby, target(refusedBy(second, "restart", null)));
 
         listener.onDisconnect(new DisconnectEvent(player, DisconnectEvent.LoginStatus.SUCCESSFUL_LOGIN));
 
         assertSame(second, target(refusedBy(lobby, "restart", null)));
+    }
+
+    @Test
+    void lobbiesThatRestartOneAfterAnotherKeepTheirPlayers() {
+        for (int round = 0; round < 3; round++) {
+            assertSame(second, target(refusedBy(lobby, "restart", second)));
+            time.addAndGet(8_000L);
+            refusedBy(game, "game over", lobby);
+            time.addAndGet(8_000L);
+            assertSame(lobby, target(refusedBy(second, "restart", lobby)));
+            time.addAndGet(20_000L);
+        }
     }
 
     @Test

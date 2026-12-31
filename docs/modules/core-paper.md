@@ -210,14 +210,14 @@ The plugin names are the names in their `plugin.yml`, so `/plugins` shows them t
 | `join-messages` | CMI, CustomJoinMessages, RocketJoin |
 | `economy-commands` | Essentials, CMI, and any other Vault economy once PRISMARIN is no longer the top provider |
 | `vault` | any other plugin registered as a Vault or VaultUnlocked economy |
-| `vanish` | SuperVanish, PremiumVanish, Essentials, CMI |
+| `vanish` | SuperVanish, PremiumVanish, Essentials, CMI, zEssentials |
 | `nick` | EazyNick, NickNamer, BetterNick, Essentials, CMI |
 | `essentials` | Essentials, CMI, zEssentials |
 | `chat-filter` | ChatSentry, ChatControl, ChatControlRed |
 | `daily-rewards` | DailyRewards, DailyRewardsPlus |
 | `vote-rewards` | VotingPlugin, SuperbVote |
 | `cosmetics` | UltraCosmetics, ProCosmetics, GadgetsMenu, HMCCosmetics |
-| `playtime` | Essentials, CMI |
+| `playtime` | Essentials, CMI, zEssentials |
 | `homes`, `warps` | Essentials, CMI, HuskHomes, zEssentials, AdvancedTeleport |
 | `spawn` | EssentialsSpawn, CMI, HuskHomes, zEssentials, AdvancedTeleport |
 

@@ -16,16 +16,18 @@ class RefusedServersTest {
     private final UUID steve = UUID.randomUUID();
 
     @Test
-    void refusalsAddUpUntilHalfAMinutePassedWithoutOne() {
+    void everyRefusalCountsForItsOwnFifteenSeconds() {
         assertEquals(Set.of("lobby"), refusals.add(steve, "lobby"));
-        time.addAndGet(20_000L);
+        time.addAndGet(10_000L);
         assertEquals(Set.of("lobby", "lobby-2"), refusals.add(steve, "lobby-2"));
         assertEquals(Set.of("game"), refusals.add(UUID.randomUUID(), "game"));
-        time.addAndGet(29_999L);
-        assertEquals(Set.of("lobby", "lobby-2"), refusals.add(steve, "lobby"));
+        time.addAndGet(4_999L);
+        assertEquals(Set.of("lobby", "lobby-2", "game"), refusals.add(steve, "game"));
 
-        time.addAndGet(30_000L);
+        time.addAndGet(1L);
+        assertEquals(Set.of("lobby-2", "game"), refusals.add(steve, "game"));
 
+        time.addAndGet(15_000L);
         assertEquals(Set.of("lobby-2"), refusals.add(steve, "lobby-2"));
         assertEquals(1, refusals.size());
     }
