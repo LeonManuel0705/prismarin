@@ -194,7 +194,7 @@ class TravelServiceTest {
         granted.add(TravelService.PERMISSION_INSTANT);
 
         travel.request(player, home("base", BASE, INSTANT));
-        teleports.getFirst().complete(false);
+        teleports.getFirst().completeExceptionally(new IllegalStateException("test"));
         assertTrue(said.contains("teleport.failed"));
 
         travel.request(player, home("base", BASE, INSTANT));
@@ -215,6 +215,19 @@ class TravelServiceTest {
         assertTrue(said.contains("teleport.server-unavailable"));
         travel.request(player, home("base", BASE, INSTANT));
         assertEquals(4, teleports.size());
+    }
+
+    @Test
+    void aTeleportAnotherPluginRefusedSaysSoAndCostsNothing() {
+        granted.add(TravelService.PERMISSION_INSTANT);
+
+        travel.request(player, home("base", BASE, PAID));
+        teleports.getFirst().complete(false);
+
+        assertEquals(List.of("teleport.refused"), said);
+        verify(economy, never()).withdraw(any(), any(), anyLong());
+        travel.request(player, home("base", BASE, PAID));
+        assertEquals(2, teleports.size());
     }
 
     @Test

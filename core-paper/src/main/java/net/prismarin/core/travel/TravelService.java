@@ -490,7 +490,7 @@ public final class TravelService {
                         return;
                     }
                     if (error != null || !Boolean.TRUE.equals(done)) {
-                        send(player, "teleport.failed");
+                        send(player, error == null ? "teleport.refused" : "teleport.failed");
                         return;
                     }
                     arrived(player, target, kind, name, arrival, charge, switched, fallback);

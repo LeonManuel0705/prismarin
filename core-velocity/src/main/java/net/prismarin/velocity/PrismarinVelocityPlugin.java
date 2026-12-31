@@ -305,6 +305,8 @@ public final class PrismarinVelocityPlugin {
                 services.enabledSystems().stream().sorted().toList(),
                 ProxyModules.ALL.stream().filter(coreConfig::moduleEnabled).toList());
         logger.info(String.join(System.lineSeparator(), compatibility.summary()));
+        proxy.getScheduler().buildTask(this, () -> ProxyCompatibility.silentPunishments(conflicts,
+                proxy.getCommandManager()::hasCommand).ifPresent(logger::warn)).delay(30, TimeUnit.SECONDS).schedule();
     }
 
     private void registerAdmin(CoreConfig config, AdminContext context, ProxyCommands commands,

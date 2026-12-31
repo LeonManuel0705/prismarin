@@ -1345,6 +1345,7 @@ teleport:
   unknown-server: "%error_prefix%%server%<gray> gehört nicht mehr zum Netzwerk.</gray>"
   server-unavailable: "%error_prefix%%server%<gray> ist gerade nicht erreichbar oder voll.</gray>"
   failed: "%error_prefix%Der Teleport hat nicht geklappt, versuch es gleich nochmal.</gray>"
+  refused: "%error_prefix%Dieser Teleport ist hier nicht erlaubt.</gray>"
   paid: "%brand_prefix%Für den Teleport hast du <color:#FBBF24>%amount%</color> %currency%<gray> bezahlt.</gray>"
   arrived:
     home: "%success_prefix%Willkommen bei deinem Home <color:#22D3EE>%name%</color>.</gray>"

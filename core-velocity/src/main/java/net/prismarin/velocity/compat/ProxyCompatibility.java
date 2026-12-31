@@ -5,8 +5,12 @@ package net.prismarin.velocity.compat;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import net.prismarin.velocity.ProxyModules;
 
 public record ProxyCompatibility(ModuleConflicts modules, ProxyCommands commands, BackendCommands backends) {
 
@@ -23,6 +27,14 @@ public record ProxyCompatibility(ModuleConflicts modules, ProxyCommands commands
         return modules.steppedBack().isEmpty() && modules.kept().isEmpty() && modules.undetected().isEmpty()
                 && modules.off().isEmpty() && modules.keptCommands().isEmpty() && skippedCommands.isEmpty()
                 && takenBack.isEmpty() && takenBackUndetected.isEmpty();
+    }
+
+    public static Optional<String> silentPunishments(ModuleConflicts modules, Predicate<String> command) {
+        return Optional.ofNullable(modules.steppedBack().get(ProxyModules.PUNISHMENTS))
+                .filter(plugin -> !command.test("ban") && !command.test(plugin.toLowerCase(Locale.ROOT)))
+                .map(plugin -> plugin + " is installed but registered no command, so it probably did not start and nobody"
+                        + " can be banned or muted on this proxy. Look for its error above, or set compatibility."
+                        + ProxyModules.PUNISHMENTS + ": keep in config.yml to use the punishments of PRISMARIN.");
     }
 
     static List<String> lines(ModuleConflicts modules, Map<String, String> skippedCommands) {

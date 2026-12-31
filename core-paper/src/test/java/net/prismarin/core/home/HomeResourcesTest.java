@@ -30,7 +30,7 @@ class HomeResourcesTest {
 
     private static final Set<String> TELEPORT = Set.of(
             "warmup", "warmup-still", "cancelled-move", "cancelled-damage", "cooldown", "not-enough-money",
-            "blocked-here", "world-missing", "unsafe", "unsafe-anyway", "unsafe-hover", "spawn-fallback",
+            "blocked-here", "world-missing", "unsafe", "unsafe-anyway", "unsafe-hover", "spawn-fallback", "refused",
             "connecting", "unknown-server", "server-unavailable", "failed", "paid", "arrived.home",
             "arrived.home-other", "arrived.warp", "arrived.spawn");
 

@@ -3,10 +3,12 @@
 package net.prismarin.velocity.compat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import net.prismarin.api.brand.Branding;
@@ -46,6 +48,29 @@ class ProxyCompatibilityTest {
                 "  Commands left to other plugins: /sc, /staffchat to HuskChat; /queue to another plugin",
                 "  Set compatibility.<module>: keep in config.yml to keep a module anyway."),
                 ProxyCompatibility.lines(conflicts, skipped));
+    }
+
+    @Test
+    void aPunishmentPluginWithoutACommandIsNamedAfterTheStart() {
+        CoreConfig config = new CoreConfig("proxy", CoreConfig.StorageMode.LOCAL, "", "", false, "", 0, "", "en",
+                Branding.DEFAULT, List.of(Currency.COINS), Currency.COINS, Map.of(), Map.of(), true,
+                SqlSettings.DEFAULT);
+        ModuleConflicts conflicts = ModuleConflicts.decide(config, new CompatibilitySettings(Map.of(), true, List.of()),
+                "libertybans"::equals);
+
+        assertTrue(ProxyCompatibility.silentPunishments(conflicts, name -> false).orElseThrow()
+                .startsWith("LibertyBans is installed but registered no command"));
+        assertEquals(Optional.empty(), ProxyCompatibility.silentPunishments(conflicts, "ban"::equals));
+        assertEquals(Optional.empty(), ProxyCompatibility.silentPunishments(conflicts, "libertybans"::equals));
+        assertEquals(Optional.empty(), ProxyCompatibility.silentPunishments(ModuleConflicts.NONE, name -> false));
+    }
+
+    @Test
+    void theTabListAndChatPluginsOfTheProxyAreKnownByTheirIds() {
+        assertEquals(Optional.of("TAB"), Competitors.installed(Competitors.TAB_LISTS, "tab"::equals));
+        assertEquals(Optional.of("Velocitab"), Competitors.installed(Competitors.TAB_LISTS, "velocitab"::equals));
+        assertEquals(Optional.of("CarbonChat"), Competitors.installed(Competitors.CHAT, "carbonchat"::equals));
+        assertEquals(Optional.empty(), Competitors.installed(Competitors.CHAT, "tab"::equals));
     }
 
     @Test
