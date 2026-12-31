@@ -82,11 +82,15 @@ public final class LobbyBalancer {
     }
 
     public Optional<RegisteredServer> pick(Player player, String exclude) {
+        return pickAfter(player, exclude == null ? Set.of() : Set.of(exclude));
+    }
+
+    public Optional<RegisteredServer> pickAfter(Player player, Set<String> refused) {
         String fallback = configStore.config().lobbyServer();
-        if (!enabled && fallback.equalsIgnoreCase(exclude) && !closed.test(player, fallback)) {
+        if (!enabled && excluded(fallback, refused) && !closed.test(player, fallback)) {
             return Optional.empty();
         }
-        return pickExcept(player, exclude == null ? Set.of() : Set.of(exclude));
+        return pickExcept(player, refused);
     }
 
     public Optional<RegisteredServer> pickExcept(Player player, Set<String> exclude) {

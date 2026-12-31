@@ -42,6 +42,7 @@ import net.prismarin.shared.admin.Report;
 import net.prismarin.shared.admin.ReportService;
 import net.prismarin.shared.text.DurationText;
 import net.prismarin.velocity.discord.DiscordService;
+import net.prismarin.velocity.player.RecentActions;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -62,7 +63,7 @@ public final class ReportFlow {
     private final ChatHistory history;
     private final DiscordService discord;
     private final NickDirectory nicks;
-    private final Map<UUID, Long> lastReport = new ConcurrentHashMap<>();
+    private final RecentActions lastReport = new RecentActions();
     private final Map<UUID, Pending> pending = new ConcurrentHashMap<>();
     private final ReportsMenu menu;
     private final ReportRegistry registry;
@@ -561,15 +562,17 @@ public final class ReportFlow {
     }
 
     private boolean coolingDown(Player player) {
-        long cooldown = context.settings().reportCooldownSeconds() * 1000L;
-        Long last = lastReport.get(player.getUniqueId());
-        long now = System.currentTimeMillis();
-        if (last != null && now - last < cooldown && !player.hasPermission(StaffCommands.STAFF)) {
+        long left = lastReport.left(player.getUniqueId(), System.currentTimeMillis(), cooldownMillis());
+        if (left > 0L && !player.hasPermission(StaffCommands.STAFF)) {
             context.send(player, "reports.cooldown",
-                    Placeholder.unparsed("seconds", String.valueOf((cooldown - (now - last)) / 1000L + 1L)));
+                    Placeholder.unparsed("seconds", String.valueOf(left / 1000L + 1L)));
             return true;
         }
         return false;
+    }
+
+    private long cooldownMillis() {
+        return context.settings().reportCooldownSeconds() * 1000L;
     }
 
     private ChatHistory.Evidence evidence(Subject target, String reasonId) {
@@ -606,7 +609,7 @@ public final class ReportFlow {
     }
 
     private void file(Player player, Subject target, String reason, String reasonId) {
-        lastReport.put(player.getUniqueId(), System.currentTimeMillis());
+        lastReport.add(player.getUniqueId(), System.currentTimeMillis(), cooldownMillis());
         String shown = target.shown();
         store(player.getUniqueId(), player.getUsername(), target, reason, reasonId).thenAccept(submission -> {
             switch (submission.outcome()) {

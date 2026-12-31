@@ -141,6 +141,26 @@ class LobbyBalancerTest {
     }
 
     @Test
+    void afterRefusalsOnlyTheOtherLobbiesAreLeft() {
+        for (String name : List.of("lobby", "lobby-2", "lobby-3")) {
+            register(name, 0);
+        }
+        ServerDirectory lobbies = directoryOf(List.of(lobby("lobby", Map.of()), lobby("lobby-2", Map.of()),
+                lobby("lobby-3", Map.of())), Map.of());
+        LobbyBalancer balancer = new LobbyBalancer(proxy, lobbies, configStore, true);
+        Set<String> refused = new HashSet<>();
+        for (String next : List.of("lobby", "lobby-2", "lobby-3", "none")) {
+            assertEquals(next, balancer.pickAfter(player(), refused).map(server -> server.getServerInfo().getName())
+                    .orElse("none"));
+            refused.add(next);
+        }
+
+        LobbyBalancer disabled = new LobbyBalancer(proxy, lobbies, configStore, false);
+        assertEquals(Optional.of(registered.get("lobby")), disabled.pickAfter(player(), Set.of("lobby-2")));
+        assertEquals(Optional.empty(), disabled.pickAfter(player(), Set.of("lobby", "lobby-2")));
+    }
+
+    @Test
     void aClosedLobbyIsPassedOverAlsoWithoutBalancing() {
         register("lobby", 0);
         register("lobby-2", 5);

@@ -12,7 +12,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 import net.kyori.adventure.text.Component;
@@ -22,6 +21,7 @@ import net.prismarin.api.social.FriendRemovedEvent;
 import net.prismarin.api.social.FriendRequestEvent;
 import net.prismarin.api.social.SocialResult;
 import net.prismarin.shared.text.TimeAgo;
+import net.prismarin.velocity.player.RecentActions;
 
 public final class FriendService {
 
@@ -36,7 +36,7 @@ public final class FriendService {
     }
 
     private final SocialContext context;
-    private final Map<UUID, Long> lastRequest = new ConcurrentHashMap<>();
+    private final RecentActions lastRequest = new RecentActions();
 
     public FriendService(SocialContext context) {
         this.context = context;
@@ -101,10 +101,10 @@ public final class FriendService {
     private SocialResult request(Player sender, UUID target, String targetName) {
         long now = System.currentTimeMillis();
         long cooldown = context.settings().friends().requestCooldownSeconds() * 1000L;
-        Long last = lastRequest.get(sender.getUniqueId());
-        if (last != null && now - last < cooldown) {
+        long left = lastRequest.left(sender.getUniqueId(), now, cooldown);
+        if (left > 0L) {
             context.send(sender, "friends.cooldown",
-                    Placeholder.unparsed("seconds", String.valueOf((cooldown - (now - last)) / 1000L + 1L)));
+                    Placeholder.unparsed("seconds", String.valueOf(left / 1000L + 1L)));
             return SocialResult.COOLDOWN;
         }
         long expiry = context.settings().friends().requestExpiryMillis();
@@ -150,7 +150,7 @@ public final class FriendService {
                 context.publish(new FriendAddedEvent(sender.getUniqueId(), target));
             }
             case SENT -> {
-                lastRequest.put(sender.getUniqueId(), now);
+                lastRequest.add(sender.getUniqueId(), now, cooldown);
                 if (expiry > 0) {
                     context.send(sender, "friends.request-sent", Placeholder.unparsed("player", targetName),
                             Placeholder.component("time", context.time(sender, TimeAgo.remaining(expiry))));

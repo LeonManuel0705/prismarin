@@ -64,6 +64,7 @@ import net.prismarin.velocity.admin.ChatHistory;
 import net.prismarin.velocity.admin.ChatViolations;
 import net.prismarin.velocity.admin.InfoCommands;
 import net.prismarin.velocity.admin.ModerationChannel;
+import net.prismarin.velocity.admin.ModerationChannelGuard;
 import net.prismarin.velocity.admin.ModerationListener;
 import net.prismarin.velocity.admin.OperatorRegistry;
 import net.prismarin.velocity.admin.ProxyChatFilter;
@@ -130,6 +131,8 @@ import org.slf4j.Logger;
                 @Dependency(id = "partyandfriends", optional = true)})
 public final class PrismarinVelocityPlugin {
 
+    private static final long FINISH_SECONDS = 5L;
+
     private final ProxyServer proxy;
     private final Logger logger;
     private final Path dataDirectory;
@@ -156,6 +159,7 @@ public final class PrismarinVelocityPlugin {
 
     @Subscribe
     public void onProxyInitialize(ProxyInitializeEvent event) {
+        ModerationChannelGuard.register(this, proxy);
         try {
             start();
         } catch (Throwable e) {
@@ -209,7 +213,6 @@ public final class PrismarinVelocityPlugin {
         VanishRegistry vanish = new VanishRegistry();
         ServerVisits visits = new ServerVisits(proxy::getPlayer);
         ModerationChannel moderationChannel = new ModerationChannel(vanish, playerLocales, visits);
-        proxy.getChannelRegistrar().register(ModerationChannel.ID);
         proxy.getEventManager().register(this, visits);
         proxy.getEventManager().register(this, vanish);
         proxy.getEventManager().register(this, moderationChannel);
@@ -237,7 +240,7 @@ public final class PrismarinVelocityPlugin {
                     maintenance::motd, icon::icon));
         }
         if (coreConfig.moduleEnabled(ProxyModules.LOBBY_FALLBACK)) {
-            proxy.getEventManager().register(this, new LobbyRedirectListener(lobbies::pick, messages,
+            proxy.getEventManager().register(this, new LobbyRedirectListener(lobbies::pickAfter, messages,
                     maintenance.access()::mayJoin, maintenance::noLobby));
         }
 
@@ -415,13 +418,26 @@ public final class PrismarinVelocityPlugin {
             discord.close();
             discord = null;
         }
+        if (executor != null) {
+            finish(executor);
+            executor = null;
+        }
         if (services != null) {
             services.close();
             services = null;
         }
-        if (executor != null) {
-            executor.shutdown();
-            executor = null;
+    }
+
+    // The players were disconnected just before, their last presence and audit entries are still being written.
+    private void finish(ExecutorService running) {
+        running.shutdown();
+        try {
+            if (!running.awaitTermination(FINISH_SECONDS, TimeUnit.SECONDS)) {
+                logger.warn("Some work was not finished {} s after the stop, its last changes may be missing",
+                        FINISH_SECONDS);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 

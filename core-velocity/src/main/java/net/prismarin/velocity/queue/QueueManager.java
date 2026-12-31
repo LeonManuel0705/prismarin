@@ -547,11 +547,11 @@ public final class QueueManager implements QueueService {
         if (event.isCancelled()) {
             return QueueResult.of(QueueStatus.CANCELLED);
         }
-        remember(player);
-        party.forEach(member -> proxy.getPlayer(member).ifPresent(this::remember));
         QueueSettings current = settings;
         QueueBook.Joined joined = book.join(target, id, party, current.priority(player::hasPermission),
                 current.onePerPlayer(), clock.millis());
+        remember(player);
+        party.forEach(member -> proxy.getPlayer(member).ifPresent(this::remember));
         if (joined.status() == QueueStatus.ALREADY_QUEUED) {
             messages.send(player, "queue.already", display.resolvers(joined.position()));
             return QueueResult.waiting(QueueStatus.ALREADY_QUEUED, joined.position());
@@ -828,7 +828,9 @@ public final class QueueManager implements QueueService {
             long now = clock.millis();
             QueueSettings current = settings;
             announce(book.expire(now, current.graceMillis()));
-            gone.keySet().removeIf(player -> !book.tracks(player));
+            for (Map<UUID, ?> known : List.of(gone, names, publicNames)) {
+                known.keySet().removeIf(player -> !book.tracks(player));
+            }
             expected.values().removeIf(entry -> entry.until() <= now);
             refresh(now);
             if (book.empty()) {

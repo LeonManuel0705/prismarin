@@ -218,6 +218,26 @@ class QueueRetryTest {
     }
 
     @Test
+    void theNameOfAPlayerIsKeptOnlyWhileHisPlaceIs() {
+        queue = running(QueueSettings.standard());
+        queue.pause(GAME, "Leon").join();
+        ServerConnection onLobby = connection("lobby");
+        connected.set(Optional.of(onLobby));
+        queue.join(uuid, GAME).join();
+        queue.onDisconnect(new DisconnectEvent(player, DisconnectEvent.LoginStatus.SUCCESSFUL_LOGIN));
+        when(proxy.getPlayer(uuid)).thenReturn(Optional.empty());
+        tick();
+        assertEquals("Steve", queue.nameOf(uuid));
+        assertEquals("Steve", queue.shownTo(mateId, uuid));
+
+        queue.leave(uuid).join();
+        tick();
+
+        assertEquals(uuid.toString().substring(0, 8), queue.nameOf(uuid));
+        assertEquals(uuid.toString().substring(0, 8), queue.shownTo(mateId, uuid));
+    }
+
+    @Test
     void aForcedMoveKeepsThePlaceAndAnOwnSwitchGivesItUp() {
         queue = running(QueueSettings.standard());
         queue.pause(GAME, "Leon").join();

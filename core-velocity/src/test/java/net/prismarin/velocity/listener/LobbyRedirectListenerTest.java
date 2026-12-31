@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.velocitypowered.api.event.connection.DisconnectEvent;
 import com.velocitypowered.api.event.player.KickedFromServerEvent;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ServerConnection;
@@ -16,11 +17,17 @@ import com.velocitypowered.api.proxy.server.ServerInfo;
 import java.net.InetSocketAddress;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Stream;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.prismarin.api.locale.LocaleService;
 import net.prismarin.velocity.locale.PlayerLocaleRegistry;
 import net.prismarin.velocity.locale.ProxyMessages;
+import net.prismarin.velocity.server.LobbyRescue;
+import net.prismarin.velocity.server.RefusedServers;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class LobbyRedirectListenerTest {
@@ -28,9 +35,63 @@ class LobbyRedirectListenerTest {
     private final Player player = mock(Player.class);
     private final RegisteredServer game = server("game");
     private final RegisteredServer lobby = server("lobby");
+    private final RegisteredServer second = server("lobby-2");
+    private final AtomicLong time = new AtomicLong();
     private final LobbyRedirectListener listener = new LobbyRedirectListener(
-            (who, kickedFrom) -> "game".equals(kickedFrom) ? Optional.of(lobby) : Optional.empty(),
-            new ProxyMessages(new Keys(), Locale.ENGLISH, new PlayerLocaleRegistry()));
+            (who, refused) -> Stream.of(lobby, second)
+                    .filter(server -> !refused.contains(server.getServerInfo().getName())).findFirst(),
+            new ProxyMessages(new Keys(), Locale.ENGLISH, new PlayerLocaleRegistry()), (who, server) -> true,
+            (who, reason) -> Optional.empty(), new RefusedServers(time::get));
+
+    @BeforeEach
+    void setUp() {
+        when(player.getUniqueId()).thenReturn(UUID.randomUUID());
+    }
+
+    private KickedFromServerEvent refusedBy(RegisteredServer server, String reason, RegisteredServer nextOfVelocity) {
+        when(player.getCurrentServer()).thenReturn(Optional.empty());
+        KickedFromServerEvent event = new KickedFromServerEvent(player, server,
+                reason == null ? null : Component.text(reason), false,
+                nextOfVelocity == null ? KickedFromServerEvent.DisconnectPlayer.create(Component.text("cannot connect"))
+                        : KickedFromServerEvent.RedirectPlayer.create(nextOfVelocity));
+        listener.onKickedFromServer(event);
+        return event;
+    }
+
+    private static RegisteredServer target(KickedFromServerEvent event) {
+        return assertInstanceOf(KickedFromServerEvent.RedirectPlayer.class, event.getResult()).getServer();
+    }
+
+    private static Component screen(KickedFromServerEvent event) {
+        return assertInstanceOf(KickedFromServerEvent.DisconnectPlayer.class, event.getResult()).getReasonComponent();
+    }
+
+    @Test
+    void whenEveryLobbyRefusesThePlayerReadsTheLastReason() {
+        assertSame(second, target(refusedBy(lobby, "whitelist", second)));
+        assertEquals(Component.text("wrong version"), screen(refusedBy(second, "wrong version", lobby)));
+        assertEquals(Component.text(LobbyRescue.NO_LOBBY), screen(refusedBy(second, null, lobby)));
+        assertEquals(Component.text("cannot connect"), screen(refusedBy(second, "wrong version", null)));
+    }
+
+    @Test
+    void aLobbyThatRefusedIsTriedAgainAfterHalfAMinuteOrANewLogin() {
+        refusedBy(lobby, "restart", null);
+        time.addAndGet(30_000L);
+        assertSame(lobby, target(refusedBy(second, "restart", null)));
+
+        listener.onDisconnect(new DisconnectEvent(player, DisconnectEvent.LoginStatus.SUCCESSFUL_LOGIN));
+
+        assertSame(second, target(refusedBy(lobby, "restart", null)));
+    }
+
+    @Test
+    void anotherPlayerIsNotSentAwayForIt() {
+        refusedBy(lobby, "banned", null);
+        when(player.getUniqueId()).thenReturn(UUID.randomUUID());
+
+        assertSame(lobby, target(refusedBy(second, "banned", null)));
+    }
 
     @Test
     void aRefusalWhileTheOldServerIsStillThereKeepsVelocitysNotice() {
@@ -95,7 +156,7 @@ class LobbyRedirectListenerTest {
     }
 
     private static LobbyRedirectListener underMaintenance(String open) {
-        return new LobbyRedirectListener((who, kickedFrom) -> Optional.empty(),
+        return new LobbyRedirectListener((who, refused) -> Optional.empty(),
                 new ProxyMessages(new Keys(), Locale.ENGLISH, new PlayerLocaleRegistry()),
                 (who, server) -> server.equals(open),
                 (who, reason) -> Optional.of(reason == null ? Component.text("maintenance: ")
