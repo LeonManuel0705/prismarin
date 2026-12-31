@@ -768,12 +768,10 @@ Classes: `PaperPlayerService`, `PlayerTracker` (events, state reports), `ProxyPl
 
 ### Every proxy needs PRISMARIN
 
-A backend cannot tell who wrote a message on `prismarin:moderation`. With player forwarding on it trusts the proxy to keep the clients off this channel. PRISMARIN on the proxy does that, also when it could not start there because of a broken config or a missing database. A server without a proxy in front ignores the channel.
-
-A proxy **without** PRISMARIN does not keep clients off the channel. A modified client could then speak for the proxy to the server it is on. That covers everything the proxy decides, including mutes, clans, network events and vote rewards. So:
+The servers and the proxy talk on the channel `prismarin:moderation`. PRISMARIN on the proxy makes sure that only the proxy and your servers are heard there, also when it could not start because of a broken config or a missing database. A server without a proxy in front ignores the channel.
 
 - Install PRISMARIN on every proxy that leads to a server with PRISMARIN.
-- When a proxy has to run without it, set `modules.vote-rewards: false` on the servers behind it. Then no vote reward is handed out there.
+- When a proxy has to run without it, set `modules.vote-rewards: false` on the servers behind it.
 
 ## Maintenance on backends
 
