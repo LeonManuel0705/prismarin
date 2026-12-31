@@ -114,6 +114,7 @@ public final class PunishmentFlow {
         this.enforcer = new PunishmentEnforcer(context, this, addresses, bus, executor, loginCheck, failures, limits);
         this.network = bus == null ? null : new PunishmentNetwork(context, bus, enforcer, addresses, executor);
         context.channel().handlePunishments(this::chosen);
+        context.channel().handleReloads(enforcer::muteAgain);
         settings.problems().forEach(problem -> LOGGER.warn("{}: {}", PunishmentSettings.FILE_NAME, problem));
         context.services().events().subscribe(PunishmentIssuedEvent.class,
                 event -> enforcer.enforce(event.punishment()));

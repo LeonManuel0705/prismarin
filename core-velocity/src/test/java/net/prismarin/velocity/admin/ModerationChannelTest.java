@@ -136,6 +136,29 @@ class ModerationChannelTest {
     }
 
     @Test
+    void aServerThatWasReloadedHearsWhatItKnewAboutThePlayersOnIt() {
+        List<JsonObject> told = new ArrayList<>();
+        List<Player> reloads = new ArrayList<>();
+        when(carrier.getCurrentServer()).thenReturn(Optional.of(connection));
+        when(connection.sendPluginMessage(any(), any(byte[].class))).thenAnswer(call -> told.add(JsonParser
+                .parseString(new String(call.<byte[]>getArgument(1), StandardCharsets.UTF_8)).getAsJsonObject()));
+        channel.tablistRival("TAB");
+
+        receive("reloaded", CARRIER, "x");
+        channel.handleReloads(reloads::add);
+        receive("reloaded", OTHER, "x");
+        receive("reloaded", CARRIER, "x");
+        when(carrier.getCurrentServer()).thenReturn(Optional.of(mock(ServerConnection.class)));
+        receive("reloaded", CARRIER, "x");
+
+        assertEquals(List.of(carrier), reloads);
+        assertEquals(2, told.size());
+        assertEquals("arrival", told.getLast().get("type").getAsString());
+        assertEquals(CARRIER.toString(), told.getLast().get("uuid").getAsString());
+        assertEquals("TAB", told.getLast().get("tablist-rival").getAsString());
+    }
+
+    @Test
     void theNickOfAPlayerIsKnownUntilTheyLeave() {
         state(CARRIER, "Fox");
         state(OTHER, "Wolf");

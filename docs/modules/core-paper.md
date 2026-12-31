@@ -231,6 +231,7 @@ PRISMARIN also steps back completely when only some features of TAB are on, for 
 
 - When the plugin is gone after a restart of the proxy, the next player who arrives brings the tab list of PRISMARIN back on his server.
 - Until the first player after a start has arrived through the proxy, the server does not know what the proxy runs. The tab list waits for that message, at most two seconds after the first join. A server that players join directly does not wait.
+- After a `/reload` the server sends `reloaded` for every player who is online, and the proxy answers with a new `arrival` and with the mute of that player if there is one. A proxy with 1.2.0 or older does not answer, there a mute counts again from the next server switch on.
 - A proxy with 1.2.0 or older names no plugin. Its servers keep the tab list as before, and a server with 1.2.0 ignores the new field.
 - `CoreApi.tablist()` stays available while the plugin on the proxy has the tab list. Contributors stay registered and show up again when the tab list comes back.
 
@@ -291,7 +292,7 @@ Compatibility: PRISMARIN steps back where another plugin already does the same
 - Nicks: `NickStoreTest` (17, also two servers claiming the same nick at once and a login that must not take back a nick another server claimed after its check), `NickSettingsTest`, `NickPolicyTest`, `NickNamesTest`, `NickWorldsTest`, `NickPlaceholdersTest`, `FakeRankResolverTest`, `NickMessagesTest`.
 - `LoginPermissionsTest` (6) and `QueueBypassListenerTest` (5): permissions before a `Player` exists, an explicit denial beating operator status, the bypass nodes for server and group, a full server opened only for them.
 - `NetExecListenerTest` (6): a command runs with clocks that differ, one older than 60 seconds is ignored with one warning, also after a hang of the server.
-- `MuteListenerTest` (10: the old chat event and the commands that carry a text), `ModerationChannelTest` (5): a server that players join directly (online mode, no proxy in `paper-global.yml` or `spigot.yml`) ignores `prismarin:moderation`, because there only a client can send it; an `arrival` hands on the tab list plugin of the proxy, an older proxy names none.
+- `MuteListenerTest` (10: the old chat event and the commands that carry a text), `ModerationChannelTest` (7): a server that players join directly (online mode, no proxy in `paper-global.yml` or `spigot.yml`) ignores `prismarin:moderation`, because there only a client can send it; an `arrival` hands on the tab list plugin of the proxy, an older proxy names none; after a `/reload` the server asks about every player who is online, and only behind a proxy.
 - `LoginSessionsTest` (5): when a second login of the same account keeps or unloads the profile.
 - `PaperProxyLinkTest` (5): a player who listens on `prismarin:moderation` carries his own call, a joining player the proxy has not registered yet and a quitting player leave it to another player, without anyone else the call takes the bus or has no route, and it fails at once while Redis is not connected.
 - `ReleasedFilesTest` (18): a file of 1.1.2 gets no outdated comment and keeps every note of its owner (see [`shared.md`](shared.md#saving-yaml-files)), also `config.yml`, which nine settings classes write one after another.

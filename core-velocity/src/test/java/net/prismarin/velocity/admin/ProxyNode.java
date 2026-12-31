@@ -16,6 +16,7 @@ import com.velocitypowered.api.event.Continuation;
 import com.velocitypowered.api.event.EventTask;
 import com.velocitypowered.api.event.ResultedEvent;
 import com.velocitypowered.api.event.connection.LoginEvent;
+import com.velocitypowered.api.event.connection.PluginMessageEvent;
 import com.velocitypowered.api.event.player.ServerPostConnectEvent;
 import com.velocitypowered.api.proxy.ConsoleCommandSource;
 import com.velocitypowered.api.proxy.Player;
@@ -217,6 +218,14 @@ final class ProxyNode {
 
     void arrives(Guest guest) {
         connected(new ServerPostConnectEvent(guest.player, null));
+    }
+
+    void reloads(Guest guest) {
+        ServerConnection connection = guest.player.getCurrentServer().orElseThrow();
+        when(connection.getPlayer()).thenReturn(guest.player);
+        context.channel().onPluginMessage(new PluginMessageEvent(connection, guest.player, ModerationChannel.ID,
+                ("{\"type\":\"reloaded\",\"uuid\":\"" + guest.player.getUniqueId() + "\"}")
+                        .getBytes(StandardCharsets.UTF_8)));
     }
 
     private void connected(ServerPostConnectEvent event) {

@@ -303,6 +303,20 @@ class PunishmentLaneTest {
     }
 
     @Test
+    void aServerThatWasReloadedHearsOfAMuteAgainWithoutTheStorage() {
+        proxy.reloads(steve);
+        proxy.console("mute Steve insults");
+        proxy.reads = answer -> CompletableFuture.failedFuture(new IllegalStateException("down"));
+
+        proxy.reloads(steve);
+        proxy.console("unmute Steve");
+        proxy.reloads(steve);
+
+        assertEquals(List.of("arrival", "mute", "arrival", "mute", "unmute", "arrival"), steve.backend);
+        assertEquals(List.of("punishment.notice.mute", "punishment.notice.unmuted"), steve.heard);
+    }
+
+    @Test
     void aClaimThatFailsStillKicksThePlayer() {
         redis.answerClaims(won -> CompletableFuture.failedFuture(new IllegalStateException("Redis is gone")));
 

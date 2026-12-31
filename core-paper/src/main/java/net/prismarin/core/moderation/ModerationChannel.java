@@ -205,6 +205,19 @@ public final class ModerationChannel implements PluginMessageListener {
         player.sendPluginMessage(plugin, ID, message.toString().getBytes(StandardCharsets.UTF_8));
     }
 
+    // A /reload empties everything the proxy told this server when the players arrived.
+    public void askAgain() {
+        if (!comesFromProxy(plugin.getServer())) {
+            return;
+        }
+        for (Player player : plugin.getServer().getOnlinePlayers()) {
+            JsonObject message = new JsonObject();
+            message.addProperty("type", ArrivalWire.RELOADED);
+            message.addProperty("uuid", player.getUniqueId().toString());
+            player.sendPluginMessage(plugin, ID, message.toString().getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
     public void handlePlayerAnswers(BiConsumer<Player, JsonObject> handler) {
         this.playerAnswers = handler;
     }

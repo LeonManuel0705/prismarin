@@ -35,7 +35,7 @@ dependencies {
         isTransitive = false
     }
     testRuntimeOnly(libs.junit.platform.launcher)
-    testRuntimeOnly(libs.guice)
+    testImplementation(libs.guice)
     testImplementation(libs.mockito.core)
     testImplementation(libs.mockito.junit.jupiter)
     testImplementation(libs.adventure.api)

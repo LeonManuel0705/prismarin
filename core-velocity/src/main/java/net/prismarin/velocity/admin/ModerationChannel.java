@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
 import net.prismarin.shared.network.ArrivalWire;
@@ -89,6 +90,7 @@ public final class ModerationChannel {
     private volatile RemoteHandler remote;
     private volatile ViolationHandler violations;
     private volatile BiConsumer<String, JsonObject> commandReports;
+    private volatile Consumer<Player> reloads;
     private volatile String tablistRival = "";
 
     public ModerationChannel(VanishRegistry vanish, PlayerLocaleRegistry locales) {
@@ -172,6 +174,10 @@ public final class ModerationChannel {
         send(player, query);
     }
 
+    public void handleReloads(Consumer<Player> reloads) {
+        this.reloads = reloads;
+    }
+
     public void handlePlayers(PlayerHandler players) {
         this.players = players;
     }
@@ -239,12 +245,16 @@ public final class ModerationChannel {
 
     @Subscribe
     public void onServerPostConnect(ServerPostConnectEvent event) {
+        sendArrival(event.getPlayer(), visits.from(event));
+    }
+
+    private void sendArrival(Player player, String from) {
         JsonObject message = new JsonObject();
         message.addProperty("type", "arrival");
-        message.addProperty("uuid", event.getPlayer().getUniqueId().toString());
-        message.addProperty("from", visits.from(event));
+        message.addProperty("uuid", player.getUniqueId().toString());
+        message.addProperty("from", from);
         message.addProperty(ArrivalWire.TABLIST_RIVAL, tablistRival);
-        send(event.getPlayer(), message);
+        send(player, message);
     }
 
     @Subscribe
@@ -306,6 +316,14 @@ public final class ModerationChannel {
             BiConsumer<String, JsonObject> reportHandler = commandReports;
             if (CommandReports.REPORT.equals(type) && reportHandler != null && carrier.getUniqueId().equals(subject)) {
                 reportHandler.accept(connection.getServerInfo().getName(), message);
+            }
+            if (ArrivalWire.RELOADED.equals(type) && carrier.getUniqueId().equals(subject)
+                    && carrier.getCurrentServer().filter(current -> current == connection).isPresent()) {
+                sendArrival(carrier, visits.from(carrier));
+                Consumer<Player> reloadHandler = reloads;
+                if (reloadHandler != null) {
+                    reloadHandler.accept(carrier);
+                }
             }
             if (PlayerWire.STATE.equals(type) && carrier.getUniqueId().equals(subject)) {
                 nicks.report(subject, PlayerWire.State.fromJson(message).nick());

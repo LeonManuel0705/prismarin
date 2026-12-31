@@ -433,6 +433,7 @@ public final class PrismarinCorePlugin extends JavaPlugin {
             pluginManager.registerEvents(proxyTablist, this);
             proxyTablist.start();
         }
+        injector.getInstance(ModerationChannel.class).askAgain();
         PermissionSnapshots permissions = injector.getInstance(PermissionSnapshots.class);
         getServer().getScheduler().runTaskTimer(this, () -> getServer().getOnlinePlayers().forEach(permissions::refresh),
                 PERMISSION_INTERVAL_TICKS, PERMISSION_INTERVAL_TICKS);

@@ -54,8 +54,12 @@ public final class ServerVisits {
         if (!previous.isEmpty()) {
             return previous;
         }
-        Visit visit = visits.get(event.getPlayer().getUniqueId());
-        return visit == null || visit.player() != event.getPlayer() ? "" : visit.from();
+        return from(event.getPlayer());
+    }
+
+    public String from(Player player) {
+        Visit visit = visits.get(player.getUniqueId());
+        return visit == null || visit.player() != player ? "" : visit.from();
     }
 
     private void forget(Player player) {

@@ -5,6 +5,7 @@ package net.prismarin.shared.network;
 public final class ArrivalWire {
 
     public static final String TABLIST_RIVAL = "tablist-rival";
+    public static final String RELOADED = "reloaded";
 
     private ArrivalWire() {
         throw new AssertionError();

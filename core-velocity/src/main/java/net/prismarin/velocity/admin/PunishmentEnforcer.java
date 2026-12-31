@@ -241,6 +241,15 @@ final class PunishmentEnforcer {
         context.send(player, KEY + "notice." + PunishmentKind.of(mute).key(), flow.resolvers(player, mute, true));
     }
 
+    // In order with everything else about the player, so an unmute that runs right now has the last word.
+    void muteAgain(Player player) {
+        inOrder(player.getUniqueId(), () -> {
+            Optional<Punishment> mute = muted(player);
+            mute.ifPresent(punishment -> mute(player, punishment));
+            return CompletableFuture.completedFuture(mute.isPresent());
+        });
+    }
+
     private void mute(Player player, Punishment punishment) {
         mutes.put(player, punishment);
         context.channel().sendMute(player, punishment.expiresAt(), flow.reason(player, punishment), punishment.id(),
