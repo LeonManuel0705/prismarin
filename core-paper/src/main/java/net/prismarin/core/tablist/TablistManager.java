@@ -4,10 +4,12 @@ package net.prismarin.core.tablist;
 
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
-import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.logging.Level;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
@@ -23,6 +25,7 @@ import net.prismarin.core.api.TablistContributor;
 import net.prismarin.core.api.TablistService;
 import net.prismarin.core.display.DisplayParts;
 import net.prismarin.core.display.PriorityRegistry;
+import net.prismarin.core.display.Turns;
 import net.prismarin.core.locale.PlayerLocales;
 import net.prismarin.core.permission.PermissionSnapshots;
 import net.prismarin.core.rank.RankFormatProvider;
@@ -33,12 +36,14 @@ import net.prismarin.shared.text.Numbers;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.scoreboard.Scoreboard;
-import org.bukkit.scoreboard.Team;
 
 @Singleton
 public final class TablistManager implements TablistService {
 
-    private static final long REFRESH_INTERVAL_TICKS = 100L;
+    private static final int REFRESH_TURNS = 10;
+    private static final long TURN_INTERVAL_TICKS = 10L;
+    private static final long REFRESH_DELAY_TICKS = 10L;
+    private static final long HEADER_DELAY_TICKS = 20L;
 
     private final PrismarinCorePlugin plugin;
     private final PlayerBoards boards;
@@ -50,8 +55,12 @@ public final class TablistManager implements TablistService {
     private final EventBus events;
     private final AnimatedTitle title;
     private final PriorityRegistry<TablistContributor> contributors = new PriorityRegistry<>("tab list contributor");
-    private BukkitTask task;
+    private final AtomicBoolean refreshing = new AtomicBoolean();
+    private volatile BukkitTask task;
     private Subscription vanishChanges;
+    private final Turns turns = new Turns(REFRESH_TURNS);
+    private int turn;
+    private boolean headersPending;
 
     @Inject
     public TablistManager(PrismarinCorePlugin plugin, PlayerBoards boards, RankFormatProvider ranks,
@@ -70,7 +79,7 @@ public final class TablistManager implements TablistService {
 
     public void start() {
         task = plugin.getServer().getScheduler()
-                .runTaskTimer(plugin, this::refreshAll, REFRESH_INTERVAL_TICKS, REFRESH_INTERVAL_TICKS);
+                .runTaskTimer(plugin, this::refreshNext, TURN_INTERVAL_TICKS, TURN_INTERVAL_TICKS);
         vanishChanges = events.subscribe(VanishChangedEvent.class, event -> {
             if (event.cause() != VanishChangedEvent.Cause.JOIN) {
                 syncSoon(event.player());
@@ -96,13 +105,33 @@ public final class TablistManager implements TablistService {
 
     @Override
     public void refresh() {
-        if (task != null) {
-            refreshAll();
+        if (task == null || !plugin.isEnabled() || !refreshing.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+                refreshing.set(false);
+                if (task != null) {
+                    refreshAll();
+                }
+            }, REFRESH_DELAY_TICKS);
+        } catch (RuntimeException e) {
+            refreshing.set(false);
+            plugin.getLogger().log(Level.FINE, "Skipped a tab list refresh while the plugin is stopping", e);
         }
     }
 
-    public void handleJoin() {
-        refreshAll();
+    public void handleJoin(Player player) {
+        showHeaders(List.of(player));
+        syncAround(player, looks());
+        if (!headersPending && !vanish.hidden(player)) {
+            headersPending = true;
+            plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+                if (task != null && headersPending) {
+                    showEveryHeader();
+                }
+            }, HEADER_DELAY_TICKS);
+        }
     }
 
     public void handleQuit(Player player) {
@@ -110,37 +139,64 @@ public final class TablistManager implements TablistService {
             if (viewer.getUniqueId().equals(player.getUniqueId())) {
                 continue;
             }
-            removeEntry(boards.board(viewer), player.getName());
+            NameTeams.remove(boards.board(viewer), player.getName());
         }
     }
 
     public void handleRename(Player player, String previousName) {
-        for (Player viewer : plugin.getServer().getOnlinePlayers()) {
-            Scoreboard board = boards.board(viewer);
-            if (!previousName.equals(player.getName())) {
-                removeEntry(board, previousName);
+        TeamLooks looks = looks();
+        if (!previousName.equals(player.getName())) {
+            for (Player viewer : plugin.getServer().getOnlinePlayers()) {
+                NameTeams.remove(boards.board(viewer), previousName);
             }
-            syncTeams(viewer, board);
+            for (Player other : plugin.getServer().getOnlinePlayers()) {
+                if (other.getName().equals(previousName)) {
+                    syncTarget(other, looks);
+                }
+            }
+        }
+        syncAround(player, looks);
+    }
+
+    private void refreshAll() {
+        showEveryHeader();
+        TeamLooks looks = looks();
+        for (Player viewer : plugin.getServer().getOnlinePlayers()) {
+            syncTeams(viewer, looks);
         }
     }
 
-    public void refreshAll() {
-        Component frame = title.next();
+    private void refreshNext() {
+        List<? extends Player> viewers = turns.next(plugin.getServer().getOnlinePlayers());
+        showHeaders(viewers);
+        TeamLooks looks = looks();
+        viewers.forEach(viewer -> syncTeams(viewer, looks));
+        turn++;
+    }
+
+    private void showEveryHeader() {
+        headersPending = false;
+        showHeaders(plugin.getServer().getOnlinePlayers());
+    }
+
+    private void showHeaders(Collection<? extends Player> viewers) {
+        Component frame = title.frame(turn / REFRESH_TURNS);
         int online = vanish.visibleCount(null);
-        for (Player viewer : plugin.getServer().getOnlinePlayers()) {
-            snapshots.refresh(viewer);
-            Locale language = PlayerLocales.of(viewer, profiles);
-            TagResolver numbers = TagResolver.resolver(
-                    Placeholder.unparsed("online", Numbers.format(online, language)),
-                    Placeholder.unparsed("ping", String.valueOf(viewer.getPing())));
-            Component header = locale.render("tablist.header", language, viewer.getUniqueId(),
-                    Placeholder.component("title", frame), numbers);
-            Component footer = locale.render("tablist.footer", language, viewer.getUniqueId(), numbers);
-            viewer.sendPlayerListHeaderAndFooter(
-                    DisplayParts.lines(header, contributors.collectAll(contributor -> contributor.header(viewer))),
-                    DisplayParts.lines(footer, contributors.collectAll(contributor -> contributor.footer(viewer))));
-            syncTeams(viewer, boards.board(viewer));
-        }
+        viewers.forEach(viewer -> showHeader(viewer, frame, online));
+    }
+
+    private void showHeader(Player viewer, Component frame, int online) {
+        snapshots.refresh(viewer);
+        Locale language = PlayerLocales.of(viewer, profiles);
+        TagResolver numbers = TagResolver.resolver(
+                Placeholder.unparsed("online", Numbers.format(online, language)),
+                Placeholder.unparsed("ping", String.valueOf(viewer.getPing())));
+        Component header = locale.render("tablist.header", language, viewer.getUniqueId(),
+                Placeholder.component("title", frame), numbers);
+        Component footer = locale.render("tablist.footer", language, viewer.getUniqueId(), numbers);
+        viewer.sendPlayerListHeaderAndFooter(
+                DisplayParts.lines(header, contributors.collectAll(contributor -> contributor.header(viewer))),
+                DisplayParts.lines(footer, contributors.collectAll(contributor -> contributor.footer(viewer))));
     }
 
     private void syncSoon(UUID uuid) {
@@ -153,57 +209,38 @@ public final class TablistManager implements TablistService {
 
     private void syncTarget(UUID uuid) {
         Player target = plugin.getServer().getPlayer(uuid);
-        if (target == null) {
-            return;
+        if (target != null) {
+            syncTarget(target, looks());
         }
+    }
+
+    private void syncTarget(Player target, TeamLooks looks) {
         for (Player viewer : plugin.getServer().getOnlinePlayers()) {
-            syncTeam(viewer, boards.board(viewer), target);
+            syncTeam(viewer, boards.board(viewer), target, looks);
         }
     }
 
-    private void syncTeams(Player viewer, Scoreboard board) {
+    private void syncAround(Player player, TeamLooks looks) {
+        syncTeams(player, looks);
+        syncTarget(player, looks);
+    }
+
+    private void syncTeams(Player viewer, TeamLooks looks) {
+        Scoreboard board = boards.board(viewer);
         for (Player target : plugin.getServer().getOnlinePlayers()) {
-            syncTeam(viewer, board, target);
+            syncTeam(viewer, board, target, looks);
         }
     }
 
-    private void syncTeam(Player viewer, Scoreboard board, Player target) {
-        if (!vanish.canSee(viewer, target)) {
-            removeEntry(board, target.getName());
-            return;
-        }
-        String key = TeamSortKeys.sortKey(ranks.weight(target), target.getName());
-        Team current = board.getEntryTeam(target.getName());
-        if (current != null && !current.getName().equals(key) && TeamSortKeys.isManaged(current.getName())) {
-            current.removeEntry(target.getName());
-            if (current.getEntries().isEmpty()) {
-                current.unregister();
-            }
-        }
-        Team team = board.getTeam(key);
-        if (team == null) {
-            team = board.registerNewTeam(key);
-        }
-        List<Component> suffixes = new ArrayList<>();
-        suffixes.add(ranks.suffix(target));
-        suffixes.addAll(contributors.collect(contributor -> contributor.suffix(viewer, target)));
-        team.prefix(DisplayParts.prefix(contributors.collect(contributor -> contributor.prefix(viewer, target)),
-                ranks.prefix(target), contributors.collect(contributor -> contributor.afterRank(viewer, target))));
-        team.suffix(DisplayParts.suffix(suffixes));
-        team.color(ranks.nameColor(target));
-        if (!team.hasEntry(target.getName())) {
-            team.addEntry(target.getName());
+    private void syncTeam(Player viewer, Scoreboard board, Player target, TeamLooks looks) {
+        if (vanish.canSee(viewer, target)) {
+            NameTeams.show(board, target.getName(), looks.of(viewer, target));
+        } else {
+            NameTeams.remove(board, target.getName());
         }
     }
 
-    private static void removeEntry(Scoreboard board, String entry) {
-        Team team = board.getEntryTeam(entry);
-        if (team == null || !TeamSortKeys.isManaged(team.getName())) {
-            return;
-        }
-        team.removeEntry(entry);
-        if (team.getEntries().isEmpty()) {
-            team.unregister();
-        }
+    private TeamLooks looks() {
+        return new TeamLooks(ranks, contributors);
     }
 }

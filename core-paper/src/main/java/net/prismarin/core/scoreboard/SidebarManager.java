@@ -18,6 +18,7 @@ import net.prismarin.core.PrismarinCorePlugin;
 import net.prismarin.core.api.SidebarProvider;
 import net.prismarin.core.api.SidebarService;
 import net.prismarin.core.display.PriorityRegistry;
+import net.prismarin.core.display.Turns;
 import net.prismarin.core.locale.PlayerLocales;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitTask;
@@ -32,7 +33,7 @@ public final class SidebarManager implements SidebarService {
 
     private static final String OBJECTIVE_NAME = "prismarin";
     private static final int MAX_LINES = 15;
-    private static final long UPDATE_INTERVAL_TICKS = 10L;
+    private static final int UPDATE_INTERVAL_TICKS = 10;
 
     private final PrismarinCorePlugin plugin;
     private final PlayerBoards boards;
@@ -40,6 +41,7 @@ public final class SidebarManager implements SidebarService {
     private final ProfileService profiles;
     private final Map<UUID, Integer> lineCounts = new ConcurrentHashMap<>();
     private final PriorityRegistry<SidebarProvider> providers = new PriorityRegistry<>("sidebar provider");
+    private final Turns turns = new Turns(UPDATE_INTERVAL_TICKS);
     private BukkitTask task;
 
     @Inject
@@ -53,7 +55,7 @@ public final class SidebarManager implements SidebarService {
 
     public void start() {
         task = plugin.getServer().getScheduler()
-                .runTaskTimer(plugin, this::updateAll, UPDATE_INTERVAL_TICKS, UPDATE_INTERVAL_TICKS);
+                .runTaskTimer(plugin, this::updateNext, 1L, 1L);
     }
 
     public void stop() {
@@ -80,17 +82,21 @@ public final class SidebarManager implements SidebarService {
         }
     }
 
+    public void handleJoin(Player player) {
+        if (task != null) {
+            plugin.getServer().getScheduler().runTask(plugin, () -> refresh(player));
+        }
+    }
+
     public void handleQuit(Player player) {
         lineCounts.remove(player.getUniqueId());
     }
 
-    private void updateAll() {
+    private void updateNext() {
         if (providers.isEmpty() && lineCounts.isEmpty()) {
             return;
         }
-        for (Player player : plugin.getServer().getOnlinePlayers()) {
-            update(player);
-        }
+        turns.next(plugin.getServer().getOnlinePlayers()).forEach(this::update);
     }
 
     private void update(Player player) {
@@ -111,13 +117,19 @@ public final class SidebarManager implements SidebarService {
             objective.setDisplaySlot(DisplaySlot.SIDEBAR);
             objective.numberFormat(NumberFormat.blank());
         }
-        objective.displayName(title);
+        if (!title.equals(objective.displayName())) {
+            objective.displayName(title);
+        }
         int size = Math.min(lines.size(), MAX_LINES);
         for (int i = 0; i < size; i++) {
             Score score = objective.getScore(entryFor(i));
-            score.setScore(size - i);
-            Component line = lines.get(i);
-            score.customName(line == null ? Component.empty() : line);
+            if (score.getScore() != size - i) {
+                score.setScore(size - i);
+            }
+            Component line = lines.get(i) == null ? Component.empty() : lines.get(i);
+            if (!line.equals(score.customName())) {
+                score.customName(line);
+            }
         }
         int previous = lineCounts.getOrDefault(player.getUniqueId(), 0);
         for (int i = size; i < previous; i++) {

@@ -56,7 +56,9 @@ net.prismarin.core
 │   └── ItemBuilder / ItemText fluent item API, names never turn italic
 ├── display
 │   ├── PriorityRegistry       registrations with a priority, failures are logged once
-│   └── DisplayParts           joins prefix and suffix parts, extra lines and placeholders
+│   ├── DisplayParts           joins prefix and suffix parts, extra lines and placeholders
+│   ├── Turns                  spreads the players over the ticks of a timer, each keeps his turn
+│   └── TickMemo               a value worked out once per tick, for example the number of players online
 ├── maintenance               MaintenanceClient, StopCommandRunner: events and stop commands of the proxy's maintenance,
 │                             MaintenanceLabels: what menus and placeholders show of it
 ├── level
@@ -69,12 +71,15 @@ net.prismarin.core
 │   ├── DefaultRankFormatProvider   fallback through prismarin.rank.admin
 │   └── LuckPermsRankFormatProvider meta prefix, group weight, meta key "name-color"
 ├── scoreboard
-│   ├── SidebarManager         SidebarService, ticker every 10 ticks, at most 15 lines, NumberFormat.blank()
+│   ├── SidebarManager         SidebarService, every player once in 10 ticks, one tick after a join, at most 15 lines,
+│   │                          NumberFormat.blank()
 │   ├── AnimatedTitle          gradient frames for the brand name
 │   └── PlayerBoards           one scoreboard per player
 ├── tablist
-│   ├── TablistManager         header and footer every 100 ticks, teams sorted by rank weight, a player's team
-│   │                          at once when he vanishes or reappears
+│   ├── TablistManager         header, footer and teams of every player once in 100 ticks, sorted by rank weight, a team
+│   │                          at once when he joins, changes his nick, vanishes or reappears
+│   ├── TeamLooks              prefix, suffix, color and team name of every player, worked out once per run
+│   ├── NameTeams              changes a team only when something is different
 │   └── TeamSortKeys           "psm" + order from the weight (4 digits) + name
 └── task
     └── PeriodicSaveTask       saves every online profile every 5 minutes, off the main thread
@@ -409,7 +414,7 @@ Subscription board = CoreApi.get().sidebar().map(sidebar -> sidebar.register(new
 }, 100)).orElse(null);
 ```
 
-- Updated every 10 ticks on the main thread, at most 15 lines, `refresh(player)` updates at once, `active(player)` returns the chosen provider.
+- Updated every 10 ticks on the main thread, at most 15 lines. The players are spread over the 10 ticks, whoever joins sees his sidebar one tick later. `refresh(player)` updates at once, `active(player)` returns the chosen provider.
 - `title` may return `null` for the default title (`sidebar.title`). An empty line list hides the sidebar for that player.
 - `appliesTo`, `title` and `lines` run on the main thread often, answer from memory.
 
@@ -433,7 +438,7 @@ Subscription tab = CoreApi.get().tablist().map(tablist -> tablist.register(new T
 
 - Header lines follow `tablist.header`, footer lines follow `tablist.footer`, in priority order. Both texts know `%online%` (players on this server without vanished staff, digits grouped in the viewer's language) and `%ping%` (the viewer's ping in ms), the header also `%title%` (the animated brand name).
 - `prefix` goes before the rank prefix, `afterRank` between the rank prefix and the name, `suffix` after the rank suffix, each separated by a space; empty components are skipped.
-- Refreshed every 100 ticks and when a player joins; `refresh()` renders at once (main thread). When a player vanishes or reappears (`VanishChangedEvent`), his team is updated for every viewer at once: viewers who may not see him lose the entry, and after `/vanish` off his rank shows again right away.
+- Refreshed every 100 ticks, the players spread over ten turns. `refresh()` renders half a second later, several calls in a row end in one run. When a player joins, he and the others see each other's teams at once and the header and footer of the others follow within a second. Only teams that changed are sent. When a player vanishes or reappears (`VanishChangedEvent`), his team is updated for every viewer at once: viewers who may not see him lose the entry, and after `/vanish` off his rank shows again right away.
 
 ### Chat line
 
@@ -495,7 +500,7 @@ menu.onClose(kits::save);
 CoreApi.get().menus().open(player, menu);
 ```
 
-Classes: `PaperApis` (registration), `PaperVanishService`, `PaperStaffModeService`, `PaperLevels`, `ChatDecorations`, `SidebarManager`, `TablistManager`; pure and tested: `PriorityRegistry` (`PriorityRegistryTest`), `DisplayParts` (`DisplayPartsTest`), `VanishRules` (`VanishRulesTest`).
+Classes: `PaperApis` (registration), `PaperVanishService`, `PaperStaffModeService`, `PaperLevels`, `ChatDecorations`, `SidebarManager`, `TablistManager`; pure and tested: `PriorityRegistry` (`PriorityRegistryTest`), `DisplayParts` (`DisplayPartsTest`), `Turns` (`TurnsTest`), `NameTeams` (`NameTeamsTest`), `VanishRules` (`VanishRulesTest`).
 
 ## Friends and parties for backend plugins
 
@@ -535,7 +540,7 @@ Futures complete on any thread. Answers of the proxy arrive on the main thread, 
 `ClanTags` registers a tab list contributor and a chat decorator, so the tag sits next to the name without touching the rank system:
 
 - Chat: before the rank prefix or after the rank suffix (`clans.tag.position` in the proxy's `social.yml`), when `clans.tag.chat` is on. `%clan_tag%` is also available in `chat.line` of `messages_<language>.yml` for an own placement; set `clans.tag.chat: false` then.
-- Tab list and name tag: as team prefix or suffix, when `clans.tag.tablist` is on. Minecraft uses one team for both, so they come together. The tab list updates right after a clan change, not only on the next refresh.
+- Tab list and name tag: as team prefix or suffix, when `clans.tag.tablist` is on. Minecraft uses one team for both, so they come together. The tab list updates half a second after a clan change, not only on the next refresh.
 - Nicked players show no clan tag, the tag would give the real player away.
 - Other tab plugins (TAB, ...) use the PlaceholderAPI placeholders below.
 

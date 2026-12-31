@@ -19,6 +19,7 @@ import net.prismarin.api.profile.PlayerProfile;
 import net.prismarin.api.profile.ProfileService;
 import net.prismarin.api.server.ServerDirectory;
 import net.prismarin.core.api.SidebarProvider;
+import net.prismarin.core.display.TickMemo;
 import net.prismarin.core.locale.PlayerLocales;
 import net.prismarin.core.rank.RankFormatProvider;
 import net.prismarin.core.scoreboard.AnimatedTitle;
@@ -27,6 +28,7 @@ import net.prismarin.lobby.util.CurrencyDisplay;
 import net.prismarin.lobby.util.XpProgressBar;
 import net.prismarin.shared.config.CoreConfig;
 import net.prismarin.shared.text.Numbers;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
 @Singleton
@@ -45,6 +47,7 @@ public final class LobbySidebarProvider implements SidebarProvider {
     private final CurrencyDisplay currencies;
     private final boolean levels;
     private final VanishService vanish;
+    private final TickMemo<VanishService, Integer> visible = new TickMemo<>(Bukkit::getCurrentTick);
     private final ServerDirectory directory;
     private final String serverId;
 
@@ -100,9 +103,10 @@ public final class LobbySidebarProvider implements SidebarProvider {
                     Placeholder.unparsed("xp", Numbers.format(xp, playerLocale)),
                     Placeholder.unparsed("max", Numbers.format(max, playerLocale))));
         }
+        int online = visible.get(vanish, service -> service.visibleCount(null));
         lines.add(Component.empty());
         lines.add(locale.render("lobby.sidebar.online", playerLocale, player.getUniqueId(),
-                Placeholder.unparsed("online", Numbers.format(vanish.visibleCount(null), playerLocale))));
+                Placeholder.unparsed("online", Numbers.format(online, playerLocale))));
         lines.add(Component.empty());
         lines.add(locale.render("lobby.sidebar.footer", playerLocale, player.getUniqueId(),
                 Placeholder.component("server", directory.byName(serverId)

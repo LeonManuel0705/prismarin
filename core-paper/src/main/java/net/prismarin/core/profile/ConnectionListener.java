@@ -147,8 +147,9 @@ public final class ConnectionListener implements Listener {
     public void onJoin(PlayerJoinEvent event) {
         snapshots.refresh(event.getPlayer());
         if (modules.enabled(CoreModules.TABLIST)) {
-            tablist.handleJoin();
+            tablist.handleJoin(event.getPlayer());
         }
+        sidebar.handleJoin(event.getPlayer());
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

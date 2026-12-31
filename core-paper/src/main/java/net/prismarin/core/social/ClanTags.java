@@ -6,13 +6,17 @@ import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Predicate;
 import net.kyori.adventure.audience.Audience;
 import net.kyori.adventure.text.Component;
 import net.prismarin.api.nick.NickApi;
+import net.prismarin.api.social.Clan;
 import net.prismarin.core.api.ChatDecorator;
 import net.prismarin.core.api.TablistContributor;
+import net.prismarin.core.display.TickMemo;
 import net.prismarin.shared.social.ClanTagFormat;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
 @Singleton
@@ -30,22 +34,36 @@ public final class ClanTags {
     }
 
     public Optional<Component> tag(Player player) {
+        return shownClan(player).map(clans::formatTag);
+    }
+
+    private Optional<Clan> shownClan(Player player) {
         if (NickApi.service().map(nicks -> nicks.isNicked(player.getUniqueId())).orElse(false)) {
             return Optional.empty();
         }
-        return mirror.clanOf(player.getUniqueId()).map(clans::formatTag);
+        return mirror.clanOf(player.getUniqueId());
     }
 
     public TablistContributor tablist() {
+        TickMemo<UUID, Component> tags = new TickMemo<>(Bukkit::getCurrentTick);
         return new TablistContributor() {
             @Override
             public Component prefix(Player viewer, Player target) {
-                return shown(target, display -> display.tablist() && display.before());
+                return shown(target, true);
             }
 
             @Override
             public Component suffix(Player viewer, Player target) {
-                return shown(target, display -> display.tablist() && !display.before());
+                return shown(target, false);
+            }
+
+            private Component shown(Player target, boolean before) {
+                ClanTagFormat display = mirror.display();
+                if (!display.tablist() || display.before() != before) {
+                    return Component.empty();
+                }
+                return shownClan(target).map(clan -> tags.get(clan.id(), id -> clans.formatTag(clan)))
+                        .orElse(Component.empty());
             }
         };
     }

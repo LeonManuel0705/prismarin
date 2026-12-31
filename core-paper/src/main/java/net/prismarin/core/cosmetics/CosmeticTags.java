@@ -12,8 +12,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.logging.Level;
 import net.kyori.adventure.audience.Audience;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -41,7 +39,6 @@ import org.bukkit.entity.Player;
 public final class CosmeticTags {
 
     public static final String PLACEHOLDER = "tag";
-    private static final long REFRESH_DELAY_TICKS = 10L;
 
     private final PrismarinCorePlugin plugin;
     private final ModuleState modules;
@@ -54,7 +51,6 @@ public final class CosmeticTags {
     private final RankFormatProvider ranks;
     private final TagDisplay display;
     private final List<Subscription> registrations = new CopyOnWriteArrayList<>();
-    private final AtomicBoolean refreshing = new AtomicBoolean();
 
     @Inject
     public CosmeticTags(PrismarinCorePlugin plugin, ModuleState modules, ChatDecorations chat, TablistManager tablist,
@@ -207,17 +203,8 @@ public final class CosmeticTags {
     }
 
     private void refreshTablist() {
-        if (!modules.enabled(CoreModules.TABLIST) || !plugin.isEnabled() || !refreshing.compareAndSet(false, true)) {
-            return;
-        }
-        try {
-            plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
-                refreshing.set(false);
-                tablist.refresh();
-            }, REFRESH_DELAY_TICKS);
-        } catch (RuntimeException e) {
-            refreshing.set(false);
-            plugin.getLogger().log(Level.FINE, "Skipped a tab list refresh for tags while the plugin is stopping", e);
+        if (modules.enabled(CoreModules.TABLIST)) {
+            tablist.refresh();
         }
     }
 }
