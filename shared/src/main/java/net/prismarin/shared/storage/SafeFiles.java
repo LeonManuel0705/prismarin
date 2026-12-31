@@ -7,7 +7,9 @@ import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
@@ -51,6 +53,7 @@ final class SafeFiles implements AutoCloseable {
     private static final Duration LAST_ROUND = Duration.ofSeconds(10);
     private static final String COPY = ".bak";
     private static final String BROKEN = ".broken";
+    private static final List<Long> PAUSES = List.of(5L, 10L, 20L, 40L);
     private static final int MAX_GUARDED = 4096;
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
@@ -80,28 +83,38 @@ final class SafeFiles implements AutoCloseable {
     }
 
     void write(Path file, String text) throws IOException {
-        if (!guarded(file)) {
-            guard(file);
+        if (guarded(file) || guard(file)) {
+            replace(file, text);
+        } else {
+            replaceForced(file, text);
         }
-        replace(file, text);
-        synchronized (this) {
-            changes.computeIfAbsent(file, key -> new Change()).text = text;
-            if (!planned) {
-                planned = true;
-                plan();
-            }
-        }
+        copyLater(file, text);
     }
 
     void writeThrough(Path file, String text) throws IOException {
-        Path next = sibling(file, COPY + ".tmp");
-        disk.write(next, text);
-        synchronized (this) {
-            changes.remove(file);
-            move(next, sibling(file, COPY));
-            guarded.add(file);
+        try {
+            Path next = sibling(file, COPY + ".tmp");
+            disk.write(next, text);
+            synchronized (this) {
+                move(next, sibling(file, COPY));
+                changes.remove(file);
+                guarded.add(file);
+            }
+        } catch (IOException e) {
+            // A copy that somebody holds must not cost the save itself.
+            replaceForced(file, text);
+            copyLater(file, text);
+            return;
         }
         replace(file, text);
+    }
+
+    private synchronized void copyLater(Path file, String text) {
+        changes.computeIfAbsent(file, key -> new Change()).text = text;
+        if (!planned) {
+            planned = true;
+            plan();
+        }
     }
 
     boolean delete(Path file) throws IOException {
@@ -181,22 +194,28 @@ final class SafeFiles implements AutoCloseable {
         return changes.containsKey(file) || guarded.contains(file);
     }
 
-    // Before the first change since the start: the copy may be missing or old, for example after an update.
-    private void guard(Path file) throws IOException {
+    // Before the first change since the start: the copy may be missing or old, for example after an update. Without a
+    // copy the change itself has to be on the disk.
+    private boolean guard(Path file) {
         Path copy = sibling(file, COPY);
-        if (Files.notExists(file)) {
-            Files.deleteIfExists(copy);
-        } else {
-            Optional<String> current = text(file).filter(readable);
-            if (current.isPresent() && !current.equals(copy(file))) {
-                Path next = sibling(file, COPY + ".tmp");
-                disk.write(next, current.get());
-                move(next, copy);
+        try {
+            if (Files.notExists(file)) {
+                Files.deleteIfExists(copy);
+            } else {
+                Optional<String> current = text(file).filter(readable);
+                if (current.isPresent() && !current.equals(copy(file))) {
+                    Path next = sibling(file, COPY + ".tmp");
+                    disk.write(next, current.get());
+                    move(next, copy);
+                }
             }
+        } catch (IOException e) {
+            return false;
         }
         synchronized (this) {
             guarded.add(file);
         }
+        return true;
     }
 
     private void plan() {
@@ -290,7 +309,23 @@ final class SafeFiles implements AutoCloseable {
         }
     }
 
+    // On Windows a virus scanner or a backup may hold the file for a moment.
     private static void move(Path from, Path to) throws IOException {
+        for (long pause : PAUSES) {
+            try {
+                Files.move(from, to, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                return;
+            } catch (NoSuchFileException | AtomicMoveNotSupportedException e) {
+                throw e;
+            } catch (IOException e) {
+                try {
+                    Thread.sleep(pause);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw e;
+                }
+            }
+        }
         Files.move(from, to, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
     }
 

@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -44,25 +45,56 @@ class LastWorkingTest {
     void aBrokenConfigStartsWithTheSettingsOfTheLastStart() throws IOException {
         write("server-id: bw-1\n");
         assertEquals("bw-1", serverId());
-        write(BROKEN);
+        String broken = "\t" + Files.readString(file);
+        write(broken);
 
         assertEquals("bw-1", serverId());
         assertEquals("bw-1", serverId());
-        assertEquals(BROKEN, Files.readString(file));
+        assertEquals(broken, Files.readString(file));
 
         write("server-id: bw-2\n");
         assertEquals("bw-2", serverId());
-        write(BROKEN);
+        write("\t" + Files.readString(file));
         assertEquals("bw-2", serverId());
     }
 
     @Test
-    void aWrongStorageModeCountsAsBroken() throws IOException {
+    void aTypoWhileChangingTheStorageNeverOpensTheOldOne() throws IOException {
+        write("server-id: bw-1\nstorage:\n  mode: LOCAL\n");
+        serverId();
+        String started = Files.readString(file);
+
+        write(started.replace("mode: LOCAL", "mode: MARIO"));
+        StartFailure mode = assertThrows(StartFailure.class, () -> ConfigLoader.choose(file));
+        assertEquals("config.yml cannot be used: storage.mode must be LOCAL, MONGO, MYSQL, MARIADB or SQLITE, not"
+                + " 'MARIO'. PRISMARIN does not go on with the settings of the last start, because the part storage has"
+                + " changed since. Correct the file and restart.", mode.getMessage());
+
+        write(started.replace("mode: LOCAL", "mode: MYSQL\n  mysql:\n    password: %secret"));
+        StartFailure password = assertThrows(StartFailure.class, () -> ConfigLoader.choose(file));
+        assertTrue(password.getMessage().contains("the part storage has changed"), password.getMessage());
+        assertFalse(password.getMessage().contains("secret"));
+
+        write("server-id: %bw-1\n");
+        assertThrows(StartFailure.class, () -> ConfigLoader.choose(file));
+        assertTrue(Files.readString(copy).contains("mode: LOCAL"));
+    }
+
+    @Test
+    void aTypoElsewhereKeepsTheStorageOfTheLastStart() throws IOException {
         write("server-id: bw-1\nstorage:\n  mode: SQLITE\n");
         serverId();
-        write("server-id: bw-2\nstorage:\n  mode: MARIO\n");
+        String started = Files.readString(file);
 
-        assertEquals(copy.toAbsolutePath(), ConfigLoader.choose(file));
+        for (String broken : List.of(started.replace("server-id: bw-1", "server-id: %bw-1"),
+                started.replace("\nstorage:", "\n\n# where the data goes\nstorage:  ").replace("bw-1", "@1"),
+                started.replace("\n", "\r\n") + "\tmodules: [\r\n")) {
+            write(broken);
+            assertEquals(copy.toAbsolutePath(), ConfigLoader.choose(file));
+            assertEquals("bw-1", serverId());
+        }
+        Files.write(file, started.replace("server-id: bw-1", "server-id: b\u00e4r").getBytes(
+                StandardCharsets.ISO_8859_1));
         assertEquals("bw-1", serverId());
     }
 
@@ -149,7 +181,7 @@ class LastWorkingTest {
     void theCopyOfACopyIsTheCopy() throws IOException {
         write("server-id: bw-1\n");
         serverId();
-        write(BROKEN);
+        write("\t" + Files.readString(file));
         serverId();
 
         try (var files = Files.walk(folder)) {

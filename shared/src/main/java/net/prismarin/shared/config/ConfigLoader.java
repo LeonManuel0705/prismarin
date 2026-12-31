@@ -4,6 +4,7 @@ package net.prismarin.shared.config;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -12,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 import net.prismarin.api.PrismarinSystems;
 import net.prismarin.api.brand.Branding;
 import net.prismarin.api.economy.Currency;
@@ -29,6 +31,7 @@ public final class ConfigLoader {
     private static final String DEFAULT_REDIS_HOST = "localhost";
     private static final int DEFAULT_REDIS_PORT = 6379;
     private static final String DEFAULT_LOCALE = "en";
+    private static final Pattern STORAGE = Pattern.compile("[\"']?storage[\"']?\\s*:");
     private static final String MARIADB_ALIAS = "MARIADB";
     private static final List<String> DEFAULT_CURRENCIES = List.of(Currency.COINS.id(), Currency.GEMS.id());
 
@@ -36,9 +39,36 @@ public final class ConfigLoader {
         throw new AssertionError();
     }
 
-    // The storage is set there, so without a readable file or an earlier copy a start would open the wrong one.
+    // The storage is set there, so without a readable file or an earlier copy a start would open the wrong one. The
+    // same goes for a copy with another storage, for example after a typo while moving from LOCAL to MySQL.
     public static Path choose(Path file) {
-        return LastWorking.choose(file, candidate -> read(loaderFor(candidate).load()));
+        return LastWorking.choose(file, candidate -> read(loaderFor(candidate).load()), (broken, copy) ->
+                sameStorage(broken, copy) ? null : "PRISMARIN does not go on with the settings of the last start, because"
+                        + " the part storage has changed since. Correct the file and restart.");
+    }
+
+    private static boolean sameStorage(Path broken, Path copy) throws IOException {
+        // Whatever the encoding, equal bytes stay equal.
+        String text = Files.readString(broken, StandardCharsets.ISO_8859_1).replace("\0", "");
+        return text.isBlank() || storageLines(text).equals(
+                storageLines(Files.readString(copy, StandardCharsets.ISO_8859_1)));
+    }
+
+    private static List<String> storageLines(String text) {
+        List<String> found = new ArrayList<>();
+        boolean inside = false;
+        for (String line : text.lines().map(String::stripTrailing).toList()) {
+            if (line.isEmpty() || line.stripLeading().startsWith("#")) {
+                continue;
+            }
+            if (!Character.isWhitespace(line.charAt(0))) {
+                inside = STORAGE.matcher(line).lookingAt();
+            }
+            if (inside) {
+                found.add(line);
+            }
+        }
+        return found;
     }
 
     public static CoreConfig load(Path file, Collection<String> modules) {

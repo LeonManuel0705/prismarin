@@ -329,11 +329,11 @@ Integration (`@Tag("integration")`, separate `integrationTest` task, CI only bec
 
 ## Broken settings files
 
-A typo never stops a server that has started before, and PRISMARIN never writes over a file it cannot read. The log names the file, the line and the usual mistakes (a tab, a text that begins with `%` or `@`, a quote that is not closed), never the line itself, because it may hold a password.
+A typo does not stop a server that has started before, except in the part `storage` of `config.yml`, and PRISMARIN never writes over a file it cannot read. The log names the file, the line and the usual mistakes (a tab, a text that begins with `%` or `@`, a quote that is not closed), never the line itself, because it may hold a password.
 
 | File | A start with a broken file uses |
 | --- | --- |
-| `config.yml` of the core and the proxy | the settings of the last start. Without a copy PRISMARIN stays off, because the storage is set there |
+| `config.yml` of the core and the proxy | the settings of the last start. Without a copy PRISMARIN stays off, and so it does when the part `storage` has changed since, because the copy would open the old storage |
 | `servers.yml`, `messages_<language>.yml`, `proxy.yml`, `admin.yml`, `punishments.yml`, `config.yml` and `locations.yml` of the lobby | the settings of the last start, otherwise the defaults. `locations.yml` has none, there no spawn is known |
 | every other file | the defaults |
 
@@ -348,6 +348,7 @@ Profiles and documents are replaced in one step (temp file, then rename), so a c
 - Saving a profile waits until its copy is on the disk.
 - Bookings and documents do not wait, because a booking can come from the main thread. One background thread writes their copies within about a second and merges repeated writes of one file. The stop of the server writes what is left.
 - The first change of a file after a start checks its copy first and waits for the disk when it is missing or old, for example after an update.
+- A copy that cannot be written, for example because a virus scanner on Windows holds it, costs no save: the file itself is written through to the disk, and the copy follows later.
 - A file that cannot be read (empty, zero bytes, no valid JSON) is replaced by its copy. It is kept as `<file>.broken`, and one warning names it.
 - A profile without a usable copy is renamed to `profiles/<uuid>.json.broken`, and the player starts with a new one instead of being turned away. To use the old one again, repair it and rename it back while the player is offline.
 - A document without a usable copy is kept as `<file>.broken` as well, before anything replaces it. `findAll` and `findBy` leave it out. `find`, `entries` and `update` pass its text on, so a warp with that name stays taken and a maintenance state that cannot be read does not open the network. To use it again, stop the server, repair it and rename it back.

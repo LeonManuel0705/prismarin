@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -203,6 +204,46 @@ class SafeFilesTest {
         }
 
         assertEquals("good", Files.readString(copy));
+    }
+
+    @Test
+    void aCopyThatCannotBeWrittenCostsNoSaveAndNoBooking() throws IOException {
+        AtomicBoolean blocked = new AtomicBoolean(true);
+        files = new SafeFiles(text -> true, (target, text) -> {
+            if (blocked.get()) {
+                throw new IOException("held by a virus scanner");
+            }
+            Files.writeString(target, text);
+        }, NEVER);
+        Path other = folder.resolve("b.json");
+        Files.writeString(file, "old");
+        Files.writeString(other, "old");
+
+        files.writeThrough(file, "save");
+        files.write(other, "booking");
+
+        assertEquals("save", Files.readString(file));
+        assertEquals("booking", Files.readString(other));
+        assertEquals(List.of("a.json", "b.json"), names());
+
+        blocked.set(false);
+        files.close();
+        assertEquals("save", Files.readString(copy));
+        assertEquals("booking", Files.readString(folder.resolve("b.json.bak")));
+    }
+
+    // Only Windows refuses to replace a file that is open.
+    @Test
+    void aCopyThatSomebodyHoldsCostsNoSave() throws IOException {
+        files.writeThrough(file, "good");
+        try (FileInputStream held = new FileInputStream(copy.toFile())) {
+            files.writeThrough(file, "good 2");
+            assertEquals("good 2", Files.readString(file));
+            assertEquals('g', held.read());
+        }
+
+        files.close();
+        assertEquals("good 2", Files.readString(copy));
     }
 
     @Test

@@ -30,11 +30,22 @@ public final class LastWorking {
         void read(Path file) throws IOException;
     }
 
+    // Compares the broken file with the copy: null when the copy may stand in, otherwise the reason why not.
+    @FunctionalInterface
+    interface Veto {
+
+        String against(Path broken, Path copy) throws IOException;
+    }
+
     private LastWorking() {
         throw new AssertionError();
     }
 
     public static Path choose(Path file, Check check) {
+        return choose(file, check, (broken, copy) -> null);
+    }
+
+    static Path choose(Path file, Check check, Veto veto) {
         String problem = Files.notExists(file) ? null : emptied(file) ? EMPTY : problem(file, check);
         if (problem == null) {
             return file;
@@ -42,6 +53,10 @@ public final class LastWorking {
         Path copy = copyOf(file);
         if (Files.notExists(copy) || problem(copy, check) != null) {
             throw new StartFailure(file.getFileName() + " cannot be used: " + problem + ".");
+        }
+        String against = against(file, copy, veto);
+        if (against != null) {
+            throw new StartFailure(file.getFileName() + " cannot be used: " + problem + ". " + against);
         }
         LOGGER.warning(file.getFileName() + " cannot be used: " + problem + ". PRISMARIN goes on with the settings of"
                 + " the last start. Correct the file and restart, it stays as it is until then.");
@@ -103,6 +118,14 @@ public final class LastWorking {
             return Files.readString(file).isBlank();
         } catch (IOException e) {
             return false;
+        }
+    }
+
+    private static String against(Path file, Path copy, Veto veto) {
+        try {
+            return veto.against(file, copy);
+        } catch (IOException e) {
+            throw new StartFailure(file.getFileName() + " cannot be used: " + YamlProblem.describe(e) + ".", e);
         }
     }
 
