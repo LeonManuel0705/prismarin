@@ -132,6 +132,9 @@ public final class YamlLocaleService implements LocaleService {
     // While the server runs a broken file changes nothing, the texts in use are newer than the copy.
     private static Map<String, String> texts(Path file, boolean running) throws IOException {
         if (running) {
+            if (LastWorking.emptied(file)) {
+                throw new StartFailure(file.getFileName() + " cannot be used: " + LastWorking.EMPTY + ".");
+            }
             try {
                 Map<String, String> texts = flatten(loadYaml(file));
                 remember(file);

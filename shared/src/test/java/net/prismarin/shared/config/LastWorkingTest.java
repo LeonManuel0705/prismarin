@@ -93,6 +93,49 @@ class LastWorkingTest {
     }
 
     @Test
+    void anEmptiedConfigStartsWithTheSettingsOfTheLastStart() throws IOException {
+        write("server-id: bw-1\nstorage:\n  mode: SQLITE\n");
+        serverId();
+        String kept = Files.readString(copy);
+
+        for (String blank : List.of("", " \r\n\t\n", "\0\0\0")) {
+            write(blank);
+
+            CoreConfig config = ConfigLoader.load(ConfigLoader.choose(file), List.of());
+            assertEquals("bw-1", config.serverId());
+            assertEquals(CoreConfig.StorageMode.SQLITE, config.storageMode());
+            assertEquals(blank, Files.readString(file));
+            assertEquals(kept, Files.readString(copy));
+        }
+    }
+
+    @Test
+    void anEmptiedFileOfEveryOtherKindDoesTheSame() throws IOException {
+        write("");
+        assertEquals(file, LastWorking.chooseOrDefaults(file, LastWorking.YAML));
+        LastWorking.remember(file);
+        assertEquals(file, LastWorking.chooseOrDefaults(file, LastWorking.YAML));
+
+        write("spawn: here\n");
+        LastWorking.remember(file);
+        write("\n");
+        assertEquals(copy.toAbsolutePath(), LastWorking.chooseOrDefaults(file, LastWorking.YAML));
+
+        Files.writeString(copy, BROKEN);
+        StartFailure lost = assertThrows(StartFailure.class, () -> LastWorking.choose(file, LastWorking.YAML));
+        assertEquals("config.yml cannot be used: it is empty, delete it if you want the defaults back.",
+                lost.getMessage());
+    }
+
+    @Test
+    void anEmptyFileWithoutACopyIsANewInstallation() throws IOException {
+        write(" \n");
+
+        assertEquals("unknown", serverId());
+        assertTrue(Files.readString(file).contains("server-id"));
+    }
+
+    @Test
     void aDeletedFileComesBackWithTheDefaults() throws IOException {
         write("server-id: bw-1\n");
         serverId();

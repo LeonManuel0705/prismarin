@@ -204,6 +204,18 @@ class YamlLocaleServiceTest {
     }
 
     @Test
+    void anEmptiedFileKeepsTheTextsOfTheLastStartAndAReloadThoseInUse() throws IOException {
+        YamlLocaleService running = serviceWithCustomFiles();
+        Files.writeString(dataDirectory.resolve("messages_en.yml"), "");
+
+        assertThrows(StartFailure.class, running::reload);
+        assertEquals("both english", running.raw("test.both", Locale.ENGLISH));
+
+        assertEquals("both english", new YamlLocaleService(dataDirectory, "de").raw("test.both", Locale.ENGLISH));
+        assertEquals("", Files.readString(dataDirectory.resolve("messages_en.yml")));
+    }
+
+    @Test
     void aReloadWithABrokenFileKeepsTheTextsInUse() throws IOException {
         YamlLocaleService service = serviceWithCustomFiles();
         Files.writeString(dataDirectory.resolve("messages_de.yml"), "test:\n  both: neu\n\tonly-de: neu\n");

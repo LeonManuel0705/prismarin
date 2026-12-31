@@ -20,6 +20,8 @@ public final class LastWorking {
 
     private static final Logger LOGGER = Logger.getLogger(LastWorking.class.getName());
 
+    public static final String EMPTY = "it is empty, delete it if you want the defaults back";
+
     public static final Check YAML = file -> YamlConfigurationLoader.builder().path(file).build().load();
 
     @FunctionalInterface
@@ -33,7 +35,7 @@ public final class LastWorking {
     }
 
     public static Path choose(Path file, Check check) {
-        String problem = Files.notExists(file) ? null : problem(file, check);
+        String problem = Files.notExists(file) ? null : emptied(file) ? EMPTY : problem(file, check);
         if (problem == null) {
             return file;
         }
@@ -81,6 +83,12 @@ public final class LastWorking {
         }
     }
 
+    // A new file may be blank. One that had settings at the last start lost them, for example on a full disk.
+    public static boolean emptied(Path file) {
+        Path copy = copyOf(file);
+        return Files.exists(copy) && blank(file) && !blank(copy);
+    }
+
     public static boolean isCopy(Path file) {
         Path parent = file.toAbsolutePath().getParent();
         return parent != null && parent.endsWith(FOLDER);
@@ -88,6 +96,14 @@ public final class LastWorking {
 
     private static Path copyOf(Path file) {
         return file.toAbsolutePath().resolveSibling(FOLDER).resolve(file.getFileName());
+    }
+
+    private static boolean blank(Path file) {
+        try {
+            return Files.readString(file).isBlank();
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     private static String problem(Path file, Check check) {
