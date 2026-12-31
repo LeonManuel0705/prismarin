@@ -19,7 +19,7 @@ import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
 public final class MutedChat {
 
     static final Set<String> COMMANDS = Set.of("msg", "m", "message", "tell", "whisper", "w", "pm", "dm", "t", "r",
-            "reply", "mail", "global", "g", "local", "l");
+            "reply", "mail", "global", "g", "local", "l", "pc", "partychat");
 
     private final PunishmentEnforcer enforcer;
     private final Predicate<String> foreignCommand;

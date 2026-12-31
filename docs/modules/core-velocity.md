@@ -278,7 +278,7 @@ Velocity disconnects a player with a signed message (every client from 1.19.1 on
 
 HuskChat with `use_packet_listening: true`, its default, takes the message out of the connection and asks with an event of its own. A refusal there disconnects nobody and the message ends on the proxy, so it stays refused and the proxy sends `punishment.notice.mute` or `punishment.notice.tempmute`.
 
-Commands with a text behind them that belong to another plugin on the proxy are refused too, with the same notice: `/msg`, `/m`, `/message`, `/tell`, `/whisper`, `/w`, `/pm`, `/dm`, `/t`, `/r`, `/reply`, `/mail`, and the channel commands `/global`, `/g`, `/local` and `/l`. For clients from 1.19 to 1.19.2, which sign every command, the command runs without its text instead, because a refusal would disconnect them. A command with signed arguments is left alone for the same reason; that only happens with `announce-proxy-commands = false` in `velocity.toml`. Staff and help channels such as `/sc` and `/helpop` stay open.
+Commands with a text behind them that belong to another plugin on the proxy are refused too, with the same notice: `/msg`, `/m`, `/message`, `/tell`, `/whisper`, `/w`, `/pm`, `/dm`, `/t`, `/r`, `/reply`, `/mail`, and the channel commands `/global`, `/g`, `/local`, `/l`, `/partychat` and `/pc`. For clients from 1.19 to 1.19.2, which sign every command, the command runs without its text instead, because a refusal would disconnect them. A command with signed arguments is left alone for the same reason; that only happens with `announce-proxy-commands = false` in `velocity.toml`. Staff and help channels such as `/sc` and `/helpop` stay open.
 
 ### Command names
 
