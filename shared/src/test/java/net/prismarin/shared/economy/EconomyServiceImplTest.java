@@ -11,9 +11,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import net.prismarin.api.economy.BalanceChangedEvent;
@@ -156,6 +158,29 @@ class EconomyServiceImplTest {
 
         assertEquals(List.of(new BalanceChangedEvent(uuid, Currency.GEMS, BalanceChangedEvent.Type.WITHDRAW, 3L, 9L)),
                 received);
+    }
+
+    @Test
+    void onlyABookingWithoutAnAnswerIsUnclear() {
+        List<UnclearBookingEvent> unclear = new ArrayList<>();
+        events.subscribe(UnclearBookingEvent.class, unclear::add);
+        when(repository.incrementCurrency(uuid, Currency.COINS, 5L, true))
+                .thenReturn(EconomyResult.success(5L))
+                .thenThrow(new IllegalStateException("connection reset"));
+        when(repository.incrementCurrency(uuid, Currency.COINS, -5L, false))
+                .thenReturn(EconomyResult.failure(EconomyResult.FailureReason.INSUFFICIENT_FUNDS, 0L))
+                .thenThrow(new IllegalStateException("connection reset"));
+        when(repository.setCurrency(uuid, Currency.COINS, 5L))
+                .thenThrow(new IllegalStateException("connection reset"));
+
+        service.deposit(uuid, Currency.COINS, 5L).join();
+        service.withdraw(uuid, Currency.COINS, 5L).join();
+        assertEquals(List.of(), unclear);
+
+        assertThrows(CompletionException.class, () -> service.deposit(uuid, Currency.COINS, 5L).join());
+        assertThrows(CompletionException.class, () -> service.withdraw(uuid, Currency.COINS, 5L).join());
+        assertThrows(CompletionException.class, () -> service.set(uuid, Currency.COINS, 5L).join());
+        assertEquals(Collections.nCopies(3, new UnclearBookingEvent(uuid)), unclear);
     }
 
     @Test

@@ -47,11 +47,12 @@ public final class VaultBridge {
     }
 
     public static boolean register(Plugin plugin, ServicePriority priority) {
-        plugin.getServer().getServicesManager().register(Economy.class, new VaultEconomy(plugin), plugin, priority);
+        VaultSupport support = new VaultSupport(plugin.getLogger());
+        plugin.getServer().getServicesManager().register(Economy.class, new VaultEconomy(support), plugin, priority);
         if (!present(plugin, MODERN_ECONOMY)) {
             return false;
         }
-        VaultModernBridge.register(plugin, priority);
+        VaultModernBridge.register(plugin, support, priority);
         return true;
     }
 

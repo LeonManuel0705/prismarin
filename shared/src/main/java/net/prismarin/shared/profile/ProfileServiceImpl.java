@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package net.prismarin.shared.profile;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -22,6 +24,7 @@ import net.prismarin.api.profile.ProfileLoadedEvent;
 import net.prismarin.api.profile.ProfileService;
 import net.prismarin.api.profile.ProfileSettingChangedEvent;
 import net.prismarin.api.profile.ProfileUnloadedEvent;
+import net.prismarin.shared.economy.UnclearBookingEvent;
 import net.prismarin.shared.storage.DocumentStore;
 import net.prismarin.shared.storage.ProfileRepository;
 
@@ -44,6 +47,11 @@ public final class ProfileServiceImpl implements ProfileService {
 
     public ProfileServiceImpl(ProfileRepository repository, String defaultLocale, ExecutorService executor,
                               EventBus events, DocumentStore documents) {
+        this(repository, defaultLocale, executor, events, documents, BalanceRefresh.PAUSES);
+    }
+
+    ProfileServiceImpl(ProfileRepository repository, String defaultLocale, ExecutorService executor, EventBus events,
+                       DocumentStore documents, List<Duration> refreshPauses) {
         this.names = documents == null ? null : new PlayerNames(documents);
         this.repository = repository;
         this.defaultLocale = defaultLocale;
@@ -55,6 +63,8 @@ public final class ProfileServiceImpl implements ProfileService {
             event.applyTo(profile.getSettings());
             baselines.computeIfPresent(event.player(), (player, baseline) -> baseline.with(event));
         }));
+        BalanceRefresh balances = new BalanceRefresh(this::refreshBalances, executor, refreshPauses);
+        events.subscribe(UnclearBookingEvent.class, event -> balances.later(event.player()));
     }
 
     @Override
@@ -180,6 +190,15 @@ public final class ProfileServiceImpl implements ProfileService {
             }
             ProfileBaseline.takeOverBalances(profile, balances, stored);
         });
+    }
+
+    private void refreshBalances(UUID uuid) {
+        PlayerProfile profile = cache.get(uuid);
+        if (profile == null) {
+            return;
+        }
+        Map<Currency, Long> before = profile.balances();
+        repository.find(uuid).ifPresent(stored -> ProfileBaseline.takeOverBalances(profile, before, stored));
     }
 
     private void store(PlayerProfile profile) {

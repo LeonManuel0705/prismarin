@@ -11,14 +11,13 @@ import net.prismarin.api.economy.Currency;
 import net.prismarin.api.economy.EconomyResult;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
-import org.bukkit.plugin.Plugin;
 
 public final class VaultEconomy implements Economy {
 
     private final VaultSupport support;
 
-    public VaultEconomy(Plugin plugin) {
-        this.support = new VaultSupport(plugin);
+    VaultEconomy(VaultSupport support) {
+        this.support = support;
     }
 
     @Override

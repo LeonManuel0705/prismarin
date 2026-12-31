@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
+import java.util.function.Supplier;
 import net.prismarin.api.economy.BalanceChangedEvent;
 import net.prismarin.api.economy.Currency;
 import net.prismarin.api.economy.EconomyResult;
@@ -78,13 +79,13 @@ public final class EconomyServiceImpl implements EconomyService {
     }
 
     private CompletableFuture<EconomyResult> transact(UUID uuid, Currency currency, BalanceChangedEvent.Type type,
-                                                      long amount, Transaction transaction) {
+                                                      long amount, Supplier<EconomyResult> transaction) {
         if (!currencies.contains(currency)) {
             return CompletableFuture.completedFuture(
                     EconomyResult.failure(EconomyResult.FailureReason.UNKNOWN_CURRENCY, 0L));
         }
         return CompletableFuture.supplyAsync(() -> {
-            EconomyResult result = transaction.run();
+            EconomyResult result = booked(transaction, uuid);
             if (result.success()) {
                 events.publish(new BalanceChangedEvent(uuid, currency, type, amount, result.newBalance()));
             }
@@ -92,14 +93,20 @@ public final class EconomyServiceImpl implements EconomyService {
         }, executor);
     }
 
+    private <T> T booked(Supplier<T> booking, UUID... players) {
+        try {
+            return booking.get();
+        } catch (RuntimeException e) {
+            for (UUID player : players) {
+                events.publish(new UnclearBookingEvent(player));
+            }
+            throw e;
+        }
+    }
+
     private static void requirePositive(long amount) {
         if (amount <= 0) {
             throw new IllegalArgumentException("amount must be strictly positive");
         }
-    }
-
-    @FunctionalInterface
-    private interface Transaction {
-        EconomyResult run();
     }
 }

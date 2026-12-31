@@ -4,6 +4,7 @@ package net.prismarin.core.bridge;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -41,10 +42,10 @@ class VaultBookingTest {
     }
 
     private Optional<EconomyResult> book(CompletableFuture<EconomyResult> booking, EconomyResult reversal) {
-        return VaultSupport.book(booking, 0L, () -> {
+        return new VaultCalls(Duration.ZERO, Duration.ZERO, () -> 0L, logger).book(() -> booking, () -> {
             undone.incrementAndGet();
             return CompletableFuture.completedFuture(reversal);
-        }, logger);
+        });
     }
 
     @Test
@@ -84,7 +85,7 @@ class VaultBookingTest {
         CompletableFuture<EconomyResult> spent = new CompletableFuture<>();
         book(spent, EconomyResult.failure(FailureReason.INSUFFICIENT_FUNDS, 0L));
         CompletableFuture<EconomyResult> set = new CompletableFuture<>();
-        VaultSupport.book(set, 0L, null, logger);
+        new VaultCalls(Duration.ZERO, Duration.ZERO, () -> 0L, logger).book(() -> set, null);
         assertEquals(2, logged.get());
 
         spent.complete(EconomyResult.success(5L));

@@ -15,9 +15,9 @@ final class VaultModernBridge {
         throw new AssertionError();
     }
 
-    static void register(Plugin plugin, ServicePriority priority) {
+    static void register(Plugin plugin, VaultSupport support, ServicePriority priority) {
         plugin.getServer().getServicesManager()
-                .register(Economy.class, new VaultModernEconomy(plugin), plugin, priority);
+                .register(Economy.class, new VaultModernEconomy(support), plugin, priority);
     }
 
     static List<RegisteredServiceProvider<Economy>> registrations(Plugin plugin) {

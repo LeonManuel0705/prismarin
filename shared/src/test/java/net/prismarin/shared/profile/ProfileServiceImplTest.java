@@ -5,22 +5,31 @@ package net.prismarin.shared.profile;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
 
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.prismarin.api.economy.BalanceChangedEvent;
 import net.prismarin.api.economy.Currency;
 import net.prismarin.api.level.LevelChangedEvent;
 import net.prismarin.api.profile.PlayerProfile;
 import net.prismarin.api.profile.ProfileSettingChangedEvent;
+import net.prismarin.shared.economy.EconomyServiceImpl;
 import net.prismarin.shared.event.SimpleEventBus;
 import net.prismarin.shared.storage.JsonFileProfileRepository;
+import net.prismarin.shared.storage.ProfileRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -124,6 +133,38 @@ class ProfileServiceImplTest {
         service.load(uuid, "Leon").join();
         events.publish(new BalanceChangedEvent(uuid, Currency.COINS, BalanceChangedEvent.Type.DEPOSIT, 5L, 55L));
         assertEquals(55L, service.getCached(uuid).orElseThrow().balance(Currency.COINS));
+    }
+
+    @Test
+    void aBookingWhoseAnswerWasLostShowsUpAsSoonAsTheStorageAnswersAgain() throws InterruptedException {
+        AtomicInteger down = new AtomicInteger();
+        ProfileRepository losing = mock(ProfileRepository.class, call -> {
+            Object answer = call.getMethod().invoke(repository, call.getArguments());
+            if (call.getMethod().getName().equals("incrementCurrency")) {
+                down.set(2);
+                throw new IllegalStateException("connection reset");
+            }
+            if (down.getAndUpdate(left -> Math.max(0, left - 1)) > 0) {
+                throw new IllegalStateException("connection refused");
+            }
+            return answer;
+        });
+        service = new ProfileServiceImpl(losing, "de", executor, events, null,
+                Collections.nCopies(3, Duration.ofMillis(5)));
+        EconomyServiceImpl economy = new EconomyServiceImpl(losing, executor, List.of(Currency.COINS), Currency.COINS,
+                events);
+        PlayerProfile profile = service.load(uuid, "Leon").join();
+        profile.setProgress(4, 2L, "");
+
+        assertThrows(CompletionException.class, () -> economy.deposit(uuid, Currency.COINS, 40L).join());
+        assertEquals(0L, profile.balance(Currency.COINS));
+
+        long limit = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (profile.balance(Currency.COINS) == 0L && System.nanoTime() < limit) {
+            Thread.sleep(5);
+        }
+        assertEquals(40L, profile.balance(Currency.COINS));
+        assertEquals(4, profile.getLevel());
     }
 
     private ProfileServiceImpl otherServer(SimpleEventBus bus) {
