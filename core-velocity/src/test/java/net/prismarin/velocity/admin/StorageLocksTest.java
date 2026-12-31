@@ -21,7 +21,6 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -138,8 +137,9 @@ class StorageLocksTest {
         ClanStore clans = new ClanStore(watched, null);
         Clan clan = new Clan(UUID.randomUUID(), "Nightowls", "OWL", "gold", ClanAccess.OPEN, STEVE,
                 List.of(new ClanMember(STEVE, "Steve", ClanRole.LEADER, 1L)), Set.of(), Map.of(), 1L);
-        clans.persist(clan.id(), () -> Optional.of(clan));
-        clans.persist(clan.id(), Optional::empty);
+        clans.change(null, clan);
+        clans.change(clan, clan);
+        clans.disband(clan.id(), STEVE);
         assertNoMonitorHeld();
     }
 

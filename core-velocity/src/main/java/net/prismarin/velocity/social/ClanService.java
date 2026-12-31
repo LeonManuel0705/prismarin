@@ -5,14 +5,18 @@ package net.prismarin.velocity.social;
 import com.velocitypowered.api.proxy.Player;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
 import java.util.function.Predicate;
@@ -39,11 +43,13 @@ import net.prismarin.api.social.SocialResult;
 import net.prismarin.shared.social.ClanColors;
 import net.prismarin.shared.text.TimeAgo;
 import net.prismarin.velocity.admin.ProxyRemote;
+import net.prismarin.velocity.player.RecentActions;
 
 public final class ClanService {
 
     public static final int LIST_PAGE_SIZE = 8;
     private static final long RELOAD_NANOS = TimeUnit.SECONDS.toNanos(5);
+    private static final long CATCH_UP_SECONDS = 10L;
     private static final List<ClanRole> ORDER = List.of(ClanRole.LEADER, ClanRole.CO_LEADER, ClanRole.MODERATOR,
             ClanRole.MEMBER);
 
@@ -51,9 +57,11 @@ public final class ClanService {
     private final ClanManager clans;
     private final ClanStore store;
     private final ClanFeed feed;
-    private final Map<UUID, Long> disbandRequests = new ConcurrentHashMap<>();
+    private final RecentActions disbandRequests = new RecentActions();
     private final LongSupplier nanos;
     private final Object loading = new Object();
+    private final ReentrantLock saving = new ReentrantLock();
+    private final Map<UUID, Clan> synced = new ConcurrentHashMap<>();
     private CompletableFuture<Void> loaded;
     private volatile long failedAt;
 
@@ -68,17 +76,13 @@ public final class ClanService {
         this.feed = new ClanFeed(context);
         this.nanos = nanos;
         this.loaded = load();
-        store.listen(id -> context.async(() -> remote(id)));
+        store.listen(id -> context.async(() -> remote(id)), () -> context.async(() -> catchUp(true)));
     }
 
     private CompletableFuture<Void> load() {
         return context.<Void>supply(() -> {
             List<Clan> stored = store.loadAll();
-            for (Clan clan : stored) {
-                if (clans.clan(clan.id()).isEmpty()) {
-                    clans.load(clan);
-                }
-            }
+            stored.forEach(this::learn);
             context.logger().info("Loaded {} clans", stored.size());
             return null;
         }).whenComplete((unused, error) -> {
@@ -577,17 +581,18 @@ public final class ClanService {
                 return SocialResult.NOT_ALLOWED;
             }
             long now = System.currentTimeMillis();
+            int seconds = settings().disbandConfirmSeconds();
             if (!confirmed) {
-                int seconds = settings().disbandConfirmSeconds();
-                disbandRequests.put(uuid, now + seconds * 1000L);
+                disbandRequests.add(uuid, now, seconds * 1000L);
                 actor.sendMessage(context.render(actor, "clan.disband-confirm", with(clanResolvers(clan.get()),
                                 Placeholder.unparsed("seconds", String.valueOf(seconds))))
                         .append(Component.space())
                         .append(context.button(actor, "clan.button.disband", command() + " disband confirm")));
                 return SocialResult.UNCHANGED;
             }
-            Long until = disbandRequests.remove(uuid);
-            if (until == null || until < now) {
+            long left = disbandRequests.left(uuid, now, seconds * 1000L);
+            disbandRequests.remove(uuid);
+            if (left == 0L) {
                 context.send(actor, "clan.disband-expired", Placeholder.unparsed("command", command()));
                 return SocialResult.UNCHANGED;
             }
@@ -914,22 +919,64 @@ public final class ClanService {
         ready();
         UUID uuid = player.getUniqueId();
         clans.refreshName(uuid, player.getUsername()).ifPresent(clan -> {
-            store.persist(clan.id(), () -> clans.clan(clan.id()));
-            feed.remote(null, clan);
+            save(clan.id(), false, null);
+            feed.remote(clan, clans.clan(clan.id()).orElse(null));
         });
         feed.arrived(player, clans.clanOf(uuid));
     }
 
     private void remote(UUID id) {
         ready();
-        Optional<Clan> before = clans.clan(id);
-        Optional<Clan> stored = store.load(id);
-        if (stored.isPresent()) {
-            clans.load(stored.get());
-        } else {
-            clans.forget(id);
+        Clan mine;
+        saving.lock();
+        try {
+            Clan known = synced.get(id);
+            mine = clans.clan(id).orElse(null);
+            Clan stored = store.load(id).orElse(null);
+            if (stored != null) {
+                clans.load(known == null || mine == null ? stored : ClanMerge.onto(stored, known, mine));
+            } else if (known != null) {
+                clans.forget(id);
+            }
+            remember(id, stored);
+        } finally {
+            saving.unlock();
         }
-        feed.remote(before.orElse(null), clans.clan(id).orElse(null));
+        feed.remote(mine, clans.clan(id).orElse(null));
+    }
+
+    private void learn(Clan stored) {
+        if (clans.clan(stored.id()).isEmpty()) {
+            clans.load(stored);
+        }
+        synced.putIfAbsent(stored.id(), stored);
+    }
+
+    private void remember(UUID id, Clan stored) {
+        if (stored == null) {
+            synced.remove(id);
+        } else {
+            synced.put(id, stored);
+        }
+    }
+
+    // Changes of other proxies were announced while this one did not hear Redis.
+    private void catchUp(boolean first) {
+        try {
+            ready();
+            Map<UUID, Clan> stored = new HashMap<>();
+            store.loadAll().forEach(clan -> stored.put(clan.id(), clan));
+            Set<UUID> changed = new HashSet<>(stored.keySet());
+            changed.addAll(synced.keySet());
+            changed.removeIf(id -> ClanMerge.same(synced.get(id), stored.get(id)));
+            changed.forEach(this::remote);
+        } catch (RuntimeException e) {
+            if (first) {
+                context.logger().warn("Could not read the clans again after Redis was away, trying again every {} s",
+                        CATCH_UP_SECONDS, e);
+            }
+            context.later(() -> context.async(() -> catchUp(false)), CATCH_UP_SECONDS, TimeUnit.SECONDS);
+        }
     }
 
     public CompletableFuture<ClanResult> createClan(UUID leader, String name, String tag) {
@@ -1168,11 +1215,7 @@ public final class ClanService {
     }
 
     private void loadConflicts(String name, String tag) {
-        for (Clan found : store.conflicts(name, tag)) {
-            if (clans.clan(found.id()).isEmpty()) {
-                clans.load(found);
-            }
-        }
+        store.conflicts(name, tag).forEach(this::learn);
     }
 
     private SocialResult checkNames(Player player, String name, String tag) {
@@ -1210,11 +1253,35 @@ public final class ClanService {
             return;
         }
         Clan subject = result.clan() != null ? result.clan() : result.before();
-        if (persist && subject != null) {
-            UUID id = subject.id();
-            store.persist(id, () -> clans.clan(id));
-        }
+        boolean own = !persist || subject == null || save(subject.id(), result.disbanded(), actor);
         feed.changed(result, reason, actor);
+        if (!own) {
+            feed.remote(result.after(), clans.clan(subject.id()).orElse(null));
+        }
+    }
+
+    // False when another proxy changed the clan in the meantime, this proxy then follows what is stored now.
+    private boolean save(UUID id, boolean disbanded, UUID actor) {
+        saving.lock();
+        try {
+            Clan mine = disbanded ? null : clans.clan(id).orElse(null);
+            if (mine == null && !disbanded) {
+                return true;
+            }
+            Clan stored = (disbanded ? store.disband(id, actor) : store.change(synced.get(id), mine)).orElse(null);
+            remember(id, stored);
+            boolean own = ClanMerge.same(stored, mine);
+            if (stored == null) {
+                clans.forget(id);
+            } else if (disbanded) {
+                clans.load(stored);
+            } else if (!own) {
+                clans.clan(id).ifPresent(later -> clans.load(ClanMerge.onto(stored, mine, later)));
+            }
+            return own;
+        } finally {
+            saving.unlock();
+        }
     }
 
     private boolean cancelled(PrismarinEvent event) {

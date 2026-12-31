@@ -508,7 +508,7 @@ The older switches work the same way now: a module that is off in `config.yml` (
 
 ## Clans
 
-Clans are persistent groups across the whole network. They live on the proxy like friends and parties, are stored in the shared document store (collection `clans`, one document per clan) and therefore work with `LOCAL`, `SQLITE`, `MYSQL`, `MARIADB` and `MONGO`. The proxy loads every clan on start and writes each change right away. When that load fails, clan actions fail until one that comes at least 5 seconds later has loaded them. With several proxies and Redis, a proxy that changes a clan tells the others on the message bus channel `prismarin:clans` and they reload that clan. Switch the whole feature off with `modules.clans: false` in `config.yml`.
+Clans are persistent groups across the whole network. They live on the proxy like friends and parties, are stored in the shared document store (collection `clans`, one document per clan) and therefore work with `LOCAL`, `SQLITE`, `MYSQL`, `MARIADB` and `MONGO`. The proxy loads every clan on start and writes each change right away. When that load fails, clan actions fail until one that comes at least 5 seconds later has loaded them. Clans on several proxies need Redis: a proxy that changes a clan tells the others on the message bus channel `prismarin:clans` and they reload that clan. When Redis was away, a proxy reads all clans again as soon as its subscription is back. A change always goes on top of the clan as it is stored at that moment, so a proxy that missed something does not write its old copy back. Switch the whole feature off with `modules.clans: false` in `config.yml`.
 
 ### Roles and rights
 
@@ -569,7 +569,7 @@ A clan base (`/clan home`) is not part of this version.
 
 ### Classes
 
-`ClanManager` (state and rules, pure, tested in `ClanManagerTest`), `ClanService` (commands, messages, management calls, pre events), `ClanStore` (document store and message bus, tested in `ClanStoreTest` on local files and SQLite; a failed first load in `ClanServiceLoadTest`), `ClanFeed` (events, relay to backends, `clan-sync`), `ClanCommands`, `ClanNaming`, `ProxyClanApi`, `SubCommands`; `:shared`: `ClanCodec`, `ClanChanges`, `ClanEvents`, `ClanColors`, `ClanTagFormat`, `ClanCalls`. `/pinfo` shows extra lines from `PlayerInfoLines`, which other proxy plugins can use too (`PlayerInfoLines.add((viewer, player) -> Optional.of(line))`).
+`ClanManager` (state and rules, pure, tested in `ClanManagerTest`), `ClanService` (commands, messages, management calls, pre events), `ClanStore` (document store and message bus, tested in `ClanStoreTest` on local files and SQLite; a failed first load in `ClanServiceLoadTest`, two proxies on one storage in `ClanTwoProxiesTest`), `ClanMerge` (puts the own change on top of the stored clan, `ClanMergeTest`), `ClanFeed` (events, relay to backends, `clan-sync`), `ClanCommands`, `ClanNaming`, `ProxyClanApi`, `SubCommands`; `:shared`: `ClanCodec`, `ClanChanges`, `ClanEvents`, `ClanColors`, `ClanTagFormat`, `ClanCalls`. `/pinfo` shows extra lines from `PlayerInfoLines`, which other proxy plugins can use too (`PlayerInfoLines.add((viewer, player) -> Optional.of(line))`).
 
 ### Channel `prismarin:moderation` for clans
 

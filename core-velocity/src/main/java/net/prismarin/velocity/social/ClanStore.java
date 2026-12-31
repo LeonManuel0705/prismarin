@@ -9,11 +9,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 import net.prismarin.api.messaging.MessageBus;
 import net.prismarin.api.social.Clan;
+import net.prismarin.shared.messaging.RedisMessageBus;
 import net.prismarin.shared.social.ClanCodec;
 import net.prismarin.shared.storage.DocumentStore;
 
@@ -25,7 +24,6 @@ public final class ClanStore {
     private final DocumentStore documents;
     private final MessageBus bus;
     private final String origin = UUID.randomUUID().toString();
-    private final ReentrantLock lock = new ReentrantLock();
 
     public ClanStore(DocumentStore documents, MessageBus bus) {
         this.documents = documents;
@@ -57,22 +55,30 @@ public final class ClanStore {
         return found;
     }
 
-    public void persist(UUID id, Supplier<Optional<Clan>> current) {
-        lock.lock();
-        try {
-            Optional<Clan> clan = current.get();
-            if (clan.isPresent()) {
-                documents.save(COLLECTION, id.toString(), ClanCodec.encode(clan.get(), false).toString());
-            } else {
-                documents.delete(COLLECTION, id.toString());
-            }
-        } finally {
-            lock.unlock();
-        }
-        announce(id);
+    // known is the clan as this proxy last saw it in the storage, null when it was never there.
+    public Optional<Clan> change(Clan known, Clan clan) {
+        Optional<Clan> stored = documents.update(COLLECTION, clan.id().toString(), json -> next(json, known, clan))
+                .flatMap(ClanStore::parse);
+        announce(clan.id());
+        return stored;
     }
 
-    public void listen(Consumer<UUID> changed) {
+    private static String next(String json, Clan known, Clan clan) {
+        if (json == null && known != null) {
+            return null;
+        }
+        Clan stored = json == null || known == null ? null : parse(json).orElse(null);
+        return ClanCodec.encode(stored == null ? clan : ClanMerge.onto(stored, known, clan), false).toString();
+    }
+
+    public Optional<Clan> disband(UUID id, UUID leader) {
+        boolean gone = documents.deleteIf(COLLECTION, id.toString(), json -> leader == null
+                || parse(json).map(stored -> stored.isLeader(leader)).orElse(true));
+        announce(id);
+        return gone ? Optional.empty() : load(id);
+    }
+
+    public void listen(Consumer<UUID> changed, Runnable missed) {
         if (bus == null) {
             return;
         }
@@ -88,6 +94,9 @@ public final class ClanStore {
                 return;
             }
         });
+        if (bus instanceof RedisMessageBus redis) {
+            redis.onResubscribe(CHANNEL, missed);
+        }
     }
 
     private void announce(UUID id) {

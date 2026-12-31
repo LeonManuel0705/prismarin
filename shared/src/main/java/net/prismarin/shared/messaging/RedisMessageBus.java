@@ -42,6 +42,8 @@ public final class RedisMessageBus implements MessageBus {
     private final StatefulRedisPubSubConnection<String, String> subConnection;
     private final Map<String, CopyOnWriteArrayList<Consumer<NetworkMessage>>> subscribers = new ConcurrentHashMap<>();
     private final Set<String> subscribedChannels = ConcurrentHashMap.newKeySet();
+    private final Set<String> confirmedChannels = ConcurrentHashMap.newKeySet();
+    private final Map<String, CopyOnWriteArrayList<Runnable>> resubscribed = new ConcurrentHashMap<>();
     private final AtomicBoolean failing = new AtomicBoolean();
     private final ScheduledFuture<?> pings;
 
@@ -79,6 +81,13 @@ public final class RedisMessageBus implements MessageBus {
             public void message(String channel, String message) {
                 dispatch(channel, message);
             }
+
+            @Override
+            public void subscribed(String channel, long count) {
+                if (!confirmedChannels.add(channel)) {
+                    resume(channel);
+                }
+            }
         });
         this.pings = createdResources.eventExecutorGroup()
                 .scheduleAtFixedRate(this::ping, ping.toMillis(), ping.toMillis(), TimeUnit.MILLISECONDS);
@@ -108,6 +117,20 @@ public final class RedisMessageBus implements MessageBus {
                 handler.accept(message);
             } catch (Throwable throwable) {
                 LOGGER.log(Level.WARNING, "Message handler on channel " + channel + " failed", throwable);
+            }
+        }
+    }
+
+    private void resume(String channel) {
+        List<Runnable> actions = resubscribed.get(channel);
+        if (actions == null) {
+            return;
+        }
+        for (Runnable action : actions) {
+            try {
+                action.run();
+            } catch (Throwable throwable) {
+                LOGGER.log(Level.WARNING, "Catching up on channel " + channel + " failed", throwable);
             }
         }
     }
@@ -167,6 +190,11 @@ public final class RedisMessageBus implements MessageBus {
                 throw e;
             }
         }
+    }
+
+    // Runs after a lost connection is back: messages sent in between never arrived here.
+    public void onResubscribe(String channel, Runnable action) {
+        resubscribed.computeIfAbsent(channel, key -> new CopyOnWriteArrayList<>()).add(action);
     }
 
     @Override

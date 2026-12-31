@@ -58,7 +58,7 @@ class ClanStoreTest {
     private void roundTrip(DocumentStore documents) {
         ClanStore store = new ClanStore(documents, null);
         Clan clan = clan();
-        store.persist(clan.id(), () -> Optional.of(clan));
+        store.change(null, clan);
         ClanStore restarted = new ClanStore(documents, null);
         List<Clan> loaded = restarted.loadAll();
         assertEquals(1, loaded.size());
@@ -73,7 +73,7 @@ class ClanStoreTest {
         ClanManager manager = new ClanManager(ClanRights.DEFAULT);
         loaded.forEach(manager::load);
         assertEquals(Optional.of(ClanRole.MODERATOR), manager.clanOf(member).flatMap(found -> found.role(member)));
-        restarted.persist(clan.id(), Optional::empty);
+        assertEquals(Optional.empty(), restarted.disband(clan.id(), leader));
         assertEquals(Optional.empty(), restarted.load(clan.id()));
         assertEquals(List.of(), new ClanStore(documents, null).loadAll());
     }
@@ -86,10 +86,10 @@ class ClanStoreTest {
         ClanStore second = new ClanStore(documents, bus);
         List<UUID> heardByFirst = new ArrayList<>();
         List<UUID> heardBySecond = new ArrayList<>();
-        first.listen(heardByFirst::add);
-        second.listen(heardBySecond::add);
+        first.listen(heardByFirst::add, () -> { });
+        second.listen(heardBySecond::add, () -> { });
         Clan clan = clan();
-        first.persist(clan.id(), () -> Optional.of(clan));
+        first.change(null, clan);
         assertEquals(List.of(), heardByFirst);
         assertEquals(List.of(clan.id()), heardBySecond);
         assertTrue(second.load(clan.id()).isPresent());

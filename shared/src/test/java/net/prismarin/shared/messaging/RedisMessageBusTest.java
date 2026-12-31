@@ -17,6 +17,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.logging.Handler;
 import java.util.logging.LogRecord;
@@ -99,6 +100,21 @@ class RedisMessageBusTest {
         redis.push("parties", message("after"));
         await(() -> received.contains("after"));
         assertEquals(1L, bus.send("parties", "own").orTimeout(10, TimeUnit.SECONDS).join());
+    }
+
+    @Test
+    void aSubscriptionThatIsBackAfterAGapSaysSo() {
+        AtomicInteger gaps = new AtomicInteger();
+        bus.onResubscribe("clans", gaps::incrementAndGet);
+        bus.subscribe("clans", message -> { });
+        await(() -> !redis.subscribed.isEmpty());
+        assertEquals(0, gaps.get());
+
+        redis.stop();
+        await(() -> !bus.connected());
+        redis.start();
+
+        await(() -> gaps.get() == 1);
     }
 
     @Test
