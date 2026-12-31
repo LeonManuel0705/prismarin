@@ -66,6 +66,7 @@ import net.prismarin.velocity.admin.InfoCommands;
 import net.prismarin.velocity.admin.ModerationChannel;
 import net.prismarin.velocity.admin.ModerationChannelGuard;
 import net.prismarin.velocity.admin.ModerationListener;
+import net.prismarin.velocity.admin.MutedChat;
 import net.prismarin.velocity.admin.OperatorRegistry;
 import net.prismarin.velocity.admin.ProxyChatFilter;
 import net.prismarin.velocity.admin.ProxyInfoCommand;
@@ -347,6 +348,11 @@ public final class PrismarinVelocityPlugin {
             punishmentFlow = punishments;
             ModerationApi.registerTemplates(new ProxyPunishmentTemplates(punishments));
             proxy.getEventManager().register(this, new ModerationListener(context, punishments));
+            if (Competitors.installed(Competitors.CHAT, proxy.getPluginManager()::isLoaded).isPresent()) {
+                proxy.getEventManager().register(this, new MutedChat(punishments,
+                        label -> proxy.getCommandManager().hasCommand(label) && !commands.ours(label),
+                        MutedChat.huskChatReadsPackets(dataDirectory.getParent())));
+            }
             PunishmentCommands.all(context, punishments)
                     .forEach((names, command) -> commands.register(ProxyModules.PUNISHMENTS, names, command));
         } else {

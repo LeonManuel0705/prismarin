@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.WeakHashMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
@@ -56,6 +57,7 @@ final class PunishmentEnforcer {
             return size() > REMEMBERED;
         }
     });
+    private final Map<Player, Punishment> mutes = Collections.synchronizedMap(new WeakHashMap<>());
     private volatile Consumer<Punishment> banListener;
 
     PunishmentEnforcer(AdminContext context, PunishmentFlow flow, AddressKeys addresses, PunishmentBus bus,
@@ -156,7 +158,8 @@ final class PunishmentEnforcer {
         inOrder(uuid, () -> history(uuid, late).thenComposeAsync(history -> {
             Optional<Punishment> ban = PunishmentFlow.active(history, PunishmentType.BAN);
             if (ban.isEmpty()) {
-                PunishmentFlow.active(history, PunishmentType.MUTE).ifPresent(mute -> mute(player, mute));
+                PunishmentFlow.active(history, PunishmentType.MUTE).ifPresentOrElse(mute -> mute(player, mute),
+                        () -> mutes.remove(player));
             }
             return ban.isPresent() || !checkAddress ? CompletableFuture.completedFuture(ban)
                     : read(flow.addressBan(player), late);
@@ -212,8 +215,7 @@ final class PunishmentEnforcer {
                     KEY + "screen.kick", flow.resolvers(player, punishment, true))));
             case MUTE -> online.ifPresent(player -> {
                 mute(player, punishment);
-                context.send(player, KEY + "notice." + PunishmentKind.of(punishment).key(),
-                        flow.resolvers(player, punishment, true));
+                tellMuted(player, punishment);
             });
             case WARN -> online.ifPresent(player -> context.send(player, KEY + "notice.warn",
                     flow.resolvers(player, punishment, true)));
@@ -231,7 +233,16 @@ final class PunishmentEnforcer {
         return true;
     }
 
+    Optional<Punishment> muted(Player player) {
+        return Optional.ofNullable(mutes.get(player)).filter(mute -> mute.inForce(System.currentTimeMillis()));
+    }
+
+    void tellMuted(Player player, Punishment mute) {
+        context.send(player, KEY + "notice." + PunishmentKind.of(mute).key(), flow.resolvers(player, mute, true));
+    }
+
     private void mute(Player player, Punishment punishment) {
+        mutes.put(player, punishment);
         context.channel().sendMute(player, punishment.expiresAt(), flow.reason(player, punishment), punishment.id(),
                 flow.settings().appealUrl());
     }
@@ -244,6 +255,7 @@ final class PunishmentEnforcer {
     private boolean unmute(UUID target) {
         Optional<Player> online = context.proxy().getPlayer(target);
         online.ifPresent(player -> {
+            mutes.remove(player);
             context.channel().sendUnmute(player);
             context.send(player, KEY + "notice.unmuted");
         });
